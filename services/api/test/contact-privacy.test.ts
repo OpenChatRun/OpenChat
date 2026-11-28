@@ -2,7 +2,8 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
-import { emailRecipientHash } from '@openchat/core';
+import { emailRecipientHash, eraseContactAsInstallationAdmin } from '@openchat/core';
+import { authorizeInstallationAdmin, openDatabase } from '@openchat/database';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
@@ -215,6 +216,38 @@ describe('erasure', () => {
   it('erases nothing if the caller stops being an admin in between', async () => {
     await env.DB.prepare(`UPDATE users SET is_installation_admin = 0 WHERE id = 'user_admin'`).run();
     expect((await call('DELETE', ANN, tokens.admin)).status).toBe(403);
+    expect(await count(`contacts WHERE id = 'cont_ann'`)).toBe(1);
+    expect(await count('audit_log')).toBe(0);
+  });
+});
+
+describe('erasure by an installation admin who is not a member', () => {
+  // For a request that reaches whoever runs the installation. It has no route: an operator's own code calls it.
+  const erase = async (userId: string, workspaceId: string, contactId: string) => {
+    const db = openDatabase(env.DB);
+    const ctx = await authorizeInstallationAdmin(db, userId);
+    return eraseContactAsInstallationAdmin(db, ctx ?? ({ userId } as NonNullable<typeof ctx>), workspaceId, contactId);
+  };
+
+  it('removes the contact and everything about them, and records who did it', async () => {
+    await erase('user_outsider', 'work_1', 'cont_ann');
+    expect({
+      contact: await count(`contacts WHERE id = 'cont_ann'`),
+      messages: await count(`messages WHERE conversation_id = 'conv_ann'`),
+      files: await count(`attachments WHERE conversation_id = 'conv_ann'`),
+      deliveries: await count(`email_deliveries WHERE id = 'ed_ann'`),
+      others: await count(`contacts WHERE id = 'cont_bob'`),
+    }).toEqual({ contact: 0, messages: 0, files: 0, deliveries: 0, others: 1 });
+    const audit = await env.DB.prepare(`SELECT * FROM audit_log`).all<Record<string, unknown>>();
+    expect(audit.results).toEqual([expect.objectContaining({ workspace_id: 'work_1', actor_type: 'user', actor_id: 'user_outsider', action: 'contact.erased', target_id: 'cont_ann' })]);
+    // The files go when the outbox row is dispatched, as for a workspace's admin.
+    expect(await count(`outbox WHERE topic = 'contact.erased' AND aggregate_id = 'cont_ann'`)).toBe(1);
+  });
+
+  it('erases nothing for someone who is not an installation admin, or for another workspace', async () => {
+    await expect(erase('user_agent', 'work_1', 'cont_ann')).rejects.toMatchObject({ status: 404 });
+    await expect(erase('user_outsider', 'work_2', 'cont_ann')).rejects.toMatchObject({ status: 404 });
+    await expect(erase('user_outsider', 'work_1', 'cont_nobody')).rejects.toMatchObject({ status: 404 });
     expect(await count(`contacts WHERE id = 'cont_ann'`)).toBe(1);
     expect(await count('audit_log')).toBe(0);
   });

@@ -1,7 +1,8 @@
 /**
  * Installation admins manage people, workspaces, and websites, so these queries have no tenant scope of their
- * own. They never touch conversations, contacts, or messages. Being an admin gives no way to read those: that
- * needs a membership, and adding one is audited. See ADR-0015 and ADR-0016. In each batch the audit row is
+ * own. They never read conversations, contacts, or messages. Being an admin gives no way to read those: that
+ * needs a membership, and adding one is audited. The one thing they do to a contact is erase it, by its ID, for a
+ * request that reaches the installation and not a workspace's own admin; that returns nothing about the contact. See ADR-0015 and ADR-0016. In each batch the audit row is
  * written first, under the conditions that decide the action, and later statements check that it exists.
  */
 import { newId } from '@openchat/shared';
@@ -9,7 +10,7 @@ import type { Role } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { removeMembershipStatements } from './internal/member-statements';
 import { effectiveRole } from './internal/roles';
-import { toWebsite, WEBSITE_COLUMNS, type RawWebsite, type WebsiteRow, type WorkspaceRow } from './repositories';
+import { eraseContactRows, toWebsite, WEBSITE_COLUMNS, type RawWebsite, type WebsiteRow, type WorkspaceRow } from './repositories';
 
 declare const adminBrand: unique symbol;
 
@@ -232,6 +233,26 @@ export function adminRepository(database: Database, ctx: AdminContext) {
     },
 
     /** The password hash is unusable until the person follows the emailed link, as for the first owner. */
+    /**
+     * The address a contact has, so that erasing it can also clear what is kept by address. Undefined when there is
+     * no such contact in the workspace, or the actor is not an installation admin: the two are not told apart.
+     */
+    async contactAddress(workspaceId: string, contactId: string): Promise<{ email: string | null } | undefined> {
+      const row = await d1
+        .prepare(`SELECT email FROM contacts WHERE workspace_id = ?1 AND id = ?2 AND ${actorIsAdmin('?3')}`)
+        .bind(workspaceId, contactId, actor)
+        .first<{ email: string | null }>();
+      return row ?? undefined;
+    },
+
+    /**
+     * Erases a contact as an installation admin who need not be a member of the workspace, with the same statements
+     * and the same audit row as a workspace's admin. For erasure requests that reach whoever runs the installation.
+     */
+    eraseContact(workspaceId: string, contactId: string, previous: { email: string | null; emailHash: string | null }): Promise<boolean> {
+      return eraseContactRows(d1, { workspaceId, contactId, previous, actor, actorUserSql: '?4', allowedSql: actorIsAdmin('?4') });
+    },
+
     async create(input: { name: string; email: string }): Promise<PersonChange> {
       const audit = newId('audit');
       const userId = newId('user');
