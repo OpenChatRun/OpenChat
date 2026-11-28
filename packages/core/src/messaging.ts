@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { repositories, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext } from '@openchat/database';
+import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext } from '@openchat/database';
 import { AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -382,4 +382,17 @@ export async function eraseContact(db: Database, ctx: WorkspaceContext, contactI
     await requireContactAdmin(contacts, contactId);
     throw notFound();
   }
+}
+
+/**
+ * The same erasure, by an installation admin who is not a member of the workspace. For a request that reaches whoever
+ * runs the installation, such as one a platform passes on for a shop. It reads nothing back. Files go from storage
+ * when the outbox row it writes is dispatched.
+ */
+export async function eraseContactAsInstallationAdmin(db: Database, ctx: AdminContext, workspaceId: string, contactId: string): Promise<void> {
+  const admin = adminRepository(db, ctx);
+  const row = await admin.contactAddress(workspaceId, contactId);
+  if (!row) throw notFound();
+  const emailHash = row.email === null ? null : await emailRecipientHash(row.email);
+  if (!(await admin.eraseContact(workspaceId, contactId, { email: row.email, emailHash }))) throw notFound();
 }

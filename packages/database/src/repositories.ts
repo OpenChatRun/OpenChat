@@ -266,6 +266,55 @@ const MAX_TAGS = 500;
 const memberIsAdmin = (workspace: string, member: string) => `EXISTS (SELECT 1 FROM workspace_members cm JOIN users cu ON cu.id = cm.user_id
     WHERE cm.workspace_id = ${workspace} AND cm.id = ${member} AND cm.status = 'active' AND cu.is_installation_admin = 1 AND cu.disabled_at IS NULL)`;
 
+/**
+ * Erases a contact: shared by a workspace's admin and, for a request that reaches the installation itself, an
+ * installation admin who need not be a member (`adminRepository.eraseContact`). `actor` is bound as `?4` in
+ * `actorUserSql`, which names the user for the audit row, and in `allowedSql`, which decides in the same statement
+ * whether they may. Nothing is deleted unless that audit row went in.
+ */
+export async function eraseContactRows(
+  d1: D1Database,
+  input: { workspaceId: string; contactId: string; previous: { email: string | null; emailHash: string | null }; actor: string; actorUserSql: string; allowedSql: string },
+): Promise<boolean> {
+  const w = input.workspaceId;
+  const contactId = input.contactId;
+  const audit = newId('audit');
+  const done = `EXISTS (SELECT 1 FROM audit_log WHERE id = ?3)`;
+  const theirs = `(SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2)`;
+  const [logged] = await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, created_at)
+         SELECT ?3, ?1, 'user', ${input.actorUserSql}, 'contact.erased', 'contact', ?2, ${DB_NOW_MS}
+          WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?1 AND id = ?2) AND ${input.allowedSql}`,
+      )
+      .bind(w, contactId, audit, input.actor),
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+         SELECT ?4, ?1, 'contact.erased', ?2, json_object('conversationIds', (SELECT json_group_array(id) FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2)), ${DB_NOW_MS}
+          WHERE ${done}`,
+      )
+      .bind(w, contactId, audit, newId('outbox')),
+    d1
+      .prepare(`DELETE FROM email_unsubscribe_links WHERE workspace_id = ?1 AND email IN (?4, (SELECT email FROM contacts WHERE workspace_id = ?1 AND id = ?2)) AND ${done}`)
+      .bind(w, contactId, audit, input.previous.email),
+    d1.prepare(`DELETE FROM email_deliveries WHERE workspace_id = ?1 AND recipient_hash = ?4 AND ${done}`).bind(w, contactId, audit, input.previous.emailHash),
+    // A failed job's envelope can hold a notification's text, and names the conversation it was about.
+    d1
+      .prepare(`DELETE FROM failed_jobs WHERE workspace_id = ?1 AND EXISTS (SELECT 1 FROM ${theirs} t WHERE instr(failed_jobs.envelope_json, t.id) > 0) AND ${done}`)
+      .bind(w, contactId, audit),
+    // What the assistant learned from these conversations goes by cascade; its vectors, through the outbox.
+    d1.prepare(learnedVectorRemovalSql('?1', theirs, '?2', done)).bind(w, contactId, audit),
+    // Messages and files both cascade from a conversation, but a file also refers to its message without a cascade.
+    d1.prepare(`DELETE FROM attachments WHERE workspace_id = ?1 AND conversation_id IN ${theirs} AND ${done}`).bind(w, contactId, audit),
+    d1.prepare(`UPDATE contacts SET merged_into_contact_id = NULL WHERE workspace_id = ?1 AND merged_into_contact_id = ?2 AND ${done}`).bind(w, contactId, audit),
+    d1.prepare(`DELETE FROM contacts WHERE workspace_id = ?1 AND id = ?2 AND ${done}`).bind(w, contactId, audit),
+  ]);
+  return logged?.meta.changes === 1;
+}
+
+
 /** The tags are read by primary key per row, and a page is at most 100 rows. */
 export const CONVERSATION_TAGS_JSON = `(SELECT COALESCE(json_group_array(json_object('id', t.id, 'name', t.name)), '[]')
        FROM conversation_tags ct JOIN tags t ON t.workspace_id = ct.workspace_id AND t.id = ct.tag_id
@@ -413,40 +462,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
        * before, in case it changes in between; the address in the row at commit is removed as well.
        */
       async erase(contactId: string, previous: { email: string | null; emailHash: string | null }): Promise<boolean> {
-        const audit = newId('audit');
-        const done = `EXISTS (SELECT 1 FROM audit_log WHERE id = ?3)`;
-        const theirs = `(SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2)`;
-        const [logged] = await d1.batch([
-          d1
-            .prepare(
-              `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, created_at)
-               SELECT ?3, ?1, 'user', (SELECT user_id FROM workspace_members WHERE id = ?4), 'contact.erased', 'contact', ?2, ${DB_NOW_MS}
-                WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?1 AND id = ?2) AND ${memberIsAdmin('?1', '?4')}`,
-            )
-            .bind(w, contactId, audit, ctx.memberId),
-          d1
-            .prepare(
-              `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
-               SELECT ?4, ?1, 'contact.erased', ?2, json_object('conversationIds', (SELECT json_group_array(id) FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2)), ${DB_NOW_MS}
-                WHERE ${done}`,
-            )
-            .bind(w, contactId, audit, newId('outbox')),
-          d1
-            .prepare(`DELETE FROM email_unsubscribe_links WHERE workspace_id = ?1 AND email IN (?4, (SELECT email FROM contacts WHERE workspace_id = ?1 AND id = ?2)) AND ${done}`)
-            .bind(w, contactId, audit, previous.email),
-          d1.prepare(`DELETE FROM email_deliveries WHERE workspace_id = ?1 AND recipient_hash = ?4 AND ${done}`).bind(w, contactId, audit, previous.emailHash),
-          // A failed job's envelope can hold a notification's text, and names the conversation it was about.
-          d1
-            .prepare(`DELETE FROM failed_jobs WHERE workspace_id = ?1 AND EXISTS (SELECT 1 FROM ${theirs} t WHERE instr(failed_jobs.envelope_json, t.id) > 0) AND ${done}`)
-            .bind(w, contactId, audit),
-          // What the assistant learned from these conversations goes by cascade; its vectors, through the outbox.
-          d1.prepare(learnedVectorRemovalSql('?1', theirs, '?2', done)).bind(w, contactId, audit),
-          // Messages and files both cascade from a conversation, but a file also refers to its message without a cascade.
-          d1.prepare(`DELETE FROM attachments WHERE workspace_id = ?1 AND conversation_id IN ${theirs} AND ${done}`).bind(w, contactId, audit),
-          d1.prepare(`UPDATE contacts SET merged_into_contact_id = NULL WHERE workspace_id = ?1 AND merged_into_contact_id = ?2 AND ${done}`).bind(w, contactId, audit),
-          d1.prepare(`DELETE FROM contacts WHERE workspace_id = ?1 AND id = ?2 AND ${done}`).bind(w, contactId, audit),
-        ]);
-        return logged?.meta.changes === 1;
+        return eraseContactRows(d1, { workspaceId: w, contactId, previous, actor: ctx.memberId, actorUserSql: `(SELECT user_id FROM workspace_members WHERE id = ?4)`, allowedSql: memberIsAdmin('?1', '?4') });
       },
     },
 

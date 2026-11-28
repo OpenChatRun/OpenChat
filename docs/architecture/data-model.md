@@ -125,6 +125,8 @@ For a person's request to see, or delete, what a workspace holds about them. Bot
 | `failed_jobs` | Rows whose envelope names one of the conversations |
 | Another contact's `merged_into_contact_id` pointing here | Set to NULL. Merging is not built, so none exist yet |
 
+**Erasure by whoever runs the installation.** `eraseContactAsInstallationAdmin` in `@openchat/core` runs the same batch for an installation admin who is not a member of the workspace, with the same audit row. It has no route, and reads nothing back: it is for an operator's own code answering a request that reaches the operator and not the workspace, such as one a shop platform passes on. It is the one thing an installation admin can do to a contact without a membership; reading still needs one ([ADR-0015](decisions/0015-installation-admin-and-reversible-removal.md)).
+
 **Kept, on purpose:** the `email_suppressions` row, so that an address that opted out stays out if it comes back as a new contact. The outbox rows of earlier events, which hold IDs only, and are purged on their usual schedule.
 
 **Not reached:** a push job already queued holds a notification's text for at most an hour, when it expires. The relay holds nothing about contacts. Copies in D1 Time Travel last 30 days. Erasure does not close a visitor's open socket. Nothing more is published to it, because the conversation is gone, and it cannot get a new ticket, because the visitor's token is gone too.
