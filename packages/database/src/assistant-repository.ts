@@ -431,6 +431,8 @@ export interface AssistantReplyContext {
   enabled: number | null;
   /** Answers the assistant has already given in this conversation. */
   answers: number;
+  /** The visitor's language, if the widget said: picks among languages that share a greeting, such as "hallo". */
+  visitorLanguage: string | null;
 }
 
 export async function assistantReplyContext(database: Database, workspaceId: string, messageId: string): Promise<AssistantReplyContext | null> {
@@ -440,7 +442,8 @@ export async function assistantReplyContext(database: Database, workspaceId: str
               m.sender_type AS senderType, m.content, c.last_message_seq AS lastMessageSeq, c.assigned_member_id AS assignedMemberId,
               c.assistant_state AS assistantState, s.id AS assistantId, s.name AS assistantName, s.model, s.enabled, s.instructions, s.handover_message AS handoverMessage,
               (SELECT COUNT(*) FROM messages a WHERE a.workspace_id = c.workspace_id AND a.conversation_id = c.id
-                  AND a.assistant_id IS NOT NULL AND COALESCE(json_extract(a.metadata_json, '$.assistant'), 'answer') = 'answer') AS answers
+                  AND a.assistant_id IS NOT NULL AND COALESCE(json_extract(a.metadata_json, '$.assistant'), 'answer') = 'answer') AS answers,
+              c.visitor_language AS visitorLanguage
          FROM messages m
          JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
          JOIN websites w ON w.workspace_id = c.workspace_id AND w.id = c.website_id

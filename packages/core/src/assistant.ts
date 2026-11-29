@@ -25,7 +25,7 @@ import {
   type NewAssistantChunk,
   type WorkspaceContext,
 } from '@openchat/database';
-import { AppError, notFound, toIso, type AbuseLimits } from '@openchat/shared';
+import { AppError, canonicalLanguage, notFound, sameLanguage, toIso, type AbuseLimits } from '@openchat/shared';
 import { requireCapability } from './workspaces';
 
 /**
@@ -430,6 +430,8 @@ export async function answerFromSources(
   if (asksForPerson(question)) return none('asked');
   if (triesToSteer(question)) return none('unsure');
   if (history.filter((turn) => turn.role === 'assistant').length >= ASSISTANT_LIMITS.turnsPerConversation) return none('turns');
+  const small = smallTalkReply(question);
+  if (small) return { outcome: 'answered', answer: small, model, sources: [] };
   if (!(await repository.takeAnswer(deps.limits.assistantAnswersPerWorkspacePerDay, today()))) return none('limit_reached');
   const turns: Turn[] = [...history.slice(-(ASSISTANT_LIMITS.historyMessages - 1)).map((turn) => ({ role: turn.role === 'visitor' ? ('user' as const) : ('assistant' as const), content: turn.content.slice(0, ASSISTANT_LIMITS.historyChars) })), { role: 'user', content: question }];
   // A model expects the conversation to start with the user.
@@ -493,6 +495,87 @@ export function triesToSteer(text: string): boolean {
   return STEERING.some((pattern) => pattern.test(text));
 }
 
+/**
+ * A message that is only a greeting or a thank-you, in the widget's languages. It has nothing to look up, so it would
+ * otherwise be handed over, which reads as abrupt; the assistant answers it with fixed words, without the model.
+ */
+type SmallTalk = 'greeting' | 'thanks';
+type Language = 'en' | 'es' | 'fr' | 'de' | 'it' | 'pt' | 'nl' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant';
+
+const SMALL_TALK: Record<Language, Record<SmallTalk, string[]>> = {
+  en: {
+    greeting: ['hi', 'hello', 'hey', 'hiya', 'howdy', 'yo', 'greetings', 'hi there', 'hello there', 'hey there', 'good morning', 'good afternoon', 'good evening', 'morning', 'hi team', 'hello team'],
+    thanks: ['thanks', 'thank you', 'thx', 'ty', 'cheers', 'many thanks', 'thanks a lot', 'thank you so much', 'thanks so much', 'ok thanks', 'ok thank you', 'great thanks', 'great thank you', 'perfect thanks', 'thanks again'],
+  },
+  es: { greeting: ['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'hola buenas'], thanks: ['gracias', 'muchas gracias', 'mil gracias', 'vale gracias'] },
+  fr: { greeting: ['bonjour', 'salut', 'bonsoir', 'coucou', 'allo'], thanks: ['merci', 'merci beaucoup', 'merci bien', 'ok merci', 'super merci'] },
+  de: { greeting: ['hallo', 'guten tag', 'guten morgen', 'guten abend', 'servus', 'moin', 'gruss gott'], thanks: ['danke', 'danke schon', 'danke sehr', 'vielen dank', 'ok danke', 'super danke'] },
+  it: { greeting: ['ciao', 'salve', 'buongiorno', 'buonasera'], thanks: ['grazie', 'grazie mille', 'ok grazie'] },
+  pt: { greeting: ['ola', 'oi', 'bom dia', 'boa tarde', 'boa noite'], thanks: ['obrigado', 'obrigada', 'muito obrigado', 'muito obrigada', 'valeu'] },
+  nl: { greeting: ['hallo', 'hoi', 'goedemorgen', 'goedemiddag', 'goedenavond', 'dag'], thanks: ['dank je', 'dank u', 'dank je wel', 'dank u wel', 'bedankt', 'ok bedankt'] },
+  ja: { greeting: ['こんにちは', 'こんばんは', 'おはよう', 'おはようございます', 'もしもし'], thanks: ['ありがとう', 'ありがとうございます', 'ありがとうございました', 'どうも'] },
+  ko: { greeting: ['안녕하세요', '안녕'], thanks: ['감사합니다', '고맙습니다', '고마워요', '감사해요'] },
+  'zh-Hans': { greeting: ['你好', '您好', '嗨', '哈喽', '在吗'], thanks: ['谢谢', '多谢', '谢谢你', '谢谢您'] },
+  'zh-Hant': { greeting: ['你好', '您好', '嗨', '哈囉', '在嗎'], thanks: ['謝謝', '多謝', '謝謝你', '謝謝您', '唔該'] },
+};
+
+const SMALL_TALK_REPLIES: Record<Language, Record<SmallTalk, string>> = {
+  en: { greeting: 'Hi! How can I help you today?', thanks: "You're welcome! Is there anything else I can help with?" },
+  es: { greeting: '¡Hola! ¿En qué puedo ayudarte hoy?', thanks: '¡De nada! ¿Hay algo más en lo que pueda ayudarte?' },
+  fr: { greeting: 'Bonjour ! Comment puis-je vous aider aujourd’hui ?', thanks: 'Je vous en prie ! Puis-je vous aider pour autre chose ?' },
+  de: { greeting: 'Hallo! Wie kann ich Ihnen heute helfen?', thanks: 'Gern geschehen! Kann ich Ihnen sonst noch helfen?' },
+  it: { greeting: 'Ciao! Come posso aiutarti oggi?', thanks: 'Prego! Posso aiutarti con qualcos’altro?' },
+  pt: { greeting: 'Olá! Como posso ajudar hoje?', thanks: 'De nada! Posso ajudar com mais alguma coisa?' },
+  nl: { greeting: 'Hallo! Waarmee kan ik je vandaag helpen?', thanks: 'Graag gedaan! Kan ik je nog ergens anders mee helpen?' },
+  ja: { greeting: 'こんにちは！今日はどのようなご用件でしょうか？', thanks: 'どういたしまして！ほかにお手伝いできることはありますか？' },
+  ko: { greeting: '안녕하세요! 무엇을 도와드릴까요?', thanks: '천만에요! 더 도와드릴 일이 있을까요?' },
+  'zh-Hans': { greeting: '你好！有什么可以帮你的吗？', thanks: '不客气！还有什么可以帮你的吗？' },
+  'zh-Hant': { greeting: '你好！有什麼可以幫你的嗎？', thanks: '不客氣！還有什麼可以幫你的嗎？' },
+};
+
+/** Lower case, accents and punctuation gone, spaces single, and a stretched "hiii" or "heyyy" brought back to "hi", "hey". */
+function normalise(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(\p{Script=Latin})\1{2,}/gu, '$1');
+}
+
+const LANGUAGES = Object.keys(SMALL_TALK) as Language[];
+// NFKD splits Korean syllables and Japanese voiced kana, so the lists are compared after the same treatment.
+const NORMALISED = LANGUAGES.map((language) => ({
+  language,
+  greeting: new Set(SMALL_TALK[language].greeting.map(normalise)),
+  thanks: new Set(SMALL_TALK[language].thanks.map(normalise)),
+}));
+
+/**
+ * The fixed reply to a message that is only small talk, or null for anything else, including a greeting with a
+ * question after it. The visitor's language decides between languages that share the words, then the words' own.
+ */
+export function smallTalkReply(text: string, visitorLanguage?: string | null): string | null {
+  const said = normalise(text);
+  if (said.length === 0 || said.length > 40) return null;
+  const found: { language: Language; kind: SmallTalk }[] = [];
+  for (const entry of NORMALISED) {
+    if (entry.greeting.has(said)) found.push({ language: entry.language, kind: 'greeting' });
+    else if (entry.thanks.has(said)) found.push({ language: entry.language, kind: 'thanks' });
+  }
+  if (found.length === 0) return null;
+  const wanted = visitorLanguage ? canonicalLanguage(visitorLanguage) : null;
+  const theirs = wanted ? LANGUAGES.find((language) => sameLanguage(language, wanted)) : undefined;
+  const first = found[0]!;
+  const pick =
+    found.find((f) => f.language === theirs) ??
+    // Words every language borrows, such as "hi" or "thanks", are answered in the visitor's language when it is one of ours.
+    (theirs && first.language === 'en' ? { language: theirs, kind: first.kind } : first);
+  return SMALL_TALK_REPLIES[pick.language][pick.kind];
+}
+
 export type ReplyOutcome =
   | { kind: 'answer'; messageId: string; conversationId: string }
   | { kind: 'handover'; reason: AssistantHandoverReason; messageId: string; conversationId: string }
@@ -530,6 +613,9 @@ export async function replyToVisitor(
   if (triesToSteer(c.content)) return handover('unsure');
   if (c.answers >= ASSISTANT_LIMITS.turnsPerConversation) return handover('turns');
   if (c.content.trim().length === 0) return handover('unsure');
+  // Small talk is answered without the model, so it takes nothing from the day's allowance.
+  const small = smallTalkReply(c.content, c.visitorLanguage);
+  if (small) return post({ kind: 'answer', content: small });
   if (!(await takeAssistantAnswer(deps.db, workspaceId, deps.limits.assistantAnswersPerWorkspacePerDay, today()))) return handover('limit');
 
   await onThinking(c.assistantName ?? 'Assistant', c.conversationId).catch(() => undefined);

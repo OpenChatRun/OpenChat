@@ -212,6 +212,18 @@ describe('handing over', () => {
     expect(await fromAssistant(visitor.conversationId)).toHaveLength(1);
   });
 
+  it('not for a greeting, which is answered without the model, and the assistant goes on answering', async () => {
+    const visitor = await visitorAsks('Hello!');
+    await runJobs();
+    const [reply] = await fromAssistant(visitor.conversationId);
+    expect(reply).toMatchObject({ content: 'Hi! How can I help you today?', assistant: { kind: 'answer' } });
+    expect(fake.state.prompts).toEqual([]);
+    expect((await conversation(visitor.conversationId)).assistantState).not.toBe('handed_over');
+    await visitorSays(visitor, 'Can I return an item for a refund? What is the returns policy?');
+    await runJobs();
+    expect((await fromAssistant(visitor.conversationId)).map((m) => m.assistant!.kind)).toEqual(['answer', 'answer']);
+  });
+
   it('when the model is not sure', async () => {
     fake.state.reply = () => 'NO_ANSWER';
     const visitor = await visitorAsks('Can I return an item for a refund?');
