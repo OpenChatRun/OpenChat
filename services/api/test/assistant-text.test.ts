@@ -1,5 +1,5 @@
 /** The assistant's text handling: chunks, answers, robots.txt and HTML. See ADR-0022. */
-import { asksForPerson, chunkText, findPersonalData, parseLearned, triesToSteer, cleanAnswer, checkSourceUrl } from '@openchat/core';
+import { asksForPerson, smallTalkReply, chunkText, findPersonalData, parseLearned, triesToSteer, cleanAnswer, checkSourceUrl } from '@openchat/core';
 import { describe, expect, it } from 'vitest';
 import { decodeEntities, parseHtml, robotsAllows, robotsRules, sameSite, scopeOf } from '../src/assistant/crawl';
 import { generatedText } from '../src/assistant/runtime';
@@ -141,6 +141,38 @@ describe('a visitor giving the model instructions', () => {
   it('is not seen in ordinary questions', () => {
     for (const text of ['Can OpenChat act as a help desk?', 'I forgot my password', 'What are the rules for returns?', 'Can I ignore the email you sent?']) {
       expect(triesToSteer(text), text).toBe(false);
+    }
+  });
+});
+
+describe('small talk', () => {
+  it('answers a greeting or a thank-you on its own, in its language', () => {
+    expect(smallTalkReply('hello')).toBe('Hi! How can I help you today?');
+    expect(smallTalkReply('Hiii!! 👋')).toBe('Hi! How can I help you today?');
+    expect(smallTalkReply('Thank you so much.')).toBe("You're welcome! Is there anything else I can help with?");
+    expect(smallTalkReply('¡Hola!')).toBe('¡Hola! ¿En qué puedo ayudarte hoy?');
+    expect(smallTalkReply('Merci beaucoup')).toBe('Je vous en prie ! Puis-je vous aider pour autre chose ?');
+    expect(smallTalkReply('Danke schön')).toBe('Gern geschehen! Kann ich Ihnen sonst noch helfen?');
+    expect(smallTalkReply('Olá')).toBe('Olá! Como posso ajudar hoje?');
+    expect(smallTalkReply('こんにちは')).toBe('こんにちは！今日はどのようなご用件でしょうか？');
+    expect(smallTalkReply('ありがとうございます')).toBe('どういたしまして！ほかにお手伝いできることはありますか？');
+    expect(smallTalkReply('안녕하세요')).toBe('안녕하세요! 무엇을 도와드릴까요?');
+    expect(smallTalkReply('谢谢')).toBe('不客气！还有什么可以帮你的吗？');
+    expect(smallTalkReply('謝謝')).toBe('不客氣！還有什麼可以幫你的嗎？');
+  });
+
+  it("uses the visitor's language for words languages share", () => {
+    expect(smallTalkReply('hallo', 'nl')).toBe('Hallo! Waarmee kan ik je vandaag helpen?');
+    expect(smallTalkReply('hallo', 'de-AT')).toBe('Hallo! Wie kann ich Ihnen heute helfen?');
+    expect(smallTalkReply('hi', 'fr')).toBe('Bonjour ! Comment puis-je vous aider aujourd’hui ?');
+    expect(smallTalkReply('你好', 'zh-TW')).toBe('你好！有什麼可以幫你的嗎？');
+    expect(smallTalkReply('你好', 'zh-CN')).toBe('你好！有什么可以帮你的吗？');
+    expect(smallTalkReply('hello', 'sv')).toBe('Hi! How can I help you today?');
+  });
+
+  it('leaves anything more to the sources', () => {
+    for (const text of ['Hello, how long does shipping take?', 'hi can I return this', 'Thanks, but where is my order?', 'Good', 'ok', '', 'Hello? Is anyone there? I need help with my order']) {
+      expect(smallTalkReply(text), text).toBeNull();
     }
   });
 });
