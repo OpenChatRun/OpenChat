@@ -35,6 +35,16 @@ export const pt: Messages = {
   passwordChanged: 'Sua senha mudou, e você saiu de todos os seus aparelhos.',
   newPassword: 'Nova senha',
   changePassword: 'Alterar senha',
+  emailMeCode: 'Enviar-me um código',
+  usePasswordInstead: 'Usar uma senha',
+  useCodeInstead: 'Receber um código por e-mail',
+  codeSent: 'Enviamos um código de 6 dígitos para {email}. Ele vale uma vez, por 10 minutos.',
+  signInCode: 'Código',
+  sendNewCode: 'Enviar novo código',
+  newCodeSent: 'Um novo código está a caminho.',
+  differentEmail: 'Usar outro e-mail',
+  continueWithGoogle: 'Continuar com o Google',
+  orDivider: 'ou',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: 'Configure o seu OpenChat',
@@ -244,7 +254,7 @@ export const pt: Messages = {
   manageHint: 'Gerenciar um espaço de trabalho não mostra as conversas dele. Para lê-las, adicione-se na página Pessoas, o que fica no registro de auditoria.',
 
   addSomeone: 'Adicionar alguém',
-  invited: 'Enviamos para {email} um link para criar a senha. Ele vale por sete dias. Agora adicione a pessoa a um espaço de trabalho.',
+  invited: 'Enviamos para {email} como entrar. Agora adicione a pessoa a um espaço de trabalho.',
   installationAdmin: 'Administrador da instalação',
   reactivate: 'Reativar conta',
   removeAdmin: 'Remover papel de administrador',

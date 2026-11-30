@@ -151,12 +151,14 @@ export async function sendNewAccountEmail(
   const tokenHash = await hashOpaqueToken(token);
   await issueAuthToken(deps.db, { tokenHash, userId, purpose: 'password_reset', ttlMs: NEW_ACCOUNT_TTL_MS });
   const link = `${deps.publicBaseUrl.replace(/\/+$/, '')}/reset-password#token=${token}`;
+  const signIn = `${deps.publicBaseUrl.replace(/\/+$/, '')}/`;
+  // Signing in needs no password where the installation sends email (ADR-0025), which it does if this arrives.
   await deps.email.send({
     to: contact.email,
     from: { name: deps.installationName, email: deps.fromEmail },
     subject: `Your ${deps.installationName} account`,
-    text: `An account was created for you. Use this link to choose a password. It expires in seven days.\n\n${link}`,
-    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>An account was created for you. Use this link to choose a password. It expires in seven days.</p><p><a href="${escapeHtml(link)}">Choose your password</a></p>`,
+    text: `An account was created for you. To sign in, open ${signIn} and type this email address: we will email you a code.\n\nIf you would rather use a password, choose one with this link. It expires in seven days.\n\n${link}`,
+    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>An account was created for you. To sign in, open <a href="${escapeHtml(signIn)}">${escapeHtml(signIn)}</a> and type this email address: we will email you a code.</p><p>If you would rather use a password, <a href="${escapeHtml(link)}">choose one with this link</a>. It expires in seven days.</p>`,
     idempotencyKey: `new-account:${tokenHash}`,
   });
 }

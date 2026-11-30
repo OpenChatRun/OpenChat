@@ -238,3 +238,33 @@ export async function confirmEmailVerification(database: Database, tokenHash: st
   ]);
   return consumed?.meta.changes === 1;
 }
+
+// ---------- Sign-in codes (ADR-0025) ----------
+
+/** Tries a code allows before it stops working, and a new one must be asked for. */
+export const LOGIN_CODE_TRIES = 5;
+
+/** Replaces any code the user already had, so only the newest works. */
+export async function storeLoginCode(database: Database, userId: string, codeHash: string, ttlMs: number): Promise<void> {
+  await rawHandle(database)
+    .prepare(
+      `INSERT INTO login_codes (user_id, code_hash, attempts, expires_at) VALUES (?1, ?2, 0, ${DB_NOW_MS} + ?3)
+       ON CONFLICT (user_id) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ${DB_NOW_MS} + ?3`,
+    )
+    .bind(userId, codeHash, ttlMs)
+    .run();
+}
+
+/**
+ * One try at the user's code, in one batch: the try is counted first, then the code is used up only if it matches,
+ * is still in time, and this was within its tries. A right code also proves the address.
+ */
+export async function consumeLoginCode(database: Database, userId: string, codeHash: string): Promise<boolean> {
+  const d1 = rawHandle(database);
+  const [, used] = await d1.batch([
+    d1.prepare(`UPDATE login_codes SET attempts = attempts + 1 WHERE user_id = ?1 AND expires_at > ${DB_NOW_MS}`).bind(userId),
+    d1.prepare(`DELETE FROM login_codes WHERE user_id = ?1 AND code_hash = ?2 AND expires_at > ${DB_NOW_MS} AND attempts <= ?3`).bind(userId, codeHash, LOGIN_CODE_TRIES),
+    d1.prepare(`UPDATE users SET email_verified_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS} WHERE id = ?1 AND email_verified_at IS NULL AND changes() = 1`).bind(userId),
+  ]);
+  return used?.meta.changes === 1;
+}

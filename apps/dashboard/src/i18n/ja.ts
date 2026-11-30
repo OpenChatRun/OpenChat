@@ -35,6 +35,16 @@ export const ja: Messages = {
   passwordChanged: 'パスワードを変更し、すべてのデバイスからサインアウトしました。',
   newPassword: '新しいパスワード',
   changePassword: 'パスワードを変更',
+  emailMeCode: 'コードをメールで受け取る',
+  usePasswordInstead: 'パスワードを使う',
+  useCodeInstead: '代わりにメールでコードを受け取る',
+  codeSent: '{email} に6桁のコードを送信しました。10分間、1回だけ使えます。',
+  signInCode: 'コード',
+  sendNewCode: '新しいコードを送る',
+  newCodeSent: '新しいコードを送信しました。',
+  differentEmail: '別のメールアドレスを使う',
+  continueWithGoogle: 'Googleで続ける',
+  orDivider: 'または',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: 'OpenChat をセットアップ',
@@ -244,7 +254,7 @@ export const ja: Messages = {
   manageHint: 'ワークスペースを管理しても、その会話は表示されません。読むには「ユーザー」ページで自分を追加してください。これは監査ログに記録されます。',
 
   addSomeone: 'ユーザーを追加',
-  invited: '{email} にパスワード設定用のリンクを送信しました。有効期限は 7 日間です。次にワークスペースに追加してください。',
+  invited: '{email} にサインイン方法をメールで送りました。次にワークスペースに追加してください。',
   installationAdmin: 'インストールの管理者',
   reactivate: 'アカウントを再有効化',
   removeAdmin: '管理者の役割を外す',

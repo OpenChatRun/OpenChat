@@ -239,6 +239,13 @@
       "when": 1795593076471,
       "tag": "0033_help_article_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796031339993,
+      "tag": "0034_login_codes",
+      "breakpoints": true
     }
   ]
 }

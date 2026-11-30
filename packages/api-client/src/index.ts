@@ -30,6 +30,7 @@ import type {
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
   loginRoute,
+  loginWithCodeRoute,
   sendMessageRoute,
   AttachmentSchema,
   updateConversationRoute,
@@ -94,6 +95,7 @@ export type Retention = Json200<typeof getRetentionRoute>;
 export type AuditLogPage = Json200<typeof listAuditLogRoute>;
 export type AuditEntry = AuditLogPage['data'][number];
 export type LoginInput = BodyOf<typeof loginRoute>;
+export type CodeLoginInput = BodyOf<typeof loginWithCodeRoute>;
 export type Assistant = Json200<typeof getAssistantRoute>;
 export type TranslationSettings = Json200<typeof getTranslationSettingsRoute>;
 export type MessageTranslation = Json200<typeof translateMessageRoute>;
@@ -204,6 +206,8 @@ export function createClient(options: ClientOptions) {
     getSetup: () => get<{ status: 'ready' | 'needed' | 'unconfigured' }>('/api/v1/setup'),
     completeSetup: (input: { setupCode: string; name: string; ownerName: string; email: string; password: string }) => request<void>('POST', '/api/v1/setup', input),
     login: (input: LoginInput) => request<TokenPair>('POST', '/api/v1/auth/login', input),
+    requestLoginCode: (email: string) => request<void>('POST', '/api/v1/auth/code/request', { email }),
+    loginWithCode: (input: CodeLoginInput) => request<TokenPair>('POST', '/api/v1/auth/code/verify', input),
     logout: () => request<void>('POST', '/api/v1/auth/logout'),
     requestPasswordReset: (email: string) => request<void>('POST', '/api/v1/auth/password-reset/request', { email }),
     confirmPasswordReset: (token: string, password: string) => request<void>('POST', '/api/v1/auth/password-reset/confirm', { token, password }),

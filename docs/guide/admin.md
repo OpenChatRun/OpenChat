@@ -8,7 +8,7 @@ Being an admin lets you change settings, not read conversations. To read a works
 
 **People** is every account on the installation, across all workspaces, and only installation admins see it. **Members**, in each workspace's own sections, is the people in that workspace with their roles, and every member sees it. You add someone under People, then give them a role in a workspace; they then appear under that workspace's Members.
 
-**Add someone.** Enter their name and email, then **Add**. OpenChat emails them a link to choose a password, which lasts seven days. Then add them to a workspace, as an agent or a supervisor. Without a workspace they can sign in but see nothing.
+**Add someone.** Enter their name and email, then **Add**. OpenChat emails them how to sign in: with a code by email, or with a password they choose from a link that lasts seven days. Then add them to a workspace, as an agent or a supervisor. Without a workspace they can sign in but see nothing.
 
 This needs email. Without it, run `pnpm oc recover --env <name> --email <address>` on the computer you deploy from, which prints a reset link to pass on yourself.
 

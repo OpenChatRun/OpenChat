@@ -39,6 +39,16 @@ export const en = {
   passwordChanged: 'Your password has changed, and all your devices have been signed out.',
   newPassword: 'New password',
   changePassword: 'Change password',
+  emailMeCode: 'Email me a code',
+  usePasswordInstead: 'Use a password instead',
+  useCodeInstead: 'Email me a code instead',
+  codeSent: 'We sent a 6-digit code to {email}. It works once, for 10 minutes.',
+  signInCode: 'Code',
+  sendNewCode: 'Send a new code',
+  newCodeSent: 'A new code is on its way.',
+  differentEmail: 'Use a different email',
+  continueWithGoogle: 'Continue with Google',
+  orDivider: 'or',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: 'Set up your OpenChat',
@@ -253,7 +263,7 @@ export const en = {
 
   // People
   addSomeone: 'Add someone',
-  invited: 'We emailed {email} a link to choose a password. It lasts seven days. Now add them to a workspace.',
+  invited: 'We emailed {email} how to sign in. Now add them to a workspace.',
   installationAdmin: 'Installation admin',
   reactivate: 'Reactivate account',
   removeAdmin: 'Remove admin role',

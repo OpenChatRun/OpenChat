@@ -115,6 +115,23 @@ export const authTokens = sqliteTable(
   ],
 );
 
+/**
+ * The sign-in code a person asked for by email (ADR-0025): one at a time, so a new one replaces the last. Stored as a
+ * hash of the user's ID and the code. A code stops working after its fifth wrong try.
+ */
+export const loginCodes = sqliteTable(
+  'login_codes',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: ts('expires_at'),
+  },
+  (t) => [index('login_codes_expiry_idx').on(t.expiresAt)],
+);
+
 // ---------- Workspace, membership ----------
 
 export const workspaces = sqliteTable(
@@ -1264,6 +1281,7 @@ export const TABLES_WITHOUT_WORKSPACE = [
   'users',
   'auth_sessions',
   'auth_tokens',
+  'login_codes',
   'workspaces',
   'job_receipts',
   'failed_jobs',
