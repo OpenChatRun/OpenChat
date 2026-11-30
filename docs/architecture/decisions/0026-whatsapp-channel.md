@@ -1,6 +1,6 @@
 # ADR-0026: WhatsApp as a second channel
 
-**Status:** Proposed, 2026-11-30. The owner chose: a business connects WhatsApp by pasting its own Meta keys
+**Status:** Accepted, 2026-11-30, by the owner. The owner chose: a business connects WhatsApp by pasting its own Meta keys
 first, with a "Connect with Facebook" button later on Cloud; the first version replies within WhatsApp's 24-hour
 window only, and template messages come later; WhatsApp is included in Cloud's free plan.
 
