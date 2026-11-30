@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of release 0.3.0. OpenChat is before 1.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 30 November 2026: release 0.3.0 and what has been merged since. OpenChat is before 1.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -8,7 +8,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 - **No independent security review yet.** Two internal reviews were done ([M1a](architecture/security-review-m1a.md), [M1b](architecture/security-review-m1b.md)). An external one is planned before general release.
 - **The self-hosting guide has been followed only by its author.** Its Cloudflare steps were run from a fresh clone on real Cloudflare, but nobody else has followed it end to end ([M5 exit check](plan/milestones.md#m5-exit-check)).
-- **The legal texts were written without a lawyer.** Orango Labs Ltd adopted them as version 1 on 2026-11-17 ([legal](legal/README.md)).
+- **The legal texts were written without a lawyer.** Orango Labs Ltd adopted them as version 1 on 2026-11-17, and version 2 is in force from 20 November 2026 ([legal](legal/README.md)).
 
 ## The iPhone app and push
 
@@ -25,7 +25,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **All three steps of [ADR-0022](architecture/decisions/0022-ai-assistant.md) are built:** sources, answering visitors, and learning from resolved conversations.
 - **The check for personal data in learned answers uses patterns and names.** It can miss a name spelt differently, or a detail with no pattern, such as a street address. Review before approving, and keep approval on until you trust it.
 - **Learning can ask the model twice** for one conversation changed twice in the same moment; only one answer is kept, but both count towards the daily limit.
-- **The iPhone and Android apps label its messages from their next release.** Until then they show its answers as if a visitor wrote them. The dashboard and widget label them AI.
+- **App versions before 1.0.1 do not label its messages.** They show its answers as if a visitor wrote them. Later versions, the dashboard and the widget label them AI.
 - **A rare missed push.** A visitor's message is not pushed while the assistant answers. If its job fails three times, or the assistant is turned off at that moment, that message gets no push; the conversation still shows in the inbox.
 - **Spotting a request for a person, or an attempt to steer it, uses word lists.** Other phrasings reach the model, which is told to decline.
 - **Its widget text was machine-translated**, and needs a native speaker's review.
@@ -40,7 +40,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The assistant reads at most 40 pieces of an article**, about 40,000 characters, more than an article can hold. A website's articles are brought in 1,000 at a time; more wait for the next change.
 - **The widget's Help tab searches by words, not meaning,** even when the assistant is on.
 - **For a minute or two after an article is edited, the assistant does not answer from it,** while Vectorize takes the new version. Sources behave the same way.
-- **The widget's Help tab lists articles in order, not the most read,** because views are not counted. It appears up to 30 seconds after the first article is published.
+- **The widget's Help tab lists articles in a fixed order, by position and then title, not the most read,** although views are counted. It appears up to 30 seconds after the first article is published.
 - **Only the first conversation records the article.** Still need help? from an article, when the visitor already has a conversation, takes them back to it without noting the article.
 - **Draft with AI can be wrong.** It writes from the material only, but a model can still misread it. Every article is a draft for a person to check.
 - **Draft with AI reads the website from its first allowed origin's home page**, following links, as the assistant does. It does not read a sitemap, and it reads at most 50 pages.
@@ -86,8 +86,15 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Opening hours are one period a day, the same every week.** There is no lunch break, no period past midnight, and no holidays or one-off closed days. They change only what the widget says: notifications, follow-up emails and the AI assistant take no notice of them, and the dashboard and the phone apps do not show whether a website is open. The widget follows them within 30 seconds, and only when it loads or is opened, so one left open across opening time still says the team is away. Only an installation admin sets them, in the dashboard.
 - **A rating is a thumbs up or down, one per conversation.** A new rating replaces the last, including its comment, so a conversation resolved twice keeps only the second answer. Nobody is notified of a rating, a bad one included; it shows on the conversation and in Analytics. It is asked only in the widget, not by email, and the phone apps do not show it. The question is in the widget's languages, machine-translated like the rest.
 - **The visitor's page follows them with a delay**, of up to 3 seconds in the widget and 20 in the dashboard, because no event announces it. Only the current page is kept, and nothing before the visitor's first message. The phone apps do not show it.
-- **Analytics are a first set of numbers.** There are no ratings from visitors, no time to resolve, no filter by website, member or tag, no comparison with the period before, and no export. Days use one clock offset for the whole period, so a clock change inside it moves that day's boundary by an hour. A period with more than 10,000 conversations counts the first 10,000, and says so. The phone apps do not have it.
-- **Saved replies are plain text.** They hold no placeholders such as the visitor's name, no files, and no folders, and each belongs to one workspace. The phone apps show them from their next release.
+- **Analytics are a first set of numbers.** Ratings are counted, but there is no time to resolve, no filter by website, member or tag, no comparison with the period before, and no export. Days use one clock offset for the whole period, so a clock change inside it moves that day's boundary by an hour. A period with more than 10,000 conversations counts the first 10,000, and says so. The phone apps do not have it.
+- **Saved replies are plain text.** They hold no placeholders such as the visitor's name, no files, and no folders, and each belongs to one workspace. The phone apps have them from version 1.1.1.
+
+## Signing in
+
+- **"Continue with Google" signs in only to an account that already exists** with the same verified email. It creates no account, so a new member is still invited first ([ADR-0025](architecture/decisions/0025-email-codes-and-google-sign-in.md)).
+- **Each installation needs its own Google client** to offer it, set with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them, the button is not shown.
+- **A code by email needs the installation to send email.** Without an email provider, only Google, where set up, and the password are offered.
+- **The phone apps offer a code and Google from version 1.2.0.** Earlier versions sign in with a password only, so an account without a password cannot use them.
 
 ## Email
 
