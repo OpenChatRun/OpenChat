@@ -113,7 +113,7 @@ page and attributes are widget-only.
 ### Data
 
 - A new table `whatsapp_connections`: the website, the IDs, the encrypted token and secret with their key version, the
-  verify token's hash, the number's display name, and whether it is on.
+  verify token, encrypted too so that it can be shown again, the number's display name, and whether it is on.
 - A new table `whatsapp_identities`, cascading with the contact, so erasure, export and retention reach it.
 - `conversations.channel`, `web` or `whatsapp`, defaulting to `web`, with its CHECK in the migration, as for other
   added columns.
