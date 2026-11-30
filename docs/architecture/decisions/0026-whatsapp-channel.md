@@ -43,13 +43,14 @@ the Tech Provider.
 
 ## Decision
 
-WhatsApp is a channel of a **website**. A supervisor connects one WhatsApp Business number to one website, and its
-conversations belong to that website. They then get that website's AI assistant, translation, saved replies and
+WhatsApp is a channel of a **website**. Whoever manages websites connects one WhatsApp Business number to one
+website: an installation admin ([ADR-0016](0016-installation-admin-replaces-workspace-managers.md)), or on Cloud the
+organisation's admin. Its conversations belong to that website. They then get that website's AI assistant, translation, saved replies and
 opening hours without new settings. The inbox shows every conversation in one list, each marked with its channel.
 
 ### Connecting
 
-1. **Keys first.** On the website's new WhatsApp tab, a supervisor pastes the phone number ID, the WhatsApp Business
+1. **Keys first.** On the website's new WhatsApp tab, they paste the phone number ID, the WhatsApp Business
    Account ID, a permanent access token, and the Meta app's secret. OpenChat checks them by reading the number's
    name from the Graph API, then shows the webhook address and a verify token to paste into the Meta app. The guide
    walks through Meta's side step by step. This works on every installation, Cloud included, and needs nothing from
@@ -123,7 +124,8 @@ All migrations are expand only.
 ### What it costs and who is responsible
 
 The business pays Meta for its messages, on its own account. OpenChat neither charges for nor marks up WhatsApp
-messages. WhatsApp is included in Cloud's free plan, within its existing limits.
+messages. WhatsApp is included in Cloud's free plan, within its existing limits: a new WhatsApp conversation counts
+towards the monthly allowance as a new widget conversation does, which needs a change to Cloud in step 2.
 
 For personal data, the business chooses to use WhatsApp and is in a contract with Meta for it. OpenChat processes
 the messages as it processes the widget's. Meta is not a subprocessor of Orango Labs for Cloud, since we do not send
