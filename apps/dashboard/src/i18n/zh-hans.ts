@@ -44,6 +44,8 @@ export const zhHans: Messages = {
   newCodeSent: '新的验证码已发送。',
   differentEmail: '使用其他邮箱',
   continueWithGoogle: '使用 Google 继续',
+  googleNoAccount: '这里没有使用该 Google 地址的账户。请让管理员添加你，或用其他方式登录。',
+  googleFailed: 'Google 登录未成功。请重试，或用其他方式登录。',
   orDivider: '或',
 
   // First-time setup, after the Deploy to Cloudflare button

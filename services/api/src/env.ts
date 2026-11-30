@@ -47,6 +47,12 @@ export interface Env {
   JOBS_QUEUE: Queue;
   /** Worker secret, with its pair. Without both, no website can require Turnstile. */
   TURNSTILE_SECRET_KEY?: string;
+  /** Continue with Google (ADR-0025): the operator's own Google OAuth client. Both, or Google is not offered. */
+  GOOGLE_CLIENT_ID?: string;
+  /** Worker secret. */
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Comma-separated URL schemes the phone apps return to after Google. Default `openchat`. */
+  APP_URL_SCHEMES?: string;
   TURNSTILE_SITE_KEY?: string;
   /** 'off' stops the widget reporting which page a visitor is on, and stores none. Anything else, or nothing: on. */
   VISITOR_PAGE?: string;

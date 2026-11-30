@@ -60,6 +60,7 @@ export interface DeployOptions {
   analytics?: boolean;
   emailFrom?: string | undefined;
   turnstileSiteKey?: string | undefined;
+  googleClientId?: string | undefined;
   cloudflareEmail?: boolean;
   limitFlag?: (name: string) => string | undefined;
   relayUrl?: string | undefined;
@@ -444,6 +445,9 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       await setSecrets(state, options.emailFrom);
       if (Boolean(process.env.TURNSTILE_SECRET_KEY) !== Boolean(options.turnstileSiteKey)) throw new Error('TURNSTILE_SECRET_KEY and --turnstile-site-key go together');
       if (options.turnstileSiteKey) putSecrets(state, { TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY!, TURNSTILE_SITE_KEY: options.turnstileSiteKey });
+      // Continue with Google (ADR-0025). Secrets, like Turnstile's, so that later deploys keep them.
+      if (Boolean(process.env.GOOGLE_CLIENT_SECRET) !== Boolean(options.googleClientId)) throw new Error('GOOGLE_CLIENT_SECRET and --google-client-id go together');
+      if (options.googleClientId) putSecrets(state, { GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!, GOOGLE_CLIENT_ID: options.googleClientId });
       const ownerLink = await initialize(state, options);
       await verify(state);
       state.version = release;

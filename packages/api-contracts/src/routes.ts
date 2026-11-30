@@ -222,6 +222,50 @@ export const loginWithCodeRoute = createRoute({
   responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },
 });
 
+export const googleStartRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/auth/google/start',
+  tags: ['auth'],
+  operationId: 'startGoogleSignIn',
+  summary: 'Open in a browser to continue with Google. The phone app passes its return address and its own PKCE challenge',
+  security: [],
+  request: {
+    query: z.object({
+      client: z.enum(['dashboard', 'mobile']),
+      app_redirect: z.string().max(200).optional().openapi({ description: 'For client=mobile: an address with one of the installation\'s app schemes, such as openchat://auth/google' }),
+      app_challenge: z.string().regex(/^[\w-]{43}$/).optional().openapi({ description: 'For client=mobile: base64url SHA-256 of the app\'s verifier' }),
+    }),
+  },
+  responses: { 302: { description: 'To Google' }, default: problemResponse },
+});
+
+export const googleCallbackRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/auth/google/callback',
+  tags: ['auth'],
+  operationId: 'googleSignInCallback',
+  summary: 'Where Google returns. The dashboard is signed in and sent to /; the phone app gets ?code=, or ?error= on failure',
+  security: [],
+  request: { query: z.object({ code: z.string().max(2048).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
+  responses: { 302: { description: 'To the dashboard or the app' } },
+});
+
+export const googleExchangeRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/auth/google/exchange',
+  tags: ['auth'],
+  operationId: 'exchangeGoogleCode',
+  summary: 'For the phone app: trade the code from its return address, with its PKCE verifier, for tokens. A code works once, for 60 seconds',
+  security: [],
+  request: {
+    body: {
+      required: true,
+      ...json(z.strictObject({ code: z.string().min(1).max(200), verifier: z.string().min(43).max(128), clientLabel: z.string().max(100).optional() })),
+    },
+  },
+  responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },
+});
+
 export const requestPasswordResetRoute = createRoute({
   method: 'post',
   path: '/api/v1/auth/password-reset/request',

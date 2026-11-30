@@ -48,6 +48,8 @@ export const en = {
   newCodeSent: 'A new code is on its way.',
   differentEmail: 'Use a different email',
   continueWithGoogle: 'Continue with Google',
+  googleNoAccount: 'No account here uses that Google address. Ask an admin to add you, or sign in another way.',
+  googleFailed: 'Google sign-in did not work. Try again, or sign in another way.',
   orDivider: 'or',
 
   // First-time setup, after the Deploy to Cloudflare button

@@ -21,10 +21,10 @@ const REFRESH_COOKIE = 'oc_refresh';
 const COOKIE_PATH = '/api/v1/auth';
 const DASHBOARD_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
-const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'unknown';
+export const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'unknown';
 
 /** The dashboard keeps its refresh token in a cookie that scripts cannot read. Mobile holds it directly. */
-function tokenResponse(c: Context<AppEnv>, tokens: IssuedTokens) {
+export function tokenResponse(c: Context<AppEnv>, tokens: IssuedTokens) {
   const { accessToken, accessTokenExpiresAt, refreshToken, clientType } = tokens;
   if (clientType === 'mobile') return { accessToken, accessTokenExpiresAt, refreshToken };
   setCookie(c, REFRESH_COOKIE, refreshToken, { httpOnly: true, secure: true, sameSite: 'Strict', path: COOKIE_PATH, maxAge: DASHBOARD_COOKIE_MAX_AGE });

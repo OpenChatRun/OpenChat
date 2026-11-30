@@ -44,6 +44,8 @@ export const ko: Messages = {
   newCodeSent: '새 코드를 보냈습니다.',
   differentEmail: '다른 이메일 사용',
   continueWithGoogle: 'Google로 계속하기',
+  googleNoAccount: '이 Google 주소를 사용하는 계정이 없습니다. 관리자에게 추가를 요청하거나 다른 방법으로 로그인하세요.',
+  googleFailed: 'Google 로그인에 실패했습니다. 다시 시도하거나 다른 방법으로 로그인하세요.',
   orDivider: '또는',
 
   // First-time setup, after the Deploy to Cloudflare button

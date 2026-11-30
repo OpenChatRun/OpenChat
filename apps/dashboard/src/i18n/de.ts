@@ -44,6 +44,8 @@ export const de: Messages = {
   newCodeSent: 'Ein neuer Code ist unterwegs.',
   differentEmail: 'Andere E-Mail-Adresse verwenden',
   continueWithGoogle: 'Weiter mit Google',
+  googleNoAccount: 'Kein Konto hier verwendet diese Google-Adresse. Bitten Sie eine Admin-Person, Sie hinzuzufügen, oder melden Sie sich anders an.',
+  googleFailed: 'Die Anmeldung mit Google hat nicht funktioniert. Versuchen Sie es erneut oder melden Sie sich anders an.',
   orDivider: 'oder',
 
   // First-time setup, after the Deploy to Cloudflare button
