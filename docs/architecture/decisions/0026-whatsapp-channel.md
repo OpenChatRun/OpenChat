@@ -2,7 +2,7 @@
 
 **Status:** Proposed, 2026-11-30. The owner chose: a business connects WhatsApp by pasting its own Meta keys
 first, with a "Connect with Facebook" button later on Cloud; the first version replies within WhatsApp's 24-hour
-window only, and template messages come later.
+window only, and template messages come later; WhatsApp is included in Cloud's free plan.
 
 ## Context
 
@@ -123,7 +123,7 @@ All migrations are expand only.
 ### What it costs and who is responsible
 
 The business pays Meta for its messages, on its own account. OpenChat neither charges for nor marks up WhatsApp
-messages. Whether WhatsApp is on Cloud's free plan is the owner's decision when it ships.
+messages. WhatsApp is included in Cloud's free plan, within its existing limits.
 
 For personal data, the business chooses to use WhatsApp and is in a contract with Meta for it. OpenChat processes
 the messages as it processes the widget's. Meta is not a subprocessor of Orango Labs for Cloud, since we do not send
