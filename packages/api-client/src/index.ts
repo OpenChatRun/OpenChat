@@ -276,6 +276,8 @@ export function createClient(options: ClientOptions) {
     downloadAttachment: async (url: string): Promise<Blob> => (await checked('GET', url)).blob(),
     downloadAttachmentBytes: async (url: string): Promise<ArrayBuffer> => (await checked('GET', url)).arrayBuffer(),
     sendMessage: (workspaceId: string, id: string, input: MessageInput) => request<Message>('POST', `${conversation(workspaceId, id)}/messages`, input),
+    /** Sends a failed WhatsApp reply again (ADR-0026). */
+    retryWhatsAppMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/whatsapp-retry`),
     markConversationRead: (workspaceId: string, id: string, seq: number) => request<void>('POST', `${conversation(workspaceId, id)}/read`, { deliveredSeq: seq, readSeq: seq }),
     getContact: (workspaceId: string, id: string) => get<Contact>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
     updateContact: (workspaceId: string, id: string, input: ContactUpdate) => request<Contact>('PATCH', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`, input),

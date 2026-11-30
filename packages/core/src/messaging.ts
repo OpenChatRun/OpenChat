@@ -3,12 +3,17 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext } from '@openchat/database';
+import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
 import { requireCapability } from './workspaces';
+
+/** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
+export const whatsappWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + WHATSAPP_WINDOW_MS;
+export const whatsappWindowClosed = () =>
+  new AppError(409, 'whatsapp_window_closed', 'More than 24 hours have passed since the customer last wrote on WhatsApp, so Meta allows no reply until they write again. Add an internal note instead');
 
 const invalidCursor = () => new AppError(400, 'invalid_cursor', 'This cursor is not valid for these filters');
 
@@ -41,6 +46,7 @@ const toConversation = (row: ConversationRow) => ({
   visitorPage: row.visitorPageUrl === null || row.visitorPageAt === null ? null : { url: row.visitorPageUrl, at: toIso(row.visitorPageAt) },
   rating: toRating(row),
   channel: row.channel,
+  ...(row.channel === 'whatsapp' ? { whatsappWindowEndsAt: row.whatsappLastCustomerMessageAt === null ? null : toIso(row.whatsappLastCustomerMessageAt + WHATSAPP_WINDOW_MS) } : {}),
 });
 
 const invalidAttachments = () => new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
@@ -65,14 +71,30 @@ export const toMessage = (row: StoredMessage) => ({
 });
 
 /** Only the fields the API names: the stored metadata also holds Meta's media ID, which stays on the server. */
-function whatsappState(json: string | null): { whatsapp?: { media?: 'pending' | 'failed'; unsupported?: string } } {
+type WhatsAppState = {
+  media?: 'pending' | 'failed';
+  unsupported?: string;
+  delivery?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+  error?: { reason: 'window_closed' | 'not_connected' | 'unavailable' | 'meta'; code?: number };
+};
+const DELIVERIES = ['sending', 'sent', 'delivered', 'read', 'failed'] as const;
+const SEND_ERRORS = ['window_closed', 'not_connected', 'unavailable', 'meta'] as const;
+
+function whatsappState(json: string | null): { whatsapp?: WhatsAppState } {
   if (!json) return {};
-  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: string };
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: string; delivery?: string; error?: { reason?: string; code?: unknown } | null };
   const status = state.media?.status;
-  const whatsapp: { media?: 'pending' | 'failed'; unsupported?: string } = {};
+  const whatsapp: WhatsAppState = {};
   if (status === 'pending' || status === 'failed') whatsapp.media = status;
   if (typeof state.unsupported === 'string') whatsapp.unsupported = state.unsupported;
-  return whatsapp.media || whatsapp.unsupported ? { whatsapp } : {};
+  const delivery = DELIVERIES.find((d) => d === state.delivery);
+  if (delivery) whatsapp.delivery = delivery;
+  const reason = SEND_ERRORS.find((r) => r === state.error?.reason);
+  if (delivery === 'failed') {
+    whatsapp.error = { reason: reason ?? 'unavailable' };
+    if (typeof state.error?.code === 'number' && Number.isInteger(state.error.code)) whatsapp.error.code = state.error.code;
+  }
+  return Object.keys(whatsapp).length > 0 ? { whatsapp } : {};
 }
 
 const SYNC = 'sync';
@@ -203,8 +225,8 @@ export async function sendMessage(
     }
     const conversation = await repos.conversations.get(conversationId);
     if (!conversation) throw notFound();
-    // A conversation's channel never changes, so reading it first is enough.
-    if (conversation.channel === 'whatsapp') throw new AppError(409, 'whatsapp_reply_unavailable', 'Replies on WhatsApp are not available yet. Add an internal note, or reply in WhatsApp');
+    // Meta refuses a reply after its window. The send job checks again, since time passes before it runs.
+    if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }

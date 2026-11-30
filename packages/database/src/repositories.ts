@@ -9,6 +9,7 @@ import { learnedVectorRemovalSql } from './assistant-learning';
 import { ATTACHMENTS_JSON, messageStatements } from './internal/message-statements';
 import { effectiveRole } from './internal/roles';
 import { TRANSLATIONS_JSON } from './translation-repository';
+import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 
 export interface WorkspaceRow {
   id: string;
@@ -195,6 +196,8 @@ export interface ConversationRow {
   visitorRatedAt: number | null;
   /** Where the customer writes from (ADR-0026). */
   channel: 'web' | 'whatsapp';
+  /** On WhatsApp: when the customer last wrote, which starts Meta's 24-hour window for replies. */
+  whatsappLastCustomerMessageAt: number | null;
   /** A JSON LastMessageRow, or null when the newest message is gone, as retention leaves it. */
   lastMessageJson: string | null;
   /** In a search only: a JSON SearchMatchRow for the newest message with the words, or null when only the contact matched. */
@@ -341,6 +344,7 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.last_message_at AS lastMessageAt, COALESCE(r.read_seq, 0) AS lastReadSeq, c.created_at AS createdAt, c.updated_at AS updatedAt,
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
     c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, c.channel,
+    CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)
@@ -739,6 +743,10 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
        * Pattern 1: idempotent insert. Later statements are guarded by the fresh message ID, which
        * exists only if the insert took effect, so a replay or a wrong workspace changes nothing.
        */
+      byId(conversationId: string, messageId: string): Promise<StoredMessage | null> {
+        return d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.id = ?3`).bind(w, conversationId, messageId).first<StoredMessage>();
+      },
+
       /** A message already sent with this client ID, so that a retry need not be translated again. */
       byClientId(conversationId: string, clientMessageId: string): Promise<StoredMessage | null> {
         return d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.client_message_id = ?3`).bind(w, conversationId, clientMessageId).first<StoredMessage>();

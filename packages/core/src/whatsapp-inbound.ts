@@ -9,6 +9,7 @@
  */
 import type { DataKeys } from '@openchat/auth';
 import {
+  applyWhatsAppStatus,
   attachWhatsAppMedia,
   changeWhatsAppIdentity,
   failWhatsAppMedia,
@@ -43,7 +44,11 @@ export type WhatsAppInbound =
       content: string;
       whatsapp?: { media?: WhatsAppMediaRef; unsupported?: string };
     }
-  | { kind: 'identity_changed'; phoneNumberId: string; from: { userId: string | null; waId: string | null }; to: { userId: string | null; waId: string | null } };
+  | { kind: 'identity_changed'; phoneNumberId: string; from: { userId: string | null; waId: string | null }; to: { userId: string | null; waId: string | null } }
+  /** Meta's news of a part of a reply (step 3), with its error code when it failed. */
+  | { kind: 'status'; phoneNumberId: string; wamid: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errorCode: number | null };
+
+const STATUSES = ['sent', 'delivered', 'read', 'failed'] as const;
 
 type Json = Record<string, unknown>;
 const obj = (value: unknown): Json | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : null);
@@ -116,8 +121,8 @@ function readMessage(message: Json): Pick<Extract<WhatsAppInbound, { kind: 'mess
 }
 
 /**
- * Everything in a webhook body that is for the inbox, in order. Delivery statuses are not read until replies are
- * sent (step 3). Fields are read defensively: anything malformed is skipped, never trusted.
+ * Everything in a webhook body that is for the inbox, in order: messages, identity changes and the statuses of
+ * replies. Fields are read defensively: anything malformed is skipped, never trusted.
  */
 export function readWhatsAppWebhook(body: unknown): WhatsAppInbound[] {
   const out: WhatsAppInbound[] = [];
@@ -127,6 +132,14 @@ export function readWhatsAppWebhook(body: unknown): WhatsAppInbound[] {
       if (obj(change)?.field !== 'messages' || !value) continue;
       const phoneNumberId = digits(obj(value.metadata)?.phone_number_id);
       if (!phoneNumberId) continue;
+      for (const raw of list(value.statuses)) {
+        const item = obj(raw);
+        const wamid = id(item?.id);
+        const status = STATUSES.find((s) => s === item?.status);
+        if (!item || !wamid || !status) continue;
+        const code = obj(list(item.errors)[0])?.code;
+        out.push({ kind: 'status', phoneNumberId, wamid, status, errorCode: typeof code === 'number' && Number.isInteger(code) ? code : null });
+      }
       const contacts = list(value.contacts).map(obj).filter((c): c is Json => c !== null);
       for (const raw of list(value.messages)) {
         const message = obj(raw);
@@ -162,7 +175,7 @@ export function readWhatsAppWebhook(body: unknown): WhatsAppInbound[] {
 }
 
 /** Stores one item for a number. Null for an identity change, which writes no message. */
-export async function storeWhatsAppInbound(db: Database, number: WhatsAppNumberRef, item: WhatsAppInbound): Promise<WhatsAppReceiveResult | null> {
+export async function storeWhatsAppInbound(db: Database, number: WhatsAppNumberRef, item: Exclude<WhatsAppInbound, { kind: 'status' }>): Promise<WhatsAppReceiveResult | null> {
   if (item.kind === 'identity_changed') {
     await changeWhatsAppIdentity(db, number, item.from, item.to);
     return null;
@@ -176,6 +189,8 @@ export interface ReceivedWebhook {
   written: Map<string, string[]>;
   /** Messages whose file is to be fetched, by workspace. A repeat is included: the job does nothing if it is done. */
   media: { workspaceId: string; messageId: string }[];
+  /** Replies whose delivery Meta's statuses changed, for members to hear. */
+  updated: { workspaceId: string; conversationId: string; messageId: string }[];
   /** Messages dropped because the installation refused a new conversation, or no enabled connection has the number. */
   refused: number;
   skipped: number;
@@ -187,7 +202,7 @@ export interface ReceivedWebhook {
  * for that number's connection only if it is on and has the same app secret, so the signature covers it too.
  */
 export async function receiveWhatsAppWebhook(db: Database, keys: DataKeys, connection: WhatsAppConnectionWithSecrets, body: unknown): Promise<ReceivedWebhook> {
-  const result: ReceivedWebhook = { written: new Map(), media: [], refused: 0, skipped: 0 };
+  const result: ReceivedWebhook = { written: new Map(), media: [], updated: [], refused: 0, skipped: 0 };
   const appSecret = await openWhatsAppSecret(keys, connection, 'appSecret');
   const numbers = new Map<string, WhatsAppConnectionWithSecrets | null>([[connection.phoneNumberId, connection]]);
   const numberFor = async (phoneNumberId: string) => {
@@ -201,6 +216,11 @@ export async function receiveWhatsAppWebhook(db: Database, keys: DataKeys, conne
     const target = await numberFor(item.phoneNumberId);
     if (!target) {
       result.skipped += 1;
+      continue;
+    }
+    if (item.kind === 'status') {
+      const changed = await applyWhatsAppStatus(db, target.workspaceId, item.wamid, item.status, item.errorCode);
+      if (changed) result.updated.push({ workspaceId: target.workspaceId, ...changed });
       continue;
     }
     const stored = await storeWhatsAppInbound(db, target, item);

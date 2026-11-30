@@ -36,12 +36,16 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## WhatsApp
 
-- **Steps 1 and 2 of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) are built:** an installation admin can connect a website's number, and customers' messages reach the inbox. Nothing can be sent yet: a reply to a WhatsApp conversation is refused with `whatsapp_reply_unavailable`, and the dashboard allows only internal notes there. The assistant does not answer on WhatsApp until replies can.
-- **The iPhone and Android apps do not know WhatsApp yet** (step 4). They show its conversations, but not the WhatsApp mark, a file still on its way, or what OpenChat cannot show, which appear as empty messages there.
+- **Steps 1 to 3 of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) are built:** an installation admin can connect a website's number, customers' messages reach the inbox, and members and the assistant reply on WhatsApp.
+- **A business cannot write first, or after 24 hours.** Meta allows anything only within 24 hours of the customer's last message; after that only a template message Meta approved, which OpenChat cannot send yet. The composer then allows internal notes only.
+- **A reply could, rarely, reach the customer twice.** Meta's API has no idempotency key: if the job stops between Meta taking a part and OpenChat recording it, the retry sends that part again.
+- **A status Meta sends before OpenChat has recorded the part** is lost, so a reply can show Sent when it was delivered. Later statuses put it right.
+- **Translation on WhatsApp needs the customer's language set by hand** on the conversation, since WhatsApp does not say it. The assistant's handover, unless the team wrote its own, is sent in English.
+- **The iPhone and Android apps do not know WhatsApp yet** (step 4). They show its conversations, but not the WhatsApp mark, a file still on its way, or what OpenChat cannot show, which appear as empty messages there; nor a reply's delivery, Try again, or the closed window, where a reply from the app is refused.
 - **Some of what customers send is not kept:** files of types OpenChat does not store, such as old Word and Excel files, or over 25 MB, and orders and polls. The inbox says so, to be seen in WhatsApp. Edits and deletions made in WhatsApp do not reach OpenChat.
 - **A WhatsApp contact is not joined to a website contact** with the same number, since that number was never proven, and contacts cannot be merged by hand yet.
 - **Setting it up takes about half an hour in Meta's dashboard,** with the business's own Meta app and a system user's token ([guide](guide/admin.md#connecting-whatsapp)). A "Connect with Facebook" button needs Orango Labs to be approved by Meta first.
-- **No real WhatsApp number has been connected yet.** On real Cloudflare, Meta's Graph API was reached and a wrong token was refused as it should be, and the webhook stored signed messages as Meta sends them, but connecting a real number needs a Meta app with a test number.
+- **No real WhatsApp number has been connected yet.** On real Cloudflare, Meta's Graph API was reached and a wrong token was refused as it should be, the webhook stored signed messages and statuses as Meta sends them, and a reply's send job reached Meta's API, but connecting a real number needs a Meta app with a test number.
 - **Its dashboard text was machine-translated**, like the rest.
 
 ## The help centre

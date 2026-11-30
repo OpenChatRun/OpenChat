@@ -1,0 +1,194 @@
+/**
+ * WhatsApp as a channel of a website (ADR-0026), step 3: replies reach the customer. A reply is committed first and
+ * marked `sending`; the `whatsapp.send` job sends it here, part by part, to Meta's Cloud API with the business's token,
+ * addressed to the customer's phone number if there is one, or else their business-scoped user ID. Meta's statuses then
+ * arrive by webhook (whatsapp-inbound.ts).
+ *
+ * Meta has no idempotency key. A part is recorded as soon as Meta takes it, so a retried job sends only what is left,
+ * but a job that dies between Meta's answer and that record sends one part twice. That is rare, and better than none.
+ */
+import type { DataKeys } from '@openchat/auth';
+import {
+  failWhatsAppPart,
+  finishWhatsAppSend,
+  recordWhatsAppSent,
+  repositories,
+  retryWhatsAppSend,
+  whatsappConnectionForWebsite,
+  whatsappReplyToSend,
+  type Database,
+  type WhatsAppReply,
+  type WhatsAppReplyFile,
+  type WorkspaceContext,
+} from '@openchat/database';
+import { AppError, createLogger, notFound } from '@openchat/shared';
+import { requireCapability } from './workspaces';
+import { toMessage, whatsappWindowClosed, whatsappWindowOpen } from './messaging';
+import { GRAPH_API_VERSION, GRAPH_TIMEOUT_MS, openWhatsAppSecret, type Fetcher } from './whatsapp';
+
+/** WhatsApp's limit for a text message. A longer reply goes as several, in order. */
+export const WHATSAPP_TEXT_CHARS = 4096;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** What sending reads files from. R2's get, as much as this needs. */
+export interface ReplyFileStore {
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
+export interface WhatsAppSendDeps {
+  db: Database;
+  keys: DataKeys | null;
+  fetcher: Fetcher;
+  store: ReplyFileStore;
+}
+
+type Part = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
+
+/** The text in pieces WhatsApp takes, split at a line or a space where one is near the end, then the files. */
+export function replyParts(content: string, files: WhatsAppReplyFile[]): Part[] {
+  const parts: Part[] = [];
+  let rest = content.trim();
+  while (rest.length > 0) {
+    let cut = rest.length;
+    if (rest.length > WHATSAPP_TEXT_CHARS) {
+      const window = rest.slice(0, WHATSAPP_TEXT_CHARS);
+      const at = Math.max(window.lastIndexOf('\n'), window.lastIndexOf(' '));
+      cut = at > WHATSAPP_TEXT_CHARS / 2 ? at : WHATSAPP_TEXT_CHARS;
+    }
+    parts.push({ kind: 'text', body: rest.slice(0, cut) });
+    rest = rest.slice(cut).trim();
+  }
+  for (const file of files) parts.push({ kind: 'file', file });
+  return parts;
+}
+
+/** How a file goes: as what WhatsApp shows inline when it takes that type and size, and otherwise as a document. */
+export function mediaKind(file: Pick<WhatsAppReplyFile, 'contentType' | 'size'>): 'image' | 'video' | 'audio' | 'document' {
+  const type = file.contentType.toLowerCase();
+  if ((type === 'image/jpeg' || type === 'image/png') && file.size <= 5 * 1024 * 1024) return 'image';
+  if ((type === 'video/mp4' || type === 'video/3gpp') && file.size <= 16 * 1024 * 1024) return 'video';
+  if (['audio/aac', 'audio/amr', 'audio/mpeg', 'audio/mp4', 'audio/ogg'].includes(type) && file.size <= 16 * 1024 * 1024) return 'audio';
+  return 'document';
+}
+
+/**
+ * Meta's answers that waiting can fix: throttling and its own trouble. Everything else fails the part with Meta's code.
+ * 1, 2: temporary; 4, 80007, 130429: rate limits; 131000: something went wrong; 131016: service unavailable;
+ * 131056: too many messages to one customer at once.
+ */
+const RETRYABLE_CODES = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131056]);
+
+class MetaRefused extends Error {
+  constructor(readonly code: number) {
+    super('Meta refused the message');
+  }
+}
+const tryAgain = () => new AppError(503, 'whatsapp_unavailable', 'Meta could not be reached just now');
+
+async function call(fetcher: Fetcher, token: string, path: string, body: BodyInit, json: boolean, timeoutMs = GRAPH_TIMEOUT_MS): Promise<Record<string, unknown>> {
+  let response: Response;
+  try {
+    response = await fetcher(`https://graph.facebook.com/${GRAPH_API_VERSION}/${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, ...(json ? { 'content-type': 'application/json' } : {}) },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw tryAgain();
+  }
+  const answer = (await response.json().catch(() => ({}))) as Record<string, unknown> & { error?: { code?: unknown } };
+  if (response.ok) return answer;
+  const code = typeof answer.error?.code === 'number' ? answer.error.code : 0;
+  if (response.status === 429 || response.status >= 500 || RETRYABLE_CODES.has(code)) throw tryAgain();
+  throw new MetaRefused(code);
+}
+
+async function sendPart(deps: WhatsAppSendDeps, token: string, phoneNumberId: string, recipient: NonNullable<WhatsAppReply['recipient']>, part: Part): Promise<string> {
+  // A phone number if there is one: Meta prefers `to` when both are given, and a BSUID cannot take every message.
+  const to = recipient.waId ? { to: recipient.waId } : { recipient: recipient.userId };
+  let content: Record<string, unknown>;
+  if (part.kind === 'text') {
+    content = { type: 'text', text: { body: part.body, preview_url: true } };
+  } else {
+    const object = await deps.store.get(part.file.storageKey);
+    if (!object) throw new MetaRefused(-1);
+    const kind = mediaKind(part.file);
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', part.file.contentType);
+    form.append('file', new Blob([await object.arrayBuffer()], { type: part.file.contentType }), part.file.filename);
+    const uploaded = await call(deps.fetcher, token, `${encodeURIComponent(phoneNumberId)}/media`, form, false, UPLOAD_TIMEOUT_MS);
+    if (typeof uploaded.id !== 'string') throw tryAgain();
+    content = { type: kind, [kind]: { id: uploaded.id, ...(kind === 'document' ? { filename: part.file.filename } : {}) } };
+  }
+  const sent = await call(deps.fetcher, token, `${encodeURIComponent(phoneNumberId)}/messages`, JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...to, ...content }), true);
+  const wamid = (sent.messages as { id?: unknown }[] | undefined)?.[0]?.id;
+  if (typeof wamid !== 'string' || wamid.length === 0 || wamid.length > 256) throw tryAgain();
+  return wamid;
+}
+
+export type WhatsAppSendOutcome = { outcome: 'sent' | 'failed'; conversationId: string } | { outcome: 'nothing' };
+
+/**
+ * Sends what is left of a reply. Throws to be retried while Meta is busy or unreachable; the queue's dead-letter
+ * handler then gives up with `unavailable` (giveUpWhatsAppSend). A refusal that will not change fails the part at once.
+ */
+export async function sendWhatsAppReply(deps: WhatsAppSendDeps, workspaceId: string, messageId: string, now = Date.now()): Promise<WhatsAppSendOutcome> {
+  const reply = await whatsappReplyToSend(deps.db, workspaceId, messageId);
+  if (!reply) return { outcome: 'nothing' };
+  const finish = async (): Promise<WhatsAppSendOutcome> => {
+    const delivery = await finishWhatsAppSend(deps.db, workspaceId, messageId);
+    return delivery ? { outcome: delivery === 'failed' ? 'failed' : 'sent', conversationId: reply.conversationId } : { outcome: 'nothing' };
+  };
+  const connection = await whatsappConnectionForWebsite(deps.db, workspaceId, reply.websiteId);
+  if (!connection || !connection.enabled || !deps.keys || !reply.recipient || reply.recipient.phoneNumberId !== connection.phoneNumberId) {
+    await failWhatsAppPart(deps.db, workspaceId, messageId, 'not_connected');
+    return finish();
+  }
+  if (!whatsappWindowOpen(reply.lastCustomerMessageAt, now)) {
+    await failWhatsAppPart(deps.db, workspaceId, messageId, 'window_closed');
+    return finish();
+  }
+  const token = await openWhatsAppSecret(deps.keys, connection, 'accessToken');
+  const parts = replyParts(reply.content, reply.files);
+  for (const [index, part] of parts.entries()) {
+    if (reply.sent.includes(index)) continue;
+    try {
+      const wamid = await sendPart(deps, token, connection.phoneNumberId, reply.recipient, part);
+      // Gone meanwhile, as by erasure: nothing more is sent.
+      if (!(await recordWhatsAppSent(deps.db, workspaceId, messageId, index, wamid))) return { outcome: 'nothing' };
+    } catch (error) {
+      if (!(error instanceof MetaRefused)) throw error;
+      createLogger({ workspaceId }).warn('whatsapp_send_refused', { errorCode: String(error.code) });
+      await failWhatsAppPart(deps.db, workspaceId, messageId, error.code === -1 ? 'unavailable' : `meta:${error.code}`, index);
+      break;
+    }
+  }
+  return finish();
+}
+
+/** The queue gave up on the job: Meta was unreachable for too long. What was not sent fails, and says so. */
+export async function giveUpWhatsAppSend(db: Database, workspaceId: string, messageId: string): Promise<{ conversationId: string } | null> {
+  const reply = await whatsappReplyToSend(db, workspaceId, messageId);
+  if (!reply) return null;
+  await failWhatsAppPart(db, workspaceId, messageId, 'unavailable');
+  return (await finishWhatsAppSend(db, workspaceId, messageId)) ? { conversationId: reply.conversationId } : null;
+}
+
+/** Try again, by a member who may reply. The send job runs from the outbox, after the change is committed. */
+export async function retryWhatsAppMessage(db: Database, ctx: WorkspaceContext, conversationId: string, messageId: string) {
+  requireCapability(ctx, 'conversation.reply');
+  const repos = repositories(db, ctx);
+  const conversation = await repos.conversations.get(conversationId);
+  if (!conversation) throw notFound();
+  if (conversation.channel !== 'whatsapp') throw new AppError(409, 'not_failed', 'This message is not a failed WhatsApp reply');
+  if (!whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
+  if (!(await retryWhatsAppSend(db, ctx.workspaceId, conversationId, messageId))) {
+    if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
+    throw new AppError(409, 'not_failed', 'This message is not a failed WhatsApp reply');
+  }
+  const message = await repos.messages.byId(conversationId, messageId);
+  if (!message) throw notFound();
+  return toMessage(message);
+}
