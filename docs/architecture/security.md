@@ -115,13 +115,17 @@ The iOS app, which is not in this repository, removes metadata, including locati
 | `RELAY_SIGNING_KEY` (Ed25519) | Worker secret | Key ID; relay accepts registered keys |
 | `OPERATOR_TOKEN` | Worker secret, and `.openchat/<name>/operator-token` on the deploying computer | Opens `/health/*` only, which return counts and times, never content or IDs. To rotate, delete `operatorTokenSet` from `state.json` and run `oc deploy` |
 | `SETUP_CODE` | Worker secret, chosen by the person who used the [Deploy to Cloudflare button](../operations/one-click-deploy.md). Absent from an `oc deploy` installation | Lets its holder create the first admin, once, while no installation exists ([ADR-0020](decisions/0020-deploy-button-and-browser-setup.md)). Useless afterwards, so delete it rather than rotate it |
-| `DATA_ENCRYPTION_KEY` | Worker secret | `key_version` per row |
-| Workspace email credentials | D1, AES-GCM encrypted with the key above and bound to `workspace_id` as associated data | Re-encryption job |
+| `DATA_ENCRYPTION_KEY` | Worker secret: JSON `{ active: { version, key }, retired?: [...] }`, each a 32-byte AES key. Made once by `oc deploy` and the Deploy button, only when the Worker has none | Add a new active key with a higher version and keep the old one under `retired`. A row is sealed again with the active key the next time it is saved. Lose every copy and the credentials it sealed must be entered again |
+| WhatsApp access tokens, app secrets and verify tokens ([ADR-0026](decisions/0026-whatsapp-channel.md)) | D1, AES-256-GCM with the key above (`@openchat/auth`'s `seal`), a random IV each time, and the workspace, the connection and the field as associated data, so a value moved to another row does not decrypt. Never returned by the API, never logged | With the key |
 | APNs `.p8` | Relay Worker secret only | Apple key rotation, documented |
 
 Spec §9 calls for Workers Secrets everywhere, but per-workspace credentials are created at runtime through the dashboard, so they cannot be Worker secrets. Encryption at the application layer is the alternative.
 
 CI runs secret scanning. `.dev.vars.example` contains placeholders only, and `.dev.vars` is ignored by Git.
+
+## WhatsApp's webhook
+
+Meta posts WhatsApp messages and statuses to `/api/v1/whatsapp/webhook/{connectionId}`, which has no signed-in user ([ADR-0026](decisions/0026-whatsapp-channel.md)). A request is trusted only after its `X-Hub-Signature-256`, an HMAC-SHA256 of the raw body with the connection's app secret, is checked in constant time, before any JSON is parsed. An unknown or turned-off connection answers 404, a bad signature 403, and a body over 1 MB 413. Meta's subscription check (`GET`, `hub.mode=subscribe`) is answered only when `hub.verify_token` matches, also in constant time, and echoes `hub.challenge` only if it is a number. Each business brings its own Meta app, so each connection has its own address and secret.
 
 ## Web and API
 

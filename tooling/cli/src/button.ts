@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { generateSerializedKey } from '@openchat/auth';
+import { generateDataKey, generateSerializedKey } from '@openchat/auth';
 import { parseTemplate, renderConfig } from './render-config';
 import { releaseVersion } from './releases';
 import { describeFailure, type RunWrangler, wranglerIn } from './wrangler';
@@ -41,9 +41,11 @@ export interface ButtonDeps {
   tempDir?: string;
 }
 
+/** Each made only when the Worker lacks it: a new one would sign everyone out, break push, or lose sealed credentials. */
 const KEYS = [
-  { secret: 'AUTH_SIGNING_KEY', prefix: 'key' },
-  { secret: 'RELAY_SIGNING_KEY', prefix: 'relay' },
+  { secret: 'AUTH_SIGNING_KEY', make: async () => JSON.stringify({ active: await generateSerializedKey(`key-${Date.now().toString(36)}`) }) },
+  { secret: 'RELAY_SIGNING_KEY', make: async () => JSON.stringify({ active: await generateSerializedKey(`relay-${Date.now().toString(36)}`) }) },
+  { secret: 'DATA_ENCRYPTION_KEY', make: async () => JSON.stringify({ active: generateDataKey(1) }) },
 ] as const;
 
 export function createButtonDeployer(root: string, deps: ButtonDeps = {}) {
@@ -120,9 +122,9 @@ export function createButtonDeployer(root: string, deps: ButtonDeps = {}) {
         wrangler(['deploy', '-c', configFile], { ci: true });
       } else {
         // Only ever for a secret the Worker does not have: a new signing key would sign everyone out.
-        log(`Generating ${missing.map((key) => key.secret).join(' and ')}`);
+        log(`Generating ${missing.map((key) => key.secret).join(', ')}`);
         const secrets: Record<string, string> = {};
-        for (const key of missing) secrets[key.secret] = JSON.stringify({ active: await generateSerializedKey(`${key.prefix}-${Date.now().toString(36)}`) });
+        for (const key of missing) secrets[key.secret] = await key.make();
         const dir = mkdtempSync(join(deps.tempDir ?? tmpdir(), 'oc-secrets-'));
         const file = join(dir, 'secrets.json');
         try {

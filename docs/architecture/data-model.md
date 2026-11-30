@@ -40,6 +40,7 @@ Beyond the spec's entities, the schema adds what stated requirements need:
 | `automation_runs` | At most one follow-up per rule and quiet period |
 | `outbox`, `job_receipts`, `failed_jobs` | Reliable dispatch, consumer idempotency, durable failure records |
 | `audit_log` | §18 |
+| `whatsapp_connections` | A WhatsApp Business number connected to a website, one per website, and a number on one website only ([ADR-0026](decisions/0026-whatsapp-channel.md)). The access token, the app secret and the webhook's verify token are sealed with `DATA_ENCRYPTION_KEY` and share `key_version`. Changed only by an installation admin, each change audited as `whatsapp.connected`, `whatsapp.updated` or `whatsapp.disconnected` in [Pattern 2a](#pattern-2a-the-audit-row-as-the-guard). Goes with its website. Migration 0036 |
 
 ### Tables without `workspace_id`
 

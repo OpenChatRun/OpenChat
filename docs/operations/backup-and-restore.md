@@ -8,7 +8,7 @@ How to back up an OpenChat installation's database, and how to restore it. It as
 |---|---|---|
 | Conversations, messages, contacts, accounts, settings, audit log | D1 | Time Travel for 30 days, and `oc backup` for as long as you keep the file |
 | Attachments | R2, `oc-<name>-attachments` | **Neither.** See [attachments](#attachments) |
-| Secrets: signing keys, the operator token, the email provider's key | Worker secrets, which cannot be read back. The operator token is also in `.openchat/<name>/` | Neither. See [restoring elsewhere](#restoring-to-another-account) |
+| Secrets: signing keys, the data encryption key, the operator token, the email provider's key | Worker secrets, which cannot be read back. The operator token is also in `.openchat/<name>/` | Neither. See [restoring elsewhere](#restoring-to-another-account) |
 | Which resources belong to the deployment | `.openchat/<name>/state.json` on the computer that deployed | Back up `.openchat/` yourself. It is small |
 | Live connections, rate limit counters | Durable Objects | Nothing to back up. They rebuild themselves |
 
@@ -115,7 +115,7 @@ To keep copies of attachments too, use R2's S3-compatible API with a tool such a
 
 ### Restoring to another account
 
-Not supported yet. A backup holds the database only, and Worker secrets cannot be read back. A new deployment would have a new signing key, so everyone signs in again, and a new relay signing key, which the relay would refuse until key rotation exists. To prepare, keep `.openchat/<name>/` and your backups somewhere other than the Cloudflare account.
+Not supported yet. A backup holds the database only, and Worker secrets cannot be read back. A new deployment would have a new signing key, so everyone signs in again, a new relay signing key, which the relay would refuse until key rotation exists, and a new `DATA_ENCRYPTION_KEY`, so every WhatsApp number would have to be connected again. To prepare, keep `.openchat/<name>/` and your backups somewhere other than the Cloudflare account.
 
 ## Rehearsal
 

@@ -3,7 +3,7 @@
  * install; an installation admin also adds websites and changes them, here for their own workspace and on the
  * Workspaces page for any workspace.
  */
-import type { Website } from '@openchat/api-client';
+import type { Website, WhatsAppConnection } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -121,12 +121,139 @@ function WidgetPreview({ name, color, welcome }: { name: string; color: string; 
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'details';
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // No clipboard here: the value is in the field to be selected by hand.
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <span className="block text-sm font-medium">{label}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="field min-w-0 flex-1 font-mono text-xs" readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
+        <button type="button" className="button-quiet" onClick={() => void copy()}>{t(copied ? 'websiteCopied' : 'whatsappCopy')}</button>
+      </div>
+      <span className="sr-only" aria-live="polite">{copied ? t('websiteCopied') : ''}</span>
+    </div>
+  );
+}
+
+/**
+ * The website's WhatsApp number (ADR-0026), saved on its own, apart from the website's form. The keys go to the
+ * server, which checks them with Meta, and never come back: a saved key shows as an empty field to replace it.
+ */
+function WhatsAppSettings({ website, workspaceId }: { website: Website; workspaceId: string }) {
+  const client = useQueryClient();
+  const key = ['whatsapp', workspaceId, website.id];
+  const current = useQuery({ queryKey: key, queryFn: () => api.getWhatsApp(workspaceId, website.id) });
+  if (current.isPending) return <p className={quiet}>{t('loading')}</p>;
+  if (current.error) return <Failure error={current.error} />;
+  return <WhatsAppForm key={current.data?.id ?? 'new'} website={website} workspaceId={workspaceId} connection={current.data} onChange={(next) => client.setQueryData(key, next)} />;
+}
+
+function WhatsAppForm({ website, workspaceId, connection, onChange }: { website: Website; workspaceId: string; connection: WhatsAppConnection | null; onChange: (next: WhatsAppConnection | null) => void }) {
+  const [phoneNumberId, setPhoneNumberId] = useState(connection?.phoneNumberId ?? '');
+  const [businessAccountId, setBusinessAccountId] = useState(connection?.businessAccountId ?? '');
+  const [accessToken, setAccessToken] = useState('');
+  const [appSecret, setAppSecret] = useState('');
+  const [enabled, setEnabled] = useState(connection?.enabled ?? true);
+  const save = useMutation({
+    mutationFn: () =>
+      api.saveWhatsApp(workspaceId, website.id, {
+        phoneNumberId: phoneNumberId.trim(),
+        businessAccountId: businessAccountId.trim(),
+        ...(accessToken.trim() ? { accessToken: accessToken.trim() } : {}),
+        ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
+        ...(connection ? { enabled } : {}),
+      }),
+    onSuccess: (next) => {
+      // Saved keys are never shown again, so the fields go back to empty.
+      setAccessToken('');
+      setAppSecret('');
+      onChange(next);
+    },
+  });
+  const remove = useMutation({ mutationFn: () => api.deleteWhatsApp(workspaceId, website.id), onSuccess: () => onChange(null) });
+  const kept = connection ? t('whatsappSecretKept') : undefined;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">{t('whatsappIntro')}</p>
+      <p className="notice">{t('whatsappPreview')}</p>
+      {connection && (
+        <p className="text-sm font-medium" role="status">
+          {t('whatsappConnectedTo', { number: [connection.verifiedName, connection.displayPhoneNumber].filter(Boolean).join(', ') || connection.phoneNumberId })}
+        </p>
+      )}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <p className={quiet}>{t('whatsappKeysHelp')}</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="block text-sm font-medium">
+            {t('whatsappPhoneNumberId')}
+            <input className="field mt-1 font-normal" inputMode="numeric" pattern="\d{1,32}" required value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            {t('whatsappBusinessAccountId')}
+            <input className="field mt-1 font-normal" inputMode="numeric" pattern="\d{1,32}" required value={businessAccountId} onChange={(e) => setBusinessAccountId(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            {t('whatsappAccessToken')}
+            <input className="field mt-1 font-normal" type="password" autoComplete="off" required={!connection} placeholder={kept} value={accessToken} onChange={(e) => setAccessToken(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            {t('whatsappAppSecret')}
+            <input className="field mt-1 font-normal" type="password" autoComplete="off" required={!connection} placeholder={kept} value={appSecret} onChange={(e) => setAppSecret(e.target.value)} />
+          </label>
+        </div>
+        {connection && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {t('whatsappEnabled')}
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="button" disabled={save.isPending}>{t(connection ? 'saveChanges' : 'whatsappConnect')}</button>
+          {save.isPending && <p className={quiet} role="status">{t('whatsappChecking')}</p>}
+          {save.isSuccess && <p className={quiet} role="status">{t('widgetSaved')}</p>}
+          <Failure error={save.error} />
+        </div>
+      </form>
+      {connection && (
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <h4 className="font-medium">{t('whatsappWebhookTitle')}</h4>
+          <p className={quiet}>{t('whatsappWebhookHelp')}</p>
+          <CopyField label={t('whatsappCallbackUrl')} value={connection.webhookUrl} />
+          <CopyField label={t('whatsappVerifyToken')} value={connection.verifyToken} />
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button type="button" className="button-quiet" disabled={remove.isPending} onClick={() => window.confirm(t('whatsappDisconnectConfirm')) && remove.mutate()}>
+              {t('whatsappDisconnect')}
+            </button>
+            <Failure error={remove.error} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'details';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
   { tab: 'chat', label: 'websiteTabChat' },
   { tab: 'hours', label: 'openingHours' },
+  { tab: 'whatsapp', label: 'whatsappTab' },
   { tab: 'details', label: 'websiteTabDetails' },
 ];
 
@@ -261,7 +388,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
           </div>
         )}
-        {tab !== 'install' && (
+        {tab !== 'install' && tab !== 'whatsapp' && (
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <button className="button" disabled={save.isPending}>{t('saveChanges')}</button>
             {save.isSuccess && <p className="text-sm text-slate-600 dark:text-slate-400" role="status">{t('widgetSaved')}</p>}
@@ -269,6 +396,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
           </div>
         )}
       </form>
+      {tab === 'whatsapp' && <WhatsAppSettings website={website} workspaceId={workspaceId} />}
     </section>
   );
 }

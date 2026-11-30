@@ -33,6 +33,10 @@
     {
       "name": "help",
       "description": "The help centre: articles visitors read at /help/<slug> (ADR-0023)."
+    },
+    {
+      "name": "whatsapp",
+      "description": "Meta's webhook for a website's WhatsApp number (ADR-0026). Connecting one is under admin."
     }
   ],
   "servers": [
@@ -3642,6 +3646,63 @@
           "pending",
           "unread"
         ]
+      },
+      "WhatsAppConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "businessAccountId": {
+            "type": "string"
+          },
+          "displayPhoneNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What Meta said of the number when it was last checked."
+          },
+          "verifiedName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "The callback URL to paste into the Meta app's WhatsApp webhook settings."
+          },
+          "verifyToken": {
+            "type": "string",
+            "description": "The verify token to paste with it. It only proves the webhook address to Meta."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "phoneNumberId",
+          "businessAccountId",
+          "displayPhoneNumber",
+          "verifiedName",
+          "enabled",
+          "webhookUrl",
+          "verifyToken",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "A WhatsApp Business number connected to a website. The access token and the app secret are never returned."
       },
       "RelayStatus": {
         "type": "object",
@@ -11071,6 +11132,309 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/whatsapp": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getWhatsApp",
+        "summary": "A website's WhatsApp number. 404 when it has none",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "saveWhatsApp",
+        "summary": "Connect a website's WhatsApp number, or change it",
+        "description": "The keys are checked with Meta, which must answer, before anything is kept. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Meta app is subscribed to the account's webhooks.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneNumberId": {
+                    "type": "string",
+                    "pattern": "^\\d{1,32}$"
+                  },
+                  "businessAccountId": {
+                    "type": "string",
+                    "pattern": "^\\d{1,32}$"
+                  },
+                  "accessToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "appSecret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "phoneNumberId",
+                  "businessAccountId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "deleteWhatsApp",
+        "summary": "Disconnect a website's WhatsApp number. Its keys are deleted",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/whatsapp/webhook/{connectionId}": {
+      "get": {
+        "tags": [
+          "whatsapp"
+        ],
+        "operationId": "verifyWhatsAppWebhook",
+        "summary": "Meta's subscription check for a WhatsApp connection",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.mode",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.verify_token",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.challenge",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The challenge, echoed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The challenge is not a number"
+          },
+          "403": {
+            "description": "Not subscribe, or the wrong verify token"
+          },
+          "404": {
+            "description": "No such connection, or no DATA_ENCRYPTION_KEY"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "whatsapp"
+        ],
+        "operationId": "receiveWhatsAppWebhook",
+        "summary": "Messages and statuses from Meta for a WhatsApp connection",
+        "description": "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-hub-signature-256",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signature does not match"
+          },
+          "404": {
+            "description": "No such connection, or it is turned off"
+          },
+          "413": {
+            "description": "Over 1 MB"
           }
         }
       }

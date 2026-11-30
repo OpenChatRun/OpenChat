@@ -7,6 +7,7 @@
  */
 import { newId } from '@openchat/shared';
 import type { Role } from './context';
+import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { removeMembershipStatements } from './internal/member-statements';
 import { effectiveRole } from './internal/roles';
@@ -78,8 +79,6 @@ const toPerson = (row: RawPerson): PersonRow => ({
   memberships: JSON.parse(row.membershipsJson) as PersonMembership[],
 });
 
-/** Checked at commit, because an admin may lose the role after this request was authorised. */
-const actorIsAdmin = (actor: string) => `EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_installation_admin = 1 AND a.disabled_at IS NULL)`;
 
 const WORKSPACE_COLUMNS = `id, name, slug, created_at AS createdAt`;
 

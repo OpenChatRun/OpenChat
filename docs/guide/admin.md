@@ -35,7 +35,7 @@ Choose a workspace under **Workspace to manage**. Creating one with **Create wor
 
 Each website has its own chat button. Websites are on a workspace's **Websites** tab here, and, for a workspace you belong to, on its own **Websites** page in the side rail, where members who are not admins can copy the code and nothing more. **Add website** with a name and its **allowed origins**: the exact addresses of the sites it may appear on, one per line, such as `https://www.company.com`. No paths and no wildcards. The widget refuses to load anywhere else.
 
-Choose **Settings** beside a website to open it. **Install** has the code to paste into the site, with **Copy code**; **Appearance** the colour, welcome message and language, beside a sketch of the widget; **Chat** what it asks of visitors; **Opening hours**; and **Details** the name and allowed origins. **Save changes** saves every tab at once. See [the website widget](widget.md) for installing, and for these settings:
+Choose **Settings** beside a website to open it. **Install** has the code to paste into the site, with **Copy code**; **Appearance** the colour, welcome message and language, beside a sketch of the widget; **Chat** what it asks of visitors; **Opening hours**; **WhatsApp** the website's WhatsApp number, saved on its own (see below); and **Details** the name and allowed origins. **Save changes** saves every other tab at once. See [the website widget](widget.md) for installing, and for these settings:
 
 | Setting | Choices |
 |---|---|
@@ -51,6 +51,27 @@ Choose **Settings** beside a website to open it. **Install** has the code to pas
 The widget picks up a change within a minute.
 
 **Opening hours.** Without them, the widget says "We are online" whenever a member who is not away has the dashboard or the app open. With them, it does so only inside the hours. Outside them it says the team is away, whoever is connected, and when it is back: "We are back at 9:00 AM" today, or "We are back Monday at 9:00 AM", on the visitor's own clock and in the widget's language. Visitors can still write, messages and notifications arrive as always, and the AI assistant still answers if it is on. To stay open until midnight, set the closing time to 00:00. Each day has one period, and a period cannot run past midnight.
+
+### Connecting WhatsApp
+
+> **Being built.** You can connect a number now, but its messages do not reach the inbox yet. That comes in the next steps of [ADR-0026](../architecture/decisions/0026-whatsapp-channel.md).
+
+A website can have one WhatsApp Business number. Customers who write to it will reach the inbox as that website's conversations, with its assistant, translation and opening hours. OpenChat uses Meta's official WhatsApp Cloud API with the business's own Meta account, so Meta bills the business for its messages directly: since October 2026, replies are charged per message after 1,000 free a month for each number. OpenChat adds nothing.
+
+The installation must have a `DATA_ENCRYPTION_KEY`, which `pnpm oc deploy` and the Deploy to Cloudflare button create. The tab says so if it is missing.
+
+In Meta's dashboard, about half an hour the first time:
+
+1. In [Meta for Developers](https://developers.facebook.com/apps), create an app of the **Business** type, connected to your business portfolio, and add the **WhatsApp** product. Meta gives a free test number to try it with.
+2. Under **WhatsApp**, **API Setup**, note the **Phone number ID** and the **WhatsApp Business Account ID**. To use your own number, add and verify it there.
+3. In [Business settings](https://business.facebook.com/settings), under **Users**, **System users**, add a system user, give it the app and the WhatsApp account, and **Generate new token** for the app, with the permissions `whatsapp_business_messaging` and `whatsapp_business_management`, set never to expire. A token from the API Setup page lasts 24 hours, so do not use it.
+4. Under the app's **App settings**, **Basic**, show and copy the **App secret**.
+
+In OpenChat, open the website's **WhatsApp** tab, paste the four values and choose **Connect**. OpenChat checks them with Meta, which must answer, and keeps nothing if Meta refuses them. It subscribes the app to the WhatsApp account's webhooks too. The access token and the app secret are stored encrypted and never shown again: leave their fields empty to keep them, or paste a new one to replace it.
+
+Then tell Meta where to send messages. The tab shows a **Callback URL** and a **Verify token**. In the Meta app, under **WhatsApp**, **Configuration**, choose **Edit** beside the webhook, paste both, choose **Verify and save**, and **Subscribe** to the `messages` field.
+
+A number can be connected to one website at a time. **Receive messages from this number** turns it off without forgetting the keys. **Disconnect** deletes the keys. Each change is in the audit log.
 
 ### Retention
 

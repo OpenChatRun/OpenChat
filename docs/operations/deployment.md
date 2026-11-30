@@ -108,6 +108,7 @@ Delivered in basic form in Milestone 1, and polished in Milestone 5. Each step i
 | 9 | Initialise | `wrangler d1 execute`: creates the installation, first owner, and workspace, guarded so a repeat adds nothing. The owner has no password until they use the printed link | 8 |
 | 10 | Relay signing key | If a relay was given: generated once, as the secret `RELAY_SIGNING_KEY`. The Worker registers itself when the first device asks for a grant, not during the deploy | |
 | 10a | Operator token | Generated once, as the secret `OPERATOR_TOKEN`, with the only copy in `.openchat/<name>/operator-token`, readable only by you. Opens the [health checks](monitoring.md). A deployment from before it existed gets one on its next `oc deploy` | |
+| 10b | Data encryption key | Generated once, as the secret `DATA_ENCRYPTION_KEY`, only if the Worker has none: it asks Wrangler first, whatever `state.json` says, because a new key would lose every credential sealed with the old one. No copy is kept on your computer. A deployment from before it existed gets one on its next `oc deploy`. The Deploy button does the same | |
 | 11 | Verify | Health, discovery, and a login probe that proves the signing key loads. A synthetic visitor message *(M1b)* | 9 |
 | 12 | Print | Dashboard URL and the owner's link. Widget snippet and restore command *(M5)* | 10 |
 

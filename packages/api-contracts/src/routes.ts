@@ -89,8 +89,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 1: `q` on listConversations, and `lastMessage` and `visitorReadSeq` on a conversation.
  * - 2: `away` on a member with updateMyMembership, and getInboxSummary.
  * - 3: saved replies.
+ * - 4: `auth.methods` in discovery, sign-in codes and Google (ADR-0025).
+ * - 5: WhatsApp connections on websites (ADR-0026).
  */
-export const API_MINOR_VERSION = 4;
+export const API_MINOR_VERSION = 5;
 
 // ---------- Authentication ----------
 
@@ -1702,6 +1704,104 @@ export const updateWebsiteRoute = createRoute({
     body: { required: true, ...json(z.strictObject({ name: SafeName.optional(), allowedOrigins: websiteFields.allowedOrigins.optional(), settings: websiteFields.settings })) },
   },
   responses: { 200: { description: 'Updated', ...json(WebsiteSchema) }, default: problemResponse },
+});
+
+// ---------- WhatsApp (ADR-0026) ----------
+
+export const WhatsAppConnectionSchema = z
+  .object({
+    id: z.string(),
+    phoneNumberId: z.string(),
+    businessAccountId: z.string(),
+    displayPhoneNumber: z.string().nullable().openapi({ description: 'What Meta said of the number when it was last checked.' }),
+    verifiedName: z.string().nullable(),
+    enabled: z.boolean(),
+    webhookUrl: z.string().openapi({ description: "The callback URL to paste into the Meta app's WhatsApp webhook settings." }),
+    verifyToken: z.string().openapi({ description: 'The verify token to paste with it. It only proves the webhook address to Meta.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('WhatsAppConnection', { description: 'A WhatsApp Business number connected to a website. The access token and the app secret are never returned.' });
+
+const GraphId = z.string().trim().regex(/^\d{1,32}$/);
+const MetaSecret = z.string().trim().min(1).max(1024);
+
+export const getWhatsAppRoute = createRoute({
+  ...adminRoute,
+  method: 'get',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/whatsapp',
+  operationId: 'getWhatsApp',
+  summary: "A website's WhatsApp number. 404 when it has none",
+  request: { params: websiteParams },
+  responses: { 200: { description: 'Connected', ...json(WhatsAppConnectionSchema) }, default: problemResponse },
+});
+
+export const saveWhatsAppRoute = createRoute({
+  ...adminRoute,
+  method: 'put',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/whatsapp',
+  operationId: 'saveWhatsApp',
+  summary: "Connect a website's WhatsApp number, or change it",
+  description:
+    'The keys are checked with Meta, which must answer, before anything is kept. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Meta app is subscribed to the account\'s webhooks.',
+  request: {
+    params: websiteParams,
+    body: {
+      required: true,
+      ...json(z.strictObject({ phoneNumberId: GraphId, businessAccountId: GraphId, accessToken: MetaSecret.optional(), appSecret: MetaSecret.optional(), enabled: z.boolean().optional() })),
+    },
+  },
+  responses: { 200: { description: 'Saved', ...json(WhatsAppConnectionSchema) }, default: problemResponse },
+});
+
+export const deleteWhatsAppRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/whatsapp',
+  operationId: 'deleteWhatsApp',
+  summary: "Disconnect a website's WhatsApp number. Its keys are deleted",
+  request: { params: websiteParams },
+  responses: { 204: { description: 'Disconnected' }, default: problemResponse },
+});
+
+/**
+ * Meta's webhook for a WhatsApp connection. Public: Meta signs each POST with the connection's app secret
+ * (`X-Hub-Signature-256`), which is checked over the raw body before it is read. Not for other clients.
+ */
+export const verifyWhatsAppWebhookRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/whatsapp/webhook/{connectionId}',
+  tags: ['whatsapp'],
+  operationId: 'verifyWhatsAppWebhook',
+  summary: "Meta's subscription check for a WhatsApp connection",
+  security: [],
+  request: {
+    params: z.object({ connectionId: z.string() }),
+    query: z.object({ 'hub.mode': z.string().optional(), 'hub.verify_token': z.string().optional(), 'hub.challenge': z.string().optional() }),
+  },
+  responses: {
+    200: { description: 'The challenge, echoed', content: { 'text/plain': { schema: z.string() } } },
+    400: { description: 'The challenge is not a number' },
+    403: { description: 'Not subscribe, or the wrong verify token' },
+    404: { description: 'No such connection, or no DATA_ENCRYPTION_KEY' },
+  },
+});
+
+export const receiveWhatsAppWebhookRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/whatsapp/webhook/{connectionId}',
+  tags: ['whatsapp'],
+  operationId: 'receiveWhatsAppWebhook',
+  summary: "Messages and statuses from Meta for a WhatsApp connection",
+  description: "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
+  security: [],
+  request: { params: z.object({ connectionId: z.string() }), headers: z.object({ 'x-hub-signature-256': z.string().optional() }) },
+  responses: {
+    200: { description: 'Accepted', content: { 'text/plain': { schema: z.string() } } },
+    403: { description: 'The signature does not match' },
+    404: { description: 'No such connection, or it is turned off' },
+    413: { description: 'Over 1 MB' },
+  },
 });
 
 export const RelayStatusSchema = z

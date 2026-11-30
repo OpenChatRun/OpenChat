@@ -34,6 +34,13 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Changes take up to a minute to show**, because Vectorize applies writes in the background.
 - **Its dashboard text was machine-translated**, like the rest.
 
+## WhatsApp
+
+- **Only step 1 of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) is built:** an installation admin can connect a website's number, and OpenChat checks Meta's webhook requests. Messages do not reach the inbox yet, and nothing can be sent.
+- **Setting it up takes about half an hour in Meta's dashboard,** with the business's own Meta app and a system user's token ([guide](guide/admin.md#connecting-whatsapp)). A "Connect with Facebook" button needs Orango Labs to be approved by Meta first.
+- **No real WhatsApp number has been connected yet.** On real Cloudflare, Meta's Graph API was reached and a wrong token was refused as it should be, and the webhook's challenge and signature checks passed, but connecting a real number needs a Meta app with a test number.
+- **Its dashboard text was machine-translated**, like the rest.
+
 ## The help centre
 
 - **All 4 steps of [ADR-0023](architecture/decisions/0023-help-centre.md) are built:** articles, collections, images, the public pages with search, Draft with AI, the widget's Help tab, and the AI assistant answering from published articles.
