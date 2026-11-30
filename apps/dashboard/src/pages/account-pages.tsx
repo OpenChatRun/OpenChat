@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, errorMessage, session } from '../app-context';
 import { SoftwareFooter } from '../software-footer';
 import { t } from '../i18n';
@@ -68,26 +68,107 @@ function useSubmit() {
   return { busy, error, run };
 }
 
+type Methods = { password: boolean; emailCode: boolean; google: boolean };
+
+/**
+ * Email, then a code by email, which is the default where the installation sends email (ADR-0025). A password is
+ * behind "Use a password instead", and Google is a button, where the installation offers it.
+ */
 export function SignInPage() {
+  const [methods, setMethods] = useState<Methods | null>(null);
+  const [mode, setMode] = useState<'code' | 'password'>('code');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const { busy, error, run } = useSubmit();
+
+  useEffect(() => {
+    api.getDiscovery().then(
+      (discovery) => setMethods(discovery.auth.methods ?? { password: true, emailCode: false, google: false }),
+      () => setMethods({ password: true, emailCode: false, google: false }),
+    );
+  }, []);
+  const byCode = mode === 'code' && methods?.emailCode === true;
+  const signedIn = (tokens: { accessToken: string; accessTokenExpiresAt: string }) => session.signedIn(tokens.accessToken, tokens.accessTokenExpiresAt);
+  const sendCode = async () => {
+    await api.requestLoginCode(email);
+    setSentTo(email);
+    setCode('');
+  };
+
+  if (!methods) return <Frame title={t('signInTitle')}><p className="text-sm text-slate-600 dark:text-slate-400">{t('loading')}</p></Frame>;
   return (
     <Frame title={t('signInTitle')}>
-      <form
-        className="space-y-4"
-        onSubmit={run(async () => {
-          const tokens = await api.login({ email, password, clientType: 'dashboard', clientLabel: 'Dashboard' });
-          session.signedIn(tokens.accessToken, tokens.accessTokenExpiresAt);
-        })}
-      >
-        <Field label={t('email')} type="email" value={email} onChange={setEmail} autoComplete="username" />
-        <Field label={t('password')} type="password" value={password} onChange={setPassword} autoComplete="current-password" maxLength={1024} />
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="button w-full" disabled={busy}>{t('signIn')}</button>
-      </form>
-      <a className="block text-sm link" href="/forgot-password">{t('forgotPassword')}</a>
+      {methods.google && (
+        <>
+          <a className="button-quiet flex w-full items-center justify-center gap-2" href="/api/v1/auth/google/start?client=dashboard">
+            <GoogleMark />
+            {t('continueWithGoogle')}
+          </a>
+          <p className="text-center text-xs text-slate-500">{t('orDivider')}</p>
+        </>
+      )}
+      {byCode && sentTo === null && (
+        <form className="space-y-4" onSubmit={run(sendCode)}>
+          <Field label={t('email')} type="email" value={email} onChange={setEmail} autoComplete="username" />
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="button w-full" disabled={busy}>{t('emailMeCode')}</button>
+        </form>
+      )}
+      {byCode && sentTo !== null && (
+        <form className="space-y-4" onSubmit={run(async () => signedIn(await api.loginWithCode({ email: sentTo, code, clientType: 'dashboard', clientLabel: 'Dashboard' })))}>
+          <p className="text-sm" role="status">{t('codeSent', { email: sentTo })}</p>
+          <label className="block text-sm font-medium">
+            {t('signInCode')}
+            <input
+              className="field mt-1 font-normal tracking-widest"
+              value={code}
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoFocus
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+            />
+          </label>
+          {error && <p className="error" role="alert">{error}</p>}
+          {notice && <p className="text-sm" role="status">{notice}</p>}
+          <button className="button w-full" disabled={busy}>{t('signIn')}</button>
+          <div className="flex justify-between text-sm">
+            <button type="button" className="link" disabled={busy} onClick={run(async () => { await sendCode(); setNotice(t('newCodeSent')); })}>{t('sendNewCode')}</button>
+            <button type="button" className="link" onClick={() => { setSentTo(null); setNotice(null); }}>{t('differentEmail')}</button>
+          </div>
+        </form>
+      )}
+      {!byCode && (
+        <form className="space-y-4" onSubmit={run(async () => signedIn(await api.login({ email, password, clientType: 'dashboard', clientLabel: 'Dashboard' })))}>
+          <Field label={t('email')} type="email" value={email} onChange={setEmail} autoComplete="username" />
+          <Field label={t('password')} type="password" value={password} onChange={setPassword} autoComplete="current-password" maxLength={1024} />
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="button w-full" disabled={busy}>{t('signIn')}</button>
+        </form>
+      )}
+      <div className="space-y-1 text-sm">
+        {methods.emailCode && mode === 'code' && <button type="button" className="block link" onClick={() => { setMode('password'); setSentTo(null); }}>{t('usePasswordInstead')}</button>}
+        {methods.emailCode && mode === 'password' && <button type="button" className="block link" onClick={() => setMode('code')}>{t('useCodeInstead')}</button>}
+        {!byCode && <a className="block link" href="/forgot-password">{t('forgotPassword')}</a>}
+      </div>
     </Frame>
+  );
+}
+
+/** Google's "G", as its brand guidelines ask for on a sign-in button. */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }
 

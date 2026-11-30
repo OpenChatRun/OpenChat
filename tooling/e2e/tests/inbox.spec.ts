@@ -417,7 +417,7 @@ test('signing out leaves nothing on the screen, and the socket goes', async ({ p
   await row(page, visitor).click();
   await expect(messages(page)).toContainText('Private words');
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible();
   await expect(page.getByText('Private words')).toHaveCount(0);
 });
 

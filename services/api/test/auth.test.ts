@@ -29,7 +29,7 @@ beforeEach(async () => {
   ip = `203.0.113.${run}`;
   email = nextEmail();
   await env.DB.batch(
-    ['workspace_members', 'workspaces', 'auth_tokens', 'auth_sessions', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    ['workspace_members', 'workspaces', 'auth_tokens', 'login_codes', 'auth_sessions', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
   await env.DB.prepare(
     `INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test installation', '${ORIGIN}', 1, 1)`,
@@ -594,5 +594,102 @@ describe('choosing an email provider', () => {
   it('retries rather than sending when Resend is chosen with no key', async () => {
     const id = await createUser();
     expect(await runJob({ EMAIL_PROVIDER: 'resend' }, id)).toEqual({ acked: 0, retried: 1 });
+  });
+});
+
+describe('sign-in codes (ADR-0025)', () => {
+  const withEmail = (sent: JobEnvelope[] = []) =>
+    ({ ...env, EMAIL_PROVIDER: 'console', EMAIL_QUEUE: { send: async (job: JobEnvelope) => void sent.push(job) } }) as unknown as Env;
+
+  async function askForCode(address = email, testEnv = withEmail()) {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request(`${ORIGIN}/api/v1/auth/code/request`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ email: address }) }),
+      testEnv,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return response;
+  }
+
+  /** Asks for a code, sends its email with a fake provider, and returns the email and the code in it. */
+  async function codeFor(address = email) {
+    const sent: JobEnvelope[] = [];
+    expect((await askForCode(address, withEmail(sent))).status).toBe(202);
+    const emails: EmailMessage[] = [];
+    for (const job of sent) {
+      const batch = createMessageBatch('oc-email', [{ id: job.id, timestamp: new Date(), attempts: 1, body: job }]);
+      await handleQueue(batch as never, env as unknown as Env, { email: { send: async (message) => (emails.push(message), { messageId: 'test' }) } });
+    }
+    return { sent, emails, code: emails[0] ? /\b(\d{6})\b/.exec(emails[0].subject)![1]! : '' };
+  }
+
+  const verify = (code: string, address = email, clientType: 'mobile' | 'dashboard' = 'mobile') => post('/api/v1/auth/code/verify', { email: address, code, clientType });
+
+  it('says which ways to sign in this installation offers', async () => {
+    await createUser();
+    const discovery = async (testEnv: Env) => ((await (await worker.fetch(new Request(`${ORIGIN}/.well-known/openchat.json`), testEnv, createExecutionContext())).json()) as { auth: unknown }).auth;
+    expect(await discovery(withEmail())).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: true, google: false } });
+    expect(await discovery({ ...env, EMAIL_PROVIDER: undefined } as unknown as Env)).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: false, google: false } });
+  });
+
+  it('emails a code that signs in once, and proves the address', async () => {
+    const userId = await createUser(email, '!');
+    const { emails, code } = await codeFor();
+    expect(emails).toHaveLength(1);
+    expect(emails[0]!.to).toBe(email);
+    expect(emails[0]!.text).toContain(code);
+    // Stored only as a hash.
+    expect(JSON.stringify(await env.DB.prepare(`SELECT * FROM login_codes`).all())).not.toContain(code);
+    const response = await verify(code);
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as Tokens).refreshToken).toBeTruthy();
+    expect((await verify(code)).status).toBe(401);
+    expect(await env.DB.prepare(`SELECT email_verified_at IS NOT NULL AS ok FROM users WHERE id = ?1`).bind(userId).first('ok')).toBe(1);
+  });
+
+  it('gives the dashboard its cookie, as a password does', async () => {
+    await createUser();
+    const { code } = await codeFor();
+    const response = await verify(code, email, 'dashboard');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toContain('oc_refresh=');
+    expect(await response.json()).not.toHaveProperty('refreshToken');
+  });
+
+  it('answers the same for an unknown or disabled account, and sends nothing', async () => {
+    expect((await codeFor('nobody@example.com')).sent).toEqual([]);
+    await env.DB.prepare(`UPDATE users SET disabled_at = 1 WHERE id = ?1`).bind(await createUser()).run();
+    expect((await codeFor()).sent).toEqual([]);
+  });
+
+  it('only the newest code works, and a code stops after five wrong tries', async () => {
+    await createUser();
+    const first = (await codeFor()).code;
+    const second = (await codeFor()).code;
+    if (first !== second) expect((await verify(first)).status).toBe(401);
+    const wrong = second === '000000' ? '000001' : '000000';
+    for (let i = 0; i < 5; i++) expect((await verify(wrong)).status).toBe(401);
+    expect((await verify(second)).status).toBe(401);
+  });
+
+  it('expires after 10 minutes', async () => {
+    await createUser();
+    const { code } = await codeFor();
+    await env.DB.prepare(`UPDATE login_codes SET expires_at = expires_at - 600001`).run();
+    expect((await verify(code)).status).toBe(401);
+  });
+
+  it('counts tries against the password limits', async () => {
+    await createUser();
+    for (let i = 0; i < LIMITS.loginAccount.limit; i++) expect((await verify('123456')).status).toBe(401);
+    expect((await verify('123456')).status).toBe(429);
+  });
+
+  it('is refused where the installation sends no email', async () => {
+    await createUser();
+    const response = await askForCode(email, { ...env, EMAIL_PROVIDER: undefined } as unknown as Env);
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { code: string }).code).toBe('email_codes_unavailable');
   });
 });

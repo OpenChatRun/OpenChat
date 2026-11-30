@@ -20,6 +20,8 @@ import {
 import {
   confirmEmailVerification,
   confirmPasswordReset,
+  consumeLoginCode,
+  storeLoginCode,
   createSession,
   authorizeInstallationAdmin,
   findActiveUserId,
@@ -72,6 +74,9 @@ export const LIMITS = {
   resetEmail: { limit: 3, windowSeconds: 60 * 60 },
   resetIp: { limit: 20, windowSeconds: 60 * 60 },
   confirmIp: { limit: 20, windowSeconds: 15 * 60 },
+  /** Codes asked for, silently past the limit, as for a reset: each one is an email to that address. */
+  codeEmail: { limit: 5, windowSeconds: 60 * 60 },
+  codeIp: { limit: 30, windowSeconds: 60 * 60 },
   newPeoplePerAdmin: { limit: 30, windowSeconds: 60 * 60 },
   visitorSessionIp: { limit: 30, windowSeconds: 60 * 60 },
   /** High, because large mail providers press one-click links from few addresses, and tokens cannot be guessed. */
@@ -92,9 +97,12 @@ export const LIMITS = {
 } as const;
 
 export const PASSWORD_RESET_JOB = 'auth.password_reset_email';
+export const LOGIN_CODE_JOB = 'auth.login_code_email';
+const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
 
 const invalidCredentials = () => new AppError(401, 'invalid_credentials', 'The email or password is incorrect');
+const invalidCode = () => new AppError(401, 'invalid_code', 'That code is wrong or has expired. Ask for a new one');
 const unauthorized = () => new AppError(401, 'unauthorized', 'Sign in again');
 export const invalidToken = () => new AppError(400, 'invalid_token', 'This link is invalid or has expired');
 
@@ -184,15 +192,89 @@ export async function login(
     await upgradePasswordHash(deps.db, user.id, user.passwordHash, await hashPassword(input.password));
   }
   await deps.limiter.reset(accountKey);
+  return startSession(deps, user.id, input.clientType, input.clientLabel);
+}
 
+/** The session every way of signing in ends with. */
+export async function startSession(deps: AuthDeps, userId: string, clientType: ClientType, clientLabel: string | null): Promise<IssuedTokens> {
   const refreshToken = generateOpaqueToken();
-  const sessionId = await createSession(deps.db, {
-    userId: user.id,
-    refreshTokenHash: await hashOpaqueToken(refreshToken),
-    clientType: input.clientType,
-    clientLabel: input.clientLabel,
+  const sessionId = await createSession(deps.db, { userId, refreshTokenHash: await hashOpaqueToken(refreshToken), clientType, clientLabel });
+  return { ...(await issueAccess(deps, userId, sessionId)), refreshToken, clientType };
+}
+
+// ---------- Email codes (ADR-0025) ----------
+
+export function loginCodeJob(userId: string): JobEnvelope<{ userId: string }> {
+  const id = newId('job');
+  return {
+    v: 1,
+    type: LOGIN_CODE_JOB,
+    id,
+    idempotencyKey: id,
+    workspaceId: null,
+    occurredAt: new Date().toISOString(),
+    // A code that arrives after it has expired is no use to anyone.
+    notAfter: new Date(Date.now() + LOGIN_CODE_TTL_MS).toISOString(),
+    payload: { userId },
+  };
+}
+
+/** As for a password reset: the caller answers 202 first, and nothing says whether the account exists. */
+export async function requestLoginCode(deps: AuthDeps, input: { email: string; ip: string }): Promise<void> {
+  const [byIp, byEmail] = await Promise.all([
+    deps.limiter.consume(await limitKeyForIp(deps, 'code-ip', input.ip), LIMITS.codeIp.limit, LIMITS.codeIp.windowSeconds),
+    deps.limiter.consume(await limitKey('code-email', input.email), LIMITS.codeEmail.limit, LIMITS.codeEmail.windowSeconds),
+  ]);
+  if (!byIp.allowed || !byEmail.allowed) return;
+  const userId = await findActiveUserId(deps.db, input.email);
+  if (userId) await deps.emailJobs.send(loginCodeJob(userId));
+}
+
+/** Six digits, each equally likely: rejection sampling, so that no code is likelier than another. */
+export function newLoginCode(): string {
+  const bytes = new Uint32Array(1);
+  const limit = Math.floor(0xffffffff / 1_000_000) * 1_000_000;
+  for (;;) {
+    crypto.getRandomValues(bytes);
+    if (bytes[0]! < limit) return String(bytes[0]! % 1_000_000).padStart(6, '0');
+  }
+}
+
+/** Salted with the user's ID, so that one table of the million codes does not undo every row. */
+export const hashLoginCode = (userId: string, code: string) => sha256Hex(`login-code:${userId}:${code}`);
+
+/** The code is made as the email is sent, so it never sits in a queue. A failed send throws, and the job retries. */
+export async function sendLoginCodeEmail(
+  deps: { db: Database; email: EmailProvider; publicBaseUrl: string; installationName: string; fromEmail: string },
+  userId: string,
+): Promise<void> {
+  const contact = await getUserContact(deps.db, userId);
+  if (!contact) return;
+  const code = newLoginCode();
+  const codeHash = await hashLoginCode(userId, code);
+  await storeLoginCode(deps.db, userId, codeHash, LOGIN_CODE_TTL_MS);
+  await deps.email.send({
+    to: contact.email,
+    from: { name: deps.installationName, email: deps.fromEmail },
+    subject: `${code} is your ${deps.installationName} sign-in code`,
+    text: `Your sign-in code is ${code}. It works once, for 10 minutes.\n\nIf you did not ask for it, you can ignore this email: nobody can sign in without it.`,
+    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>Your sign-in code is</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>It works once, for 10 minutes.</p><p>If you did not ask for it, you can ignore this email: nobody can sign in without it.</p>`,
+    idempotencyKey: `login-code:${codeHash}`,
   });
-  return { ...(await issueAccess(deps, user.id, sessionId)), refreshToken, clientType: input.clientType };
+}
+
+/** Counts against the same limits as a password, so a code cannot be guessed faster than a password can. */
+export async function loginWithCode(
+  deps: AuthDeps,
+  input: { email: string; code: string; clientType: ClientType; clientLabel: string | null; ip: string },
+): Promise<IssuedTokens> {
+  const accountKey = await limitKey('login-account', input.email);
+  await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
+  await enforce(deps.limiter, accountKey, LIMITS.loginAccount);
+  const userId = await findActiveUserId(deps.db, input.email);
+  if (!userId || !/^\d{6}$/.test(input.code) || !(await consumeLoginCode(deps.db, userId, await hashLoginCode(userId, input.code)))) throw invalidCode();
+  await deps.limiter.reset(accountKey);
+  return startSession(deps, userId, input.clientType, input.clientLabel);
 }
 
 export async function refresh(deps: AuthDeps, presentedToken: string): Promise<IssuedTokens> {

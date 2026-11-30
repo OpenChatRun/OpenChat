@@ -133,7 +133,7 @@ export async function expireContacts(database: Database, workspace: RetentionWor
 }
 
 /**
- * What every installation deletes, in chunks of `limit`: expired sessions and one-time links, old job receipts and
+ * What every installation deletes, in chunks of `limit`: expired sessions, one-time links and sign-in codes, old job receipts and
  * failed jobs, and visitors who never wrote and gave no address. Returns how many contacts went.
  */
 export async function purgeHousekeeping(database: Database, limit: number): Promise<number> {
@@ -142,6 +142,7 @@ export async function purgeHousekeeping(database: Database, limit: number): Prom
   await d1.batch([
     chunk('auth_sessions', `expires_at < ${DB_NOW_MS}`),
     chunk('auth_tokens', `expires_at < ${DB_NOW_MS}`),
+    chunk('login_codes', `expires_at < ${DB_NOW_MS}`),
     chunk('job_receipts', `claimed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.jobReceiptDays * DAY_MS}`),
     chunk('failed_jobs', `failed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.failedJobDays * DAY_MS}`),
   ]);

@@ -2,7 +2,7 @@
  * Queue consumers and cron. Phase 0 proves the pipeline end to end with one job. Rules are in
  * docs/architecture/background-jobs.md: acknowledge per message, classify errors, check notAfter.
  */
-import { NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendNewAccountEmail, sendPasswordResetEmail } from '@openchat/core';
+import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail } from '@openchat/core';
 import { claimJob, getInstallation, openDatabase, recordFailedJob } from '@openchat/database';
 import { CloudflareEmailProvider, ConsoleEmailProvider, EmailSendError, ResendEmailProvider, type EmailProvider } from '@openchat/email';
 import { AppError, createLogger, newId, retryDelaySeconds, type JobEnvelope } from '@openchat/shared';
@@ -31,6 +31,10 @@ function storedEnvelope(job: JobEnvelope): string {
 }
 
 export const HEARTBEAT_JOB = 'system.heartbeat';
+
+/** Whether this installation can send email at all, which sign-in codes need (ADR-0025). */
+export const sendsEmail = (env: Env): boolean =>
+  env.EMAIL_PROVIDER === 'console' || (env.EMAIL_PROVIDER === 'resend' && Boolean(env.RESEND_API_KEY)) || (env.EMAIL_PROVIDER === 'cloudflare' && Boolean(env.EMAIL));
 
 /** Fails closed: with no provider configured, jobs retry rather than dropping an email silently. */
 function emailProviderFor(env: Env): EmailProvider {
@@ -84,6 +88,9 @@ const HANDLERS: Record<string, Handler> = {
   },
   [PASSWORD_RESET_JOB]: async (job, env, deps) => {
     await sendPasswordResetEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
+  },
+  [LOGIN_CODE_JOB]: async (job, env, deps) => {
+    await sendLoginCodeEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
   },
   [NEW_ACCOUNT_EMAIL_JOB]: async (job, env, deps) => {
     await sendNewAccountEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);

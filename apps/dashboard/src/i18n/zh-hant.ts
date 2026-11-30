@@ -35,6 +35,16 @@ export const zhHant: Messages = {
   passwordChanged: '你的密碼已變更，所有裝置都已登出。',
   newPassword: '新密碼',
   changePassword: '變更密碼',
+  emailMeCode: '透過電子郵件傳送驗證碼',
+  usePasswordInstead: '改用密碼',
+  useCodeInstead: '改用電子郵件驗證碼',
+  codeSent: '我們已向 {email} 傳送 6 位數驗證碼。它只能使用一次，有效期 10 分鐘。',
+  signInCode: '驗證碼',
+  sendNewCode: '重新傳送驗證碼',
+  newCodeSent: '新的驗證碼已傳送。',
+  differentEmail: '使用其他電子郵件',
+  continueWithGoogle: '使用 Google 繼續',
+  orDivider: '或',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: '設定你的 OpenChat',
@@ -244,7 +254,7 @@ export const zhHant: Messages = {
   manageHint: '管理工作區不會讓你看到其中的對話。要閱讀對話，請在「人員」頁面加入自己，這會記錄在稽核紀錄中。',
 
   addSomeone: '加入人員',
-  invited: '我們已寄給 {email} 設定密碼的連結，有效期七天。現在請將對方加入工作區。',
+  invited: '我們已寄信告訴 {email} 如何登入。現在請將對方加入工作區。',
   installationAdmin: '站台管理員',
   reactivate: '重新啟用帳號',
   removeAdmin: '移除管理員角色',

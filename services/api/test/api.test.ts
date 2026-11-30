@@ -43,10 +43,11 @@ describe('HTTP', () => {
     expect(await client.getDiscovery()).toEqual({
       installationId: 'inst_test',
       name: 'Test installation',
-      api: { versions: ['v1'], minor: 3 },
+      api: { versions: ['v1'], minor: 4 },
       realtime: { protocolVersions: [1] },
       relay: null,
-      auth: { signup: 'invite_only' },
+      // emailCode follows the local email setting; sign-in codes (auth.test.ts) test both.
+      auth: { signup: 'invite_only', methods: { password: true, emailCode: expect.any(Boolean), google: false } },
       // Deployed without oc deploy, so no version: the source offer falls back to the repository.
       software: { name: 'OpenChat', version: null, license: 'AGPL-3.0-or-later', source: 'https://github.com/OpenChatRun/OpenChat' },
     });

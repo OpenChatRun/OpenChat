@@ -35,6 +35,16 @@ export const ko: Messages = {
   passwordChanged: '비밀번호가 변경되었고, 모든 기기에서 로그아웃되었습니다.',
   newPassword: '새 비밀번호',
   changePassword: '비밀번호 변경',
+  emailMeCode: '이메일로 코드 받기',
+  usePasswordInstead: '비밀번호 사용',
+  useCodeInstead: '대신 이메일로 코드 받기',
+  codeSent: '{email}(으)로 6자리 코드를 보냈습니다. 10분 동안 한 번 사용할 수 있습니다.',
+  signInCode: '코드',
+  sendNewCode: '새 코드 보내기',
+  newCodeSent: '새 코드를 보냈습니다.',
+  differentEmail: '다른 이메일 사용',
+  continueWithGoogle: 'Google로 계속하기',
+  orDivider: '또는',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: 'OpenChat 설정',
@@ -244,7 +254,7 @@ export const ko: Messages = {
   manageHint: '워크스페이스를 관리해도 대화는 보이지 않습니다. 대화를 보려면 사용자 페이지에서 자신을 추가하세요. 이는 감사 로그에 기록됩니다.',
 
   addSomeone: '사용자 추가',
-  invited: '{email}(으)로 비밀번호 설정 링크를 보냈습니다. 7일 동안 유효합니다. 이제 워크스페이스에 추가하세요.',
+  invited: '{email}(으)로 로그인 방법을 보냈습니다. 이제 워크스페이스에 추가하세요.',
   installationAdmin: '설치 관리자',
   reactivate: '계정 다시 활성화',
   removeAdmin: '관리자 역할 제거',

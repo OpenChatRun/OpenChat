@@ -35,6 +35,16 @@ export const zhHans: Messages = {
   passwordChanged: '你的密码已更改，所有设备都已退出登录。',
   newPassword: '新密码',
   changePassword: '更改密码',
+  emailMeCode: '通过邮件发送验证码',
+  usePasswordInstead: '改用密码',
+  useCodeInstead: '改用邮件验证码',
+  codeSent: '我们已向 {email} 发送了 6 位验证码。它只能使用一次，有效期 10 分钟。',
+  signInCode: '验证码',
+  sendNewCode: '重新发送验证码',
+  newCodeSent: '新的验证码已发送。',
+  differentEmail: '使用其他邮箱',
+  continueWithGoogle: '使用 Google 继续',
+  orDivider: '或',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: '设置你的 OpenChat',
@@ -244,7 +254,7 @@ export const zhHans: Messages = {
   manageHint: '管理工作区不会让你看到其中的会话。要查看会话，请在“人员”页面添加自己，这会记录在审计日志中。',
 
   addSomeone: '添加人员',
-  invited: '我们已向 {email} 发送设置密码的链接，有效期七天。现在请将其添加到工作区。',
+  invited: '我们已通过邮件告诉 {email} 如何登录。现在请将其添加到工作区。',
   installationAdmin: '实例管理员',
   reactivate: '重新启用账户',
   removeAdmin: '取消管理员角色',

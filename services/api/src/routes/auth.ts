@@ -4,11 +4,14 @@ import {
   getMeRoute,
   updateMeRoute,
   loginRoute,
+  loginWithCodeRoute,
   logoutRoute,
+  requestLoginCodeRoute,
   refreshRoute,
   requestPasswordResetRoute,
 } from '@openchat/api-contracts';
-import { authenticate, completeEmailVerification, completePasswordReset, getMe, login, logout, refresh, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
+import { authenticate, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
+import { sendsEmail } from '../background';
 import { AppError } from '@openchat/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -53,6 +56,25 @@ export function registerAuthRoutes(app: App) {
       clientLabel: body.clientLabel ?? null,
       ip: clientIp(c),
     });
+    return c.json(tokenResponse(c, tokens), 200);
+  });
+
+  app.openapi(requestLoginCodeRoute, async (c) => {
+    if (!sendsEmail(c.env)) throw new AppError(409, 'email_codes_unavailable', 'This server cannot send email, so sign in with your password');
+    const { email } = c.req.valid('json');
+    const deps = await authDeps(c.env);
+    // As for a reset: answered before any account lookup, so that timing does not reveal whether the account exists.
+    c.executionCtx.waitUntil(
+      requestLoginCode(deps, { email, ip: clientIp(c) }).catch((error: unknown) => {
+        c.get('log').error('login_code_request_failed', { errorName: (error as Error).name });
+      }),
+    );
+    return c.body(null, 202);
+  });
+
+  app.openapi(loginWithCodeRoute, async (c) => {
+    const body = c.req.valid('json');
+    const tokens = await loginWithCode(await authDeps(c.env), { email: body.email, code: body.code, clientType: body.clientType, clientLabel: body.clientLabel ?? null, ip: clientIp(c) });
     return c.json(tokenResponse(c, tokens), 200);
   });
 

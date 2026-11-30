@@ -33,7 +33,17 @@ export const DiscoverySchema = z
       })
       .nullable()
       .openapi({ description: 'Compared by the app with its build-time allowlist, and read by the relay to prove domain control.' }),
-    auth: z.object({ signup: z.enum(['invite_only', 'open']) }),
+    auth: z.object({
+      signup: z.enum(['invite_only', 'open']),
+      methods: z
+        .object({
+          password: z.boolean(),
+          emailCode: z.boolean().openapi({ description: 'A code sent by email, with POST /auth/code/request and /auth/code/verify. Only where the installation sends email.' }),
+          google: z.boolean().openapi({ description: 'Continue with Google, from GET /auth/google/start. Only where the operator set up a Google client.' }),
+        })
+        .optional()
+        .openapi({ description: 'Ways to sign in (ADR-0025). Absent before API minor 4, where only passwords exist.' }),
+    }),
     software: z
       .object({
         name: z.literal('OpenChat'),
@@ -80,7 +90,7 @@ export const getSecurityTxtRoute = createRoute({
  * - 2: `away` on a member with updateMyMembership, and getInboxSummary.
  * - 3: saved replies.
  */
-export const API_MINOR_VERSION = 3;
+export const API_MINOR_VERSION = 4;
 
 // ---------- Authentication ----------
 
@@ -176,6 +186,40 @@ export const logoutRoute = createRoute({
   summary: 'Revoke the current session',
   security: bearer,
   responses: { 204: { description: 'Revoked' }, default: problemResponse },
+});
+
+export const requestLoginCodeRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/auth/code/request',
+  tags: ['auth'],
+  operationId: 'requestLoginCode',
+  summary: 'Email a sign-in code. Always returns 202, whether or not the account exists. 409 where the installation sends no email',
+  security: [],
+  request: { body: { required: true, ...json(z.strictObject({ email: Email })) } },
+  responses: { 202: { description: 'Accepted' }, default: problemResponse },
+});
+
+export const loginWithCodeRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/auth/code/verify',
+  tags: ['auth'],
+  operationId: 'loginWithCode',
+  summary: 'Sign in with the code that was emailed. A code works once, for 10 minutes, and stops after 5 wrong tries',
+  security: [],
+  request: {
+    body: {
+      required: true,
+      ...json(
+        z.strictObject({
+          email: Email,
+          code: z.string().trim().regex(/^\d{6}$/, 'Six digits'),
+          clientType: z.enum(['dashboard', 'mobile']),
+          clientLabel: z.string().max(100).optional(),
+        }),
+      ),
+    },
+  },
+  responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },
 });
 
 export const requestPasswordResetRoute = createRoute({

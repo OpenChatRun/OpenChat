@@ -24,6 +24,9 @@ for (const scheme of ['light', 'dark'] as const) {
     test('the sign-in and password pages', async ({ page }) => {
       await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': nextIp() });
       await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Use a password instead' }).click();
       await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
       expect(await violations(page)).toEqual([]);
       await page.goto('/forgot-password');

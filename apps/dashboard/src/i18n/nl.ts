@@ -35,6 +35,16 @@ export const nl: Messages = {
   passwordChanged: 'Je wachtwoord is gewijzigd, en je bent op al je apparaten afgemeld.',
   newPassword: 'Nieuw wachtwoord',
   changePassword: 'Wachtwoord wijzigen',
+  emailMeCode: 'Stuur mij een code',
+  usePasswordInstead: 'Gebruik een wachtwoord',
+  useCodeInstead: 'Stuur mij liever een code',
+  codeSent: 'We hebben een code van 6 cijfers naar {email} gestuurd. Hij werkt één keer, 10 minuten lang.',
+  signInCode: 'Code',
+  sendNewCode: 'Nieuwe code sturen',
+  newCodeSent: 'Er is een nieuwe code onderweg.',
+  differentEmail: 'Ander e-mailadres gebruiken',
+  continueWithGoogle: 'Doorgaan met Google',
+  orDivider: 'of',
 
   // First-time setup, after the Deploy to Cloudflare button
   setupTitle: 'Stel je OpenChat in',
@@ -244,7 +254,7 @@ export const nl: Messages = {
   manageHint: 'Een werkruimte beheren toont je niet de gesprekken. Om die te lezen, voeg je jezelf toe op de pagina Mensen, wat in het auditlog wordt vastgelegd.',
 
   addSomeone: 'Iemand toevoegen',
-  invited: 'We hebben {email} een link gemaild om een wachtwoord te kiezen. Hij blijft zeven dagen geldig. Voeg deze persoon nu toe aan een werkruimte.',
+  invited: 'We hebben {email} gemaild hoe je inlogt. Voeg deze persoon nu toe aan een werkruimte.',
   installationAdmin: 'Beheerder van de installatie',
   reactivate: 'Account heractiveren',
   removeAdmin: 'Beheerdersrol intrekken',

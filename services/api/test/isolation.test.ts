@@ -49,6 +49,8 @@ const CASES: Record<string, Case> = {
   login: { kind: 'public', reason: 'Acts only on the submitted credentials' },
   refreshSession: { kind: 'public', reason: 'Acts only on the session of the presented token' },
   requestPasswordReset: { kind: 'public', reason: 'Answers the same for every address' },
+  requestLoginCode: { kind: 'public', reason: 'Answers the same for every address' },
+  loginWithCode: { kind: 'public', reason: 'Is how a session begins' },
   confirmPasswordReset: { kind: 'public', reason: 'Acts only on the user of the presented token' },
   confirmEmailVerification: { kind: 'public', reason: 'Acts only on the user of the presented token' },
   logout: { kind: 'self', reason: 'Revokes the caller’s own session' },
