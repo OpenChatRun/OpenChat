@@ -326,6 +326,39 @@ export const contacts = sqliteTable(
   ],
 );
 
+/**
+ * A WhatsApp customer (ADR-0026), on one connected number: their business-scoped user ID, their phone number when Meta
+ * gives it, or both. Keyed by the number's Meta ID rather than the connection, so disconnecting and connecting the
+ * number again finds the same contacts. It goes with its contact, so erasure and retention reach it.
+ */
+export const whatsappIdentities = sqliteTable(
+  'whatsapp_identities',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    contactId: text('contact_id').notNull(),
+    phoneNumberId: text('phone_number_id').notNull(),
+    /** Meta's business-scoped user ID (BSUID). */
+    userId: text('user_id'),
+    /** The customer's phone number, digits only, as Meta's wa_id. */
+    waId: text('wa_id'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('whatsapp_identities_tenant_uq').on(t.workspaceId, t.id),
+    unique('whatsapp_identities_user_uq').on(t.workspaceId, t.phoneNumberId, t.userId),
+    unique('whatsapp_identities_wa_uq').on(t.workspaceId, t.phoneNumberId, t.waId),
+    foreignKey({
+      name: 'whatsapp_identities_contact_fk',
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contacts.workspaceId, contacts.id],
+    }).onDelete('cascade'),
+    index('whatsapp_identities_contact_idx').on(t.workspaceId, t.contactId),
+    check('whatsapp_identities_key_ck', sql`${t.userId} IS NOT NULL OR ${t.waId} IS NOT NULL`),
+  ],
+);
+
 /** A contact can be many browsers and devices. Merging contacts only repoints visitors. */
 export const visitors = sqliteTable(
   'visitors',
@@ -408,6 +441,11 @@ export const conversations = sqliteTable(
     visitorRating: text('visitor_rating', { enum: ['good', 'bad'] }),
     visitorRatingComment: text('visitor_rating_comment'),
     visitorRatedAt: integer('visitor_rated_at'),
+    /**
+     * Where the customer writes from (ADR-0026): 'web', the widget, or 'whatsapp'. Its CHECK is in migration 0037, as
+     * for assistant_state above. Widget-only things, such as ratings and the visitor's page, stay with 'web'.
+     */
+    channel: text('channel', { enum: ['web', 'whatsapp'] }).notNull().default('web'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },

@@ -87,7 +87,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       await pushJobsFor(env, row);
-      await queueAssistantReply(env, row, message.senderType);
+      // Not on WhatsApp until replies can reach the customer there (ADR-0026 step 3).
+      if (message.channel === 'web') await queueAssistantReply(env, row, message.senderType);
       await queueTranslation(env, row, message);
       return;
     }

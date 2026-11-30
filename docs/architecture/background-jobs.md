@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `whatsapp.media`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -93,6 +93,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `notification.unregister` | Removing nothing still succeeds at the relay | None |
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
+| `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
 | Internal state | SQL conditions per the [write patterns](data-model.md#write-patterns), or `job_receipts` | None |
 
 <a id="push"></a>
@@ -191,6 +192,12 @@ Automatic translation ([ADR-0024](decisions/0024-automatic-translation.md), step
 - Afterwards the workspace hub gets `message.translated`, with IDs and languages only. Members read the translations through REST.
 
 A member's reply (step 3) is not a job: the send request translates it before committing, so that the visitor gets one message, already translated, and the member learns at once if it could not be.
+
+## WhatsApp's files
+
+A WhatsApp message with a file ([ADR-0026](decisions/0026-whatsapp-channel.md), step 2) is stored by the webhook at once, with its caption, and with Meta's media ID under `whatsapp.media` in its metadata, status `pending`. The webhook then queues **`whatsapp.media`** on `oc-jobs` with the message ID only, never content, under the key `whatsapp.media:<messageId>`. A repeat of the webhook queues it again, which does nothing if the file is already there.
+
+The job asks the Graph API for the file's link, which lasts five minutes, and downloads it at once with the business's token, from Meta's hosts only. A file that OpenChat stores, within 25 MB, whose first bytes match its type, goes to R2 under the conversation and onto the message, which becomes an image or a file message. Voice notes, audio and video are kept as well as the widget's types, and are only ever downloaded. Anything else marks the file `failed`, and the inbox says it can be seen in WhatsApp. Meta being unreachable is retried for an hour, then the file is `failed` too. Afterwards the workspace hub gets `message.updated`, with IDs only.
 
 ## What email is for
 

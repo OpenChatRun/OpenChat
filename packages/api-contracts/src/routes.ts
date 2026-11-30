@@ -91,8 +91,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 3: saved replies.
  * - 4: `auth.methods` in discovery, sign-in codes and Google (ADR-0025).
  * - 5: WhatsApp connections on websites (ADR-0026).
+ * - 6: `channel` on a conversation, and `whatsapp` on a message (ADR-0026).
  */
-export const API_MINOR_VERSION = 5;
+export const API_MINOR_VERSION = 6;
 
 // ---------- Authentication ----------
 
@@ -804,6 +805,8 @@ export const ConversationRatingSchema = z
   .object({ value: z.enum(['good', 'bad']), comment: z.string().nullable(), at: z.string() })
   .openapi('ConversationRating');
 
+export const ConversationChannelSchema = z.enum(['web', 'whatsapp']).openapi('ConversationChannel', { description: 'Where the customer writes from: `web`, the website widget, or `whatsapp` (ADR-0026).' });
+
 export const ConversationSchema = z
   .object({
     id: z.string(),
@@ -845,6 +848,7 @@ export const ConversationSchema = z
     visitorPage: VisitorPageSchema.nullable().openapi({ description: "The page the visitor's widget last reported, without its query or fragment. Only the current one is kept. Null when none was reported, or the installation has it turned off." }),
     rating: ConversationRatingSchema.nullable().openapi({ description: 'What the visitor said of the conversation once it was resolved. Null when they have not rated it. A new rating replaces the last.' }),
     visitorReadSeq: z.number().int().openapi({ description: 'How far the visitor has read, as a public sequence number: compare it with a message\'s `publicSeq`. 0 when they have read nothing.' }),
+    channel: ConversationChannelSchema,
   })
   .openapi('Conversation');
 
@@ -871,6 +875,13 @@ export const MessageSchema = z
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
+    whatsapp: z
+      .object({
+        media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from WhatsApp, and `failed` when it could not be kept, as for a file too large or of a type OpenChat does not store. Absent once the file is among `attachments`.' }),
+        unsupported: z.string().optional().openapi({ description: "WhatsApp's name for what was sent, such as `order`, when OpenChat cannot show it. It can be seen in WhatsApp." }),
+      })
+      .optional()
+      .openapi({ description: 'For a message from WhatsApp, what is not in `content` or `attachments` (ADR-0026). Absent otherwise.' }),
   })
   .openapi('Message');
 
@@ -1394,10 +1405,14 @@ export const ContactExportSchema = z
     }),
     tags: z.array(z.string()),
     browsers: z.array(z.object({ id: z.string(), websiteId: z.string(), firstSeenAt: z.string(), lastSeenAt: z.string() })),
+    whatsapp: z
+      .array(z.object({ phoneNumberId: z.string(), userId: z.string().nullable(), phone: z.string().nullable(), firstSeenAt: z.string() }))
+      .openapi({ description: "How WhatsApp knows them, per connected number: Meta's business-scoped user ID and their phone number, either of which may be missing." }),
     conversations: z.array(
       z.object({
         id: z.string(),
         websiteId: z.string(),
+        channel: ConversationChannelSchema,
         status: z.string(),
         subject: z.string().nullable(),
         createdAt: z.string(),

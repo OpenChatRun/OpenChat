@@ -301,6 +301,8 @@ export class WorkspaceHub extends RealtimeObject {
         return this.broadcast(stringify(event.kind, { conversationId: event.conversationId, reader: event.reader, deliveredSeq: event.deliveredSeq, readSeq: event.readSeq }));
       case 'message.translated':
         return this.broadcast(stringify(event.kind, { conversationId: event.conversationId, messageId: event.messageId, languages: event.languages }));
+      case 'message.updated':
+        return this.broadcast(stringify(event.kind, { conversationId: event.conversationId, messageId: event.messageId }));
       default:
         // An old object may receive a kind it does not know yet.
         return 0;

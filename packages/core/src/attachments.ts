@@ -55,6 +55,52 @@ const EXTENSIONS: Record<string, string[]> = {
   'text/csv': ['csv'],
 };
 
+/**
+ * Voice notes, audio and video from WhatsApp (ADR-0026), which the widget does not take. Stored only from Meta, after
+ * the same check of name and first bytes, and only ever downloaded, never shown inline.
+ */
+const MP4 = (head: Uint8Array) => startsWith(head, ascii('ftyp'), 4);
+const WHATSAPP_SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
+  'audio/ogg': (head) => startsWith(head, ascii('OggS')),
+  'audio/mpeg': (head) => startsWith(head, ascii('ID3')) || (head[0] === 0xff && ((head[1] ?? 0) & 0xe0) === 0xe0),
+  'audio/aac': (head) => head[0] === 0xff && ((head[1] ?? 0) & 0xf6) === 0xf0,
+  'audio/amr': (head) => startsWith(head, ascii('#!AMR')),
+  'audio/mp4': MP4,
+  'video/mp4': MP4,
+  'video/3gpp': MP4,
+};
+const WHATSAPP_EXTENSIONS: Record<string, string[]> = {
+  'audio/ogg': ['ogg', 'opus'],
+  'audio/mpeg': ['mp3'],
+  'audio/aac': ['aac'],
+  'audio/amr': ['amr'],
+  'audio/mp4': ['m4a'],
+  'video/mp4': ['mp4'],
+  'video/3gpp': ['3gp'],
+};
+
+/**
+ * A file from WhatsApp that OpenChat keeps: its type, with the name it is saved under, which gets the type's
+ * extension if it lacks one. Null for a type OpenChat does not store, or bytes that are not what Meta said.
+ */
+export function whatsappMediaFile(mimeType: string, name: string, head: Uint8Array): { contentType: string; filename: string } | null {
+  const contentType = mimeType.split(';')[0]!.trim().toLowerCase();
+  // Own keys only, so that a type named `constructor` is not a check.
+  const own = <T>(map: Record<string, T>) => (Object.hasOwn(map, contentType) ? map[contentType] : undefined);
+  const check = own(SIGNATURES) ?? own(WHATSAPP_SIGNATURES);
+  const extensions = own(EXTENSIONS) ?? own(WHATSAPP_EXTENSIONS);
+  if (!check || !extensions || !check(head)) return null;
+  let filename: string;
+  try {
+    filename = cleanAttachmentFilename(name);
+  } catch {
+    filename = 'file';
+  }
+  const extension = filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : '';
+  if (!extensions.includes(extension)) filename = `${filename.slice(0, 250)}.${extensions[0]}`;
+  return { contentType, filename };
+}
+
 export function assertAttachmentName(contentType: string, filename: string): void {
   const extension = filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : '';
   if (!EXTENSIONS[contentType]?.includes(extension)) throw badType();

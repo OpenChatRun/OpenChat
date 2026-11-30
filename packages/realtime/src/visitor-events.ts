@@ -21,7 +21,9 @@ export type DomainEvent =
       publicReadSeq: number | null;
     }
   /** Machine translations for members are stored (ADR-0024). A hint: members read them through REST. */
-  | { v: 1; kind: 'message.translated'; workspaceId: string; conversationId: string; messageId: string; languages: string[] };
+  | { v: 1; kind: 'message.translated'; workspaceId: string; conversationId: string; messageId: string; languages: string[] }
+  /** A message changed after it was sent, such as a WhatsApp file now attached (ADR-0026). A hint: members read it through REST. */
+  | { v: 1; kind: 'message.updated'; workspaceId: string; conversationId: string; messageId: string };
 
 /**
  * The allowlist from agent events to visitor events. A new DomainEvent kind fails to compile here
@@ -67,6 +69,9 @@ export function toVisitorEvent(event: DomainEvent, options: { showAgentNames?: b
       return null;
     case 'message.translated':
       // For the team only. A visitor reads what they wrote.
+      return null;
+    case 'message.updated':
+      // Only WhatsApp messages change so far, and nobody reads those through the widget.
       return null;
     default: {
       const unreachable: never = event;

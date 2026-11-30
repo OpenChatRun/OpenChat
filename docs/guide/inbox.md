@@ -65,6 +65,14 @@ If someone else changes a conversation at the same moment as you, your change is
 
 Whether the visitor is online now is shown on the conversation, with the page of your website they are viewing, or last viewed. It follows them within about 20 seconds. The address is shown without anything after `?` or `#`. The visitor sees when the team is typing a reply, never a note.
 
+### WhatsApp
+
+If an admin has [connected a WhatsApp number](admin.md#connecting-whatsapp) to a website, customers who write to it appear in the inbox like visitors, marked **WhatsApp**, under their WhatsApp name and number. A new message goes to their open conversation, or starts a new one once the last is resolved.
+
+- **Files.** Photos, PDFs, Office files, voice notes, audio and video arrive with their caption, the file a few seconds later. A file OpenChat does not keep, such as a Word `.doc` or one over 25 MB, is shown as a line saying so: open WhatsApp to see it. So are things OpenChat cannot show, such as an order. A place someone shares comes with a map link, and a contact card as text.
+- **Replying.** Not yet: replies from OpenChat to WhatsApp come in the next update. You can add internal notes, and reply in the WhatsApp Business app or Meta's tools meanwhile.
+- **Erasing** a contact removes their messages from OpenChat only. What they sent stays in their WhatsApp.
+
 When you resolve a conversation, the widget asks the visitor to rate it good or bad, unless the website has that turned off. Their answer, and a comment if they left one, shows under their name, within about 20 seconds while they are online. A visitor's rating does not reopen the conversation or notify anyone.
 
 ## Contacts and tags
