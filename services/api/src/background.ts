@@ -16,7 +16,7 @@ import { HELP_DRAFT_ARTICLE_JOB, HELP_DRAFT_JOB, runHelpDraftArticleJob, runHelp
 import { ASSISTANT_INDEX_LEARNED_JOB, ASSISTANT_LEARN_JOB, runIndexLearnedJob, runLearnJob } from './assistant/learning';
 import { ASSISTANT_REPLY_JOB, runReplyJob } from './assistant/reply';
 import { runTranslationJob, TRANSLATE_MESSAGE_JOB } from './translation';
-import { runWhatsAppMediaJob, WHATSAPP_MEDIA_JOB } from './whatsapp';
+import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob, WHATSAPP_MEDIA_JOB, WHATSAPP_SEND_JOB } from './whatsapp';
 import { RelayError } from './push/relay-client';
 import type { Env } from './env';
 
@@ -108,6 +108,7 @@ const HANDLERS: Record<string, Handler> = {
   [HELP_INDEX_ARTICLE_JOB]: (job, env) => runIndexHelpArticleJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [TRANSLATE_MESSAGE_JOB]: (job, env) => runTranslationJob(job, env),
   [WHATSAPP_MEDIA_JOB]: (job, env) => runWhatsAppMediaJob(job, env),
+  [WHATSAPP_SEND_JOB]: (job, env) => runWhatsAppSendJob(job, env),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.
   'workspace.invitation_email': async () => undefined,
 };
@@ -134,6 +135,8 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
       // Written to D1 because a DLQ message lasts only as long as queue retention. IDs only, by the
       // envelope's rule that payloads never hold content.
       try {
+        // A WhatsApp message would otherwise wait for ever: it says it failed, and can be tried again. Safe to repeat.
+        if (job && (job.type === WHATSAPP_SEND_JOB || job.type === WHATSAPP_MEDIA_JOB)) await giveUpWhatsAppJob(job, env);
         await recordFailedJob(database, {
           queue: batch.queue,
           jobType: job?.type ?? 'unknown',

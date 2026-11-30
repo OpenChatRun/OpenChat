@@ -72,7 +72,10 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                 CASE WHEN ?6 <> 'text' OR json_array_length(?11) = 0 THEN ?6
                      WHEN NOT EXISTS (SELECT 1 FROM attachments a WHERE ${claimable} AND a.content_type NOT LIKE 'image/%') THEN 'image'
                      ELSE 'file' END,
-                ?2, ?7, ${DB_NOW_MS}, ?12, COALESCE(?13, '{}'), ?15
+                ?2, ?7, ${DB_NOW_MS}, ?12,
+                -- A reply on WhatsApp, by a member or the assistant, waits for the send job (ADR-0026).
+                CASE WHEN c.channel = 'whatsapp' AND ?2 = 'public' AND (?4 = 'member' OR ?12 IS NOT NULL)
+                     THEN json_set(COALESCE(?13, '{}'), '$.whatsapp.delivery', 'sending') ELSE COALESCE(?13, '{}') END, ?15
            FROM conversations c WHERE c.workspace_id = ?8 AND c.id = ?9 AND (?10 IS NULL OR c.contact_id = ?10)
             AND (SELECT COUNT(*) FROM attachments a WHERE ${claimable}) = json_array_length(?11)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL

@@ -539,6 +539,39 @@ export const messages = sqliteTable(
 );
 
 /**
+ * What OpenChat sent to WhatsApp for a message (ADR-0026): one row per part, since a reply with files goes as several
+ * WhatsApp messages. Meta's status webhooks name the WhatsApp message ID, which finds the message here. A part with a
+ * row is not sent again by a retry. It goes with its message.
+ */
+export const whatsappSent = sqliteTable(
+  'whatsapp_sent',
+  {
+    wamid: text('wamid').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    messageId: text('message_id').notNull(),
+    /** 0 and on for the text, in WhatsApp's 4,096 characters at most, then one per file, in order. */
+    part: integer('part').notNull(),
+    /** Meta's status for this part. The message's own, in its metadata, is the least advanced of its parts. */
+    status: text('status', { enum: ['sent', 'delivered', 'read', 'failed'] }).notNull().default('sent'),
+    /**
+     * Why it failed: `meta:<code>` with Meta's error code, or OpenChat's own `window_closed`, `not_connected` or
+     * `unavailable`, under a made-up WhatsApp ID. Meta's text is not kept: it is in English and can name the app.
+     */
+    error: text('error'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('whatsapp_sent_part_uq').on(t.workspaceId, t.messageId, t.part),
+    foreignKey({
+      name: 'whatsapp_sent_message_fk',
+      columns: [t.workspaceId, t.messageId],
+      foreignColumns: [messages.workspaceId, messages.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
  * Machine translations of messages (ADR-0024), one per message and language. They go with their message, so erasure
  * and retention need nothing more. Members read them; visitors never do.
  */

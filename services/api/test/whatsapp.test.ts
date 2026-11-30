@@ -4,7 +4,8 @@ import { generateDataKey, hashPassword } from '@openchat/auth';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
-import { runWhatsAppMediaJob } from '../src/whatsapp';
+import { mediaKind, replyParts } from '@openchat/core';
+import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob } from '../src/whatsapp';
 import type { JobEnvelope } from '@openchat/shared';
 
 const ORIGIN = 'https://example.com';
@@ -259,7 +260,7 @@ interface Msg {
   content: string;
   sender: { type: string; displayName: string | null };
   attachments: { filename: string; contentType: string; size: number }[];
-  whatsapp?: { media?: string; unsupported?: string };
+  whatsapp?: { media?: string; unsupported?: string; delivery?: string; error?: { reason: string; code?: number } };
 }
 const inbox = async () => ((await (await call('GET', '/api/v1/workspaces/work_1/conversations?status=open', { token: tokens.lead })).json()) as { data: Row[] }).data;
 const thread = async (conversationId: string) => ((await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead })).json()) as { data: Msg[] }).data;
@@ -391,5 +392,168 @@ describe('receiving WhatsApp messages (ADR-0026 step 2)', () => {
     await env.DB.prepare(`DELETE FROM contacts`).run();
     expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM whatsapp_identities`).first('n')).toBe(0);
     expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first('n')).toBe(0);
+  });
+});
+
+describe('replying on WhatsApp (ADR-0026 step 3)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  /** Meta's send and upload endpoints. Each request is kept, without its token; `refuse` answers with an error code. */
+  function fakeSend(options: { refuse?: number; status?: number } = {}) {
+    const sent: { path: string; body: Record<string, unknown> | string }[] = [];
+    let n = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${KEYS.accessToken}`);
+      const body = init?.body instanceof FormData ? `upload ${(init.body.get('file') as File).name} ${init.body.get('type')}` : (JSON.parse(String(init?.body)) as Record<string, unknown>);
+      sent.push({ path: url.pathname, body });
+      if (options.refuse) return Response.json({ error: { code: options.refuse, message: 'Refused' } }, { status: options.status ?? 400 });
+      if (url.pathname.endsWith('/media')) return Response.json({ id: `media-${++n}` });
+      return Response.json({ messaging_product: 'whatsapp', messages: [{ id: `wamid.out${++n}` }] });
+    });
+    return sent;
+  }
+
+  const statuses = (items: object[]) =>
+    JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [{ id: KEYS.businessAccountId, changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: KEYS.phoneNumberId }, statuses: items } }] }],
+    });
+
+  async function customerWrote(): Promise<{ connectionId: string; conversationId: string }> {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.in1', 'Is my order on its way?')]));
+    return { connectionId: id, conversationId: (await inbox())[0]!.id };
+  }
+  const reply = (conversationId: string, body: object) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), ...body }, testEnv: catching });
+  const latest = async (conversationId: string) => (await thread(conversationId)).at(-1)!;
+  const sendJobs = () => queued.filter((j) => j.type === 'whatsapp.send');
+
+  it('sends a reply to the customer, and follows Meta\'s statuses forward only', async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const conversation = (await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}`, { token: tokens.lead })).json()) as { whatsappWindowEndsAt: string };
+    expect(Date.parse(conversation.whatsappWindowEndsAt)).toBeGreaterThan(Date.now() + 23 * 3600_000);
+
+    const response = await reply(conversationId, { type: 'text', content: 'Yes, tomorrow.' });
+    expect(response.status).toBe(201);
+    expect(((await response.json()) as Msg).whatsapp).toEqual({ delivery: 'sending' });
+    // A note is never sent.
+    expect((await reply(conversationId, { type: 'internal_note', content: 'Checked the courier' })).status).toBe(201);
+    expect(sendJobs()).toHaveLength(1);
+
+    const sent = fakeSend();
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toEqual([
+      { path: `/v26.0/${KEYS.phoneNumberId}/messages`, body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: CUSTOMER.wa_id, type: 'text', text: { body: 'Yes, tomorrow.', preview_url: true } } },
+    ]);
+    const message = (await thread(conversationId)).find((m) => m.content === 'Yes, tomorrow.')!;
+    expect(message.whatsapp).toEqual({ delivery: 'sent' });
+    // The queue may run it again: nothing more goes.
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toHaveLength(1);
+
+    vi.restoreAllMocks();
+    await deliver(connectionId, statuses([{ id: 'wamid.out1', status: 'delivered', timestamp: '1', recipient_id: CUSTOMER.wa_id }]));
+    expect((await thread(conversationId)).find((m) => m.id === message.id)!.whatsapp).toEqual({ delivery: 'delivered' });
+    // Late, out of order: ignored. Then read.
+    await deliver(connectionId, statuses([{ id: 'wamid.out1', status: 'sent' }, { id: 'wamid.out1', status: 'read' }, { id: 'wamid.unknown', status: 'read' }]));
+    expect((await thread(conversationId)).find((m) => m.id === message.id)!.whatsapp).toEqual({ delivery: 'read' });
+  });
+
+  it('refuses a reply once 24 hours have passed since the customer wrote, but takes a note', async () => {
+    const { conversationId } = await customerWrote();
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now() - 25 * 3600_000).run();
+    const refused = await reply(conversationId, { type: 'text', content: 'Sorry for the wait' });
+    expect(refused.status).toBe(409);
+    expect(await code(refused)).toBe('whatsapp_window_closed');
+    expect((await reply(conversationId, { type: 'internal_note', content: 'Too late to reply' })).status).toBe(201);
+    expect(sendJobs()).toHaveLength(0);
+  });
+
+  it('fails a reply whose window closed before it was sent, without asking Meta', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now() - 25 * 3600_000).run();
+    const sent = fakeSend();
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toHaveLength(0);
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'failed', error: { reason: 'window_closed' } });
+  });
+
+  it('says why Meta refused a reply, and sends it again on Try again', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Your parcel is here' });
+    fakeSend({ refuse: 131026 });
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    const failed = await latest(conversationId);
+    expect(failed.whatsapp).toEqual({ delivery: 'failed', error: { reason: 'meta', code: 131026 } });
+    vi.restoreAllMocks();
+
+    const retry = (id: string) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages/${id}/whatsapp-retry`, { token: tokens.lead, testEnv: catching });
+    const again = await retry(failed.id);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as Msg).whatsapp).toEqual({ delivery: 'sending' });
+    // Not twice, and not for a message that has not failed.
+    expect(await code(await retry(failed.id))).toBe('not_failed');
+    expect(sendJobs()).toHaveLength(2);
+    expect(sendJobs()[1]!.idempotencyKey).not.toBe(sendJobs()[0]!.idempotencyKey);
+
+    const sent = fakeSend();
+    await runWhatsAppSendJob(sendJobs()[1]!, withKey);
+    expect(sent).toHaveLength(1);
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'sent' });
+  });
+
+  it('retries while Meta is busy, and gives up with a reason when the queue does', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'One moment' });
+    fakeSend({ refuse: 130429, status: 429 });
+    await expect(runWhatsAppSendJob(sendJobs()[0]!, withKey)).rejects.toMatchObject({ code: 'whatsapp_unavailable' });
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'sending' });
+    await giveUpWhatsAppJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'failed', error: { reason: 'unavailable' } });
+  });
+
+  it('sends a long reply in parts and its files after it, and is failed by any part that fails', async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    await env.ATTACHMENTS.put('w/work_1/test/photo', png);
+    await env.DB.prepare(
+      `INSERT INTO attachments (id, workspace_id, conversation_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
+       VALUES ('att_photo', 'work_1', ?1, 'w/work_1/test/photo', 'label.png', 'image/png', ?2, 'ready', 'member', 'mem_lead', ?3)`,
+    )
+      .bind(conversationId, png.byteLength, Date.now())
+      .run();
+    const words = `${'word '.repeat(1000)}`.trim();
+    expect((await reply(conversationId, { type: 'text', content: words, attachmentIds: ['att_photo'] })).status).toBe(201);
+    const sent = fakeSend();
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    expect(sent.map((s) => (typeof s.body === 'string' ? s.body : s.body.type))).toEqual(['text', 'text', 'upload label.png image/png', 'image']);
+    expect((sent[0]!.body as { text: { body: string } }).text.body.length).toBeLessThanOrEqual(4096);
+    expect(sent[3]!.body).toMatchObject({ type: 'image', image: { id: 'media-3' } });
+    vi.restoreAllMocks();
+    // The second part never reached them.
+    await deliver(connectionId, statuses([{ id: 'wamid.out1', status: 'delivered' }, { id: 'wamid.out2', status: 'failed', errors: [{ code: 131026, title: 'Message undeliverable' }] }]));
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'failed', error: { reason: 'meta', code: 131026 } });
+  });
+
+  it('splits text near the limit at a space, and picks how a file goes', () => {
+    const parts = replyParts(`${'a'.repeat(4000)} ${'b'.repeat(200)}`, []);
+    expect(parts.map((p) => (p.kind === 'text' ? p.body.length : 0))).toEqual([4000, 200]);
+    expect(replyParts('   ', [])).toEqual([]);
+    expect(mediaKind({ contentType: 'image/png', size: 1000 })).toBe('image');
+    expect(mediaKind({ contentType: 'image/png', size: 6 * 1024 * 1024 })).toBe('document');
+    expect(mediaKind({ contentType: 'image/webp', size: 1000 })).toBe('document');
+    expect(mediaKind({ contentType: 'application/pdf', size: 1000 })).toBe('document');
+  });
+
+  it('fails when the number is no longer connected', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE whatsapp_connections SET enabled = 0`).run();
+    await runWhatsAppSendJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
   });
 });

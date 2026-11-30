@@ -1,7 +1,7 @@
 /** What the WhatsApp routes need from the environment (ADR-0026). Kept out of routes/, which may not reach the database. */
 import { importDataKeys, type DataKeys } from '@openchat/auth';
-import { fetchWhatsAppMedia, receiveWhatsAppWebhook, type WhatsAppDeps } from '@openchat/core';
-import { findWhatsAppConnection, getInstallation, openDatabase, type WhatsAppConnectionWithSecrets } from '@openchat/database';
+import { fetchWhatsAppMedia, giveUpWhatsAppSend, receiveWhatsAppWebhook, sendWhatsAppReply, type WhatsAppDeps } from '@openchat/core';
+import { failWhatsAppMedia, findWhatsAppConnection, getInstallation, openDatabase, pendingWhatsAppMedia, type WhatsAppConnectionWithSecrets } from '@openchat/database';
 import { hubName } from '@openchat/realtime';
 import { AppError, createLogger, newId, type JobEnvelope } from '@openchat/shared';
 import type { Context } from 'hono';
@@ -56,6 +56,7 @@ const mediaJob = (workspaceId: string, messageId: string): JobEnvelope<{ message
 export async function storeWebhook(c: Context<AppEnv>, keys: DataKeys, connection: WhatsAppConnectionWithSecrets, body: unknown): Promise<void> {
   const received = await receiveWhatsAppWebhook(openDatabase(c.env.DB), keys, connection, body);
   for (const [workspaceId, ids] of received.written) dispatchSoon(c, workspaceId, ids);
+  await announceUpdated(c.env, received.updated);
   if (received.media.length > 0) await c.env.JOBS_QUEUE.sendBatch(received.media.map(({ workspaceId, messageId }) => ({ body: mediaJob(workspaceId, messageId) })));
   const log = c.get('log');
   if (received.refused > 0) log.warn('whatsapp_conversation_refused', { workspaceId: connection.workspaceId, count: received.refused });
@@ -71,5 +72,51 @@ export async function runWhatsAppMediaJob(job: JobEnvelope, env: Env): Promise<v
   const result = await fetchWhatsAppMedia({ db, keys: await dataKeysFor(env), fetcher: (input, init) => fetch(input, init), store: env.ATTACHMENTS }, workspaceId, messageId);
   if (result.outcome === 'nothing') return;
   createLogger({ workspaceId }).info(result.outcome === 'attached' ? 'whatsapp_media_attached' : 'whatsapp_media_failed', { jobType: job.type });
-  await env.WORKSPACE_HUB.getByName(hubName(workspaceId)).publish({ v: 1, kind: 'message.updated', workspaceId, conversationId: result.conversationId, messageId });
+  await announceUpdated(env, [{ workspaceId, conversationId: result.conversationId, messageId }]);
+}
+
+export const WHATSAPP_SEND_JOB = 'whatsapp.send';
+
+/** `round` tells a Try again's job from the first: each is a job of its own. The job does nothing for a reply already settled. */
+export const sendJob = (workspaceId: string, messageId: string, round: string): JobEnvelope<{ messageId: string }> => ({
+  v: 1,
+  type: WHATSAPP_SEND_JOB,
+  id: newId('job'),
+  idempotencyKey: `${WHATSAPP_SEND_JOB}:${messageId}:${round}`,
+  workspaceId,
+  occurredAt: new Date().toISOString(),
+  payload: { messageId },
+});
+
+/** Members with the conversation open hear that a message changed, and read it through REST. IDs only. */
+async function announceUpdated(env: Env, updated: { workspaceId: string; conversationId: string; messageId: string }[]): Promise<void> {
+  for (const { workspaceId, conversationId, messageId } of updated) {
+    await env.WORKSPACE_HUB.getByName(hubName(workspaceId)).publish({ v: 1, kind: 'message.updated', workspaceId, conversationId, messageId });
+  }
+}
+
+/** Sends a reply to the customer on WhatsApp (ADR-0026 step 3). */
+export async function runWhatsAppSendJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId) return;
+  const workspaceId = job.workspaceId;
+  const { messageId } = job.payload as { messageId: string };
+  const result = await sendWhatsAppReply({ db: openDatabase(env.DB), keys: await dataKeysFor(env), fetcher: (input, init) => fetch(input, init), store: env.ATTACHMENTS }, workspaceId, messageId);
+  if (result.outcome === 'nothing') return;
+  createLogger({ workspaceId }).info(result.outcome === 'sent' ? 'whatsapp_reply_sent' : 'whatsapp_reply_failed', { jobType: job.type });
+  await announceUpdated(env, [{ workspaceId, conversationId: result.conversationId, messageId }]);
+}
+
+/** The queue gave up on a WhatsApp job. The message says so, rather than waiting for ever. */
+export async function giveUpWhatsAppJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId) return;
+  const workspaceId = job.workspaceId;
+  const { messageId } = job.payload as { messageId: string };
+  const db = openDatabase(env.DB);
+  if (job.type === WHATSAPP_SEND_JOB) {
+    const given = await giveUpWhatsAppSend(db, workspaceId, messageId);
+    if (given) await announceUpdated(env, [{ workspaceId, conversationId: given.conversationId, messageId }]);
+  } else if (job.type === WHATSAPP_MEDIA_JOB) {
+    const pending = await pendingWhatsAppMedia(db, workspaceId, messageId);
+    if (pending && (await failWhatsAppMedia(db, workspaceId, messageId))) await announceUpdated(env, [{ workspaceId, conversationId: pending.conversationId, messageId }]);
+  }
 }

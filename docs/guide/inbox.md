@@ -70,7 +70,9 @@ Whether the visitor is online now is shown on the conversation, with the page of
 If an admin has [connected a WhatsApp number](admin.md#connecting-whatsapp) to a website, customers who write to it appear in the inbox like visitors, marked **WhatsApp**, under their WhatsApp name and number. A new message goes to their open conversation, or starts a new one once the last is resolved.
 
 - **Files.** Photos, PDFs, Office files, voice notes, audio and video arrive with their caption, the file a few seconds later. A file OpenChat does not keep, such as a Word `.doc` or one over 25 MB, is shown as a line saying so: open WhatsApp to see it. So are things OpenChat cannot show, such as an order. A place someone shares comes with a map link, and a contact card as text.
-- **Replying.** Not yet: replies from OpenChat to WhatsApp come in the next update. You can add internal notes, and reply in the WhatsApp Business app or Meta's tools meanwhile.
+- **Replying.** As on the website. Under the composer, OpenChat says until when your reply reaches them: WhatsApp allows replies only within 24 hours of the customer's last message. After that only internal notes can be written, until they write again. Internal notes never go to WhatsApp.
+- **Delivery.** Under each reply: **Sending…**, then **Sent**, **Delivered** and **Read** as WhatsApp reports them. A reply that did not arrive says why, such as the 24 hours having passed or the customer being unable to receive it, with **Try again**. A long reply goes as several WhatsApp messages, and each file as one more.
+- **The assistant** answers on WhatsApp as on the website, when it is on. To translate, a supervisor sets the customer's language on the conversation, since WhatsApp does not say it.
 - **Erasing** a contact removes their messages from OpenChat only. What they sent stays in their WhatsApp.
 
 When you resolve a conversation, the widget asks the visitor to rate it good or bad, unless the website has that turned off. Their answer, and a comment if they left one, shows under their name, within about 20 seconds while they are online. A visitor's rating does not reopen the conversation or notify anyone.

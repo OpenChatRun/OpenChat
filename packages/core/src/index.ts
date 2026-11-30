@@ -48,3 +48,4 @@ export * from './help-assistant';
 export * from './translation';
 export * from './whatsapp';
 export * from './whatsapp-inbound';
+export * from './whatsapp-outbound';

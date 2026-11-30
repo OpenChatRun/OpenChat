@@ -5,6 +5,7 @@
  */
 import { toMessage } from '@openchat/core';
 import {
+  WHATSAPP_SEND_TOPIC,
   conversationForDispatch,
   deleteUnclaimedAttachments,
   staleAttachments,
@@ -39,6 +40,7 @@ import { syncHelpArticles } from './assistant/help-articles';
 import { queueAssistantReply } from './assistant/reply';
 import { queueTranslation } from './translation';
 import { deleteHelpDraftFiles, helpDraftJob } from './help/drafting';
+import { sendJob } from './whatsapp';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -87,8 +89,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       await pushJobsFor(env, row);
-      // Not on WhatsApp until replies can reach the customer there (ADR-0026 step 3).
-      if (message.channel === 'web') await queueAssistantReply(env, row, message.senderType);
+      await queueAssistantReply(env, row, message.senderType);
+      // A reply on WhatsApp goes to the customer by a job (ADR-0026). It checks the message, so a repeat sends nothing twice.
+      if (message.channel === 'whatsapp' && toMessage(message).whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);
       return;
     }
@@ -119,7 +122,11 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
         await deleteStoredFiles(env, `w/${row.workspaceId}/c/${conversationId}/`);
       }
       return;
-    case SOURCE_CHANGED_TOPIC:
+    case WHATSAPP_SEND_TOPIC:
+      // Try again, committed: the outbox row's ID tells this round from others.
+      await env.JOBS_QUEUE.send(sendJob(row.workspaceId, row.aggregateId, row.id));
+      return;
+        case SOURCE_CHANGED_TOPIC:
       // The job checks the generation, so a source changed again since is not read twice.
       await env.JOBS_QUEUE.send(indexJob(row));
       return;
