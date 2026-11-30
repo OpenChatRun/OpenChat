@@ -10,10 +10,10 @@ test.describe('languages', () => {
     await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': nextIp() });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Code per E-Mail senden' })).toBeVisible();
 
     await page.getByRole('combobox', { name: 'Sprache' }).selectOption('ja');
-    await expect(page.getByRole('button', { name: 'サインイン' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'コードをメールで受け取る' })).toBeVisible();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
 

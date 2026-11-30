@@ -47,7 +47,7 @@ test.describe('People', () => {
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Email', { exact: true }).fill(`newcomer-${Date.now()}@example.com`);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('a link to choose a password');
+    await expect(page.getByRole('status')).toContainText('how to sign in');
 
     const person = card(page, name);
     await person.getByLabel(`Role to give ${name}`).selectOption('supervisor');
