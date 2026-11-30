@@ -79,7 +79,10 @@ describe('button-deploy', () => {
     expect(steps.filter((s) => s === 'queues create')).toHaveLength(6);
     expect(steps.slice(-2)).toEqual(['d1 migrations', 'deploy -c']);
     expect(t.calls.find((c) => c[0] === 'd1')).toEqual(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', join(t.root, 'wrangler.jsonc')]);
-    expect(Object.keys(t.uploaded[0]!).sort()).toEqual(['AUTH_SIGNING_KEY', 'RELAY_SIGNING_KEY']);
+    expect(Object.keys(t.uploaded[0]!).sort()).toEqual(['AUTH_SIGNING_KEY', 'DATA_ENCRYPTION_KEY', 'RELAY_SIGNING_KEY']);
+    const data = JSON.parse(t.uploaded[0]!.DATA_ENCRYPTION_KEY!) as { active: { version: number; key: string } };
+    expect(data.active.version).toBe(1);
+    expect(data.active.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const key = JSON.parse(t.uploaded[0]!.AUTH_SIGNING_KEY!) as { active: { kid: string; privateKey: string; publicKey: string } };
     expect(key.active.kid).toMatch(/^key-/);
     expect(key.active.privateKey).not.toBe('');
@@ -90,11 +93,11 @@ describe('button-deploy', () => {
   it('generates only the keys that are missing when Cloudflare made the Worker first', async () => {
     const t = setup({ secrets: ['SETUP_CODE'] });
     await t.deployer.deploy();
-    expect(Object.keys(t.uploaded[0]!).sort()).toEqual(['AUTH_SIGNING_KEY', 'RELAY_SIGNING_KEY']);
+    expect(Object.keys(t.uploaded[0]!).sort()).toEqual(['AUTH_SIGNING_KEY', 'DATA_ENCRYPTION_KEY', 'RELAY_SIGNING_KEY']);
   });
 
   it('never replaces a key on a later deploy', async () => {
-    const t = setup({ secrets: ['SETUP_CODE', 'AUTH_SIGNING_KEY', 'RELAY_SIGNING_KEY'] });
+    const t = setup({ secrets: ['SETUP_CODE', 'AUTH_SIGNING_KEY', 'RELAY_SIGNING_KEY', 'DATA_ENCRYPTION_KEY'] });
     await t.deployer.deploy();
     expect(t.steps()).toEqual(['secret list', 'd1 migrations', 'deploy -c']);
     expect(t.uploaded).toEqual([]);
@@ -102,15 +105,21 @@ describe('button-deploy', () => {
   });
 
   it('adds the relay key later without touching the signing key', async () => {
-    const t = setup({ secrets: ['AUTH_SIGNING_KEY'] });
+    const t = setup({ secrets: ['AUTH_SIGNING_KEY', 'DATA_ENCRYPTION_KEY'] });
     await t.deployer.deploy();
     expect(Object.keys(t.uploaded[0]!)).toEqual(['RELAY_SIGNING_KEY']);
+  });
+
+  it('adds DATA_ENCRYPTION_KEY to a Worker deployed before it existed, touching nothing else', async () => {
+    const t = setup({ secrets: ['SETUP_CODE', 'AUTH_SIGNING_KEY', 'RELAY_SIGNING_KEY'] });
+    await t.deployer.deploy();
+    expect(Object.keys(t.uploaded[0]!)).toEqual(['DATA_ENCRYPTION_KEY']);
   });
 
   it('makes no relay key for a deployment without a relay', async () => {
     const t = setup({ relay: false });
     await t.deployer.deploy();
-    expect(Object.keys(t.uploaded[0]!)).toEqual(['AUTH_SIGNING_KEY']);
+    expect(Object.keys(t.uploaded[0]!)).toEqual(['AUTH_SIGNING_KEY', 'DATA_ENCRYPTION_KEY']);
   });
 
   it('stops, deploying nothing, when it cannot tell which secrets exist', async () => {

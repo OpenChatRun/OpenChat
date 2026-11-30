@@ -109,7 +109,7 @@ Versions were the latest published on 2026-11-03. The lockfile pins exact versio
 | Metrics | Workers Analytics Engine, an addition to the spec's list | |
 | AI assistant, optional | Workers AI (`@cf/baai/bge-m3` embeddings, a chat model) and Vectorize ([ADR-0022](decisions/0022-ai-assistant.md)) | |
 
-Spec constraints still hold: no PostgreSQL, Redis, Kubernetes, or conventional application servers. The only external dependencies are APNs and email providers.
+Spec constraints still hold: no PostgreSQL, Redis, Kubernetes, or conventional application servers. The only external dependencies are APNs and FCM, through the relay, email providers, and, for a workspace that connects WhatsApp, Meta's WhatsApp Cloud API ([ADR-0026](decisions/0026-whatsapp-channel.md)), with the business's own Meta account.
 
 ## Failure behaviour
 

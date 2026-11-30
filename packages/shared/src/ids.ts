@@ -39,6 +39,7 @@ export const ID_PREFIXES = {
   helpArticle: 'hart',
   helpAsset: 'hast',
   helpDraftRun: 'hdrf',
+  whatsappConnection: 'wac',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

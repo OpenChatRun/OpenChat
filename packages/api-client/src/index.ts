@@ -44,6 +44,8 @@ import type {
   listAuditLogRoute,
   listPeopleRoute,
   updateWebsiteRoute,
+  getWhatsAppRoute,
+  saveWhatsAppRoute,
   updateWorkspaceRoute,
   getAssistantRoute,
   getTranslationSettingsRoute,
@@ -82,6 +84,8 @@ export type EmailSuppressionPage = Json200<typeof listEmailSuppressionsRoute>;
 export type NotificationPreferences = Json200<typeof getNotificationPreferencesRoute>;
 export type WebsiteInput = BodyOf<typeof createWebsiteRoute>;
 export type WebsiteUpdate = BodyOf<typeof updateWebsiteRoute>;
+export type WhatsAppConnection = Json200<typeof getWhatsAppRoute>;
+export type WhatsAppInput = BodyOf<typeof saveWhatsAppRoute>;
 export type Person = Json201<typeof createPersonRoute>;
 export type PersonInput = BodyOf<typeof createPersonRoute>;
 export type PersonAssignment = BodyOf<typeof assignPersonRoute>;
@@ -230,6 +234,17 @@ export function createClient(options: ClientOptions) {
     listAdminWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${adminWorkspace(workspaceId)}/websites`),
     createWebsite: (workspaceId: string, input: WebsiteInput) => request<Website>('POST', `${adminWorkspace(workspaceId)}/websites`, input),
     updateWebsite: (workspaceId: string, websiteId: string, input: WebsiteUpdate) => request<Website>('PATCH', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}`, input),
+    /** Null when the website has no WhatsApp number (ADR-0026). */
+    getWhatsApp: async (workspaceId: string, websiteId: string) => {
+      try {
+        return await get<WhatsAppConnection>(`${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    saveWhatsApp: (workspaceId: string, websiteId: string, input: WhatsAppInput) => request<WhatsAppConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp`, input),
+    deleteWhatsApp: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp`),
     getRelayStatus: () => get<RelayStatus>('/api/v1/admin/push'),
     getSoftwareUpdate: () => get<SoftwareUpdate>('/api/v1/admin/software-update'),
     disconnectRelay: () => request<RelayStatus>('POST', '/api/v1/admin/push/disconnect'),

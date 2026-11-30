@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { generateOpaqueToken, generateSerializedKey, hashOpaqueToken } from '@openchat/auth';
+import { generateDataKey, generateOpaqueToken, generateSerializedKey, hashOpaqueToken } from '@openchat/auth';
 import { ASSISTANT_EMBEDDING_DIMENSIONS } from '@openchat/shared';
 import { createBackups, databaseName, type RestoreRecord } from './backup';
 import { assertEmail, assertPublicUrl, bootstrapSql, recoverySql, resetLink } from './bootstrap';
@@ -27,6 +27,8 @@ export interface State extends Omit<DeploymentState, 'd1DatabaseId'> {
   relayKeySet?: boolean;
   /** OPERATOR_TOKEN, for the health checks under /health/*. Its only copy is .openchat/<name>/operator-token. */
   operatorTokenSet?: boolean;
+  /** DATA_ENCRYPTION_KEY, which seals credentials such as WhatsApp keys (ADR-0026). Its only copy is the Worker's. */
+  dataKeySet?: boolean;
   initialized?: boolean;
   publicBaseUrl?: string;
   /** The release last deployed. Missing for deployments made before it was recorded. */
@@ -232,6 +234,16 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       chmodSync(operatorTokenPath(state.name), 0o600);
       putSecrets(state, { OPERATOR_TOKEN: token });
       state.operatorTokenSet = true;
+      save(state);
+    }
+    if (!state.dataKeySet) {
+      // Only if the Worker has none, whatever this computer remembers: a new key would lose every sealed credential.
+      const present = (JSON.parse(wrangler(['secret', 'list', '-c', configPath(state.name)], { ci: true }) || '[]') as { name: string }[]).some((s) => s.name === 'DATA_ENCRYPTION_KEY');
+      if (!present) {
+        log('Generating the data encryption key');
+        putSecrets(state, { DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }) });
+      }
+      state.dataKeySet = true;
       save(state);
     }
     const resendKey = process.env.RESEND_API_KEY;

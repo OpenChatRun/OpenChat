@@ -1,6 +1,8 @@
 # Placeholders only. Copy to .dev.vars, which Git ignores. pnpm dev:setup generates real local values.
 ENVIRONMENT=development
 AUTH_SIGNING_KEY=generated-by-pnpm-dev-setup
+# Seals credentials a workspace gives at runtime, such as WhatsApp keys (ADR-0026).
+DATA_ENCRYPTION_KEY=generated-by-pnpm-dev-setup
 # console prints emails here, for local use only. Deployments use cloudflare, or resend with RESEND_API_KEY as a secret.
 EMAIL_PROVIDER=console
 # Optional. Cloudflare's published test keys, which always pass, to try a website that requires Turnstile locally.

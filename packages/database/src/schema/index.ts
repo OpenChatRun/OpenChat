@@ -255,6 +255,42 @@ export const websites = sqliteTable(
   (t) => [unique('websites_tenant_uq').on(t.workspaceId, t.id), uniqueIndex('websites_help_slug_uq').on(t.helpSlug).where(sql`${t.helpSlug} IS NOT NULL`)],
 );
 
+/**
+ * A WhatsApp Business number connected to a website (ADR-0026), one per website. The access token, the Meta app's
+ * secret and the webhook's verify token are sealed with DATA_ENCRYPTION_KEY, bound to the workspace and this row, and
+ * are never returned by the API. A number belongs to one website of an installation at a time.
+ */
+export const whatsappConnections = sqliteTable(
+  'whatsapp_connections',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    websiteId: text('website_id').notNull(),
+    phoneNumberId: text('phone_number_id').notNull().unique(),
+    businessAccountId: text('business_account_id').notNull(),
+    /** What Meta says of the number when it was last checked. */
+    displayPhoneNumber: text('display_phone_number'),
+    verifiedName: text('verified_name'),
+    accessTokenSealed: text('access_token_sealed').notNull(),
+    appSecretSealed: text('app_secret_sealed').notNull(),
+    verifyTokenSealed: text('verify_token_sealed').notNull(),
+    /** The DATA_ENCRYPTION_KEY version all three were sealed with. They are always sealed together. */
+    keyVersion: integer('key_version').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('whatsapp_connections_tenant_uq').on(t.workspaceId, t.id),
+    unique('whatsapp_connections_website_uq').on(t.workspaceId, t.websiteId),
+    foreignKey({
+      name: 'whatsapp_connections_website_fk',
+      columns: [t.workspaceId, t.websiteId],
+      foreignColumns: [websites.workspaceId, websites.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 export const contacts = sqliteTable(
   'contacts',
   {

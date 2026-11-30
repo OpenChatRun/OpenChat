@@ -1,0 +1,74 @@
+/**
+ * WhatsApp (ADR-0026). The admin routes connect a website's number; the webhook is where Meta sends what happens on
+ * it. The webhook has no signed-in user: a request is trusted only once Meta's signature over its body is checked
+ * with the connection's app secret.
+ */
+import { deleteWhatsAppRoute, getWhatsAppRoute, receiveWhatsAppWebhookRoute, saveWhatsAppRoute, verifyWhatsAppWebhookRoute } from '@openchat/api-contracts';
+import { acceptsWebhookChallenge, adminContext, deleteWhatsApp, getWhatsApp, hasValidSignature, openWhatsAppSecret, saveWhatsApp } from '@openchat/core';
+import { createLogger } from '@openchat/shared';
+import type { Context } from 'hono';
+import { authDeps, type App, type AppEnv } from '../context';
+import { webhookConnection, whatsappDeps } from '../whatsapp';
+
+/** Meta's webhook bodies are small. Anything larger is not from Meta. */
+const MAX_WEBHOOK_BYTES = 1024 * 1024;
+
+const notFound = (c: Context<AppEnv>) => c.text('Not found', 404);
+
+export function registerWhatsAppRoutes(app: App) {
+  async function admin(c: Context<AppEnv>) {
+    const { db } = await authDeps(c.env);
+    return { deps: await whatsappDeps(c.env), ctx: await adminContext(db, c.get('principal')) };
+  }
+
+  app.openapi(getWhatsAppRoute, async (c) => {
+    const { workspaceId, websiteId } = c.req.valid('param');
+    const { deps, ctx } = await admin(c);
+    return c.json(await getWhatsApp(deps, ctx, workspaceId, websiteId), 200);
+  });
+
+  app.openapi(saveWhatsAppRoute, async (c) => {
+    const { workspaceId, websiteId } = c.req.valid('param');
+    const { deps, ctx } = await admin(c);
+    return c.json(await saveWhatsApp(deps, ctx, workspaceId, websiteId, c.req.valid('json')), 200);
+  });
+
+  app.openapi(deleteWhatsAppRoute, async (c) => {
+    const { workspaceId, websiteId } = c.req.valid('param');
+    const { deps, ctx } = await admin(c);
+    await deleteWhatsApp(deps, ctx, workspaceId, websiteId);
+    return c.body(null, 204);
+  });
+
+  // Meta's subscription check, when the admin saves the webhook in the Meta app.
+  app.openapi(verifyWhatsAppWebhookRoute, async (c) => {
+    const found = await webhookConnection(c.env, c.req.valid('param').connectionId);
+    if (!found) return notFound(c);
+    const { keys, connection } = found;
+    if (!(await acceptsWebhookChallenge(keys, connection, c.req.query('hub.mode'), c.req.query('hub.verify_token')))) return c.text('Forbidden', 403);
+    // Meta's challenge is a number. Nothing else is echoed back.
+    const challenge = c.req.query('hub.challenge') ?? '';
+    if (!/^\d{1,64}$/.test(challenge)) return c.text('Bad request', 400);
+    c.get('log').info('whatsapp_webhook_verified', { workspaceId: connection.workspaceId });
+    return c.text(challenge, 200);
+  });
+
+  // Messages and statuses. Nothing is parsed until the signature is checked.
+  // The body is read as bytes, never through the contract's validator, so the signature covers exactly what arrived.
+  app.openapi(receiveWhatsAppWebhookRoute, async (c) => {
+    const declared = Number(c.req.header('content-length') ?? '0');
+    if (declared > MAX_WEBHOOK_BYTES) return c.text('Too large', 413);
+    const found = await webhookConnection(c.env, c.req.valid('param').connectionId);
+    if (!found || !found.connection.enabled) return notFound(c);
+    const { keys, connection } = found;
+    const body = await c.req.arrayBuffer();
+    if (body.byteLength > MAX_WEBHOOK_BYTES) return c.text('Too large', 413);
+    if (!(await hasValidSignature(await openWhatsAppSecret(keys, connection, 'appSecret'), body, c.req.header('x-hub-signature-256')))) {
+      createLogger().warn('whatsapp_webhook_bad_signature', { workspaceId: connection.workspaceId });
+      return c.text('Forbidden', 403);
+    }
+    // Step 1 of ADR-0026 proves the connection only. Step 2 stores what arrives. `count` is the body's size in bytes.
+    c.get('log').info('whatsapp_webhook_received', { workspaceId: connection.workspaceId, count: body.byteLength });
+    return c.text('OK', 200);
+  });
+}
