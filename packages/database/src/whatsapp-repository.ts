@@ -200,3 +200,15 @@ export async function findWhatsAppConnection(database: Database, connectionId: s
   const raw = await rawHandle(database).prepare(`SELECT ${COLUMNS} FROM whatsapp_connections WHERE id = ?1`).bind(connectionId).first<Raw>();
   return raw ? toRow(raw) : null;
 }
+
+/** For background jobs, which act for a website rather than a person: its connection, if it still has one. */
+export async function whatsappConnectionForWebsite(database: Database, workspaceId: string, websiteId: string): Promise<WhatsAppConnectionWithSecrets | null> {
+  const raw = await rawHandle(database).prepare(`SELECT ${COLUMNS} FROM whatsapp_connections WHERE workspace_id = ?1 AND website_id = ?2`).bind(workspaceId, websiteId).first<Raw>();
+  return raw ? toRow(raw) : null;
+}
+
+/** The connection of a number, for a webhook that carries another number of the same Meta app. */
+export async function findWhatsAppConnectionByNumber(database: Database, phoneNumberId: string): Promise<WhatsAppConnectionWithSecrets | null> {
+  const raw = await rawHandle(database).prepare(`SELECT ${COLUMNS} FROM whatsapp_connections WHERE phone_number_id = ?1`).bind(phoneNumberId).first<Raw>();
+  return raw ? toRow(raw) : null;
+}

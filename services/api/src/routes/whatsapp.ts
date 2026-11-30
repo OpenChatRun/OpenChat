@@ -8,7 +8,7 @@ import { acceptsWebhookChallenge, adminContext, deleteWhatsApp, getWhatsApp, has
 import { createLogger } from '@openchat/shared';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
-import { webhookConnection, whatsappDeps } from '../whatsapp';
+import { storeWebhook, webhookConnection, whatsappDeps } from '../whatsapp';
 
 /** Meta's webhook bodies are small. Anything larger is not from Meta. */
 const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -67,8 +67,16 @@ export function registerWhatsAppRoutes(app: App) {
       createLogger().warn('whatsapp_webhook_bad_signature', { workspaceId: connection.workspaceId });
       return c.text('Forbidden', 403);
     }
-    // Step 1 of ADR-0026 proves the connection only. Step 2 stores what arrives. `count` is the body's size in bytes.
-    c.get('log').info('whatsapp_webhook_received', { workspaceId: connection.workspaceId, count: body.byteLength });
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      // Signed by Meta but not JSON: sending it again would not help.
+      c.get('log').warn('whatsapp_webhook_malformed', { workspaceId: connection.workspaceId });
+      return c.text('OK', 200);
+    }
+    // Stored before the answer, so that Meta sends it again if this fails.
+    await storeWebhook(c, keys, connection, parsed);
     return c.text('OK', 200);
   });
 }

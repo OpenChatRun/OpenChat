@@ -41,3 +41,4 @@ export * from './help-repository';
 export * from './help-assistant';
 export * from './translation-repository';
 export * from './whatsapp-repository';
+export * from './whatsapp-inbound';

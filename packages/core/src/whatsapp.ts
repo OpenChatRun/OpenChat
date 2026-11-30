@@ -12,7 +12,7 @@ import { AppError, createLogger, newId, notFound, toIso } from '@openchat/shared
 /** Meta retires a Graph API version two years after its release. Moved forward deliberately, never by default. */
 export const GRAPH_API_VERSION = 'v26.0';
 const GRAPH = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
-const GRAPH_TIMEOUT_MS = 10_000;
+export const GRAPH_TIMEOUT_MS = 10_000;
 
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,7 +49,8 @@ interface GraphError {
 }
 
 /** What Meta's answer means for the admin. Meta's own message is not passed on: it can name the app or the token. */
-async function graphFailure(response: Response): Promise<AppError> {
+/** A Graph API call with the business's token. Meta's refusals become AppErrors: 4xx for the admin to fix, 503 to try again. */
+export async function graphFailure(response: Response): Promise<AppError> {
   const body = (await response.json().catch(() => ({}))) as GraphError;
   const code = body.error?.code;
   createLogger().warn('whatsapp_graph_refused', { status: response.status, ...(code !== undefined ? { errorCode: String(code) } : {}) });
@@ -64,7 +65,8 @@ async function graphFailure(response: Response): Promise<AppError> {
   return new AppError(503, 'whatsapp_unavailable', 'Meta could not be reached just now. Try again');
 }
 
-async function graph(fetcher: Fetcher, accessToken: string, path: string, init: RequestInit = {}): Promise<unknown> {
+/** A Graph API call with the business's token. Meta's refusals become AppErrors: 4xx for the admin to fix, 503 to try again. */
+export async function graph(fetcher: Fetcher, accessToken: string, path: string, init: RequestInit = {}): Promise<unknown> {
   let response: Response;
   try {
     response = await fetcher(`${GRAPH}/${path}`, { ...init, headers: { authorization: `Bearer ${accessToken}`, ...init.headers }, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) });
@@ -190,7 +192,8 @@ export async function deleteWhatsApp(deps: Pick<WhatsAppDeps, 'db'>, ctx: AdminC
 const encoder = new TextEncoder();
 
 /** Equal-length digests, so the comparison takes the same time whatever the input. */
-async function sameText(a: string, b: string): Promise<boolean> {
+/** Constant time, whatever the lengths. */
+export async function sameText(a: string, b: string): Promise<boolean> {
   const digest = (value: string) => crypto.subtle.digest('SHA-256', encoder.encode(value));
   return crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
 }

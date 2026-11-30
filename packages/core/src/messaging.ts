@@ -40,6 +40,7 @@ const toConversation = (row: ConversationRow) => ({
   visitorReadSeq: row.visitorReadSeq,
   visitorPage: row.visitorPageUrl === null || row.visitorPageAt === null ? null : { url: row.visitorPageUrl, at: toIso(row.visitorPageAt) },
   rating: toRating(row),
+  channel: row.channel,
 });
 
 const invalidAttachments = () => new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
@@ -60,7 +61,19 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.assistantKind ? { assistant: { kind: row.assistantKind, ...(row.assistantReason ? { reason: row.assistantReason as AssistantHandoverReason } : {}), ...(row.assistantCustom ? { custom: true } : {}) } } : {}),
   ...(row.translationsJson && row.translationsJson !== '[]' ? { translations: JSON.parse(row.translationsJson) as { language: string; content: string }[] } : {}),
   ...(row.originalLanguage && row.originalContent !== null ? { original: { language: row.originalLanguage, content: row.originalContent } } : {}),
+  ...whatsappState(row.whatsappJson),
 });
+
+/** Only the fields the API names: the stored metadata also holds Meta's media ID, which stays on the server. */
+function whatsappState(json: string | null): { whatsapp?: { media?: 'pending' | 'failed'; unsupported?: string } } {
+  if (!json) return {};
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: string };
+  const status = state.media?.status;
+  const whatsapp: { media?: 'pending' | 'failed'; unsupported?: string } = {};
+  if (status === 'pending' || status === 'failed') whatsapp.media = status;
+  if (typeof state.unsupported === 'string') whatsapp.unsupported = state.unsupported;
+  return whatsapp.media || whatsapp.unsupported ? { whatsapp } : {};
+}
 
 const SYNC = 'sync';
 /** Commits can land slightly out of time order, so catching up always looks a little further back. */
@@ -182,13 +195,19 @@ export async function sendMessage(
   requireCapability(ctx, input.type === 'internal_note' ? 'conversation.note' : 'conversation.reply');
   const repos = repositories(db, ctx);
   let reply: { content: string; original?: { language: string; content: string } } = { content: input.content };
-  if (input.translate && input.type === 'text' && translation) {
+  if (input.type === 'text') {
     // A retry after a lost response is answered from what was stored, and not translated, or paid for, again.
-    const sent = await repos.messages.byClientId(conversationId, input.clientMessageId);
-    if (sent) return { created: false, message: toMessage(sent) };
+    if (input.translate && translation) {
+      const sent = await repos.messages.byClientId(conversationId, input.clientMessageId);
+      if (sent) return { created: false, message: toMessage(sent) };
+    }
     const conversation = await repos.conversations.get(conversationId);
     if (!conversation) throw notFound();
-    reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
+    // A conversation's channel never changes, so reading it first is enough.
+    if (conversation.channel === 'whatsapp') throw new AppError(409, 'whatsapp_reply_unavailable', 'Replies on WhatsApp are not available yet. Add an internal note, or reply in WhatsApp');
+    if (input.translate && translation) {
+      reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
+    }
   }
   const result = await repos.messages.send({ conversationId, clientMessageId: input.clientMessageId, sender: { type: 'member', id: ctx.memberId }, type: input.type, content: reply.content, original: reply.original, ...(input.attachmentIds?.length ? { attachmentIds: [...new Set(input.attachmentIds)] } : {}) });
   if (result.outcome === 'not_found') throw notFound();
@@ -346,9 +365,12 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     },
     tags: rows.tags,
     browsers: rows.browsers.map((b) => ({ id: b.id, websiteId: b.websiteId, firstSeenAt: toIso(b.firstSeenAt), lastSeenAt: toIso(b.lastSeenAt) })),
+    // How WhatsApp knows them (ADR-0026): per connected number, Meta's business-scoped user ID and their phone number.
+    whatsapp: rows.whatsapp.map((i) => ({ phoneNumberId: i.phoneNumberId, userId: i.userId, phone: i.waId === null ? null : `+${i.waId}`, firstSeenAt: toIso(i.createdAt) })),
     conversations: rows.conversations.map((c) => ({
       id: c.id,
       websiteId: c.websiteId,
+      channel: c.channel,
       status: c.status,
       subject: c.subject,
       createdAt: toIso(c.createdAt),

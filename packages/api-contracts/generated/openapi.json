@@ -1846,6 +1846,39 @@
               ]
             }
           },
+          "whatsapp": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "phoneNumberId": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "firstSeenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "phoneNumberId",
+                "userId",
+                "phone",
+                "firstSeenAt"
+              ]
+            },
+            "description": "How WhatsApp knows them, per connected number: Meta's business-scoped user ID and their phone number, either of which may be missing."
+          },
           "conversations": {
             "type": "array",
             "items": {
@@ -1856,6 +1889,9 @@
                 },
                 "websiteId": {
                   "type": "string"
+                },
+                "channel": {
+                  "$ref": "#/components/schemas/ConversationChannel"
                 },
                 "status": {
                   "type": "string"
@@ -1976,6 +2012,7 @@
               "required": [
                 "id",
                 "websiteId",
+                "channel",
                 "status",
                 "subject",
                 "createdAt",
@@ -2014,10 +2051,19 @@
           "contact",
           "tags",
           "browsers",
+          "whatsapp",
           "conversations",
           "emailSuppressions"
         ],
         "description": "Everything this workspace holds about one contact, for a request from that person. Files are listed, not included."
+      },
+      "ConversationChannel": {
+        "type": "string",
+        "enum": [
+          "web",
+          "whatsapp"
+        ],
+        "description": "Where the customer writes from: `web`, the website widget, or `whatsapp` (ADR-0026)."
       },
       "ConversationRating": {
         "type": [
@@ -2894,6 +2940,9 @@
           "visitorReadSeq": {
             "type": "integer",
             "description": "How far the visitor has read, as a public sequence number: compare it with a message's `publicSeq`. 0 when they have read nothing."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ConversationChannel"
           }
         },
         "required": [
@@ -2919,7 +2968,8 @@
           "lastMessage",
           "visitorPage",
           "rating",
-          "visitorReadSeq"
+          "visitorReadSeq",
+          "channel"
         ]
       },
       "Message": {
@@ -3059,6 +3109,24 @@
                 "description": "A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language."
               }
             ]
+          },
+          "whatsapp": {
+            "type": "object",
+            "properties": {
+              "media": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "description": "`pending` while the file is fetched from WhatsApp, and `failed` when it could not be kept, as for a file too large or of a type OpenChat does not store. Absent once the file is among `attachments`."
+              },
+              "unsupported": {
+                "type": "string",
+                "description": "WhatsApp's name for what was sent, such as `order`, when OpenChat cannot show it. It can be seen in WhatsApp."
+              }
+            },
+            "description": "For a message from WhatsApp, what is not in `content` or `attachments` (ADR-0026). Absent otherwise."
           }
         },
         "required": [

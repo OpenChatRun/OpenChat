@@ -109,7 +109,9 @@ export type AgentServerFrame =
   | Envelope<'presence.member', { memberId: string; online: boolean }>
   | Envelope<'presence.visitor', { conversationId: string; online: boolean }>
   /** Machine translations of a visitor's message are stored (ADR-0024). IDs and languages only: read them through REST. */
-  | Envelope<'message.translated', { conversationId: string; messageId: string; languages: string[] }>;
+  | Envelope<'message.translated', { conversationId: string; messageId: string; languages: string[] }>
+  /** A message changed after it was sent, such as a WhatsApp file now attached (ADR-0026). IDs only: read it through REST. */
+  | Envelope<'message.updated', { conversationId: string; messageId: string }>;
 
 export type AgentClientFrame = AuthRefreshFrame | TypingSetFrame;
 

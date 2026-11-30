@@ -4,6 +4,8 @@ import { generateDataKey, hashPassword } from '@openchat/auth';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
+import { runWhatsAppMediaJob } from '../src/whatsapp';
+import type { JobEnvelope } from '@openchat/shared';
 
 const ORIGIN = 'https://example.com';
 const PASSWORD = 'correct horse battery';
@@ -53,7 +55,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['audit_log', 'whatsapp_connections', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['audit_log', 'outbox', 'attachments', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', 'https://chat.example.com/', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1), ('work_2', 'Two', 'two', 1, 1)`),
@@ -212,5 +214,182 @@ describe("Meta's webhook", () => {
     await call('PUT', PATH, { token: tokens.boss, body: { phoneNumberId: KEYS.phoneNumberId, businessAccountId: KEYS.businessAccountId, enabled: false } });
     const body = '{}';
     expect((await call('POST', `/api/v1/whatsapp/webhook/${id}`, { raw: body, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) } })).status).toBe(404);
+  });
+});
+
+// ---------- Receiving (step 2) ----------
+
+const CUSTOMER = { profile: { name: 'Ana' }, wa_id: '447700900456', user_id: 'GB.1ab2' };
+const inbound = (messages: object[], options: { contacts?: object[]; phoneNumberId?: string } = {}) =>
+  JSON.stringify({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: KEYS.businessAccountId,
+        changes: [
+          {
+            field: 'messages',
+            value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '447700900123', phone_number_id: options.phoneNumberId ?? KEYS.phoneNumberId }, contacts: options.contacts ?? [CUSTOMER], messages },
+          },
+        ],
+      },
+    ],
+  });
+const textMessage = (id: string, body: string) => ({ from: CUSTOMER.wa_id, from_user_id: CUSTOMER.user_id, id, timestamp: '1764500000', type: 'text', text: { body } });
+
+/** Jobs the webhook queues, caught rather than run. */
+const queued: JobEnvelope[] = [];
+const catching = { ...withKey, JOBS_QUEUE: { send: async (job: JobEnvelope) => void queued.push(job), sendBatch: async (jobs: { body: JobEnvelope }[]) => void queued.push(...jobs.map((j) => j.body)) } } as unknown as Env;
+
+async function deliver(connectionId: string, body: string) {
+  const response = await call('POST', `/api/v1/whatsapp/webhook/${connectionId}`, { raw: body, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) }, testEnv: catching });
+  expect(response.status).toBe(200);
+}
+
+interface Row {
+  id: string;
+  channel: string;
+  contactId: string;
+  contactName: string | null;
+  status: string;
+}
+interface Msg {
+  id: string;
+  type: string;
+  content: string;
+  sender: { type: string; displayName: string | null };
+  attachments: { filename: string; contentType: string; size: number }[];
+  whatsapp?: { media?: string; unsupported?: string };
+}
+const inbox = async () => ((await (await call('GET', '/api/v1/workspaces/work_1/conversations?status=open', { token: tokens.lead })).json()) as { data: Row[] }).data;
+const thread = async (conversationId: string) => ((await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead })).json()) as { data: Msg[] }).data;
+
+describe('receiving WhatsApp messages (ADR-0026 step 2)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  it('puts a message in the inbox, from a new contact, once however often Meta sends it', async () => {
+    const { id } = await connect();
+    const body = inbound([textMessage('wamid.1', 'Do you ship to Spain?')]);
+    await deliver(id, body);
+    await deliver(id, body);
+    const [conversation, ...others] = await inbox();
+    expect(others).toEqual([]);
+    expect(conversation).toMatchObject({ channel: 'whatsapp', contactName: 'Ana', status: 'open' });
+    const [message] = await thread(conversation!.id);
+    expect(message).toMatchObject({ type: 'text', content: 'Do you ship to Spain?', sender: { type: 'visitor', displayName: 'Ana' } });
+    expect(message!.whatsapp).toBeUndefined();
+    expect(await env.DB.prepare(`SELECT phone FROM contacts WHERE id = ?1`).bind(conversation!.contactId).first('phone')).toBe('+447700900456');
+    expect(await env.DB.prepare(`SELECT user_id AS userId, wa_id AS waId FROM whatsapp_identities`).all()).toMatchObject({ results: [{ userId: 'GB.1ab2', waId: '447700900456' }] });
+    // Email follow-ups do not apply: the customer gets replies on WhatsApp.
+    expect(await env.DB.prepare(`SELECT next_automation_at FROM conversations`).first('next_automation_at')).toBeNull();
+    // Not before replies can reach the customer (step 3).
+    expect(queued.map((job) => job.type)).toEqual([]);
+
+    await deliver(id, inbound([textMessage('wamid.2', 'Thanks')]));
+    expect((await thread(conversation!.id)).map((m) => m.content)).toEqual(['Do you ship to Spain?', 'Thanks']);
+  });
+
+  it('starts a new conversation once the last is resolved, and does not reopen it for a repeat', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.1', 'Hello')]));
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    await deliver(id, inbound([textMessage('wamid.1', 'Hello')]));
+    expect(await inbox()).toEqual([]);
+    await deliver(id, inbound([textMessage('wamid.2', 'Me again')]));
+    const rows = await inbox();
+    expect(rows).toHaveLength(1);
+    expect((await thread(rows[0]!.id)).map((m) => m.content)).toEqual(['Me again']);
+    expect(await env.DB.prepare(`SELECT COUNT(DISTINCT contact_id) AS n FROM conversations`).first('n')).toBe(1);
+  });
+
+  it('knows a customer by their user ID when Meta leaves out the phone number', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.1', 'One')]));
+    const hidden = { from_user_id: CUSTOMER.user_id, id: 'wamid.2', timestamp: '1764500001', type: 'text', text: { body: 'Two' } };
+    await deliver(id, inbound([hidden], { contacts: [{ profile: { name: 'Ana' }, user_id: CUSTOMER.user_id }] }));
+    const rows = await inbox();
+    expect(rows).toHaveLength(1);
+    expect((await thread(rows[0]!.id)).map((m) => m.content)).toEqual(['One', 'Two']);
+  });
+
+  it('follows a change of number', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.1', 'One')]));
+    const change = { from: CUSTOMER.wa_id, id: 'wamid.sys', timestamp: '1764500002', type: 'system', system: { body: 'Ana changed her number', wa_id: '447700900999', type: 'user_changed_number' } };
+    await deliver(id, inbound([change]));
+    expect(await env.DB.prepare(`SELECT wa_id FROM whatsapp_identities`).first('wa_id')).toBe('447700900999');
+    expect(await env.DB.prepare(`SELECT phone FROM contacts`).first('phone')).toBe('+447700900999');
+    expect((await thread((await inbox())[0]!.id)).map((m) => m.content)).toEqual(['One']);
+  });
+
+  it('fetches a file from Meta into storage, and attaches it to the message with its caption', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([{ from: CUSTOMER.wa_id, id: 'wamid.img', timestamp: '1764500003', type: 'image', image: { id: '9988', mime_type: 'image/png', caption: 'This one' } }]));
+    const conversation = (await inbox())[0]!;
+    let [message] = await thread(conversation.id);
+    expect(message).toMatchObject({ type: 'text', content: 'This one', attachments: [], whatsapp: { media: 'pending' } });
+    expect(queued).toEqual([expect.objectContaining({ type: 'whatsapp.media', workspaceId: 'work_1', payload: { messageId: message!.id } })]);
+
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const seen: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      seen.push(`${url.hostname}${url.pathname} ${new Headers(init?.headers).get('authorization')}`);
+      if (url.hostname === 'graph.facebook.com') return Response.json({ url: 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=9988', mime_type: 'image/png', file_size: png.byteLength, id: '9988' });
+      return new Response(png, { headers: { 'content-type': 'image/png', 'content-length': String(png.byteLength) } });
+    });
+    await runWhatsAppMediaJob(queued[0]!, withKey);
+    expect(seen).toEqual([`graph.facebook.com/v26.0/9988 Bearer ${KEYS.accessToken}`, `lookaside.fbsbx.com/whatsapp_business/attachments/ Bearer ${KEYS.accessToken}`]);
+    [message] = await thread(conversation.id);
+    expect(message).toMatchObject({ type: 'image', content: 'This one', attachments: [{ filename: 'photo.png', contentType: 'image/png', size: png.byteLength }] });
+    expect(message!.whatsapp).toBeUndefined();
+    const key = await env.DB.prepare(`SELECT storage_key FROM attachments`).first<string>('storage_key');
+    expect(new Uint8Array(await (await env.ATTACHMENTS.get(key!))!.arrayBuffer())).toEqual(png);
+    // Run again, as a queue may: nothing more.
+    await runWhatsAppMediaJob(queued[0]!, withKey);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM attachments`).first('n')).toBe(1);
+  });
+
+  it('says so when a file cannot be kept, and what it cannot show', async () => {
+    const { id } = await connect();
+    await deliver(
+      id,
+      inbound([
+        { from: CUSTOMER.wa_id, id: 'wamid.doc', timestamp: '1', type: 'document', document: { id: '7766', mime_type: 'application/msword', filename: 'order.doc' } },
+        { from: CUSTOMER.wa_id, id: 'wamid.loc', timestamp: '2', type: 'location', location: { latitude: 51.5, longitude: -0.12, name: 'Shop', address: '1 High St' } },
+        { from: CUSTOMER.wa_id, id: 'wamid.ord', timestamp: '3', type: 'order', order: { catalog_id: '1' } },
+      ]),
+    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      if (url.hostname === 'graph.facebook.com') return Response.json({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'application/msword', file_size: 10, id: '7766' });
+      return new Response(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3, 4, 5, 6]));
+    });
+    await runWhatsAppMediaJob(queued[0]!, withKey);
+    const messages = await thread((await inbox())[0]!.id);
+    expect(messages.map((m) => [m.type, m.content.split('\n')[0], m.whatsapp])).toEqual([
+      ['text', '', { media: 'failed' }],
+      ['text', '📍 Shop', undefined],
+      ['text', '', { unsupported: 'order' }],
+    ]);
+    expect(messages[1]!.content).toContain('https://www.openstreetmap.org/?mlat=51.5&mlon=-0.12');
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM attachments`).first('n')).toBe(0);
+  });
+
+  it('stores nothing for a number that is not connected, or another app', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.1', 'Hello')], { phoneNumberId: '1065550999' }));
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first('n')).toBe(0);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM contacts`).first('n')).toBe(0);
+  });
+
+  it('goes with its contact, as erasure and retention do', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([textMessage('wamid.1', 'Hello')]));
+    await env.DB.prepare(`DELETE FROM contacts`).run();
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM whatsapp_identities`).first('n')).toBe(0);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first('n')).toBe(0);
   });
 });

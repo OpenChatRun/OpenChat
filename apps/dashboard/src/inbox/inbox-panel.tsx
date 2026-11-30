@@ -199,8 +199,9 @@ function useInboxSocket(workspaceId: string, selectedRef: { current: string | nu
         case 'presence.visitor':
           setOnline(setVisitorsOnline, String(data.conversationId), data.online === true);
           break;
+        case 'message.updated':
         case 'message.translated': {
-          // A hint without the text: the translations come through REST, from that message on (ADR-0024).
+          // A hint without the text: the message comes through REST, from that message on (ADR-0024, ADR-0026).
           const conversationId = String(data.conversationId);
           const key = threadKey(workspaceId, conversationId);
           const seq = client.getQueryData<Message[]>(key)?.find((m) => m.id === data.messageId)?.seq;
@@ -348,6 +349,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                   ) : null}
                   {row.tags.length > 0 && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.tags.map((tag) => tag.name).join(', ')}</span>}
                 </span>
+                {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
@@ -519,19 +521,39 @@ function MessageBubble({ message, translation }: { message: Message; translation
           message.content && <div className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
+        {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
       </div>
     </li>
   );
 }
 
+/** What a WhatsApp message holds that is not shown here (ADR-0026): a file on its way or not kept, or something only WhatsApp shows. */
+function WhatsAppNote({ state }: { state: NonNullable<Message['whatsapp']> }) {
+  const text =
+    state.media === 'pending'
+      ? t('whatsappMediaPending')
+      : state.media === 'failed'
+        ? t('whatsappMediaFailed')
+        : state.unsupported === 'reaction'
+          ? t('whatsappReaction')
+          : state.unsupported
+            ? t('whatsappUnsupported', { kind: state.unsupported })
+            : null;
+  return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
+}
+
 /** A reply that could not be translated is not sent (ADR-0024): the member chooses what happens. */
 const TRANSLATION_REFUSALS = new Set(['translation_failed', 'translation_limit', 'translation_unavailable']);
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null }) {
-  const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; notesOnly?: boolean }) {
+  const { workspaceId, conversationId, drafts, realtime, translateTo, notesOnly = false } = props;
   const client = useQueryClient();
   const [draft, setDraftState] = useState(() => drafts.get(conversationId) ?? '');
   const [mode, setMode] = useState<'text' | 'internal_note'>('text');
+  // Replies on WhatsApp come with ADR-0026 step 3. Until then, only notes. The conversation may load after this.
+  useEffect(() => {
+    if (notesOnly) setMode('internal_note');
+  }, [notesOnly]);
   const lastTyping = useRef(0);
   // Kept across failures, so that a retry of the same words cannot send them twice.
   const attempt = useRef<{ id: string; content: string; type: string; files: string } | null>(null);
@@ -590,9 +612,10 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
       }}
     >
       <div className="tabs" role="group" aria-label={t('kindOfMessage')}>
-        <button type="button" className="tab" aria-pressed={!note} onClick={() => setMode('text')}>{t('reply')}</button>
+        <button type="button" className="tab" aria-pressed={!note} disabled={notesOnly} onClick={() => setMode('text')}>{t('reply')}</button>
         <button type="button" className="tab" aria-pressed={note} onClick={() => setMode('internal_note')}>{t('internalNote')}</button>
       </div>
+      {notesOnly && <p className="text-xs text-slate-600 dark:text-slate-400">{t('whatsappRepliesLater')}</p>}
       {saved !== null && (
         <SavedReplies
           workspaceId={workspaceId}
@@ -924,10 +947,14 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             <span className="avatar size-10 text-sm" aria-hidden="true"><Initials name={data.contactName ?? data.contactEmail} /></span>
             <h2 className="min-w-0 font-semibold">
               <span className="block truncate">{label(data)}</span>
-              <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
-                <span className={`size-2 rounded-full ${props.visitorOnline ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                {t(props.visitorOnline ? 'onlineNow' : 'offline')}
-              </span>
+              {data.channel === 'whatsapp' ? (
+                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t('onWhatsApp')}</span>
+              ) : (
+                <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
+                  <span className={`size-2 rounded-full ${props.visitorOnline ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                  {t(props.visitorOnline ? 'onlineNow' : 'offline')}
+                </span>
+              )}
               {data.visitorPage && (
                 <span className="block truncate text-xs font-normal text-slate-600 dark:text-slate-400">
                   {t(props.visitorOnline ? 'viewingPage' : 'lastViewedPage')}{' '}
@@ -977,7 +1004,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
-      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} />
+      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} notesOnly={conversation.data?.channel === 'whatsapp'} />
     </section>
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/40">

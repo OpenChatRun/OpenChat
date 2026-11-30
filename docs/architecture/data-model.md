@@ -41,6 +41,8 @@ Beyond the spec's entities, the schema adds what stated requirements need:
 | `outbox`, `job_receipts`, `failed_jobs` | Reliable dispatch, consumer idempotency, durable failure records |
 | `audit_log` | §18 |
 | `whatsapp_connections` | A WhatsApp Business number connected to a website, one per website, and a number on one website only ([ADR-0026](decisions/0026-whatsapp-channel.md)). The access token, the app secret and the webhook's verify token are sealed with `DATA_ENCRYPTION_KEY` and share `key_version`. Changed only by an installation admin, each change audited as `whatsapp.connected`, `whatsapp.updated` or `whatsapp.disconnected` in [Pattern 2a](#pattern-2a-the-audit-row-as-the-guard). Goes with its website. Migration 0036 |
+| `whatsapp_identities` | A WhatsApp customer on one connected number: Meta's business-scoped user ID, their phone number (`wa_id`), or both, each unique per number in a workspace ([ADR-0026](decisions/0026-whatsapp-channel.md)). Keyed by Meta's ID for the number, not the connection, so connecting a number again finds the same contacts. A first message makes the identity and its contact together, with IDs derived from who the customer is, so two first messages at once agree on one. Goes with its contact. Migration 0037 |
+| `conversations.channel` | `web` or `whatsapp`, defaulting to `web`, with its CHECK written by hand in migration 0037. A WhatsApp message goes to the customer's newest open or pending WhatsApp conversation on that website, or a new one whose ID comes from the conversation before it, so two messages at once agree. Its WhatsApp message ID is its `client_message_id`. Email follow-ups never schedule `next_automation_at` for WhatsApp. A file still to fetch, or something OpenChat cannot show, is under `whatsapp` in `messages.metadata_json` |
 
 ### Tables without `workspace_id`
 
@@ -112,13 +114,13 @@ Authorisation reads happen before the batch, and that is acceptable because the 
 
 For a person's request to see, or delete, what a workspace holds about them. Both need an installation admin who is an active member of the workspace ([ADR-0016](decisions/0016-installation-admin-replaces-workspace-managers.md): managing does not include reading). Any other member gets 403, and anyone else 404.
 
-**Export** (`GET …/contacts/{id}/export`) reads in one batch, so it is one consistent view: the contact, including its attributes and follow-up consent; their tags; their browsers (`visitors`); their conversations with every message; each file's name, type, and size, not its content; and the email suppression for their address. A message says only whether a visitor, a colleague, or the system wrote it, never which colleague. Internal notes are left out unless `include=notes`, because the export is usually handed to the person it is about. Reading changes nothing and is not audited.
+**Export** (`GET …/contacts/{id}/export`) reads in one batch, so it is one consistent view: the contact, including its attributes and follow-up consent; their tags; their browsers (`visitors`); how WhatsApp knows them (`whatsapp_identities`); their conversations, each with its channel, with every message; each file's name, type, and size, not its content; and the email suppression for their address. A message says only whether a visitor, a colleague, or the system wrote it, never which colleague. Internal notes are left out unless `include=notes`, because the export is usually handed to the person it is about. Reading changes nothing and is not audited.
 
 **Erasure** (`DELETE …/contacts/{id}`) is one batch in [Pattern 2a](#pattern-2a-the-audit-row-as-the-guard). The audit row `contact.erased` holds IDs only. Every statement after it depends on that row:
 
 | Removed | How |
 |---|---|
-| The contact, their browsers, conversations, messages, read positions, events, contact and conversation tags, and automation runs | Deleting the contact, by cascade |
+| The contact, their browsers, WhatsApp identities, conversations, messages, read positions, events, contact and conversation tags, and automation runs | Deleting the contact, by cascade. Messages stay in the customer's WhatsApp, which OpenChat cannot reach |
 | File rows | Deleted first, because a file also refers to its message, without a cascade |
 | Files in R2 | An outbox row, `contact.erased`, lists the conversation IDs. Dispatch deletes everything under `w/<workspace>/c/<conversation>/`, including files never sent, and the sweep retries until it is done |
 | `email_unsubscribe_links` | By the contact's address, both as read before the batch and as stored at commit |

@@ -54,9 +54,9 @@ The widget picks up a change within a minute.
 
 ### Connecting WhatsApp
 
-> **Being built.** You can connect a number now, but its messages do not reach the inbox yet. That comes in the next steps of [ADR-0026](../architecture/decisions/0026-whatsapp-channel.md).
+> **Being built.** Customers' messages reach the inbox, but replies cannot be sent on WhatsApp from OpenChat yet. That comes in the next step of [ADR-0026](../architecture/decisions/0026-whatsapp-channel.md).
 
-A website can have one WhatsApp Business number. Customers who write to it will reach the inbox as that website's conversations, with its assistant, translation and opening hours. OpenChat uses Meta's official WhatsApp Cloud API with the business's own Meta account, so Meta bills the business for its messages directly: since October 2026, replies are charged per message after 1,000 free a month for each number. OpenChat adds nothing.
+A website can have one WhatsApp Business number. Customers who write to it reach the inbox as that website's conversations, marked **WhatsApp** ([the inbox guide](inbox.md#whatsapp)). Its assistant and replies will follow. OpenChat uses Meta's official WhatsApp Cloud API with the business's own Meta account, so Meta bills the business for its messages directly: since October 2026, replies are charged per message after 1,000 free a month for each number. OpenChat adds nothing.
 
 The installation must have a `DATA_ENCRYPTION_KEY`, which `pnpm oc deploy` and the Deploy to Cloudflare button create. The tab says so if it is missing.
 
