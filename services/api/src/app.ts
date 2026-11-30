@@ -1,4 +1,5 @@
 import { sendsEmail } from './background';
+import { googleClient, registerGoogleRoutes } from './routes/google';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { getDiscoveryRoute, getHealthRoute, getSecurityTxtRoute, API_MINOR_VERSION, REALTIME_PROTOCOL_VERSION } from '@openchat/api-contracts';
 import openapi from '@openchat/api-contracts/openapi.json';
@@ -94,7 +95,7 @@ export function createApp() {
         realtime: { protocolVersions: [REALTIME_PROTOCOL_VERSION] },
         relay: discoveryRelay(c.env, installation.relayDisconnectedId),
         // Accounts come only from an installation admin. See ADR-0016. Ways to sign in: ADR-0025.
-        auth: { signup: 'invite_only' as const, methods: { password: true, emailCode: sendsEmail(c.env), google: false } },
+        auth: { signup: 'invite_only' as const, methods: { password: true, emailCode: sendsEmail(c.env), google: googleClient(c.env) !== null } },
         software: software({ version: c.env.OPENCHAT_VERSION, sourceUrl: c.env.SOURCE_URL }),
       },
       200,
@@ -113,6 +114,7 @@ export function createApp() {
 
   registerSetupRoutes(app);
   registerAuthRoutes(app);
+  registerGoogleRoutes(app);
   registerWorkspaceRoutes(app);
   registerAssistantRoutes(app);
   registerHelpRoutes(app);

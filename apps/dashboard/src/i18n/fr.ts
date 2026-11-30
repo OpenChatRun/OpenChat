@@ -44,6 +44,8 @@ export const fr: Messages = {
   newCodeSent: 'Un nouveau code est en route.',
   differentEmail: 'Utiliser une autre adresse',
   continueWithGoogle: 'Continuer avec Google',
+  googleNoAccount: 'Aucun compte ici n’utilise cette adresse Google. Demandez à un administrateur de vous ajouter, ou connectez-vous autrement.',
+  googleFailed: 'La connexion avec Google n’a pas fonctionné. Réessayez, ou connectez-vous autrement.',
   orDivider: 'ou',
 
   // First-time setup, after the Deploy to Cloudflare button

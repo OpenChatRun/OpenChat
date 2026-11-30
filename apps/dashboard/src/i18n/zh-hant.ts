@@ -44,6 +44,8 @@ export const zhHant: Messages = {
   newCodeSent: '新的驗證碼已傳送。',
   differentEmail: '使用其他電子郵件',
   continueWithGoogle: '使用 Google 繼續',
+  googleNoAccount: '這裡沒有使用該 Google 地址的帳戶。請請管理員新增你，或用其他方式登入。',
+  googleFailed: 'Google 登入未成功。請重試，或用其他方式登入。',
   orDivider: '或',
 
   // First-time setup, after the Deploy to Cloudflare button

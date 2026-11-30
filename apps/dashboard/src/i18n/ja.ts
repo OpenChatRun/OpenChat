@@ -44,6 +44,8 @@ export const ja: Messages = {
   newCodeSent: '新しいコードを送信しました。',
   differentEmail: '別のメールアドレスを使う',
   continueWithGoogle: 'Googleで続ける',
+  googleNoAccount: 'この Google アドレスを使うアカウントはありません。管理者に追加を依頼するか、別の方法でサインインしてください。',
+  googleFailed: 'Google でのサインインに失敗しました。もう一度試すか、別の方法でサインインしてください。',
   orDivider: 'または',
 
   // First-time setup, after the Deploy to Cloudflare button

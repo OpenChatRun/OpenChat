@@ -44,6 +44,8 @@ export const es: Messages = {
   newCodeSent: 'Te hemos enviado un código nuevo.',
   differentEmail: 'Usar otro correo',
   continueWithGoogle: 'Continuar con Google',
+  googleNoAccount: 'Ninguna cuenta aquí usa esa dirección de Google. Pide a un administrador que te añada o inicia sesión de otra forma.',
+  googleFailed: 'No se pudo iniciar sesión con Google. Vuelve a intentarlo o inicia sesión de otra forma.',
   orDivider: 'o',
 
   // First-time setup, after the Deploy to Cloudflare button

@@ -6,11 +6,12 @@ For whoever answers for personal data at a company running OpenChat. Your compan
 
 Everything is in your company's own Cloudflare account: conversations and contacts in a D1 database, files in an R2 bucket. The OpenChat project never receives any of it. Where Cloudflare keeps it depends on the location chosen at deployment; see [Cloudflare's documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-Two things leave your account:
+These leave your account:
 
 | To | What | When |
 |---|---|---|
-| Your email provider (Cloudflare Email Sending, or Resend) | A visitor's address and a fixed follow-up text, with no message content. Colleagues' addresses for account emails | Follow-up emails, and new account and password links |
+| Your email provider (Cloudflare Email Sending, or Resend) | A visitor's address and a fixed follow-up text, with no message content. Colleagues' addresses for account emails | Follow-up emails, new account emails, sign-in codes and password links |
+| Google | Nothing from OpenChat. A colleague who chooses Continue with Google signs in at Google, which then learns they use this installation | Only if an administrator set up Google sign-in |
 | A notification relay, and Apple | The installation's address and workspace names, an ID for each phone, and encrypted notifications that the relay cannot read | Only if push is set up. The relay forwards each one to Apple for that phone |
 
 The project runs one relay, for the official app. Its [privacy policy](../legal/privacy-policy.md) and [terms](../legal/relay-terms.md) are run by Orango Labs Ltd. Your company can run its own relay instead.

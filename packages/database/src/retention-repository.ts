@@ -143,6 +143,7 @@ export async function purgeHousekeeping(database: Database, limit: number): Prom
     chunk('auth_sessions', `expires_at < ${DB_NOW_MS}`),
     chunk('auth_tokens', `expires_at < ${DB_NOW_MS}`),
     chunk('login_codes', `expires_at < ${DB_NOW_MS}`),
+    chunk('google_app_codes', `expires_at < ${DB_NOW_MS}`),
     chunk('job_receipts', `claimed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.jobReceiptDays * DAY_MS}`),
     chunk('failed_jobs', `failed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.failedJobDays * DAY_MS}`),
   ]);

@@ -83,6 +83,12 @@ export function SignInPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { busy, error, run } = useSubmit();
+  // Set by the server when Google sign-in comes back without signing in. Read once, then taken out of the address.
+  const [googleError] = useState(() => {
+    const outcome = new URLSearchParams(window.location.search).get('signin');
+    if (outcome) window.history.replaceState(null, '', window.location.pathname);
+    return outcome === 'google_no_account' ? t('googleNoAccount') : outcome ? t('googleFailed') : null;
+  });
 
   useEffect(() => {
     api.getDiscovery().then(
@@ -101,6 +107,7 @@ export function SignInPage() {
   if (!methods) return <Frame title={t('signInTitle')}><p className="text-sm text-slate-600 dark:text-slate-400">{t('loading')}</p></Frame>;
   return (
     <Frame title={t('signInTitle')}>
+      {googleError && <p className="error" role="alert">{googleError}</p>}
       {methods.google && (
         <>
           <a className="button-quiet flex w-full items-center justify-center gap-2" href="/api/v1/auth/google/start?client=dashboard">

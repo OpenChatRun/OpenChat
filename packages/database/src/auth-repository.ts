@@ -268,3 +268,25 @@ export async function consumeLoginCode(database: Database, userId: string, codeH
   ]);
   return used?.meta.changes === 1;
 }
+
+// ---------- Google sign-in for phone apps (ADR-0025) ----------
+
+export async function storeGoogleAppCode(database: Database, input: { codeHash: string; userId: string; challenge: string; ttlMs: number }): Promise<void> {
+  await rawHandle(database)
+    .prepare(`INSERT INTO google_app_codes (code_hash, user_id, challenge, expires_at) VALUES (?1, ?2, ?3, ${DB_NOW_MS} + ?4)`)
+    .bind(input.codeHash, input.userId, input.challenge, input.ttlMs)
+    .run();
+}
+
+/** Used up by the first attempt, right or wrong, so a code cannot be tried twice. Only for an active user. */
+export async function takeGoogleAppCode(database: Database, codeHash: string): Promise<{ userId: string; challenge: string } | null> {
+  const row = await rawHandle(database)
+    .prepare(
+      `DELETE FROM google_app_codes WHERE code_hash = ?1 AND expires_at > ${DB_NOW_MS}
+         AND user_id IN (SELECT id FROM users WHERE disabled_at IS NULL)
+       RETURNING user_id AS userId, challenge`,
+    )
+    .bind(codeHash)
+    .first<{ userId: string; challenge: string }>();
+  return row ?? null;
+}

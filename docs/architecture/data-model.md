@@ -24,7 +24,7 @@ Beyond the spec's entities, the schema adds what stated requirements need:
 | Addition | Requirement it serves |
 |---|---|
 | `installation` | Which relay has accepted it, and which one an admin disconnected from (`relay_disconnected_id`, which turns push off while that relay is configured), public URL. `signup_policy` is no longer read ([ADR-0016](decisions/0016-installation-admin-replaces-workspace-managers.md)) |
-| `auth_sessions`, `auth_tokens`, `login_codes` | Sessions, refresh tokens, reset, verification, and one sign-in code per user ([ADR-0025](decisions/0025-email-codes-and-google-sign-in.md)). `invitations` is unused, and stays until a later migration removes it |
+| `auth_sessions`, `auth_tokens`, `login_codes`, `google_app_codes` | Sessions, refresh tokens, reset, verification, one sign-in code per user, and phone apps' one-time codes after Google ([ADR-0025](decisions/0025-email-codes-and-google-sign-in.md)). `invitations` is unused, and stays until a later migration removes it |
 | `visitors` | Multiple devices per contact; contact merge |
 | `messages.seq`, `public_seq`, `visibility`, `client_message_id` | Ordering, note isolation, idempotency |
 | `conversation_read_cursors` | Delivered and read status without one row per message and reader |
@@ -43,7 +43,7 @@ Beyond the spec's entities, the schema adds what stated requirements need:
 
 ### Tables without `workspace_id`
 
-`installation`, `users`, `auth_sessions`, `auth_tokens`, `login_codes`, `workspaces`, `job_receipts`, `failed_jobs`. This list is the allowlist for the CI check that every other table has the column. `outbox`, `audit_log`, and others do carry it.
+`installation`, `users`, `auth_sessions`, `auth_tokens`, `login_codes`, `google_app_codes`, `workspaces`, `job_receipts`, `failed_jobs`. This list is the allowlist for the CI check that every other table has the column. `outbox`, `audit_log`, and others do carry it.
 
 Users are global to an installation, because one person can be a member of several workspaces.
 
@@ -259,7 +259,7 @@ Whatever the setting, every installation also deletes, hourly:
 
 | Removed | When |
 |---|---|
-| `auth_sessions`, `auth_tokens`, `login_codes` | Expired |
+| `auth_sessions`, `auth_tokens`, `login_codes`, `google_app_codes` | Expired |
 | `job_receipts` | Claimed more than 14 days ago, past the longest a queue keeps a message |
 | `failed_jobs` | Failed more than 90 days ago |
 | Contacts with no address and no conversations, with their browsers | Not seen for 30 days: visitors who opened the widget but never wrote |

@@ -132,6 +132,21 @@ export const loginCodes = sqliteTable(
   (t) => [index('login_codes_expiry_idx').on(t.expiresAt)],
 );
 
+/** A phone app's one-time code after Google sign-in, exchanged with its PKCE verifier within 60 seconds (ADR-0025). */
+export const googleAppCodes = sqliteTable(
+  'google_app_codes',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The app's S256 code challenge, base64url. */
+    challenge: text('challenge').notNull(),
+    expiresAt: ts('expires_at'),
+  },
+  (t) => [index('google_app_codes_user_idx').on(t.userId), index('google_app_codes_expiry_idx').on(t.expiresAt)],
+);
+
 // ---------- Workspace, membership ----------
 
 export const workspaces = sqliteTable(
@@ -1282,6 +1297,7 @@ export const TABLES_WITHOUT_WORKSPACE = [
   'auth_sessions',
   'auth_tokens',
   'login_codes',
+  'google_app_codes',
   'workspaces',
   'job_receipts',
   'failed_jobs',

@@ -44,6 +44,8 @@ export const nl: Messages = {
   newCodeSent: 'Er is een nieuwe code onderweg.',
   differentEmail: 'Ander e-mailadres gebruiken',
   continueWithGoogle: 'Doorgaan met Google',
+  googleNoAccount: 'Geen account hier gebruikt dat Google-adres. Vraag een beheerder om je toe te voegen, of log op een andere manier in.',
+  googleFailed: 'Inloggen met Google is niet gelukt. Probeer het opnieuw, of log op een andere manier in.',
   orDivider: 'of',
 
   // First-time setup, after the Deploy to Cloudflare button

@@ -8,6 +8,8 @@ In the dashboard, the navy rail on the left holds the workspace's sections, **In
 
 Open your installation's address, such as `https://chat.company.com`, type your email address and choose **Email me a code**. A 6-digit code arrives by email. It works once, for 10 minutes; type it and choose **Sign in**. **Send a new code** sends another, and only the newest one works.
 
+Where your administrator has turned it on, **Continue with Google** signs you in if your account's email is your Google address. It does not create an account.
+
 If you have a password, choose **Use a password instead**. An installation that cannot send email shows only the password form; there, your first password comes from the link in your account email, which lasts seven days. Forgot your password? Choose **Forgot your password?** and enter your address. If the account exists, a link arrives by email. Using it signs you out everywhere else.
 
 ## The dashboard and your settings
