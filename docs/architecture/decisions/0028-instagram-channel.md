@@ -1,6 +1,6 @@
 # ADR-0028: Instagram direct messages as a fourth channel
 
-**Status:** Proposed, 2026-12-01. Before writing it, the owner chose: Instagram connects through the Facebook Page the
+**Status:** Accepted, 2026-12-01, by the owner. Before it was written, the owner chose: Instagram connects through the Facebook Page the
 Instagram account is linked to, reusing the Messenger connection, with Instagram Login possible later; the first
 version covers direct messages only, not comments; and it follows Messenger's other choices (replies typed in
 Instagram's own inbox are shown, replies go only within the 24-hour window, and it is included in Cloud's free plan).
