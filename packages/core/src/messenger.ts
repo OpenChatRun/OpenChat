@@ -63,7 +63,7 @@ export function messengerGraph(fetcher: Fetcher, accessToken: string, path: stri
 const GRAPH_ID = /^\d{1,32}$/;
 
 /** What the webhook needs: messages, delivery and read receipts, and replies typed in Meta's own inbox (echoes). */
-export const MESSENGER_WEBHOOK_FIELDS = ['messages', 'message_deliveries', 'message_reads', 'message_echoes'] as const;
+export const MESSENGER_WEBHOOK_FIELDS = ['messages', 'message_deliveries', 'message_reads', 'message_echoes', 'messaging_postbacks', 'message_reactions'] as const;
 
 /**
  * Proves the keys before they are kept: the token is a Page token for this very Page, and the Page is subscribed to

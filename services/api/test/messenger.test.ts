@@ -107,7 +107,7 @@ describe('connecting a Facebook Page (ADR-0027)', () => {
     expect(connection.webhookUrl).toBe(`https://chat.example.com/api/v1/messenger/webhook/${connection.id}`);
     expect(connection.verifyToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v26.0/me', `POST /v26.0/${KEYS.pageId}/subscribed_apps`]);
-    expect(calls[1]!.query).toBe('?subscribed_fields=messages,message_deliveries,message_reads,message_echoes');
+    expect(calls[1]!.query).toBe('?subscribed_fields=messages,message_deliveries,message_reads,message_echoes,messaging_postbacks,message_reactions');
     expect(calls.every((c) => c.token === KEYS.accessToken)).toBe(true);
 
     const stored = await env.DB.prepare(`SELECT * FROM messenger_connections`).first<Record<string, unknown>>();

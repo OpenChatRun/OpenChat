@@ -43,7 +43,8 @@ token also needs `pages_read_engagement`, without which Meta does not let it rea
 
 **Step 2 note, 1 December 2026.** Until step 3, a member's reply on a Messenger conversation is refused with 409
 `messenger_replies_unavailable` and the composer takes notes only, and the assistant does not answer there: either would
-otherwise be stored as if sent, and never reach the customer. Both lift in step 3.
+otherwise be stored as if sent, and never reach the customer. Both lift in step 3. Step 2 also subscribes the Page to
+`messaging_postbacks` and `message_reactions`, which it reads; Meta sends neither without them.
 
 ## Decision
 
