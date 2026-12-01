@@ -96,8 +96,10 @@ export const getSecurityTxtRoute = createRoute({
  *   message, and retrying a failed reply (ADR-0026 step 3).
  * - 8: Messenger connections on websites (ADR-0027).
  * - 9: `messenger` as a conversation's `channel`, and `messenger` on a message (ADR-0027 step 2).
+ * - 10: replies on Messenger: `messengerWindowEndsAt` on a conversation, `messenger.delivery`, `messenger.error` and
+ *   `messenger.echo` on a message, and retryMessengerMessage (ADR-0027 step 3).
  */
-export const API_MINOR_VERSION = 9;
+export const API_MINOR_VERSION = 10;
 
 // ---------- Authentication ----------
 
@@ -859,6 +861,9 @@ export const ConversationSchema = z
       description:
         "On WhatsApp: when Meta's 24-hour window for replies ends, 24 hours after the customer last wrote. Past it a reply is refused with 409 `whatsapp_window_closed`; internal notes are not affected. Null when the customer has not written; absent for the website.",
     }),
+    messengerWindowEndsAt: z.string().nullable().optional().openapi({
+      description: "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. Absent for other channels. From API minor 10.",
+    }),
   })
   .openapi('Conversation');
 
@@ -908,9 +913,22 @@ export const MessageSchema = z
       .object({
         media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from Messenger, and `failed` when it could not be kept. Absent once the file is among `attachments`.' }),
         unsupported: z.string().optional().openapi({ description: 'What was sent, such as `reaction` or `template`, when OpenChat cannot show it. It can be seen in Messenger.' }),
+        delivery: z.enum(['sending', 'sent', 'delivered', 'read', 'failed']).optional().openapi({
+          description: "A reply on Messenger, by a member or the assistant (from API minor 10): `sending` until Meta has taken all of it, then Meta's status, the least advanced of its parts (its text, and each file). `failed` if any part failed: see `error`.",
+        }),
+        error: z
+          .object({
+            reason: z.enum(['window_closed', 'not_connected', 'unavailable', 'meta']).openapi({
+              description: "`window_closed`: 24 hours had passed since the customer last wrote. `not_connected`: the website's Page is off or gone, or the customer's identity is. `unavailable`: Meta could not be reached for too long, or a file was gone. `meta`: Meta refused it, with its error `code`.",
+            }),
+            code: z.number().int().optional().openapi({ description: "Meta's error code, such as 551 for a person who cannot be reached." }),
+          })
+          .optional()
+          .openapi({ description: 'Why a reply failed. It can be sent again with retryMessengerMessage.' }),
+        echo: z.literal(true).optional().openapi({ description: "A reply the Page sent from outside OpenChat, such as Meta Business Suite, shown so that the team sees the whole conversation. A system message with no member as its author (from API minor 10)." }),
       })
       .optional()
-      .openapi({ description: 'For a message on Messenger: what is not in `content` or `attachments` (ADR-0027, from API minor 9). Absent otherwise.' }),
+      .openapi({ description: 'For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Absent otherwise.' }),
   })
   .openapi('Message');
 
@@ -1046,7 +1064,7 @@ export const sendMessageRoute = createRoute({
   operationId: 'sendMessage',
   summary: 'Send a reply or an internal note',
   description:
-    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), replies cannot reach the customer yet: a reply is refused with 409 `messenger_replies_unavailable`, and an internal note is taken.",
+    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`.",
   security: bearer,
   request: {
     params: conversationParams,
@@ -1081,6 +1099,19 @@ export const retryWhatsAppMessageRoute = createRoute({
   summary: 'Send a failed WhatsApp reply again',
   description:
     "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `whatsapp_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed WhatsApp reply. Needs the right to reply.",
+  security: bearer,
+  request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
+  responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },
+});
+
+export const retryMessengerMessageRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/messenger-retry',
+  tags: ['conversations'],
+  operationId: 'retryMessengerMessage',
+  summary: 'Send a failed Messenger reply again',
+  description:
+    "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
   security: bearer,
   request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
   responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },

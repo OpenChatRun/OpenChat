@@ -44,18 +44,19 @@ export interface WhatsAppSendDeps {
   store: ReplyFileStore;
 }
 
-type Part = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
+export type ReplyPart = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
+type Part = ReplyPart;
 
-/** The text in pieces WhatsApp takes, split at a line or a space where one is near the end, then the files. */
-export function replyParts(content: string, files: WhatsAppReplyFile[]): Part[] {
+/** The text in pieces the channel takes, split at a line or a space where one is near the end, then the files. */
+export function replyParts(content: string, files: WhatsAppReplyFile[], limit = WHATSAPP_TEXT_CHARS): Part[] {
   const parts: Part[] = [];
   let rest = content.trim();
   while (rest.length > 0) {
     let cut = rest.length;
-    if (rest.length > WHATSAPP_TEXT_CHARS) {
-      const window = rest.slice(0, WHATSAPP_TEXT_CHARS);
+    if (rest.length > limit) {
+      const window = rest.slice(0, limit);
       const at = Math.max(window.lastIndexOf('\n'), window.lastIndexOf(' '));
-      cut = at > WHATSAPP_TEXT_CHARS / 2 ? at : WHATSAPP_TEXT_CHARS;
+      cut = at > limit / 2 ? at : limit;
     }
     parts.push({ kind: 'text', body: rest.slice(0, cut) });
     rest = rest.slice(cut).trim();

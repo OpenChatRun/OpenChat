@@ -75,9 +75,7 @@ A number can be connected to one website at a time. **Receive messages from this
 
 ### Connecting Messenger
 
-> **Being built.** Customers' messages and files reach the inbox, but replies cannot be sent from OpenChat yet: reply in Meta's own inbox, and use internal notes in OpenChat ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). When replies come, they will be possible for 24 hours after the customer's last message.
-
-A website can have one Facebook Page. People who message the Page on Messenger will reach the inbox as that website's conversations, with its assistant, translation and opening hours. Messenger is free: Meta does not charge for replies.
+A website can have one Facebook Page. People who message the Page on Messenger reach the inbox as that website's conversations, with its assistant, translation and opening hours, and the team replies to them there for 24 hours after their last message ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). Replies typed in Meta Business Suite show in the conversation too. Messenger is free: Meta does not charge for replies.
 
 As for WhatsApp, the installation needs a `DATA_ENCRYPTION_KEY`.
 

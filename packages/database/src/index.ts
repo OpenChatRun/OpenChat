@@ -41,6 +41,8 @@ export * from './help-repository';
 export * from './help-assistant';
 export * from './translation-repository';
 export * from './channel-media';
+export * from './channel-outbound';
+export * from './messenger-outbound';
 export * from './messenger-inbound';
 export * from './messenger-repository';
 export * from './whatsapp-repository';

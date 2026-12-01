@@ -10,6 +10,7 @@ import { ATTACHMENTS_JSON, messageStatements } from './internal/message-statemen
 import { effectiveRole } from './internal/roles';
 import { TRANSLATIONS_JSON } from './translation-repository';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
+import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 
 
 /** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026) or Messenger (ADR-0027). */
@@ -207,6 +208,7 @@ export interface ConversationRow {
   channel: ConversationChannel;
   /** On WhatsApp: when the customer last wrote, which starts Meta's 24-hour window for replies. */
   whatsappLastCustomerMessageAt: number | null;
+  messengerLastCustomerMessageAt: number | null;
   /** A JSON LastMessageRow, or null when the newest message is gone, as retention leaves it. */
   lastMessageJson: string | null;
   /** In a search only: a JSON SearchMatchRow for the newest message with the words, or null when only the contact matched. */
@@ -355,6 +357,7 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
     c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, ${CHANNEL} AS channel,
     CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
+    CASE WHEN c.channel_kind = 'messenger' THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)

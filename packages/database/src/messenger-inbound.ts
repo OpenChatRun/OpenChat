@@ -173,6 +173,49 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
   return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
 }
 
+// ---------- Echoes ----------
+
+/**
+ * A reply the Page sent from somewhere other than OpenChat, such as Meta Business Suite, which Meta echoes back. It
+ * goes in the customer's newest Messenger conversation on this website, whatever its status, as a system message
+ * marked as an echo: no member wrote it here. It does not reopen the conversation or start one, and the Messenger
+ * message ID keeps a repeat out. Null if there is nowhere to put it: an unknown customer, or no conversation.
+ */
+export async function receiveMessengerEcho(
+  database: Database,
+  page: MessengerPageRef,
+  psid: string,
+  input: { mid: string; content: string; unsupported?: string | undefined },
+): Promise<{ conversationId: string; messageId: string; created: boolean } | null> {
+  const d1 = rawHandle(database);
+  const w = page.workspaceId;
+  const target = await d1
+    .prepare(
+      `SELECT c.id FROM messenger_identities i JOIN conversations c ON c.workspace_id = i.workspace_id AND c.contact_id = i.contact_id
+        WHERE i.workspace_id = ?1 AND i.page_id = ?2 AND i.psid = ?3 AND c.website_id = ?4 AND c.channel_kind = 'messenger'
+        ORDER BY c.created_at DESC, c.id DESC LIMIT 1`,
+    )
+    .bind(w, page.pageId, psid, page.websiteId)
+    .first<{ id: string }>();
+  if (!target) return null;
+  const messageId = newId('message');
+  const [inserted] = await d1.batch(
+    messageStatements(d1, {
+      id: messageId,
+      workspaceId: w,
+      conversationId: target.id,
+      clientMessageId: input.mid,
+      sender: { type: 'system', id: null },
+      type: 'text',
+      content: input.content,
+      metadata: { messenger: { echo: true, ...(input.unsupported ? { unsupported: input.unsupported } : {}) } },
+    }),
+  );
+  if (inserted?.meta.changes === 1) return { conversationId: target.id, messageId, created: true };
+  const found = await d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, target.id, input.mid).first<{ id: string }>();
+  return found ? { conversationId: target.id, messageId: found.id, created: false } : null;
+}
+
 // ---------- The customer's name ----------
 
 export interface MessengerProfileTarget {

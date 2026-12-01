@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -12,8 +12,10 @@ import { requireCapability } from './workspaces';
 
 /** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
 export const whatsappWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + WHATSAPP_WINDOW_MS;
-/** Until OpenChat sends replies on Messenger (ADR-0027 step 3), one would be stored and never reach the customer. */
-export const messengerRepliesUnavailable = () => new AppError(409, 'messenger_replies_unavailable', 'Replies on Messenger cannot be sent from OpenChat yet. Reply in Messenger, or add a note.');
+/** Meta's 24-hour window for replies on Messenger (ADR-0027), from the customer's last message. */
+export const messengerWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + MESSENGER_WINDOW_MS;
+export const messengerWindowClosed = () =>
+  new AppError(409, 'messenger_window_closed', 'More than 24 hours have passed since the customer last wrote on Messenger, so Meta allows no reply until they write again. Add an internal note instead');
 export const whatsappWindowClosed = () =>
   new AppError(409, 'whatsapp_window_closed', 'More than 24 hours have passed since the customer last wrote on WhatsApp, so Meta allows no reply until they write again. Add an internal note instead');
 
@@ -49,6 +51,7 @@ const toConversation = (row: ConversationRow) => ({
   rating: toRating(row),
   channel: row.channel,
   ...(row.channel === 'whatsapp' ? { whatsappWindowEndsAt: row.whatsappLastCustomerMessageAt === null ? null : toIso(row.whatsappLastCustomerMessageAt + WHATSAPP_WINDOW_MS) } : {}),
+  ...(row.channel === 'messenger' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
 });
 
 const invalidAttachments = () => new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
@@ -101,13 +104,22 @@ function whatsappState(json: string | null): { whatsapp?: WhatsAppState } {
 }
 
 /** Only the fields the API names: the stored metadata also holds the file's link at Meta, which stays on the server. */
-function messengerState(json: string | null): { messenger?: { media?: 'pending' | 'failed'; unsupported?: string } } {
+type MessengerState = Omit<WhatsAppState, 'error'> & { error?: WhatsAppState['error']; echo?: true };
+
+function messengerState(json: string | null): { messenger?: MessengerState } {
   if (!json) return {};
-  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown };
-  const messenger: { media?: 'pending' | 'failed'; unsupported?: string } = {};
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown; delivery?: string; error?: { reason?: string; code?: unknown } | null; echo?: unknown };
+  const messenger: MessengerState = {};
   const status = state.media?.status;
   if (status === 'pending' || status === 'failed') messenger.media = status;
   if (typeof state.unsupported === 'string') messenger.unsupported = state.unsupported;
+  if (state.echo === true) messenger.echo = true;
+  const delivery = DELIVERIES.find((d) => d === state.delivery);
+  if (delivery) messenger.delivery = delivery;
+  if (delivery === 'failed') {
+    messenger.error = { reason: SEND_ERRORS.find((r) => r === state.error?.reason) ?? 'unavailable' };
+    if (typeof state.error?.code === 'number' && Number.isInteger(state.error.code)) messenger.error.code = state.error.code;
+  }
   return Object.keys(messenger).length > 0 ? { messenger } : {};
 }
 
@@ -241,7 +253,7 @@ export async function sendMessage(
     if (!conversation) throw notFound();
     // Meta refuses a reply after its window. The send job checks again, since time passes before it runs.
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
-    if (conversation.channel === 'messenger') throw messengerRepliesUnavailable();
+    if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }

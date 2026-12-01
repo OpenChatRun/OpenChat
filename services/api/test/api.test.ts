@@ -43,7 +43,7 @@ describe('HTTP', () => {
     expect(await client.getDiscovery()).toEqual({
       installationId: 'inst_test',
       name: 'Test installation',
-      api: { versions: ['v1'], minor: 9 },
+      api: { versions: ['v1'], minor: 10 },
       realtime: { protocolVersions: [1] },
       relay: null,
       // emailCode follows the local email setting; sign-in codes (auth.test.ts) test both.
