@@ -1,7 +1,8 @@
 # ADR-0027: Facebook Messenger as a third channel
 
-**Status:** Proposed, 2026-12-01. Needs the owner's acceptance, and the choices marked **Owner** below, before step 1
-starts.
+**Status:** Accepted, 2026-12-01, by the owner. The owner chose: a business connects by pasting its own Meta keys first,
+with "Continue with Facebook" on Cloud later; replies typed in Meta's own inbox are shown in the conversation; the first
+version replies within the 24-hour window only; Messenger is included in Cloud's free plan.
 
 ## Context
 
@@ -48,9 +49,9 @@ webhook address and a verify token to paste into the Meta app. The token and sec
 `DATA_ENCRYPTION_KEY`, as WhatsApp's are. The guide walks through Meta's side, including App Review if step 1 shows it
 is needed.
 
-**Owner:** keys first, on every installation, as for WhatsApp (recommended); or a single Orango Labs app with
-"Continue with Facebook" on Cloud, which needs Orango Labs' own business verification and App Review first and does
-not work for self-hosted installations. The second can come later and fill the same fields.
+This works on every installation, Cloud included. A single Orango Labs app with "Continue with Facebook" on Cloud,
+which needs Orango Labs' own business verification and App Review, can come later and fill the same fields. It is a
+separate decision when it comes.
 
 ### Receiving
 
@@ -65,9 +66,9 @@ not work for self-hosted installations. The second can come later and fill the s
   Anything else, such as a location, a reaction or a button the customer tapped, becomes a short line saying what was
   sent and that it can be seen only in Messenger.
 
-**Owner:** what to do with **echoes**, the replies someone types in Meta's own inbox. Recommended: show them in the
-conversation as a member reply marked "Sent from Messenger", so the team sees the whole conversation. The other choice,
-as for WhatsApp, is to ignore them and say in the guide that the team answers from OpenChat only.
+**Echoes**, the replies someone types in Meta's own inbox, are shown in the conversation as a reply marked "Sent from
+Messenger", with no member as author, so the team sees the whole conversation. An echo of a reply OpenChat itself sent
+is recognised by its message ID in `messenger_sent` and ignored.
 
 ### Replying
 
@@ -76,8 +77,8 @@ A reply is committed to D1, then a `messenger.send` job sends it with the Send A
 Try again, as for WhatsApp. Internal notes never leave OpenChat.
 
 When 24 hours have passed since the customer's last message, the composer says the window has closed and does not
-send. **Owner:** recommended is 24 hours only in the first version. The 7-day `HUMAN_AGENT` tag needs each business's
-Meta app approved for it, so it would be an option a business turns on after Meta approves it, in a later step.
+send. The 7-day `HUMAN_AGENT` tag needs each business's Meta app approved for it, so it may become an option a
+business turns on after Meta approves it, in a later step and a separate decision.
 
 ### Data
 
