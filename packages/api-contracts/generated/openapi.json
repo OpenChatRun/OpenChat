@@ -37,6 +37,10 @@
     {
       "name": "whatsapp",
       "description": "Meta's webhook for a website's WhatsApp number (ADR-0026). Connecting one is under admin."
+    },
+    {
+      "name": "messenger",
+      "description": "Meta's webhook for a website's Facebook Page on Messenger (ADR-0027). Connecting one is under admin."
     }
   ],
   "servers": [
@@ -3812,6 +3816,52 @@
           "updatedAt"
         ],
         "description": "A WhatsApp Business number connected to a website. The access token and the app secret are never returned."
+      },
+      "MessengerConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pageId": {
+            "type": "string"
+          },
+          "pageName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Page's name, as Meta gave it when it was last checked."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "The callback URL to paste into the Meta app's Messenger webhook settings."
+          },
+          "verifyToken": {
+            "type": "string",
+            "description": "The verify token to paste with it. It only proves the webhook address to Meta."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pageId",
+          "pageName",
+          "enabled",
+          "webhookUrl",
+          "verifyToken",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "A Facebook Page connected to a website for Messenger. The Page access token and the app secret are never returned."
       },
       "RelayStatus": {
         "type": "object",
@@ -11570,6 +11620,305 @@
         ],
         "operationId": "receiveWhatsAppWebhook",
         "summary": "Messages and statuses from Meta for a WhatsApp connection",
+        "description": "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-hub-signature-256",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signature does not match"
+          },
+          "404": {
+            "description": "No such connection, or it is turned off"
+          },
+          "413": {
+            "description": "Over 1 MB"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/messenger": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getMessenger",
+        "summary": "A website's Facebook Page for Messenger. 404 when it has none",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessengerConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "saveMessenger",
+        "summary": "Connect a website's Facebook Page for Messenger, or change it",
+        "description": "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pageId": {
+                    "type": "string",
+                    "pattern": "^\\d{1,32}$"
+                  },
+                  "accessToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "appSecret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "pageId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessengerConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "deleteMessenger",
+        "summary": "Disconnect a website's Facebook Page. Its keys are deleted",
+        "description": "The Page is unsubscribed from the Meta app first, when Meta allows it. The keys are deleted either way.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messenger/webhook/{connectionId}": {
+      "get": {
+        "tags": [
+          "messenger"
+        ],
+        "operationId": "verifyMessengerWebhook",
+        "summary": "Meta's subscription check for a Messenger connection",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.mode",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.verify_token",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "hub.challenge",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The challenge, echoed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The challenge is not a number"
+          },
+          "403": {
+            "description": "Not subscribe, or the wrong verify token"
+          },
+          "404": {
+            "description": "No such connection, or no DATA_ENCRYPTION_KEY"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "messenger"
+        ],
+        "operationId": "receiveMessengerWebhook",
+        "summary": "Messages and receipts from Meta for a Messenger connection",
         "description": "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
         "security": [],
         "parameters": [

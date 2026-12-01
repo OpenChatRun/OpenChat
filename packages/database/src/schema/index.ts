@@ -291,6 +291,36 @@ export const whatsappConnections = sqliteTable(
   ],
 );
 
+/** Facebook Pages connected to websites (ADR-0027). Sealed as WhatsApp's keys are. */
+export const messengerConnections = sqliteTable(
+  'messenger_connections',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    websiteId: text('website_id').notNull(),
+    pageId: text('page_id').notNull().unique(),
+    /** What Meta says of the Page when it was last checked. */
+    pageName: text('page_name'),
+    accessTokenSealed: text('access_token_sealed').notNull(),
+    appSecretSealed: text('app_secret_sealed').notNull(),
+    verifyTokenSealed: text('verify_token_sealed').notNull(),
+    /** The DATA_ENCRYPTION_KEY version all three were sealed with. They are always sealed together. */
+    keyVersion: integer('key_version').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('messenger_connections_tenant_uq').on(t.workspaceId, t.id),
+    unique('messenger_connections_website_uq').on(t.workspaceId, t.websiteId),
+    foreignKey({
+      name: 'messenger_connections_website_fk',
+      columns: [t.workspaceId, t.websiteId],
+      foreignColumns: [websites.workspaceId, websites.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 export const contacts = sqliteTable(
   'contacts',
   {

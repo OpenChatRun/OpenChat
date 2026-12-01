@@ -3,7 +3,7 @@
  * install; an installation admin also adds websites and changes them, here for their own workspace and on the
  * Workspaces page for any workspace.
  */
-import type { Website, WhatsAppConnection } from '@openchat/api-client';
+import type { MessengerConnection, Website, WhatsAppConnection } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -247,13 +247,111 @@ function WhatsAppForm({ website, workspaceId, connection, onChange }: { website:
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'details';
+/**
+ * The website's Facebook Page for Messenger (ADR-0027), saved on its own like WhatsApp's number. The keys go to the
+ * server, which checks them with Meta and subscribes the Page, and never come back.
+ */
+function MessengerSettings({ website, workspaceId }: { website: Website; workspaceId: string }) {
+  const client = useQueryClient();
+  const key = ['messenger', workspaceId, website.id];
+  const current = useQuery({ queryKey: key, queryFn: () => api.getMessenger(workspaceId, website.id) });
+  if (current.isPending) return <p className={quiet}>{t('loading')}</p>;
+  if (current.error) return <Failure error={current.error} />;
+  return <MessengerForm key={current.data?.id ?? 'new'} website={website} workspaceId={workspaceId} connection={current.data} onChange={(next) => client.setQueryData(key, next)} />;
+}
+
+function MessengerForm({ website, workspaceId, connection, onChange }: { website: Website; workspaceId: string; connection: MessengerConnection | null; onChange: (next: MessengerConnection | null) => void }) {
+  const [pageId, setPageId] = useState(connection?.pageId ?? '');
+  const [accessToken, setAccessToken] = useState('');
+  const [appSecret, setAppSecret] = useState('');
+  const [enabled, setEnabled] = useState(connection?.enabled ?? true);
+  const save = useMutation({
+    mutationFn: () =>
+      api.saveMessenger(workspaceId, website.id, {
+        pageId: pageId.trim(),
+        ...(accessToken.trim() ? { accessToken: accessToken.trim() } : {}),
+        ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
+        ...(connection ? { enabled } : {}),
+      }),
+    onSuccess: (next) => {
+      // Saved keys are never shown again, so the fields go back to empty.
+      setAccessToken('');
+      setAppSecret('');
+      onChange(next);
+    },
+  });
+  const remove = useMutation({ mutationFn: () => api.deleteMessenger(workspaceId, website.id), onSuccess: () => onChange(null) });
+  const kept = connection ? t('whatsappSecretKept') : undefined;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">{t('messengerIntro')}</p>
+      <p className="notice">{t('messengerPreview')}</p>
+      {connection && (
+        <p className="text-sm font-medium" role="status">
+          {t('messengerConnectedTo', { page: connection.pageName ?? connection.pageId })}
+        </p>
+      )}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <p className={quiet}>{t('messengerKeysHelp')}</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="block text-sm font-medium">
+            {t('messengerPageId')}
+            <input className="field mt-1 font-normal" inputMode="numeric" pattern="\d{1,32}" required value={pageId} onChange={(e) => setPageId(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            {t('messengerPageToken')}
+            <input className="field mt-1 font-normal" type="password" autoComplete="off" required={!connection} placeholder={kept} value={accessToken} onChange={(e) => setAccessToken(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            {t('whatsappAppSecret')}
+            <input className="field mt-1 font-normal" type="password" autoComplete="off" required={!connection} placeholder={kept} value={appSecret} onChange={(e) => setAppSecret(e.target.value)} />
+          </label>
+        </div>
+        {connection && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {t('messengerEnabled')}
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="button" disabled={save.isPending}>{t(connection ? 'saveChanges' : 'whatsappConnect')}</button>
+          {save.isPending && <p className={quiet} role="status">{t('whatsappChecking')}</p>}
+          {save.isSuccess && <p className={quiet} role="status">{t('widgetSaved')}</p>}
+          <Failure error={save.error} />
+        </div>
+      </form>
+      {connection && (
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <h4 className="font-medium">{t('whatsappWebhookTitle')}</h4>
+          <p className={quiet}>{t('messengerWebhookHelp')}</p>
+          <CopyField label={t('whatsappCallbackUrl')} value={connection.webhookUrl} />
+          <CopyField label={t('whatsappVerifyToken')} value={connection.verifyToken} />
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button type="button" className="button-quiet" disabled={remove.isPending} onClick={() => window.confirm(t('messengerDisconnectConfirm')) && remove.mutate()}>
+              {t('whatsappDisconnect')}
+            </button>
+            <Failure error={remove.error} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'messenger' | 'details';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
   { tab: 'chat', label: 'websiteTabChat' },
   { tab: 'hours', label: 'openingHours' },
   { tab: 'whatsapp', label: 'whatsappTab' },
+  { tab: 'messenger', label: 'messengerTab' },
   { tab: 'details', label: 'websiteTabDetails' },
 ];
 
@@ -388,7 +486,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
           </div>
         )}
-        {tab !== 'install' && tab !== 'whatsapp' && (
+        {tab !== 'install' && tab !== 'whatsapp' && tab !== 'messenger' && (
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <button className="button" disabled={save.isPending}>{t('saveChanges')}</button>
             {save.isSuccess && <p className="text-sm text-slate-600 dark:text-slate-400" role="status">{t('widgetSaved')}</p>}
@@ -397,6 +495,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
         )}
       </form>
       {tab === 'whatsapp' && <WhatsAppSettings website={website} workspaceId={workspaceId} />}
+      {tab === 'messenger' && <MessengerSettings website={website} workspaceId={workspaceId} />}
     </section>
   );
 }

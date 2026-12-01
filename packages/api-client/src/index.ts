@@ -46,6 +46,8 @@ import type {
   updateWebsiteRoute,
   getWhatsAppRoute,
   saveWhatsAppRoute,
+  getMessengerRoute,
+  saveMessengerRoute,
   updateWorkspaceRoute,
   getAssistantRoute,
   getTranslationSettingsRoute,
@@ -86,6 +88,8 @@ export type WebsiteInput = BodyOf<typeof createWebsiteRoute>;
 export type WebsiteUpdate = BodyOf<typeof updateWebsiteRoute>;
 export type WhatsAppConnection = Json200<typeof getWhatsAppRoute>;
 export type WhatsAppInput = BodyOf<typeof saveWhatsAppRoute>;
+export type MessengerConnection = Json200<typeof getMessengerRoute>;
+export type MessengerInput = BodyOf<typeof saveMessengerRoute>;
 export type Person = Json201<typeof createPersonRoute>;
 export type PersonInput = BodyOf<typeof createPersonRoute>;
 export type PersonAssignment = BodyOf<typeof assignPersonRoute>;
@@ -245,6 +249,17 @@ export function createClient(options: ClientOptions) {
     },
     saveWhatsApp: (workspaceId: string, websiteId: string, input: WhatsAppInput) => request<WhatsAppConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp`, input),
     deleteWhatsApp: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp`),
+    /** Null when the website has no Facebook Page (ADR-0027). */
+    getMessenger: async (workspaceId: string, websiteId: string) => {
+      try {
+        return await get<MessengerConnection>(`${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    saveMessenger: (workspaceId: string, websiteId: string, input: MessengerInput) => request<MessengerConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`, input),
+    deleteMessenger: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`),
     getRelayStatus: () => get<RelayStatus>('/api/v1/admin/push'),
     getSoftwareUpdate: () => get<SoftwareUpdate>('/api/v1/admin/software-update'),
     disconnectRelay: () => request<RelayStatus>('POST', '/api/v1/admin/push/disconnect'),

@@ -28,7 +28,8 @@ import {
 } from '@openchat/database';
 import { AppError } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
-import { graph, openWhatsAppSecret, sameText, type Fetcher } from './whatsapp';
+import { sameText, type Fetcher } from './meta';
+import { graph, openWhatsAppSecret } from './whatsapp';
 
 /** As for a member's message. WhatsApp's own limit is 4,096 characters. */
 const MAX_TEXT = 16_000;

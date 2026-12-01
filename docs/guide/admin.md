@@ -73,6 +73,28 @@ Then tell Meta where to send messages. The tab shows a **Callback URL** and a **
 
 A number can be connected to one website at a time. **Receive messages from this number** turns it off without forgetting the keys. **Disconnect** deletes the keys. Each change is in the audit log.
 
+### Connecting Messenger
+
+> **Being built.** Connecting a Facebook Page works, and OpenChat checks the Page and Meta's webhook, but messages do not reach the inbox yet ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). When they do, replies will be possible for 24 hours after the customer's last message.
+
+A website can have one Facebook Page. People who message the Page on Messenger will reach the inbox as that website's conversations, with its assistant, translation and opening hours. Messenger is free: Meta does not charge for replies.
+
+As for WhatsApp, the installation needs a `DATA_ENCRYPTION_KEY`.
+
+In Meta's dashboard:
+
+1. In [Meta for Developers](https://developers.facebook.com/apps), create an app of the **Business** type, connected to the business portfolio that owns the Page, and add the **Messenger** use case. An app made for WhatsApp can be used too.
+2. In [Business settings](https://business.facebook.com/settings), under **Users**, **System users**, give a system user the app and the Page, with at least **Messages and calls** and **Community activity**, and **Generate new token** for the app with `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement` and `pages_show_list`, set never to expire. Without `pages_read_engagement`, Meta does not let the token read its own Page, and OpenChat cannot check it. Then get the **Page** token from it: open [Graph API Explorer](https://developers.facebook.com/tools/explorer), paste the system user's token, and request `me/accounts`: the `access_token` beside your Page is the Page access token, and `id` is the **Page ID**. A user's own token will not do; OpenChat checks that the token belongs to the Page.
+3. Under the app's **App settings**, **Basic**, show and copy the **App secret**.
+
+In OpenChat, open the website's **Messenger** tab, paste the Page ID, the Page access token and the app secret, and choose **Connect**. OpenChat checks them with Meta and keeps nothing if Meta refuses them. It also subscribes the Page to the app's webhook fields itself (`messages`, `message_deliveries`, `message_reads` and `message_echoes`). The token and the app secret are stored encrypted and never shown again.
+
+Then tell Meta where to send messages. The tab shows a **Callback URL** and a **Verify token**. In the Meta app, under **Messenger**, **Settings** (or **Webhooks**), add the callback URL with the verify token and choose **Verify and save**.
+
+**Publish the Meta app.** While it is unpublished, Meta sends only messages from people with a role on the app. Under **App settings**, **Basic**, add a **Privacy policy URL**, then choose **Publish**. No App Review is needed for your own Page: on 1 December 2026, a message from someone with no role on a published app, with no review, reached OpenChat.
+
+A Page can be connected to one website at a time. **Receive messages from this Page** turns it off without forgetting the keys. **Disconnect** unsubscribes the Page from the app, if Meta allows it, and deletes the keys. Each change is in the audit log.
+
 ### Retention
 
 **Keep closed conversations** decides how long resolved and archived conversations stay: **Forever**, the default, or 30 days to two years after their last message. Once one is older, it is deleted with its messages and files, within the hour, and cannot be recovered from OpenChat. Contacts left with no conversations go too. Open and pending conversations are never deleted this way. Each run is in the audit log.

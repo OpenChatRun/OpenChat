@@ -30,6 +30,9 @@ export interface SealedWhatsAppSecrets {
   keyVersion: number;
 }
 
+/** The same shape seals a Messenger connection's keys (ADR-0027). */
+export type SealedMetaSecrets = SealedWhatsAppSecrets;
+
 export type WhatsAppConnectionWithSecrets = WhatsAppConnectionRow & { sealed: SealedWhatsAppSecrets };
 
 const COLUMNS = `id, workspace_id AS workspaceId, website_id AS websiteId, phone_number_id AS phoneNumberId,

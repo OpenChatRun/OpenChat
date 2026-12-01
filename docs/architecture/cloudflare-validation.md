@@ -660,7 +660,7 @@ Tested on a throwaway `oc-ai-test2`, deployed with `pnpm oc deploy --assistant`,
 | A member reply | State `stopped`; the visitor's next message was not answered |
 | Widget from another origin | Must load from `/widget/widget.js`; `/widget.js` is the dashboard's HTML and Chrome blocks it (ORB) |
 
-Teardown without `oc destroy`: remove each queue's consumer before deleting the Worker (error 10064 otherwise), and pipe `yes` to `queues delete`.
+Teardown without `oc destroy`: remove each queue's consumer before deleting the Worker (error 10064 otherwise), and pipe `yes` to `queues delete`. The Worker also consumes the three dead-letter queues, so remove those consumers too (checked 2026-12-01). In Wrangler as pinned then, `wrangler delete` failed with "You don't have 'containers:write' in your list of scopes" under OAuth login; `DELETE /accounts/{id}/workers/scripts/{name}` with the token from `wrangler auth token` worked.
 
 ## Draft with AI on real Cloudflare (2026-11-20)
 
