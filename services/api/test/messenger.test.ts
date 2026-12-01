@@ -5,7 +5,8 @@ import type { JobEnvelope } from '@openchat/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
-import { runMessengerMediaJob, runMessengerProfileJob } from '../src/messenger';
+import { giveUpMessengerJob, runMessengerMediaJob, runMessengerProfileJob, runMessengerSendJob } from '../src/messenger';
+import { replyParts } from '@openchat/core';
 
 const ORIGIN = 'https://example.com';
 const PASSWORD = 'correct horse battery';
@@ -55,7 +56,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['audit_log', 'outbox', 'attachments', 'messages', 'conversations', 'messenger_identities', 'messenger_connections', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['audit_log', 'outbox', 'attachments', 'messenger_sent', 'messages', 'conversations', 'messenger_identities', 'messenger_connections', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', 'https://chat.example.com/', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1), ('work_2', 'Two', 'two', 1, 1)`),
@@ -280,7 +281,7 @@ interface Msg {
   content: string;
   sender: { type: string };
   attachments: { filename: string; contentType: string; size: number }[];
-  messenger?: { media?: string; unsupported?: string };
+  messenger?: { media?: string; unsupported?: string; delivery?: string; error?: { reason: string; code?: number }; echo?: true };
 }
 const inbox = async () => ((await (await call('GET', '/api/v1/workspaces/work_1/conversations?status=open', { token: tokens.lead })).json()) as { data: Row[] }).data;
 const thread = async (conversationId: string) =>
@@ -315,7 +316,7 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     expect(message!.messenger).toBeUndefined();
     expect(await env.DB.prepare(`SELECT channel, channel_kind AS kind, next_automation_at AS next FROM conversations`).first()).toEqual({ channel: 'web', kind: 'messenger', next: null });
     expect(await env.DB.prepare(`SELECT page_id AS pageId, psid FROM messenger_identities`).all()).toMatchObject({ results: [{ pageId: KEYS.pageId, psid: PSID }] });
-    // Their name is asked of Meta once, when they are new. No assistant job: replies cannot reach them yet.
+    // Their name is asked of Meta once, when they are new.
     expect(queued.map((job) => job.type)).toEqual(['messenger.profile']);
 
     await deliver(id, inbound([text('m_2', 'Thanks')]));
@@ -438,7 +439,7 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
         }),
         from({ postback: { mid: 'm_pb', title: 'Get started', payload: 'START' } }),
         from({ reaction: { mid: 'm_tpl', action: 'react', emoji: '❤️', reaction: 'love' } }),
-        // The Page's own reply, a receipt and a read: for step 3, not stored.
+        // The Page's own reply, shown (step 3), and a receipt and a read, which name no reply of OpenChat's.
         {
           sender: { id: KEYS.pageId },
           recipient: { id: PSID },
@@ -460,29 +461,9 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
       ['', { unsupported: 'template' }],
       ['Get started', undefined],
       ['❤️', { unsupported: 'reaction' }],
+      // The Page's own reply, typed in Meta's inbox (step 3).
+      ['hi', { echo: true }],
     ]);
-  });
-
-  it('refuses a reply, which could not reach the customer yet, but takes a note', async () => {
-    const { id } = await connect();
-    await deliver(id, inbound([text('m_1', 'Hello')]));
-    const conversation = (await inbox())[0]!;
-    const path = `/api/v1/workspaces/work_1/conversations/${conversation.id}/messages`;
-    const refused = await call('POST', path, {
-      token: tokens.lead,
-      body: { type: 'text', content: 'Hi there', clientMessageId: 'client-1' },
-    });
-    expect(refused.status).toBe(409);
-    expect(await code(refused)).toBe('messenger_replies_unavailable');
-    expect(
-      (
-        await call('POST', path, {
-          token: tokens.lead,
-          body: { type: 'internal_note', content: 'Reply in Meta', clientMessageId: 'client-2' },
-        })
-      ).status,
-    ).toBe(201);
-    expect(await env.DB.prepare(`SELECT next_automation_at FROM conversations`).first('next_automation_at')).toBeNull();
   });
 
   it('stores nothing for another Page, or from the Page itself', async () => {
@@ -505,5 +486,223 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     await env.DB.prepare(`DELETE FROM contacts`).run();
     expect(await count('messenger_identities')).toBe(0);
     expect(await count('conversations')).toBe(0);
+  });
+});
+
+describe('replying on Messenger (ADR-0027 step 3)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  /** Meta's Send API. Each request is kept, without its token; `refuse` answers with an error code. */
+  function fakeSend(options: { refuse?: number; subcode?: number; status?: number } = {}) {
+    const sent: { path: string; body: Record<string, unknown> | string }[] = [];
+    let n = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${KEYS.accessToken}`);
+      const body =
+        init?.body instanceof FormData
+          ? `upload ${(init.body.get('filedata') as File).name} ${(JSON.parse(String(init.body.get('message'))) as { attachment: { type: string } }).attachment.type} ${String(init.body.get('recipient'))}`
+          : (JSON.parse(String(init?.body)) as Record<string, unknown>);
+      sent.push({ path: url.pathname, body });
+      if (options.refuse) return Response.json({ error: { code: options.refuse, error_subcode: options.subcode, message: 'Refused' } }, { status: options.status ?? 400 });
+      return Response.json({ recipient_id: PSID, message_id: `m_out${++n}` });
+    });
+    return sent;
+  }
+
+  const page = (events: Event[]) => inbound(events);
+  const echo = (mid: string, words: string, extra: Record<string, unknown> = {}): Event => ({
+    sender: { id: KEYS.pageId },
+    recipient: { id: PSID },
+    timestamp: Date.now(),
+    message: { mid, is_echo: true, app_id: 263902037430900, text: words, ...extra },
+  });
+
+  async function customerWrote(): Promise<{ connectionId: string; conversationId: string }> {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_in1', 'Is my order on its way?')]));
+    return { connectionId: id, conversationId: (await inbox())[0]!.id };
+  }
+  const reply = (conversationId: string, body: object) =>
+    call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), ...body }, testEnv: catching });
+  const latest = async (conversationId: string) => (await thread(conversationId)).at(-1)!;
+  const sendJobs = () => queued.filter((j) => j.type === 'messenger.send');
+
+  it("sends a reply to the customer's page-scoped ID, and follows deliveries and reads forward only", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const conversation = (await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}`, { token: tokens.lead })).json()) as { messengerWindowEndsAt: string };
+    expect(Date.parse(conversation.messengerWindowEndsAt)).toBeGreaterThan(Date.now() + 23 * 3600_000);
+
+    const response = await reply(conversationId, { type: 'text', content: 'Yes, tomorrow.' });
+    expect(response.status).toBe(201);
+    const created = (await response.json()) as Msg;
+    expect(created.messenger).toEqual({ delivery: 'sending' });
+    // A note is never sent.
+    expect((await reply(conversationId, { type: 'internal_note', content: 'Checked the courier' })).status).toBe(201);
+    expect(sendJobs()).toHaveLength(1);
+
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toEqual([
+      { path: `/v26.0/${KEYS.pageId}/messages`, body: { recipient: { id: PSID }, messaging_type: 'RESPONSE', message: { text: 'Yes, tomorrow.', metadata: `openchat:${created.id}` } } },
+    ]);
+    const mine = async () => (await thread(conversationId)).find((m) => m.id === created.id)!.messenger;
+    expect(await mine()).toEqual({ delivery: 'sent' });
+    // The queue may run it again: nothing more goes.
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toHaveLength(1);
+    vi.restoreAllMocks();
+
+    const later = Date.now() + 60_000;
+    // A delivery by message ID, then a read by watermark. A read from before it was sent changes nothing.
+    await deliver(connectionId, page([from({ read: { watermark: 1000 } })]));
+    expect(await mine()).toEqual({ delivery: 'sent' });
+    await deliver(connectionId, page([from({ delivery: { mids: ['m_out1'], watermark: 1000 } })]));
+    expect(await mine()).toEqual({ delivery: 'delivered' });
+    await deliver(connectionId, page([from({ read: { watermark: later } })]));
+    expect(await mine()).toEqual({ delivery: 'read' });
+    // Late, out of order: ignored.
+    await deliver(connectionId, page([from({ delivery: { mids: ['m_out1'], watermark: later } })]));
+    expect(await mine()).toEqual({ delivery: 'read' });
+  });
+
+  it("marks a reply read by Meta's read at the moment Meta took it, before Meta answered", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const created = (await (await reply(conversationId, { type: 'text', content: 'Read me' })).json()) as Msg;
+    let stamped = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      // Meta stamps the message, then answers a little later.
+      stamped = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return Response.json({ recipient_id: PSID, message_id: 'm_read1' });
+    });
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    vi.restoreAllMocks();
+    // Meta's read names the last message read by its own time, with no message ID.
+    await deliver(connectionId, page([from({ read: { watermark: stamped } })]));
+    expect((await thread(conversationId)).find((m) => m.id === created.id)!.messenger).toEqual({ delivery: 'read' });
+  });
+
+  it("shows a reply typed in Meta's own inbox as sent from Messenger, but not the echo of OpenChat's own", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const created = (await (await reply(conversationId, { type: 'text', content: 'From OpenChat' })).json()) as Msg;
+    fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    vi.restoreAllMocks();
+    queued.length = 0;
+
+    await deliver(
+      connectionId,
+      page([
+        // OpenChat's own reply, by its metadata, and by its message ID should the metadata be lost.
+        echo('m_out1', 'From OpenChat', { metadata: `openchat:${created.id}` }),
+        echo('m_out1', 'From OpenChat'),
+        echo('m_meta1', 'Typed in Business Suite'),
+        echo('m_meta2', '', { attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/x.jpg' } }] }),
+      ]),
+    );
+    await deliver(connectionId, page([echo('m_meta1', 'Typed in Business Suite')]));
+    const messages = await thread(conversationId);
+    expect(messages.map((m) => [m.content, m.sender.type, m.messenger])).toEqual([
+      ['Is my order on its way?', 'visitor', undefined],
+      ['From OpenChat', 'member', { delivery: 'sent' }],
+      ['Typed in Business Suite', 'system', { echo: true }],
+      ['', 'system', { echo: true, unsupported: 'image' }],
+    ]);
+    // An echo is no reply of OpenChat's: nothing is sent, and the conversation stays as it was.
+    expect(queued.filter((j) => j.type === 'messenger.send')).toHaveLength(0);
+    expect(await env.DB.prepare(`SELECT status, next_automation_at AS next FROM conversations`).first()).toEqual({ status: 'open', next: null });
+  });
+
+  it('refuses a reply once 24 hours have passed since the customer wrote, but takes a note', async () => {
+    const { conversationId } = await customerWrote();
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now() - 25 * 3600_000).run();
+    const refused = await reply(conversationId, { type: 'text', content: 'Sorry for the wait' });
+    expect(refused.status).toBe(409);
+    expect(await code(refused)).toBe('messenger_window_closed');
+    expect((await reply(conversationId, { type: 'internal_note', content: 'Too late to reply' })).status).toBe(201);
+    expect(sendJobs()).toHaveLength(0);
+  });
+
+  it('fails a reply whose window closed before it was sent, without asking Meta, and says why when Meta does', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now() - 25 * 3600_000).run();
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toHaveLength(0);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'window_closed' } });
+    vi.restoreAllMocks();
+
+    // Meta's clock may disagree with OpenChat's: its own refusal says the same.
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now()).run();
+    await reply(conversationId, { type: 'text', content: 'Hello again' });
+    fakeSend({ refuse: 10, subcode: 2018278 });
+    await runMessengerSendJob(sendJobs()[1]!, withKey);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'window_closed' } });
+  });
+
+  it('says why Meta refused a reply, and sends it again on Try again', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Your parcel is here' });
+    fakeSend({ refuse: 551 });
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    const failed = await latest(conversationId);
+    expect(failed.messenger).toEqual({ delivery: 'failed', error: { reason: 'meta', code: 551 } });
+    vi.restoreAllMocks();
+
+    const retry = (id: string) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages/${id}/messenger-retry`, { token: tokens.lead, testEnv: catching });
+    const again = await retry(failed.id);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as Msg).messenger).toEqual({ delivery: 'sending' });
+    expect(await code(await retry(failed.id))).toBe('not_failed');
+    expect(sendJobs()).toHaveLength(2);
+    expect(sendJobs()[1]!.idempotencyKey).not.toBe(sendJobs()[0]!.idempotencyKey);
+
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[1]!, withKey);
+    expect(sent).toHaveLength(1);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'sent' });
+  });
+
+  it('retries while Meta is busy, and gives up with a reason when the queue does', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'One moment' });
+    fakeSend({ refuse: 613, status: 400 });
+    await expect(runMessengerSendJob(sendJobs()[0]!, withKey)).rejects.toMatchObject({ code: 'messenger_unavailable' });
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'sending' });
+    await giveUpMessengerJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'unavailable' } });
+  });
+
+  it("sends a long reply in Messenger's parts and its files after it", async () => {
+    const { conversationId } = await customerWrote();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    await env.ATTACHMENTS.put('w/work_1/test/photo', png);
+    await env.DB.prepare(
+      `INSERT INTO attachments (id, workspace_id, conversation_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
+       VALUES ('att_photo', 'work_1', ?1, 'w/work_1/test/photo', 'label.png', 'image/png', ?2, 'ready', 'member', 'mem_lead', ?3)`,
+    )
+      .bind(conversationId, png.byteLength, Date.now())
+      .run();
+    const words = `${'word '.repeat(500)}`.trim();
+    expect((await reply(conversationId, { type: 'text', content: words, attachmentIds: ['att_photo'] })).status).toBe(201);
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect(sent.map((s) => (typeof s.body === 'string' ? s.body : 'text'))).toEqual(['text', 'text', `upload label.png image {"id":"${PSID}"}`]);
+    expect(((sent[0]!.body as { message: { text: string } }).message.text.length)).toBeLessThanOrEqual(2000);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'sent' });
+    expect(await count('messenger_sent')).toBe(3);
+    expect(replyParts(`${'a'.repeat(1900)} ${'b'.repeat(200)}`, [], 2000).map((p) => (p.kind === 'text' ? p.body.length : 0))).toEqual([1900, 200]);
+  });
+
+  it('fails when the Page is no longer connected', async () => {
+    const { conversationId } = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE messenger_connections SET enabled = 0`).run();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
   });
 });

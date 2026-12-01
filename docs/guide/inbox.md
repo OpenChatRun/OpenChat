@@ -77,6 +77,14 @@ If an admin has [connected a WhatsApp number](admin.md#connecting-whatsapp) to a
 
 When you resolve a conversation, the widget asks the visitor to rate it good or bad, unless the website has that turned off. Their answer, and a comment if they left one, shows under their name, within about 20 seconds while they are online. A visitor's rating does not reopen the conversation or notify anyone.
 
+### Messenger
+
+If an admin has [connected a Facebook Page](admin.md#connecting-messenger) to a website, people who message the Page appear in the inbox marked **Messenger**, under their Messenger name. Replying, delivery, Try again and the assistant work as on [WhatsApp](#whatsapp), with Messenger's own 24 hours: under the composer, OpenChat says until when your reply reaches them. A long reply goes as several Messenger messages of 2,000 characters at most.
+
+- **Replies from Meta's inbox.** A reply someone typed in Meta Business Suite or the Page's inbox is shown as **Sent from Messenger**, so you see the whole conversation. If it carried a file, a line says so: open Messenger to see it.
+- **Reactions** show as the emoji, marked as a reaction. The assistant does not answer them.
+- **Erasing** a contact removes their messages from OpenChat only.
+
 ## Contacts and tags
 
 The contact card shows what the visitor told you: a name, and an email address if the website asked for one. **The address is not verified.** Anyone can type any address, so do not share account details because of it. You can correct the name, or add a phone number, and **Save contact**. The address is the visitor's own to give, in the widget, where they also choose whether to allow follow-up emails, so nobody on the team can change it.

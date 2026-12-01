@@ -5,6 +5,7 @@
  */
 import { toMessage } from '@openchat/core';
 import {
+  MESSENGER_SEND_TOPIC,
   WHATSAPP_SEND_TOPIC,
   conversationForDispatch,
   deleteUnclaimedAttachments,
@@ -41,6 +42,7 @@ import { queueAssistantReply } from './assistant/reply';
 import { queueTranslation } from './translation';
 import { deleteHelpDraftFiles, helpDraftJob } from './help/drafting';
 import { sendJob } from './whatsapp';
+import { messengerSendJob } from './messenger';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -89,10 +91,12 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       await pushJobsFor(env, row);
-      // Not on Messenger until replies reach the customer there (ADR-0027 step 3): an answer would go nowhere.
-      if (message.channel !== 'messenger') await queueAssistantReply(env, row, message.senderType);
-      // A reply on WhatsApp goes to the customer by a job (ADR-0026). It checks the message, so a repeat sends nothing twice.
-      if (message.channel === 'whatsapp' && toMessage(message).whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
+      const shown = toMessage(message);
+      // A reaction on Messenger is not a question: the assistant leaves it.
+      if (shown.messenger?.unsupported !== 'reaction') await queueAssistantReply(env, row, message.senderType);
+      // A reply on WhatsApp or Messenger goes to the customer by a job (ADR-0026, ADR-0027). It checks the message, so a repeat sends nothing twice.
+      if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
+      if (message.channel === 'messenger' && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);
       return;
     }
@@ -122,6 +126,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       for (const conversationId of (JSON.parse(row.payloadJson) as { conversationIds: string[] }).conversationIds) {
         await deleteStoredFiles(env, `w/${row.workspaceId}/c/${conversationId}/`);
       }
+      return;
+    case MESSENGER_SEND_TOPIC:
+      await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, row.aggregateId, row.id));
       return;
     case WHATSAPP_SEND_TOPIC:
       // Try again, committed: the outbox row's ID tells this round from others.

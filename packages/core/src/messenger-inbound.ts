@@ -5,11 +5,18 @@
  * job asks Meta for a new customer's name.
  *
  * Nothing is lost silently: what OpenChat cannot keep or show, such as a reaction or a template, is a message that
- * says so, to be seen in Messenger. Echoes of the Page's own replies, deliveries and reads are for step 3.
+ * says so, to be seen in Messenger.
+ *
+ * Step 3 adds what Meta says about the Page's side: echoes of replies sent from elsewhere, such as Meta Business Suite,
+ * which are shown as sent from Messenger, and deliveries and reads of OpenChat's own replies.
  */
 import type { DataKeys } from '@openchat/auth';
 import {
+  applyChannelStatus,
+  applyMessengerWatermark,
   attachMessengerMedia,
+  isMessengerSent,
+  receiveMessengerEcho,
   failMessengerMedia,
   messengerConnectionForWebsite,
   messengerCustomer,
@@ -26,6 +33,7 @@ import { AppError } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
 import { type Fetcher } from './meta';
 import { messengerGraph, openMessengerSecret } from './messenger';
+import { MESSENGER_METADATA_PREFIX } from './messenger-outbound';
 import type { MediaStore } from './whatsapp-inbound';
 
 /** As for a member's message. Messenger's own limit is 2,000 characters. */
@@ -156,6 +164,54 @@ export function readMessengerWebhook(pageId: string, body: unknown): MessengerIn
   return out;
 }
 
+/** What the Page's side of a conversation is told: a reply sent from elsewhere, or a delivery or read of OpenChat's. */
+export type MessengerPageEvent =
+  | { kind: 'echo'; psid: string; mid: string; content: string; unsupported?: string }
+  | { kind: 'status'; psid: string; status: 'delivered' | 'read'; watermark: number; mids: string[] };
+
+/**
+ * Echoes, deliveries and reads in a webhook body, in order. An echo of a reply OpenChat sent, which carries its
+ * metadata, is left out here; one that lost it is found by its message ID when stored.
+ */
+export function readMessengerPageEvents(pageId: string, body: unknown): MessengerPageEvent[] {
+  const out: MessengerPageEvent[] = [];
+  const root = obj(body);
+  if (root?.object !== 'page') return out;
+  for (const entry of list(root.entry)) {
+    if (obj(entry)?.id !== pageId) continue;
+    for (const raw of list(obj(entry)?.messaging)) {
+      const event = obj(raw);
+      if (!event) continue;
+      const sender = digits(obj(event.sender)?.id);
+      const recipient = digits(obj(event.recipient)?.id);
+      const message = obj(event.message);
+      if (message?.is_echo === true) {
+        const mid = id(message.mid);
+        if (sender !== pageId || !recipient || recipient === pageId || !mid) continue;
+        if (typeof message.metadata === 'string' && message.metadata.startsWith(MESSENGER_METADATA_PREFIX)) continue;
+        const attachments = list(message.attachments);
+        const text = words(message.text);
+        const kind = id(obj(attachments[0])?.type, 64);
+        if (!text && attachments.length === 0) continue;
+        out.push({ kind: 'echo', psid: recipient, mid, content: text, ...(attachments.length > 0 ? { unsupported: kind ?? 'unknown' } : {}) });
+        continue;
+      }
+      if (!sender || sender === pageId || recipient !== pageId) continue;
+      for (const status of ['delivery', 'read'] as const) {
+        const receipt = obj(event[status]);
+        const watermark = receipt?.watermark;
+        if (!receipt || typeof watermark !== 'number' || !Number.isFinite(watermark) || watermark <= 0) continue;
+        const mids = list(receipt.mids)
+          .map((m) => id(m))
+          .filter((m): m is string => m !== null)
+          .slice(0, 100);
+        out.push({ kind: 'status', psid: sender, status: status === 'delivery' ? 'delivered' : 'read', watermark, mids });
+      }
+    }
+  }
+  return out;
+}
+
 export interface ReceivedMessengerWebhook {
   /** By workspace: the conversations and messages written, for the outbox to dispatch now. */
   written: Map<string, string[]>;
@@ -165,11 +221,13 @@ export interface ReceivedMessengerWebhook {
   profiles: { workspaceId: string; identityId: string }[];
   /** Messages dropped because the installation refused a new conversation, as Cloud's free allowance can. */
   refused: number;
+  /** Replies whose delivery Meta's deliveries and reads changed, for members to hear. */
+  updated: { workspaceId: string; conversationId: string; messageId: string }[];
 }
 
 /** Stores everything in a webhook body whose signature was checked with this connection's app secret. */
 export async function receiveMessengerWebhook(db: Database, connection: MessengerConnectionWithSecrets, body: unknown): Promise<ReceivedMessengerWebhook> {
-  const result: ReceivedMessengerWebhook = { written: new Map(), media: [], profiles: [], refused: 0 };
+  const result: ReceivedMessengerWebhook = { written: new Map(), media: [], profiles: [], refused: 0, updated: [] };
   const page = {
     workspaceId: connection.workspaceId,
     websiteId: connection.websiteId,
@@ -191,6 +249,25 @@ export async function receiveMessengerWebhook(db: Database, connection: Messenge
     ids.push(stored.conversationId, stored.messageId);
     result.written.set(page.workspaceId, ids);
     if (item.messenger?.media) result.media.push({ workspaceId: page.workspaceId, messageId: stored.messageId });
+  }
+  const w = page.workspaceId;
+  for (const event of readMessengerPageEvents(connection.pageId, body)) {
+    if (event.kind === 'echo') {
+      if (await isMessengerSent(db, w, event.mid)) continue;
+      const stored = await receiveMessengerEcho(db, page, event.psid, event);
+      if (!stored?.created) continue;
+      const ids = result.written.get(w) ?? [];
+      ids.push(stored.conversationId, stored.messageId);
+      result.written.set(w, ids);
+      continue;
+    }
+    const changed = new Map<string, { workspaceId: string; conversationId: string; messageId: string }>();
+    for (const mid of event.mids) {
+      const moved = await applyChannelStatus(db, 'messenger', w, mid, event.status, null);
+      if (moved) changed.set(moved.messageId, { workspaceId: w, ...moved });
+    }
+    for (const moved of await applyMessengerWatermark(db, page, event.psid, event.status, event.watermark)) changed.set(moved.messageId, { workspaceId: w, ...moved });
+    result.updated.push(...changed.values());
   }
   return result;
 }

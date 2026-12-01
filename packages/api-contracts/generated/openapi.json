@@ -2979,6 +2979,13 @@
               "null"
             ],
             "description": "On WhatsApp: when Meta's 24-hour window for replies ends, 24 hours after the customer last wrote. Past it a reply is refused with 409 `whatsapp_window_closed`; internal notes are not affected. Null when the customer has not written; absent for the website."
+          },
+          "messengerWindowEndsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. Absent for other channels. From API minor 10."
           }
         },
         "required": [
@@ -3212,9 +3219,50 @@
               "unsupported": {
                 "type": "string",
                 "description": "What was sent, such as `reaction` or `template`, when OpenChat cannot show it. It can be seen in Messenger."
+              },
+              "delivery": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "delivered",
+                  "read",
+                  "failed"
+                ],
+                "description": "A reply on Messenger, by a member or the assistant (from API minor 10): `sending` until Meta has taken all of it, then Meta's status, the least advanced of its parts (its text, and each file). `failed` if any part failed: see `error`."
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "window_closed",
+                      "not_connected",
+                      "unavailable",
+                      "meta"
+                    ],
+                    "description": "`window_closed`: 24 hours had passed since the customer last wrote. `not_connected`: the website's Page is off or gone, or the customer's identity is. `unavailable`: Meta could not be reached for too long, or a file was gone. `meta`: Meta refused it, with its error `code`."
+                  },
+                  "code": {
+                    "type": "integer",
+                    "description": "Meta's error code, such as 551 for a person who cannot be reached."
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "description": "Why a reply failed. It can be sent again with retryMessengerMessage."
+              },
+              "echo": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "A reply the Page sent from outside OpenChat, such as Meta Business Suite, shown so that the team sees the whole conversation. A system message with no member as its author (from API minor 10)."
               }
             },
-            "description": "For a message on Messenger: what is not in `content` or `attachments` (ADR-0027, from API minor 9). Absent otherwise."
+            "description": "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Absent otherwise."
           }
         },
         "required": [
@@ -8975,7 +9023,7 @@
         ],
         "operationId": "sendMessage",
         "summary": "Send a reply or an internal note",
-        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), replies cannot reach the customer yet: a reply is refused with 409 `messenger_replies_unavailable`, and an internal note is taken.",
+        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`.",
         "security": [
           {
             "bearerAuth": []
@@ -9282,6 +9330,70 @@
         "operationId": "retryWhatsAppMessage",
         "summary": "Send a failed WhatsApp reply again",
         "description": "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `whatsapp_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed WhatsApp reply. Needs the right to reply.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "messageId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sending again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/messenger-retry": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "retryMessengerMessage",
+        "summary": "Send a failed Messenger reply again",
+        "description": "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
         "security": [
           {
             "bearerAuth": []

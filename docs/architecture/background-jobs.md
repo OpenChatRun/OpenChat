@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -96,6 +96,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
 | `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
 | `messenger.profile` | Only a contact with no name is named, so a second run, or a name a member gave since, changes nothing | One request to Meta |
+| `messenger.send` | As `whatsapp.send`, with `messenger_sent` rows | As `whatsapp.send` |
 | `whatsapp.send` | Only a message whose delivery is `sending` is sent, and each part Meta takes is a `whatsapp_sent` row, which a retry skips | One part, if the job stops between Meta's answer and the row: Meta's API has no idempotency key |
 | Internal state | SQL conditions per the [write patterns](data-model.md#write-patterns), or `job_receipts` | None |
 
@@ -211,6 +212,12 @@ A Messenger message ([ADR-0027](decisions/0027-messenger-channel.md), step 2) ca
 A public message in a WhatsApp conversation by a member or the AI assistant (step 3) is committed with `whatsapp.delivery = 'sending'` in its metadata, set in the insert itself. Dispatching its `message.created` queues **`whatsapp.send`** with the message ID, under `whatsapp.send:<messageId>:first`. The job checks the connection and Meta's 24-hour window again, then sends the text, in pieces of 4,096 characters, then each file, uploaded to Meta first, to the customer's phone number, or their business-scoped user ID when Meta gave no number. Each part Meta takes becomes a `whatsapp_sent` row with its WhatsApp message ID. Meta's status webhooks move each row forward only (sent, delivered, read; failed from any but read), and the message's delivery is the least advanced of its parts, or `failed` with the first failure's reason.
 
 Meta refusing a part, other than throttling and its own trouble, fails it at once with Meta's error code, and the parts after it are not sent. Busy or unreachable is retried by the queue, and when the queue gives up, the dead-letter consumer fails the message as `unavailable`. **Try again** (`…/messages/{id}/whatsapp-retry`) forgets the failed parts and writes an outbox row, `whatsapp.send_requested`, in the same batch; its dispatch queues a new job keyed by that row. Each change publishes `message.updated` to the workspace hub, IDs only.
+
+## Messenger replies
+
+Replies on Messenger ([ADR-0027](decisions/0027-messenger-channel.md), step 3) work as WhatsApp's, through the same `channel-outbound` code: `messenger.delivery = 'sending'` in the insert, **`messenger.send`** queued from dispatch under `messenger.send:<messageId>:first`, a `messenger_sent` row per part Meta takes, `…/messages/{id}/messenger-retry` with an outbox row `messenger.send_requested`, and the dead-letter consumer failing what was left as `unavailable`. The job sends to the customer's page-scoped ID with the Send API, `messaging_type: RESPONSE`, text in pieces of 2,000 characters, then each file uploaded with the message. Meta's code 10 with subcode 2018278 is the closed window. Throttling and Meta's own trouble (codes 1, 2, 4, 17, 32, 341, 613, 1200, and HTTP 429 or 5xx) are retried.
+
+Each part carries `metadata` of `openchat:<messageId>`, which Meta returns in the part's echo, so that the echo of OpenChat's own reply is not stored again; an echo without it is also looked up in `messenger_sent`. Any other echo, a reply typed in Meta's inbox, is stored in the customer's newest Messenger conversation as a system message with `messenger.echo`, keyed by its `mid`. It neither reopens the conversation nor starts one. Messenger's deliveries carry message IDs and a watermark, and reads a watermark only: every part sent to that customer at or before it moves forward, at most 50 replies per webhook.
 
 ## A refused WhatsApp conversation
 

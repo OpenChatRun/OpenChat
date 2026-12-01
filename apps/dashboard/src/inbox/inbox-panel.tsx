@@ -498,8 +498,10 @@ function MessageBubble({ workspaceId, message, translation }: { workspaceId: str
   const note = message.visibility === 'internal';
   // The assistant speaks for the team, so it sits on the team's side, set apart from people by its colour and label.
   const ai = message.assistant?.kind === 'answer';
-  const fromTeam = message.sender.type === 'member' || ai;
-  const sender = ai ? shown : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
+  // A reply typed in Meta's own inbox (ADR-0027) is the team's too, though no member wrote it here.
+  const echo = message.messenger?.echo === true;
+  const fromTeam = message.sender.type === 'member' || ai || echo;
+  const sender = ai ? shown : echo ? t('sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
     : ai
@@ -524,7 +526,8 @@ function MessageBubble({ workspaceId, message, translation }: { workspaceId: str
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
         {message.messenger && <MessengerNote state={message.messenger} />}
-        {message.whatsapp?.delivery && <WhatsAppDelivery workspaceId={workspaceId} message={message} />}
+        {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
+        {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" />}
       </div>
     </li>
   );
@@ -554,9 +557,11 @@ function MessengerNote({ state }: { state: NonNullable<Message['messenger']> }) 
         ? t('messengerMediaFailed')
         : state.unsupported === 'reaction'
           ? t('messengerReaction')
-          : state.unsupported
-            ? t('messengerUnsupported', { kind: state.unsupported })
-            : null;
+          : state.unsupported && state.echo
+            ? t('messengerEchoUnsupported', { kind: state.unsupported })
+            : state.unsupported
+              ? t('messengerUnsupported', { kind: state.unsupported })
+              : null;
   return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
 }
 
@@ -572,21 +577,32 @@ function whatsappFailure(error: NonNullable<Message['whatsapp']>['error']): stri
   return t('whatsappErrorMeta', { code: String(error.code ?? '?') });
 }
 
-/** A reply on WhatsApp (ADR-0026): Meta's status for it, or why it failed, with Try again. */
-function WhatsAppDelivery({ workspaceId, message }: { workspaceId: string; message: Message }) {
+/** The same for Messenger. 551: the person cannot be reached; 190: the Page token is no longer valid. */
+function messengerFailure(error: NonNullable<Message['messenger']>['error']): string {
+  if (!error || error.reason === 'unavailable') return t('messengerErrorUnavailable');
+  if (error.reason === 'window_closed') return t('whatsappErrorWindow');
+  if (error.reason === 'not_connected') return t('messengerErrorNotConnected');
+  if (error.code === 190) return t('messengerErrorToken');
+  if (error.code === 551) return t('messengerErrorUndeliverable');
+  return t('messengerErrorMeta', { code: String(error.code ?? '?') });
+}
+
+/** A reply on WhatsApp (ADR-0026) or Messenger (ADR-0027): Meta's status for it, or why it failed, with Try again. */
+function ReplyDelivery({ workspaceId, message, channel }: { workspaceId: string; message: Message; channel: 'whatsapp' | 'messenger' }) {
   const client = useQueryClient();
   const retry = useMutation({
-    mutationFn: () => api.retryWhatsAppMessage(workspaceId, message.conversationId, message.id),
+    mutationFn: () => (channel === 'whatsapp' ? api.retryWhatsAppMessage : api.retryMessengerMessage)(workspaceId, message.conversationId, message.id),
     onSuccess: (updated) => client.setQueryData<Message[]>(threadKey(workspaceId, message.conversationId), (known) => mergeMessages(known ?? [], [updated])),
     // The window may have closed since: the composer hears it from the conversation.
     onError: () => void client.invalidateQueries({ queryKey: detailKey(workspaceId, message.conversationId) }),
   });
-  const delivery = message.whatsapp?.delivery;
+  const delivery = message[channel]?.delivery;
   if (!delivery) return null;
   if (delivery !== 'failed') return <p className="mt-1 text-right text-xs opacity-85">{t(DELIVERY_TEXT[delivery])}</p>;
+  const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : messengerFailure(message.messenger?.error);
   return (
     <div className="mt-1.5 text-xs" role="status">
-      <p className="font-semibold">{t('whatsappNotDelivered', { reason: whatsappFailure(message.whatsapp?.error) })}</p>
+      <p className="font-semibold">{t('whatsappNotDelivered', { reason })}</p>
       <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>
       {retry.error ? <p role="alert">{errorMessage(retry.error)}</p> : null}
     </div>
@@ -596,8 +612,8 @@ function WhatsAppDelivery({ workspaceId, message }: { workspaceId: string; messa
 /** A reply that could not be translated is not sent (ADR-0024): the member chooses what happens. */
 const TRANSLATION_REFUSALS = new Set(['translation_failed', 'translation_limit', 'translation_unavailable']);
 
-/** Whether Meta's 24-hour window for WhatsApp replies is open now, looked at again each minute. Undefined for the website. */
-function useWhatsAppWindow(endsAt: string | null | undefined): { open: boolean; until: Date | null } | undefined {
+/** Whether Meta's 24-hour window for replies is open now, looked at again each minute. Undefined for the website. */
+function useReplyWindow(endsAt: string | null | undefined): { open: boolean; until: Date | null } | undefined {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (endsAt === undefined) return;
@@ -609,12 +625,12 @@ function useWhatsAppWindow(endsAt: string | null | undefined): { open: boolean; 
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; whatsappWindowEndsAt?: string | null | undefined; messenger?: boolean }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger'; endsAt: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
-  const whatsapp = useWhatsAppWindow(props.whatsappWindowEndsAt);
-  // Past Meta's window only notes can be written (ADR-0026), and on Messenger until replies can be sent there
-  // (ADR-0027 step 3). The conversation may load after this.
-  const notesOnly = whatsapp?.open === false || props.messenger === true;
+  const channel = props.replyWindow?.channel;
+  const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
+  // Past Meta's window only notes can be written (ADR-0026, ADR-0027). The conversation may load after this.
+  const notesOnly = replyWindow?.open === false;
   const client = useQueryClient();
   const [draft, setDraftState] = useState(() => drafts.get(conversationId) ?? '');
   const [mode, setMode] = useState<'text' | 'internal_note'>('text');
@@ -659,9 +675,9 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
       setDraft('');
       setFiles([]);
     },
-    // The WhatsApp window closed while the member wrote: the conversation says so, and the composer follows.
+    // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'whatsapp_window_closed') void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
+      if (error instanceof ApiError && (error.code === 'whatsapp_window_closed' || error.code === 'messenger_window_closed')) void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
     },
   });
   const submit = (untranslated = false) => {
@@ -686,12 +702,13 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
         <button type="button" className="tab" aria-pressed={!note} disabled={notesOnly} onClick={() => setMode('text')}>{t('reply')}</button>
         <button type="button" className="tab" aria-pressed={note} onClick={() => setMode('internal_note')}>{t('internalNote')}</button>
       </div>
-      {whatsapp && (
+      {replyWindow && (
         <p className="text-xs text-slate-600 dark:text-slate-400">
-          {whatsapp.open && whatsapp.until ? t('whatsappWindowOpen', { time: whatsapp.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('whatsappWindowClosed')}
+          {replyWindow.open && replyWindow.until
+            ? t(channel === 'messenger' ? 'messengerWindowOpen' : 'whatsappWindowOpen', { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
+            : t(channel === 'messenger' ? 'messengerWindowClosed' : 'whatsappWindowClosed')}
         </p>
       )}
-      {props.messenger && <p className="text-xs text-slate-600 dark:text-slate-400">{t('messengerRepliesLater')}</p>}
       {saved !== null && (
         <SavedReplies
           workspaceId={workspaceId}
@@ -1080,7 +1097,13 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
-      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} whatsappWindowEndsAt={conversation.data?.channel === 'whatsapp' ? (conversation.data.whatsappWindowEndsAt ?? null) : undefined} messenger={conversation.data?.channel === 'messenger'} />
+      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} replyWindow={
+          conversation.data?.channel === 'whatsapp'
+            ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null }
+            : conversation.data?.channel === 'messenger'
+              ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
+              : undefined
+        } />
     </section>
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/40">
