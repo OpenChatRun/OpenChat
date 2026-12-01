@@ -206,6 +206,10 @@ A public message in a WhatsApp conversation by a member or the AI assistant (ste
 
 Meta refusing a part, other than throttling and its own trouble, fails it at once with Meta's error code, and the parts after it are not sent. Busy or unreachable is retried by the queue, and when the queue gives up, the dead-letter consumer fails the message as `unavailable`. **Try again** (`…/messages/{id}/whatsapp-retry`) forgets the failed parts and writes an outbox row, `whatsapp.send_requested`, in the same batch; its dispatch queues a new job keyed by that row. Each change publishes `message.updated` to the workspace hub, IDs only.
 
+## A refused WhatsApp conversation
+
+An installation can refuse a new WhatsApp conversation: OpenChat Cloud's free allowance does, with a trigger that ignores the insert. The message is dropped, and the webhook still answers 200, so Meta does not send it again. If the Worker variable `WHATSAPP_REFUSED_REPLY` is set, the customer is sent that text, after the webhook has answered (`waitUntil`, not a queue, so that no envelope holds their number). It goes at most once a day for each customer and number: a `job_receipts` row claims it first, keyed by a SHA-256 hash of the number, the customer and the day, so no phone number is kept. A failure is logged as `whatsapp_refused_reply_failed` and not retried. Unset, as it is by default, the customer is not told.
+
 ## What email is for
 
 By the owner's decision ([amendment A15](spec-review.md#amendments-to-the-specification)), email has two uses: follow-ups to visitors who have gone quiet, and account email such as password resets. Members hear about conversations through push, not email. Job types from before, `email.alert` and `email.send`, are acknowledged and dropped, in case a Worker from before a deploy queues one.

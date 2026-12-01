@@ -81,6 +81,8 @@ TURNSTILE_SECRET_KEY=... pnpm oc deploy --env acme --turnstile-site-key <site ke
 GOOGLE_CLIENT_SECRET=... pnpm oc deploy --env acme --google-client-id <id>.apps.googleusercontent.com
 ```
 
+**WhatsApp's refused conversations.** An installation that refuses new WhatsApp conversations, as OpenChat Cloud's free allowance does, can tell the customer by setting the Worker variable `WHATSAPP_REFUSED_REPLY` to the text to send, at most once a day for each customer ([background jobs](../architecture/background-jobs.md#a-refused-whatsapp-conversation)). An installation that refuses none does not need it.
+
 **Continue with Google** ([ADR-0025](../architecture/decisions/0025-email-codes-and-google-sign-in.md)) needs your own Google OAuth client. In Google Cloud Console, under APIs and Services, set up the consent screen (scopes `openid` and `email` only), then create an OAuth client ID of type *Web application* with the authorised redirect URI `https://<your OpenChat address>/api/v1/auth/google/callback`. It signs in only people whose account email is their Google address, and creates no accounts. Say in your privacy notice that people can sign in with Google. The phone apps return to the `openchat://` scheme; a white-label app with its own scheme needs `APP_URL_SCHEMES`, a comma-separated list.
 
 To publish `/.well-known/security.txt`, give a contact for security reports: `--security-contact mailto:security@example.com`, or an `https://` form, and optionally `--security-policy https://example.com/disclosure`. Both are remembered for later deploys; `--security-contact none` removes the file. See [disclosure](../architecture/security.md#disclosure).

@@ -60,6 +60,11 @@ export interface Env {
   /** Comma-separated URL schemes the phone apps return to after Google. Default `openchat`. */
   APP_URL_SCHEMES?: string;
   TURNSTILE_SITE_KEY?: string;
+  /**
+   * Optional. Sent once a day to a WhatsApp customer whose new conversation the installation refused, as OpenChat
+   * Cloud's free allowance does (ADR-0026). Unset: they are not told.
+   */
+  WHATSAPP_REFUSED_REPLY?: string;
   /** 'off' stops the widget reporting which page a visitor is on, and stores none. Anything else, or nothing: on. */
   VISITOR_PAGE?: string;
   /** Optional. See ABUSE_LIMITS in @openchat/shared for what each means and its default. */

@@ -18,6 +18,7 @@ import {
   whatsappReplyToSend,
   type Database,
   type WhatsAppReply,
+  type WhatsAppConnectionWithSecrets,
   type WhatsAppReplyFile,
   type WorkspaceContext,
 } from '@openchat/database';
@@ -126,6 +127,17 @@ async function sendPart(deps: WhatsAppSendDeps, token: string, phoneNumberId: st
   const wamid = (sent.messages as { id?: unknown }[] | undefined)?.[0]?.id;
   if (typeof wamid !== 'string' || wamid.length === 0 || wamid.length > 256) throw tryAgain();
   return wamid;
+}
+
+/**
+ * A text to a customer that is not a message in a conversation: the installation's word that it could not take theirs
+ * (WHATSAPP_REFUSED_REPLY). They have just written, so Meta's window is open. Throws as a reply's part does.
+ */
+export async function sendWhatsAppNotice(fetcher: Fetcher, keys: DataKeys, connection: WhatsAppConnectionWithSecrets, sender: { waId: string | null; userId: string | null }, body: string): Promise<void> {
+  const to = sender.waId ? { to: sender.waId } : sender.userId ? { recipient: sender.userId } : null;
+  if (!to) return;
+  const token = await openWhatsAppSecret(keys, connection, 'accessToken');
+  await call(fetcher, token, `${encodeURIComponent(connection.phoneNumberId)}/messages`, JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...to, type: 'text', text: { body: body.slice(0, WHATSAPP_TEXT_CHARS) } }), true);
 }
 
 export type WhatsAppSendOutcome = { outcome: 'sent' | 'failed'; conversationId: string } | { outcome: 'nothing' };
