@@ -29,7 +29,8 @@
     "check:licenses": "node --test tooling/scripts/licenses.test.mjs && node tooling/scripts/check-licenses.mjs",
     "check:budget": "node tooling/scripts/check-budget.mjs",
     "check:secrets": "node tooling/scripts/check-secrets.mjs",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:contracts && pnpm check:migrations && pnpm check:licenses && pnpm check:budget && pnpm check:secrets"
+    "check:channel": "node tooling/scripts/check-channel.mjs",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:contracts && pnpm check:migrations && pnpm check:licenses && pnpm check:budget && pnpm check:secrets && pnpm check:channel"
   },
   "cloudflare": {
     "label": "OpenChat",

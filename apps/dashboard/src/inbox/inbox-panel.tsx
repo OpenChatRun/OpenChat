@@ -350,6 +350,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                   {row.tags.length > 0 && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.tags.map((tag) => tag.name).join(', ')}</span>}
                 </span>
                 {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
+                {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
@@ -522,6 +523,7 @@ function MessageBubble({ workspaceId, message, translation }: { workspaceId: str
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
+        {message.messenger && <MessengerNote state={message.messenger} />}
         {message.whatsapp?.delivery && <WhatsAppDelivery workspaceId={workspaceId} message={message} />}
       </div>
     </li>
@@ -539,6 +541,21 @@ function WhatsAppNote({ state }: { state: NonNullable<Message['whatsapp']> }) {
           ? t('whatsappReaction')
           : state.unsupported
             ? t('whatsappUnsupported', { kind: state.unsupported })
+            : null;
+  return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
+}
+
+/** The same for a Messenger message (ADR-0027). */
+function MessengerNote({ state }: { state: NonNullable<Message['messenger']> }) {
+  const text =
+    state.media === 'pending'
+      ? t('messengerMediaPending')
+      : state.media === 'failed'
+        ? t('messengerMediaFailed')
+        : state.unsupported === 'reaction'
+          ? t('messengerReaction')
+          : state.unsupported
+            ? t('messengerUnsupported', { kind: state.unsupported })
             : null;
   return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
 }
@@ -592,11 +609,12 @@ function useWhatsAppWindow(endsAt: string | null | undefined): { open: boolean; 
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; whatsappWindowEndsAt?: string | null | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; whatsappWindowEndsAt?: string | null | undefined; messenger?: boolean }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const whatsapp = useWhatsAppWindow(props.whatsappWindowEndsAt);
-  // Past Meta's window only notes can be written (ADR-0026). The conversation may load after this.
-  const notesOnly = whatsapp?.open === false;
+  // Past Meta's window only notes can be written (ADR-0026), and on Messenger until replies can be sent there
+  // (ADR-0027 step 3). The conversation may load after this.
+  const notesOnly = whatsapp?.open === false || props.messenger === true;
   const client = useQueryClient();
   const [draft, setDraftState] = useState(() => drafts.get(conversationId) ?? '');
   const [mode, setMode] = useState<'text' | 'internal_note'>('text');
@@ -673,6 +691,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           {whatsapp.open && whatsapp.until ? t('whatsappWindowOpen', { time: whatsapp.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('whatsappWindowClosed')}
         </p>
       )}
+      {props.messenger && <p className="text-xs text-slate-600 dark:text-slate-400">{t('messengerRepliesLater')}</p>}
       {saved !== null && (
         <SavedReplies
           workspaceId={workspaceId}
@@ -1004,8 +1023,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             <span className="avatar size-10 text-sm" aria-hidden="true"><Initials name={data.contactName ?? data.contactEmail} /></span>
             <h2 className="min-w-0 font-semibold">
               <span className="block truncate">{label(data)}</span>
-              {data.channel === 'whatsapp' ? (
-                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t('onWhatsApp')}</span>
+              {data.channel === 'whatsapp' || data.channel === 'messenger' ? (
+                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t(data.channel === 'whatsapp' ? 'onWhatsApp' : 'onMessenger')}</span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
                   <span className={`size-2 rounded-full ${props.visitorOnline ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
@@ -1061,7 +1080,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
-      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} whatsappWindowEndsAt={conversation.data?.channel === 'whatsapp' ? (conversation.data.whatsappWindowEndsAt ?? null) : undefined} />
+      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} whatsappWindowEndsAt={conversation.data?.channel === 'whatsapp' ? (conversation.data.whatsappWindowEndsAt ?? null) : undefined} messenger={conversation.data?.channel === 'messenger'} />
     </section>
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/40">

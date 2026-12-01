@@ -40,6 +40,8 @@ export type { AttachmentJson } from './internal/message-statements';
 export * from './help-repository';
 export * from './help-assistant';
 export * from './translation-repository';
+export * from './channel-media';
+export * from './messenger-inbound';
 export * from './messenger-repository';
 export * from './whatsapp-repository';
 export * from './whatsapp-inbound';

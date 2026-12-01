@@ -75,7 +75,7 @@ A number can be connected to one website at a time. **Receive messages from this
 
 ### Connecting Messenger
 
-> **Being built.** Connecting a Facebook Page works, and OpenChat checks the Page and Meta's webhook, but messages do not reach the inbox yet ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). When they do, replies will be possible for 24 hours after the customer's last message.
+> **Being built.** Customers' messages and files reach the inbox, but replies cannot be sent from OpenChat yet: reply in Meta's own inbox, and use internal notes in OpenChat ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). When replies come, they will be possible for 24 hours after the customer's last message.
 
 A website can have one Facebook Page. People who message the Page on Messenger will reach the inbox as that website's conversations, with its assistant, translation and opening hours. Messenger is free: Meta does not charge for replies.
 
@@ -92,6 +92,8 @@ In OpenChat, open the website's **Messenger** tab, paste the Page ID, the Page a
 Then tell Meta where to send messages. The tab shows a **Callback URL** and a **Verify token**. In the Meta app, under **Messenger**, **Settings** (or **Webhooks**), add the callback URL with the verify token and choose **Verify and save**.
 
 **Publish the Meta app.** While it is unpublished, Meta sends only messages from people with a role on the app. Under **App settings**, **Basic**, add a **Privacy policy URL**, then choose **Publish**. No App Review is needed for your own Page: on 1 December 2026, a message from someone with no role on a published app, with no review, reached OpenChat.
+
+Each new customer becomes a contact, named from their Messenger profile when Meta allows it. Messenger does not share their email or phone, so a contact from Messenger is never joined to one from the widget or WhatsApp.
 
 A Page can be connected to one website at a time. **Receive messages from this Page** turns it off without forgetting the keys. **Disconnect** unsubscribes the Page from the app, if Meta allows it, and deletes the keys. Each change is in the audit log.
 

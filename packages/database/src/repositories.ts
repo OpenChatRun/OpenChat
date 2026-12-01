@@ -11,6 +11,12 @@ import { effectiveRole } from './internal/roles';
 import { TRANSLATIONS_JSON } from './translation-repository';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 
+
+/** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026) or Messenger (ADR-0027). */
+export type ConversationChannel = 'web' | 'whatsapp' | 'messenger';
+/** A conversation's channel. Messenger's is in `channel_kind`, since `channel`'s CHECK cannot take it (ADR-0027). */
+const CHANNEL = 'COALESCE(c.channel_kind, c.channel)';
+
 export interface WorkspaceRow {
   id: string;
   name: string;
@@ -103,6 +109,8 @@ export interface StoredMessage {
   originalContent: string | null;
   /** A WhatsApp message's state (ADR-0026), as JSON: a file still being fetched or that could not be kept, or what OpenChat cannot show. */
   whatsappJson: string | null;
+  /** What Messenger needs said (ADR-0027): a file on its way, or what cannot be shown. */
+  messengerJson: string | null;
 }
 
 export type AssistantMessageKind = 'answer' | 'handover';
@@ -159,7 +167,8 @@ export interface ContactExportRows {
   tags: string[];
   browsers: { id: string; websiteId: string; firstSeenAt: number; lastSeenAt: number }[];
   whatsapp: { phoneNumberId: string; userId: string | null; waId: string | null; createdAt: number }[];
-  conversations: { id: string; websiteId: string; channel: 'web' | 'whatsapp'; status: string; subject: string | null; createdAt: number; visitorPageUrl: string | null; visitorPageAt: number | null; visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }[];
+  messenger: { pageId: string; psid: string; createdAt: number }[];
+  conversations: { id: string; websiteId: string; channel: ConversationChannel; status: string; subject: string | null; createdAt: number; visitorPageUrl: string | null; visitorPageAt: number | null; visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }[];
   messages: { id: string; conversationId: string; senderType: 'visitor' | 'member' | 'system'; type: string; visibility: 'public' | 'internal'; content: string; createdAt: number; translationsJson: string; originalLanguage: string | null; originalContent: string | null }[];
   files: { messageId: string; filename: string; contentType: string; size: number }[];
   suppressions: { email: string; reason: string; createdAt: number }[];
@@ -194,8 +203,8 @@ export interface ConversationRow {
   visitorRating: 'good' | 'bad' | null;
   visitorRatingComment: string | null;
   visitorRatedAt: number | null;
-  /** Where the customer writes from (ADR-0026). */
-  channel: 'web' | 'whatsapp';
+  /** Where the customer writes from (ADR-0026, ADR-0027). */
+  channel: ConversationChannel;
   /** On WhatsApp: when the customer last wrote, which starts Meta's 24-hour window for replies. */
   whatsappLastCustomerMessageAt: number | null;
   /** A JSON LastMessageRow, or null when the newest message is gone, as retention leaves it. */
@@ -259,7 +268,8 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
     m.original_language AS originalLanguage,
     CASE WHEN m.original_language IS NOT NULL THEN (SELECT o.content FROM message_translations o
       WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
-    json_extract(m.metadata_json, '$.whatsapp') AS whatsappJson
+    json_extract(m.metadata_json, '$.whatsapp') AS whatsappJson,
+    json_extract(m.metadata_json, '$.messenger') AS messengerJson
   FROM messages m
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
   LEFT JOIN users u ON u.id = sm.user_id
@@ -343,7 +353,7 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.status, c.priority, c.subject, c.version, c.last_message_seq AS lastMessageSeq, c.last_public_seq AS lastPublicSeq,
     c.last_message_at AS lastMessageAt, COALESCE(r.read_seq, 0) AS lastReadSeq, c.created_at AS createdAt, c.updated_at AS updatedAt,
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
-    c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, c.channel,
+    c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, ${CHANNEL} AS channel,
     CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
@@ -417,7 +427,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       /** Read in one batch, so that it is one consistent view. Internal notes only when asked for. */
       async exportData(contactId: string, includeNotes: boolean): Promise<ContactExportRows | null> {
         const notes = includeNotes ? '' : `AND m.visibility = 'public'`;
-        const [contact, tags, browsers, whatsapp, conversations, messages, files, suppressions] = await d1.batch([
+        const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions] = await d1.batch([
           d1
             .prepare(
               `SELECT id, name, email, phone, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
@@ -428,7 +438,8 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1.prepare(`SELECT t.name FROM contact_tags ct JOIN tags t ON t.workspace_id = ct.workspace_id AND t.id = ct.tag_id WHERE ct.workspace_id = ?1 AND ct.contact_id = ?2 ORDER BY t.name`).bind(w, contactId),
           d1.prepare(`SELECT id, website_id AS websiteId, created_at AS firstSeenAt, last_seen_at AS lastSeenAt FROM visitors WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1.prepare(`SELECT phone_number_id AS phoneNumberId, user_id AS userId, wa_id AS waId, created_at AS createdAt FROM whatsapp_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
-          d1.prepare(`SELECT id, website_id AS websiteId, channel, status, subject, created_at AS createdAt, visitor_page_url AS visitorPageUrl, visitor_page_at AS visitorPageAt, visitor_rating AS visitorRating, visitor_rating_comment AS visitorRatingComment, visitor_rated_at AS visitorRatedAt FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
+          d1.prepare(`SELECT page_id AS pageId, psid, created_at AS createdAt FROM messenger_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
+          d1.prepare(`SELECT id, website_id AS websiteId, COALESCE(channel_kind, channel) AS channel, status, subject, created_at AS createdAt, visitor_page_url AS visitorPageUrl, visitor_page_at AS visitorPageAt, visitor_rating AS visitorRating, visitor_rating_comment AS visitorRatingComment, visitor_rated_at AS visitorRatedAt FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1
             .prepare(
               `SELECT m.id, m.conversation_id AS conversationId, m.sender_type AS senderType, m.message_type AS type, m.visibility, m.content, m.created_at AS createdAt,
@@ -460,6 +471,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           tags: (tags?.results as { name: string }[]).map((t) => t.name),
           browsers: browsers?.results as ContactExportRows['browsers'],
           whatsapp: whatsapp?.results as ContactExportRows['whatsapp'],
+          messenger: messenger?.results as ContactExportRows['messenger'],
           conversations: conversations?.results as ContactExportRows['conversations'],
           messages: messages?.results as ContactExportRows['messages'],
           files: files?.results as ContactExportRows['files'],

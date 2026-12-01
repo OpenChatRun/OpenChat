@@ -1,17 +1,22 @@
-/** What the Messenger routes need from the environment (ADR-0027). Kept out of routes/, which may not reach the database. */
+/** What the Messenger routes and jobs need from the environment (ADR-0027). Kept out of routes/, which may not reach the database. */
 import type { DataKeys } from '@openchat/auth';
-import type { MessengerDeps } from '@openchat/core';
-import { findMessengerConnection, getInstallation, openDatabase, type MessengerConnectionWithSecrets } from '@openchat/database';
-import { AppError } from '@openchat/shared';
+import { fetchMessengerMedia, fetchMessengerProfile, receiveMessengerWebhook, type MessengerDeps } from '@openchat/core';
+import { failMessengerMedia, findMessengerConnection, getInstallation, openDatabase, pendingMessengerMedia, type MessengerConnectionWithSecrets } from '@openchat/database';
+import { AppError, createLogger, newId, type JobEnvelope } from '@openchat/shared';
+import type { Context } from 'hono';
+import type { AppEnv } from './context';
+import { dispatchSoon } from './dispatch';
 import type { Env } from './env';
-import { dataKeysFor } from './whatsapp';
+import { announceUpdated, dataKeysFor } from './whatsapp';
+
+const fetcher = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init);
 
 /** Shared with Cloud, whose organisation admins reach the same functions. */
 export async function messengerDeps(env: Env): Promise<MessengerDeps> {
   const db = openDatabase(env.DB);
   const installation = await getInstallation(db);
   if (!installation) throw new AppError(503, 'not_initialized', 'This installation has not been initialised');
-  return { db, keys: await dataKeysFor(env), fetcher: (input, init) => fetch(input, init), publicBaseUrl: installation.publicBaseUrl };
+  return { db, keys: await dataKeysFor(env), fetcher, publicBaseUrl: installation.publicBaseUrl };
 }
 
 /** The connection Meta's webhook names, with the keys to check it. Null for any reason to answer 404. */
@@ -20,4 +25,62 @@ export async function messengerWebhookConnection(env: Env, connectionId: string)
   if (!keys) return null;
   const connection = await findMessengerConnection(openDatabase(env.DB), connectionId);
   return connection ? { keys, connection } : null;
+}
+
+export const MESSENGER_MEDIA_JOB = 'messenger.media';
+export const MESSENGER_PROFILE_JOB = 'messenger.profile';
+
+const job = <P>(type: string, key: string, workspaceId: string, payload: P): JobEnvelope<P> => ({
+  v: 1,
+  type,
+  id: newId('job'),
+  idempotencyKey: `${type}:${key}`,
+  workspaceId,
+  occurredAt: new Date().toISOString(),
+  payload,
+});
+
+/**
+ * Stores what a signed webhook body carries, then hands the rest on: the outbox to the inbox and push, each file to a
+ * job, and each new customer to a job that asks Meta for their name. A failure throws, so that Meta sends the body
+ * again; what was stored is then found, not repeated.
+ */
+export async function storeMessengerWebhook(c: Context<AppEnv>, connection: MessengerConnectionWithSecrets, body: unknown): Promise<void> {
+  const received = await receiveMessengerWebhook(openDatabase(c.env.DB), connection, body);
+  for (const [workspaceId, ids] of received.written) dispatchSoon(c, workspaceId, ids);
+  const jobs = [
+    ...received.media.map(({ workspaceId, messageId }) => job(MESSENGER_MEDIA_JOB, messageId, workspaceId, { messageId })),
+    ...received.profiles.map(({ workspaceId, identityId }) => job(MESSENGER_PROFILE_JOB, identityId, workspaceId, { identityId })),
+  ];
+  if (jobs.length > 0) await c.env.JOBS_QUEUE.sendBatch(jobs.map((body) => ({ body })));
+  if (received.refused > 0) c.get('log').warn('messenger_conversation_refused', { workspaceId: connection.workspaceId, count: received.refused });
+}
+
+/** Fetches a message's file from Meta's CDN. Members with the conversation open hear that it changed. */
+export async function runMessengerMediaJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId) return;
+  const workspaceId = job.workspaceId;
+  const { messageId } = job.payload as { messageId: string };
+  const result = await fetchMessengerMedia({ db: openDatabase(env.DB), keys: await dataKeysFor(env), fetcher, store: env.ATTACHMENTS }, workspaceId, messageId);
+  if (result.outcome === 'nothing') return;
+  createLogger({ workspaceId }).info(result.outcome === 'attached' ? 'messenger_media_attached' : 'messenger_media_failed', { jobType: job.type });
+  await announceUpdated(env, [{ workspaceId, conversationId: result.conversationId, messageId }]);
+}
+
+/** Names a new customer's contact from Meta. The inbox reads names through REST, so nothing is announced. */
+export async function runMessengerProfileJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId) return;
+  const { identityId } = job.payload as { identityId: string };
+  const outcome = await fetchMessengerProfile({ db: openDatabase(env.DB), keys: await dataKeysFor(env), fetcher }, job.workspaceId, identityId);
+  createLogger({ workspaceId: job.workspaceId }).info(outcome === 'named' ? 'messenger_profile_named' : 'messenger_profile_skipped', { jobType: job.type });
+}
+
+/** The queue gave up on a Messenger job. A file the message waits for is marked failed, rather than waiting for ever. */
+export async function giveUpMessengerJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId || job.type !== MESSENGER_MEDIA_JOB) return;
+  const workspaceId = job.workspaceId;
+  const { messageId } = job.payload as { messageId: string };
+  const db = openDatabase(env.DB);
+  const pending = await pendingMessengerMedia(db, workspaceId, messageId);
+  if (pending && (await failMessengerMedia(db, workspaceId, messageId))) await announceUpdated(env, [{ workspaceId, conversationId: pending.conversationId, messageId }]);
 }

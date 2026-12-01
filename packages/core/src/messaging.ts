@@ -12,6 +12,8 @@ import { requireCapability } from './workspaces';
 
 /** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
 export const whatsappWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + WHATSAPP_WINDOW_MS;
+/** Until OpenChat sends replies on Messenger (ADR-0027 step 3), one would be stored and never reach the customer. */
+export const messengerRepliesUnavailable = () => new AppError(409, 'messenger_replies_unavailable', 'Replies on Messenger cannot be sent from OpenChat yet. Reply in Messenger, or add a note.');
 export const whatsappWindowClosed = () =>
   new AppError(409, 'whatsapp_window_closed', 'More than 24 hours have passed since the customer last wrote on WhatsApp, so Meta allows no reply until they write again. Add an internal note instead');
 
@@ -68,6 +70,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.translationsJson && row.translationsJson !== '[]' ? { translations: JSON.parse(row.translationsJson) as { language: string; content: string }[] } : {}),
   ...(row.originalLanguage && row.originalContent !== null ? { original: { language: row.originalLanguage, content: row.originalContent } } : {}),
   ...whatsappState(row.whatsappJson),
+  ...messengerState(row.messengerJson),
 });
 
 /** Only the fields the API names: the stored metadata also holds Meta's media ID, which stays on the server. */
@@ -95,6 +98,17 @@ function whatsappState(json: string | null): { whatsapp?: WhatsAppState } {
     if (typeof state.error?.code === 'number' && Number.isInteger(state.error.code)) whatsapp.error.code = state.error.code;
   }
   return Object.keys(whatsapp).length > 0 ? { whatsapp } : {};
+}
+
+/** Only the fields the API names: the stored metadata also holds the file's link at Meta, which stays on the server. */
+function messengerState(json: string | null): { messenger?: { media?: 'pending' | 'failed'; unsupported?: string } } {
+  if (!json) return {};
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown };
+  const messenger: { media?: 'pending' | 'failed'; unsupported?: string } = {};
+  const status = state.media?.status;
+  if (status === 'pending' || status === 'failed') messenger.media = status;
+  if (typeof state.unsupported === 'string') messenger.unsupported = state.unsupported;
+  return Object.keys(messenger).length > 0 ? { messenger } : {};
 }
 
 const SYNC = 'sync';
@@ -227,6 +241,7 @@ export async function sendMessage(
     if (!conversation) throw notFound();
     // Meta refuses a reply after its window. The send job checks again, since time passes before it runs.
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
+    if (conversation.channel === 'messenger') throw messengerRepliesUnavailable();
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }
@@ -389,6 +404,8 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     browsers: rows.browsers.map((b) => ({ id: b.id, websiteId: b.websiteId, firstSeenAt: toIso(b.firstSeenAt), lastSeenAt: toIso(b.lastSeenAt) })),
     // How WhatsApp knows them (ADR-0026): per connected number, Meta's business-scoped user ID and their phone number.
     whatsapp: rows.whatsapp.map((i) => ({ phoneNumberId: i.phoneNumberId, userId: i.userId, phone: i.waId === null ? null : `+${i.waId}`, firstSeenAt: toIso(i.createdAt) })),
+    // How Messenger knows them (ADR-0027): per connected Page, Meta's page-scoped ID.
+    messenger: rows.messenger.map((i) => ({ pageId: i.pageId, psid: i.psid, firstSeenAt: toIso(i.createdAt) })),
     conversations: rows.conversations.map((c) => ({
       id: c.id,
       websiteId: c.websiteId,

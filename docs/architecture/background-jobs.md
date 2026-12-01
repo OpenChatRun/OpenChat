@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -94,6 +94,8 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
 | `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
+| `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
+| `messenger.profile` | Only a contact with no name is named, so a second run, or a name a member gave since, changes nothing | One request to Meta |
 | `whatsapp.send` | Only a message whose delivery is `sending` is sent, and each part Meta takes is a `whatsapp_sent` row, which a retry skips | One part, if the job stops between Meta's answer and the row: Meta's API has no idempotency key |
 | Internal state | SQL conditions per the [write patterns](data-model.md#write-patterns), or `job_receipts` | None |
 
@@ -199,6 +201,10 @@ A member's reply (step 3) is not a job: the send request translates it before co
 A WhatsApp message with a file ([ADR-0026](decisions/0026-whatsapp-channel.md), step 2) is stored by the webhook at once, with its caption, and with Meta's media ID under `whatsapp.media` in its metadata, status `pending`. The webhook then queues **`whatsapp.media`** on `oc-jobs` with the message ID only, never content, under the key `whatsapp.media:<messageId>`. A repeat of the webhook queues it again, which does nothing if the file is already there.
 
 The job asks the Graph API for the file's link, which lasts five minutes, and downloads it at once with the business's token, from Meta's hosts only. A file that OpenChat stores, within 25 MB, whose first bytes match its type, goes to R2 under the conversation and onto the message, which becomes an image or a file message. Voice notes, audio and video are kept as well as the widget's types, and are only ever downloaded. Anything else marks the file `failed`, and the inbox says it can be seen in WhatsApp. Meta being unreachable is retried by the queue; when it gives up, the dead-letter consumer marks the file `failed` too. Afterwards the workspace hub gets `message.updated`, with IDs only.
+
+## Messenger's files and names
+
+A Messenger message ([ADR-0027](decisions/0027-messenger-channel.md), step 2) carries its file as a link on Meta's CDN, signed by Meta. The webhook stores the message at once, with the link under `messenger.media` in its metadata, status `pending`, one message per file, and queues **`messenger.media`** with the message ID only. The job downloads the link with no token, from Meta's hosts only (`fbcdn.net`, `fbsbx.com`, `facebook.com`), and keeps the file or marks it `failed` as for WhatsApp; the link itself never leaves the server. A customer's first message also queues **`messenger.profile`** with the identity's ID, which asks the Graph API for their first and last name with the Page token and names the contact if it has no name yet. Meta refusing is not retried.
 
 ## WhatsApp replies
 

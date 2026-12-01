@@ -1883,6 +1883,29 @@
             },
             "description": "How WhatsApp knows them, per connected number: Meta's business-scoped user ID and their phone number, either of which may be missing."
           },
+          "messenger": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pageId": {
+                  "type": "string"
+                },
+                "psid": {
+                  "type": "string"
+                },
+                "firstSeenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pageId",
+                "psid",
+                "firstSeenAt"
+              ]
+            },
+            "description": "How Messenger knows them, per connected Facebook Page: Meta's page-scoped ID (ADR-0027)."
+          },
           "conversations": {
             "type": "array",
             "items": {
@@ -2056,6 +2079,7 @@
           "tags",
           "browsers",
           "whatsapp",
+          "messenger",
           "conversations",
           "emailSuppressions"
         ],
@@ -2065,9 +2089,10 @@
         "type": "string",
         "enum": [
           "web",
-          "whatsapp"
+          "whatsapp",
+          "messenger"
         ],
-        "description": "Where the customer writes from: `web`, the website widget, or `whatsapp` (ADR-0026)."
+        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), or `messenger`, Facebook Messenger (ADR-0027, from API minor 9)."
       },
       "ConversationRating": {
         "type": [
@@ -3172,6 +3197,24 @@
               }
             },
             "description": "For a message on WhatsApp: what is not in `content` or `attachments`, and the delivery of a reply (ADR-0026). Absent otherwise."
+          },
+          "messenger": {
+            "type": "object",
+            "properties": {
+              "media": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "description": "`pending` while the file is fetched from Messenger, and `failed` when it could not be kept. Absent once the file is among `attachments`."
+              },
+              "unsupported": {
+                "type": "string",
+                "description": "What was sent, such as `reaction` or `template`, when OpenChat cannot show it. It can be seen in Messenger."
+              }
+            },
+            "description": "For a message on Messenger: what is not in `content` or `attachments` (ADR-0027, from API minor 9). Absent otherwise."
           }
         },
         "required": [
@@ -8932,7 +8975,7 @@
         ],
         "operationId": "sendMessage",
         "summary": "Send a reply or an internal note",
-        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`.",
+        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), replies cannot reach the customer yet: a reply is refused with 409 `messenger_replies_unavailable`, and an internal note is taken.",
         "security": [
           {
             "bearerAuth": []

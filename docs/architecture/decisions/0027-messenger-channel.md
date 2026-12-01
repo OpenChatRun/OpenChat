@@ -41,6 +41,10 @@ reached the webhook. So connecting by keys needs no App Review for a business's 
 which needs only a privacy policy URL. While the app is unpublished, only people with a role on it get through. The Page
 token also needs `pages_read_engagement`, without which Meta does not let it read its own Page.
 
+**Step 2 note, 1 December 2026.** Until step 3, a member's reply on a Messenger conversation is refused with 409
+`messenger_replies_unavailable` and the composer takes notes only, and the assistant does not answer there: either would
+otherwise be stored as if sent, and never reach the customer. Both lift in step 3.
+
 ## Decision
 
 Messenger is a channel of a **website**, exactly as WhatsApp is: one Facebook Page connected to one website, by whoever

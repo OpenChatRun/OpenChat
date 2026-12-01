@@ -1,10 +1,11 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { generateDataKey, hashPassword } from '@openchat/auth';
-import { countMessengerWebhook } from '@openchat/core';
+import type { JobEnvelope } from '@openchat/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
+import { runMessengerMediaJob, runMessengerProfileJob } from '../src/messenger';
 
 const ORIGIN = 'https://example.com';
 const PASSWORD = 'correct horse battery';
@@ -54,7 +55,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['audit_log', 'outbox', 'messenger_connections', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['audit_log', 'outbox', 'attachments', 'messages', 'conversations', 'messenger_identities', 'messenger_connections', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', 'https://chat.example.com/', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1), ('work_2', 'Two', 'two', 1, 1)`),
@@ -224,47 +225,285 @@ describe("Meta's Messenger webhook", () => {
     expect((await call('POST', `/api/v1/messenger/webhook/${id}`, { raw: body, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) } })).status).toBe(404);
   });
 
-  it('logs what arrived as counts only, with no IDs or text', async () => {
+  it('logs what arrived with no IDs or text', async () => {
     const { id } = await connect();
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
-    const body = JSON.stringify({
-      object: 'page',
-      entry: [
-        {
-          id: KEYS.pageId,
-          time: 1764500000000,
-          messaging: [
-            { sender: { id: '24000000000000001' }, recipient: { id: KEYS.pageId }, timestamp: 1, message: { mid: 'm_secret', text: 'my private words' } },
-            { sender: { id: KEYS.pageId }, recipient: { id: '24000000000000001' }, timestamp: 2, message: { mid: 'm_echo', is_echo: true, text: 'hi' } },
-            { sender: { id: '24000000000000001' }, recipient: { id: KEYS.pageId }, timestamp: 3, read: { watermark: 2 } },
-          ],
-        },
-      ],
-    });
-    expect((await call('POST', `/api/v1/messenger/webhook/${id}`, { raw: body, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) } })).status).toBe(200);
+    await deliver(id, inbound([text('m_secret', 'my private words')]));
     const all = lines.join('\n');
-    expect(all).toContain('messenger_webhook_messages');
-    expect(all).toContain('messenger_webhook_echoes');
-    expect(all).toContain('messenger_webhook_reads');
     expect(all).not.toContain('my private words');
-    expect(all).not.toContain('24000000000000001');
+    expect(all).not.toContain(PSID);
     expect(all).not.toContain('m_secret');
   });
 });
 
-describe('counting a webhook body', () => {
-  it('counts each kind for the Page, and ignores other Pages and junk', () => {
-    expect(countMessengerWebhook('1', null)).toMatchObject({ messages: 0 });
-    expect(countMessengerWebhook('1', { object: 'instagram', entry: [{ id: '1', messaging: [{ message: {} }] }] })).toMatchObject({ messages: 0 });
+const PSID = '24000000000000001';
+type Event = Record<string, unknown>;
+const inbound = (events: Event[], pageId = KEYS.pageId) => JSON.stringify({ object: 'page', entry: [{ id: pageId, time: 1764500000000, messaging: events }] });
+const from = (event: Event, psid = PSID): Event => ({
+  sender: { id: psid },
+  recipient: { id: KEYS.pageId },
+  timestamp: 1764500000000,
+  ...event,
+});
+const text = (mid: string, words: string, psid = PSID) => from({ message: { mid, text: words } }, psid);
+
+/** Jobs the webhook queues, caught rather than run. */
+const queued: JobEnvelope[] = [];
+const catching = {
+  ...withKey,
+  JOBS_QUEUE: {
+    send: async (job: JobEnvelope) => void queued.push(job),
+    sendBatch: async (jobs: { body: JobEnvelope }[]) => void queued.push(...jobs.map((j) => j.body)),
+  },
+} as unknown as Env;
+
+async function deliver(connectionId: string, body: string) {
+  const response = await call('POST', `/api/v1/messenger/webhook/${connectionId}`, {
+    raw: body,
+    headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) },
+    testEnv: catching,
+  });
+  expect(response.status).toBe(200);
+}
+
+interface Row {
+  id: string;
+  channel: string;
+  contactId: string;
+  contactName: string | null;
+  status: string;
+}
+interface Msg {
+  id: string;
+  type: string;
+  content: string;
+  sender: { type: string };
+  attachments: { filename: string; contentType: string; size: number }[];
+  messenger?: { media?: string; unsupported?: string };
+}
+const inbox = async () => ((await (await call('GET', '/api/v1/workspaces/work_1/conversations?status=open', { token: tokens.lead })).json()) as { data: Row[] }).data;
+const thread = async (conversationId: string) =>
+  (
+    (await (
+      await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, {
+        token: tokens.lead,
+      })
+    ).json()) as { data: Msg[] }
+  ).data;
+const count = async (table: string) => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n');
+
+describe('receiving Messenger messages (ADR-0027 step 2)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  it('puts a message in the inbox, from a new contact, once however often Meta sends it', async () => {
+    const { id } = await connect();
+    const body = inbound([text('m_1', 'Do you ship to Spain?')]);
+    await deliver(id, body);
+    await deliver(id, body);
+    const [conversation, ...others] = await inbox();
+    expect(others).toEqual([]);
+    expect(conversation).toMatchObject({ channel: 'messenger', status: 'open' });
+    const [message] = await thread(conversation!.id);
+    expect(message).toMatchObject({
+      type: 'text',
+      content: 'Do you ship to Spain?',
+      sender: { type: 'visitor' },
+    });
+    expect(message!.messenger).toBeUndefined();
+    expect(await env.DB.prepare(`SELECT channel, channel_kind AS kind, next_automation_at AS next FROM conversations`).first()).toEqual({ channel: 'web', kind: 'messenger', next: null });
+    expect(await env.DB.prepare(`SELECT page_id AS pageId, psid FROM messenger_identities`).all()).toMatchObject({ results: [{ pageId: KEYS.pageId, psid: PSID }] });
+    // Their name is asked of Meta once, when they are new. No assistant job: replies cannot reach them yet.
+    expect(queued.map((job) => job.type)).toEqual(['messenger.profile']);
+
+    await deliver(id, inbound([text('m_2', 'Thanks')]));
+    expect((await thread(conversation!.id)).map((m) => m.content)).toEqual(['Do you ship to Spain?', 'Thanks']);
+    expect(await count('contacts')).toBe(1);
+  });
+
+  it('names the contact from Meta, keeping a name a member gave, and stays unnamed when Meta refuses', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_1', 'Hello'), text('m_2', 'Hi', '24000000000000002')]));
+    const [first, second] = queued;
+    const seen: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      seen.push(`${url.pathname}${url.search} ${new Headers(init?.headers).get('authorization')}`);
+      if (url.pathname.endsWith(PSID)) return Response.json({ first_name: 'Ana', last_name: 'Silva', id: PSID });
+      return Response.json({ error: { code: 230 } }, { status: 400 });
+    });
+    await runMessengerProfileJob(first!, withKey);
+    await runMessengerProfileJob(second!, withKey);
+    expect(seen).toEqual([`/v26.0/${PSID}?fields=first_name,last_name Bearer ${KEYS.accessToken}`, `/v26.0/24000000000000002?fields=first_name,last_name Bearer ${KEYS.accessToken}`]);
+    const names = (await env.DB.prepare(`SELECT name FROM contacts ORDER BY name`).all<{ name: string | null }>()).results.map((r) => r.name);
+    expect(names.sort()).toEqual(['Ana Silva', null].sort());
+    // Run again, after a member named them: nothing is asked or changed.
+    await env.DB.prepare(`UPDATE contacts SET name = 'Ana S.' WHERE name = 'Ana Silva'`).run();
+    await runMessengerProfileJob(first!, withKey);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('starts a new conversation once the last is resolved, and does not reopen it for a repeat', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_1', 'Hello')]));
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    await deliver(id, inbound([text('m_1', 'Hello')]));
+    expect(await inbox()).toEqual([]);
+    await deliver(id, inbound([text('m_2', 'Me again')]));
+    const rows = await inbox();
+    expect(rows).toHaveLength(1);
+    expect((await thread(rows[0]!.id)).map((m) => m.content)).toEqual(['Me again']);
+    expect(await count('contacts')).toBe(1);
+  });
+
+  it("fetches a file from Meta's CDN into storage, and attaches it", async () => {
+    const { id } = await connect();
+    const link = 'https://scontent.xx.fbcdn.net/v/t1.15752-9/photo.png?_nc_cat=1&oh=sig';
+    await deliver(id, inbound([from({ message: { mid: 'm_img', attachments: [{ type: 'image', payload: { url: link } }] } })]));
+    const conversation = (await inbox())[0]!;
+    let [message] = await thread(conversation.id);
+    expect(message).toMatchObject({
+      type: 'text',
+      content: '',
+      attachments: [],
+      messenger: { media: 'pending' },
+    });
+    const job = queued.find((j) => j.type === 'messenger.media');
+    expect(job).toMatchObject({ workspaceId: 'work_1', payload: { messageId: message!.id } });
+
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const seen: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      seen.push(`${url.href} ${new Headers(init?.headers).get('authorization')}`);
+      return new Response(png, {
+        headers: { 'content-type': 'image/png', 'content-length': String(png.byteLength) },
+      });
+    });
+    await runMessengerMediaJob(job!, withKey);
+    // The link is Meta's own, signed: no token goes with it.
+    expect(seen).toEqual([`${link} null`]);
+    [message] = await thread(conversation.id);
+    expect(message).toMatchObject({
+      type: 'image',
+      attachments: [{ filename: 'photo.png', contentType: 'image/png', size: png.byteLength }],
+    });
+    expect(message!.messenger).toBeUndefined();
+    const key = await env.DB.prepare(`SELECT storage_key FROM attachments`).first<string>('storage_key');
+    expect(new Uint8Array(await (await env.ATTACHMENTS.get(key!))!.arrayBuffer())).toEqual(png);
+    await runMessengerMediaJob(job!, withKey);
+    expect(await count('attachments')).toBe(1);
+  });
+
+  it('follows no link off Meta, and says so when a file cannot be kept or a thing cannot be shown', async () => {
+    const { id } = await connect();
+    await deliver(
+      id,
+      inbound([
+        from({
+          message: {
+            mid: 'm_far',
+            attachments: [{ type: 'file', payload: { url: 'https://evil.example.com/order.pdf' } }],
+          },
+        }),
+        from({
+          message: {
+            mid: 'm_like',
+            attachments: [
+              {
+                type: 'image',
+                payload: { url: 'https://scontent.xx.fbcdn.net/like.png', sticker_id: 369239263222822 },
+              },
+            ],
+          },
+        }),
+        from({
+          message: {
+            mid: 'm_like2',
+            attachments: [
+              {
+                type: 'image',
+                payload: { url: 'https://scontent.xx.fbcdn.net/like.png', sticker_id: '369239263222822' },
+              },
+            ],
+          },
+        }),
+        from({
+          message: {
+            mid: 'm_tpl',
+            attachments: [{ type: 'template', payload: { template_type: 'generic' } }],
+          },
+        }),
+        from({ postback: { mid: 'm_pb', title: 'Get started', payload: 'START' } }),
+        from({ reaction: { mid: 'm_tpl', action: 'react', emoji: '❤️', reaction: 'love' } }),
+        // The Page's own reply, a receipt and a read: for step 3, not stored.
+        {
+          sender: { id: KEYS.pageId },
+          recipient: { id: PSID },
+          timestamp: 1,
+          message: { mid: 'm_echo', is_echo: true, text: 'hi' },
+        },
+        from({ delivery: { mids: ['m_echo'], watermark: 1 } }),
+        from({ read: { watermark: 1 } }),
+      ]),
+    );
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    for (const job of queued.filter((j) => j.type === 'messenger.media')) await runMessengerMediaJob(job, withKey);
+    expect(fetched).not.toHaveBeenCalled();
+    const messages = await thread((await inbox())[0]!.id);
+    expect(messages.map((m) => [m.content, m.messenger])).toEqual([
+      ['', { media: 'failed' }],
+      ['👍', undefined],
+      ['👍', undefined],
+      ['', { unsupported: 'template' }],
+      ['Get started', undefined],
+      ['❤️', { unsupported: 'reaction' }],
+    ]);
+  });
+
+  it('refuses a reply, which could not reach the customer yet, but takes a note', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_1', 'Hello')]));
+    const conversation = (await inbox())[0]!;
+    const path = `/api/v1/workspaces/work_1/conversations/${conversation.id}/messages`;
+    const refused = await call('POST', path, {
+      token: tokens.lead,
+      body: { type: 'text', content: 'Hi there', clientMessageId: 'client-1' },
+    });
+    expect(refused.status).toBe(409);
+    expect(await code(refused)).toBe('messenger_replies_unavailable');
     expect(
-      countMessengerWebhook('1', {
-        object: 'page',
-        entry: [
-          { id: '1', messaging: [{ message: { text: 'a' } }, { delivery: {} }, { postback: {} }, 'junk'] },
-          { id: '2', messaging: [{ message: { text: 'b' } }] },
-        ],
-      }),
-    ).toEqual({ messages: 1, echoes: 0, deliveries: 1, reads: 0, other: 1, otherPages: 1 });
+      (
+        await call('POST', path, {
+          token: tokens.lead,
+          body: { type: 'internal_note', content: 'Reply in Meta', clientMessageId: 'client-2' },
+        })
+      ).status,
+    ).toBe(201);
+    expect(await env.DB.prepare(`SELECT next_automation_at FROM conversations`).first('next_automation_at')).toBeNull();
+  });
+
+  it('stores nothing for another Page, or from the Page itself', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_1', 'Hello')], '1035550999'));
+    await deliver(id, inbound([{ sender: { id: KEYS.pageId }, recipient: { id: KEYS.pageId }, message: { mid: 'm_2', text: 'x' } }]));
+    expect(await count('messages')).toBe(0);
+    expect(await count('contacts')).toBe(0);
+  });
+
+  it('is in the contact export, and goes with its contact, as erasure and retention do', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([text('m_1', 'Hello')]));
+    const contactId = (await inbox())[0]!.contactId;
+    // Export is for an installation admin who is a member.
+    await env.DB.prepare(`INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at) VALUES ('mem_boss', 'work_1', 'user_boss', 'owner', 'active', 1, 1)`).run();
+    const exported = (await (await call('GET', `/api/v1/workspaces/work_1/contacts/${contactId}/export`, { token: tokens.boss })).json()) as { messenger: unknown; conversations: { channel: string }[] };
+    expect(exported.messenger).toEqual([{ pageId: KEYS.pageId, psid: PSID, firstSeenAt: expect.any(String) }]);
+    expect(exported.conversations).toMatchObject([{ channel: 'messenger' }]);
+    await env.DB.prepare(`DELETE FROM contacts`).run();
+    expect(await count('messenger_identities')).toBe(0);
+    expect(await count('conversations')).toBe(0);
   });
 });

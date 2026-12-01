@@ -116,7 +116,7 @@ export const sendJob = (workspaceId: string, messageId: string, round: string): 
 });
 
 /** Members with the conversation open hear that a message changed, and read it through REST. IDs only. */
-async function announceUpdated(env: Env, updated: { workspaceId: string; conversationId: string; messageId: string }[]): Promise<void> {
+export async function announceUpdated(env: Env, updated: { workspaceId: string; conversationId: string; messageId: string }[]): Promise<void> {
   for (const { workspaceId, conversationId, messageId } of updated) {
     await env.WORKSPACE_HUB.getByName(hubName(workspaceId)).publish({ v: 1, kind: 'message.updated', workspaceId, conversationId, messageId });
   }
