@@ -108,7 +108,7 @@ Every number is about the conversations started in the period, so a reply today 
 
 ## On iPhone and Android
 
-The official OpenChat iPhone app does the same work: the inbox, replies and notes, files and photos, status and assignment, the contact card and tags.
+The official OpenChat iPhone app does the same work: the inbox, replies and notes, files and photos, status and assignment, the contact card and tags. From the version after 1.2.0 it also shows [WhatsApp](#whatsapp) as the dashboard does: the mark, each reply's delivery with Try again, and the 24-hour window above the message box.
 
 Get it from the [App Store](https://apps.apple.com/app/id6833420293). There is an [Android app](https://play.google.com/store/apps/details?id=com.orangolabs.openchat) too, which works the same way.
 
