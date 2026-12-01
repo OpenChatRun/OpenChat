@@ -51,7 +51,10 @@ carries Meta's `metadata` field naming the OpenChat message, which Meta returns 
 are told from those typed in Meta's inbox even before their message ID is recorded; and an echo is stored only in an
 existing conversation, as a system message, without reopening it. Echoed files are a line saying so, not fetched. An
 echo does not stop the assistant, since Meta's automatic replies arrive the same way. Reactions do not start the
-assistant.
+assistant. Tested the same day on real Cloudflare with the real Page: a text reply and a reply with a picture reached
+a phone, each became Delivered then Read, and a reply typed in Meta Business Suite was shown as sent from Messenger
+while OpenChat's own replies were not shown twice. The test found that Meta's read names the read message's own time
+at Meta, earlier than Meta's answer to the send, so each part's time is now taken before the request.
 
 ## Decision
 

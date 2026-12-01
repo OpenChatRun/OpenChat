@@ -57,17 +57,21 @@ function settle(d1: D1Database, channel: SendChannel, workspaceId: string, messa
     .bind(workspaceId, messageId);
 }
 
-/** A part Meta accepted. False if the message has gone meanwhile, as by erasure, and nothing more should be sent. */
-export async function recordChannelSent(database: Database, channel: SendChannel, workspaceId: string, messageId: string, part: number, metaId: string): Promise<boolean> {
+/**
+ * A part Meta accepted. False if the message has gone meanwhile, as by erasure, and nothing more should be sent.
+ * `sentAt` is when the request to Meta began, kept as the row's `created_at`: Messenger's reads name a moment on Meta's
+ * clock, which is the part's own time at Meta, earlier than Meta's answer.
+ */
+export async function recordChannelSent(database: Database, channel: SendChannel, workspaceId: string, messageId: string, part: number, metaId: string, sentAt?: number): Promise<boolean> {
   const { table, key } = SHAPE[channel];
   const d1 = rawHandle(database);
   const result = await d1
     .prepare(
       `INSERT INTO ${table} (${key}, workspace_id, message_id, part, status, created_at, updated_at)
-       SELECT ?1, workspace_id, id, ?3, 'sent', ${DB_NOW_MS}, ${DB_NOW_MS} FROM messages WHERE workspace_id = ?2 AND id = ?4
+       SELECT ?1, workspace_id, id, ?3, 'sent', COALESCE(?5, ${DB_NOW_MS}), ${DB_NOW_MS} FROM messages WHERE workspace_id = ?2 AND id = ?4
        ON CONFLICT DO NOTHING`,
     )
-    .bind(metaId, workspaceId, part, messageId)
+    .bind(metaId, workspaceId, part, messageId, sentAt ?? null)
     .run();
   if (result.meta.changes === 1) return true;
   return (await d1.prepare(`SELECT 1 AS found FROM messages WHERE workspace_id = ?1 AND id = ?2`).bind(workspaceId, messageId).first()) !== null;

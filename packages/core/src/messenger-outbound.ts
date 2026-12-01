@@ -131,9 +131,11 @@ export async function sendMessengerReply(deps: MessengerSendDeps, workspaceId: s
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {
+      // Before the request: Meta's reads are compared with this, and Meta stamps the part before it answers.
+      const sentAt = Date.now();
       const mid = await sendPart(deps, token, connection.pageId, reply.recipient.psid, messageId, part);
       // Gone meanwhile, as by erasure: nothing more is sent.
-      if (!(await recordMessengerSent(deps.db, workspaceId, messageId, index, mid))) return { outcome: 'nothing' };
+      if (!(await recordMessengerSent(deps.db, workspaceId, messageId, index, mid, sentAt))) return { outcome: 'nothing' };
     } catch (error) {
       if (!(error instanceof MetaRefused)) throw error;
       createLogger({ workspaceId }).warn('messenger_send_refused', { errorCode: error.reason });

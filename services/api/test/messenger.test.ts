@@ -568,6 +568,23 @@ describe('replying on Messenger (ADR-0027 step 3)', () => {
     expect(await mine()).toEqual({ delivery: 'read' });
   });
 
+  it("marks a reply read by Meta's read at the moment Meta took it, before Meta answered", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const created = (await (await reply(conversationId, { type: 'text', content: 'Read me' })).json()) as Msg;
+    let stamped = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      // Meta stamps the message, then answers a little later.
+      stamped = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return Response.json({ recipient_id: PSID, message_id: 'm_read1' });
+    });
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    vi.restoreAllMocks();
+    // Meta's read names the last message read by its own time, with no message ID.
+    await deliver(connectionId, page([from({ read: { watermark: stamped } })]));
+    expect((await thread(conversationId)).find((m) => m.id === created.id)!.messenger).toEqual({ delivery: 'read' });
+  });
+
   it("shows a reply typed in Meta's own inbox as sent from Messenger, but not the echo of OpenChat's own", async () => {
     const { connectionId, conversationId } = await customerWrote();
     const created = (await (await reply(conversationId, { type: 'text', content: 'From OpenChat' })).json()) as Msg;

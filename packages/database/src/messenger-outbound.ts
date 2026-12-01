@@ -84,7 +84,7 @@ export async function messengerReplyToSend(database: Database, workspaceId: stri
   };
 }
 
-export const recordMessengerSent = (database: Database, workspaceId: string, messageId: string, part: number, mid: string) => recordChannelSent(database, 'messenger', workspaceId, messageId, part, mid);
+export const recordMessengerSent = (database: Database, workspaceId: string, messageId: string, part: number, mid: string, sentAt: number) => recordChannelSent(database, 'messenger', workspaceId, messageId, part, mid, sentAt);
 export const failMessengerPart = (database: Database, workspaceId: string, messageId: string, error: ChannelSendError, part?: number) => failChannelPart(database, 'messenger', workspaceId, messageId, error, part);
 export const finishMessengerSend = (database: Database, workspaceId: string, messageId: string) => finishChannelSend(database, 'messenger', workspaceId, messageId);
 export const retryMessengerSend = (database: Database, workspaceId: string, conversationId: string, messageId: string) => retryChannelSend(database, 'messenger', workspaceId, conversationId, messageId);
