@@ -91,7 +91,7 @@ In OpenChat, open the website's **Messenger** tab, paste the Page ID, the Page a
 
 Then tell Meta where to send messages. The tab shows a **Callback URL** and a **Verify token**. In the Meta app, under **Messenger**, **Settings** (or **Webhooks**), add the callback URL with the verify token and choose **Verify and save**.
 
-**Who can write to the Page.** Meta's documentation disagrees on whether a business's own app hears from customers before Meta has reviewed it, or only from people with a role on the app. This is being tested; until then, if messages from people with a role on the app arrive and others do not, the app needs **Advanced Access** to `pages_messaging`, through Meta's App Review and business verification.
+**Publish the Meta app.** While it is unpublished, Meta sends only messages from people with a role on the app. Under **App settings**, **Basic**, add a **Privacy policy URL**, then choose **Publish**. No App Review is needed for your own Page: on 1 December 2026, a message from someone with no role on a published app, with no review, reached OpenChat.
 
 A Page can be connected to one website at a time. **Receive messages from this Page** turns it off without forgetting the keys. **Disconnect** unsubscribes the Page from the app, if Meta allows it, and deletes the keys. Each change is in the audit log.
 

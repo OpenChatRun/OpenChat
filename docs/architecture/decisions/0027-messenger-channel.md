@@ -35,6 +35,12 @@ send, and the Send API for replies. What it imposes, as read from Meta's documen
   lasts, so it is fetched at once, as WhatsApp media is.
 - **Echoes.** A reply typed in Meta Business Suite or the Page's own inbox comes back as a `message_echoes` webhook.
 
+**Step 1 finding, 1 December 2026.** Tested with a real Page (OpenChat's own) and the business's own Meta app,
+published but with no App Review and an unverified business portfolio: a message from a person with no role on the app
+reached the webhook. So connecting by keys needs no App Review for a business's own Page; the app must be published,
+which needs only a privacy policy URL. While the app is unpublished, only people with a role on it get through. The Page
+token also needs `pages_read_engagement`, without which Meta does not let it read its own Page.
+
 ## Decision
 
 Messenger is a channel of a **website**, exactly as WhatsApp is: one Facebook Page connected to one website, by whoever
