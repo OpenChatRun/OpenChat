@@ -137,7 +137,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                 last_message_at = ${DB_NOW_MS},
                 last_visitor_message_at = CASE WHEN ?3 = 'visitor' THEN ${DB_NOW_MS} ELSE last_visitor_message_at END,
                 last_agent_message_at = CASE WHEN ?3 = 'member' AND ?2 = 'public' THEN ${DB_NOW_MS} ELSE last_agent_message_at END,
-                next_automation_at = CASE WHEN ?2 = 'public' AND channel = 'web' THEN ${DB_NOW_MS} + ${SHORTEST_FOLLOW_UP_WAIT_MS} ELSE next_automation_at END,
+                next_automation_at = CASE WHEN ?2 = 'public' AND COALESCE(channel_kind, channel) = 'web' THEN ${DB_NOW_MS} + ${SHORTEST_FOLLOW_UP_WAIT_MS} ELSE next_automation_at END,
                 status = CASE WHEN ?3 = 'visitor' THEN 'open' ELSE status END,
                 assistant_state = CASE WHEN ?6 IS NOT NULL THEN ?6
                                        WHEN ?3 = 'member' AND (assistant_state IS NULL OR assistant_state = 'answering') THEN 'stopped'

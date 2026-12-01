@@ -389,6 +389,31 @@ export const whatsappIdentities = sqliteTable(
   ],
 );
 
+/** A Messenger customer of one connected Page: the page-scoped ID Meta gives them (ADR-0027). */
+export const messengerIdentities = sqliteTable(
+  'messenger_identities',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    contactId: text('contact_id').notNull(),
+    pageId: text('page_id').notNull(),
+    /** Meta's page-scoped ID (PSID): another Page sees the same person under another ID. */
+    psid: text('psid').notNull(),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('messenger_identities_tenant_uq').on(t.workspaceId, t.id),
+    unique('messenger_identities_psid_uq').on(t.workspaceId, t.pageId, t.psid),
+    foreignKey({
+      name: 'messenger_identities_contact_fk',
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contacts.workspaceId, contacts.id],
+    }).onDelete('cascade'),
+    index('messenger_identities_contact_idx').on(t.workspaceId, t.contactId),
+  ],
+);
+
 /** A contact can be many browsers and devices. Merging contacts only repoints visitors. */
 export const visitors = sqliteTable(
   'visitors',
@@ -476,6 +501,12 @@ export const conversations = sqliteTable(
      * for assistant_state above. Widget-only things, such as ratings and the visitor's page, stay with 'web'.
      */
     channel: text('channel', { enum: ['web', 'whatsapp'] }).notNull().default('web'),
+    /**
+     * A channel `channel`'s CHECK cannot take, which SQLite cannot change without rebuilding this table (ADR-0027):
+     * 'messenger', with `channel` left 'web'. Null otherwise. Validated in code, with no CHECK. Read the two together
+     * as COALESCE(channel_kind, channel).
+     */
+    channelKind: text('channel_kind', { enum: ['messenger'] }),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },

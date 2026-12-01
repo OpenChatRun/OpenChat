@@ -281,6 +281,13 @@
       "when": 1796127745663,
       "tag": "0039_messenger_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1796134863096,
+      "tag": "0040_messenger_identities",
+      "breakpoints": true
     }
   ]
 }

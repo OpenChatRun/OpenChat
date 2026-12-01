@@ -42,6 +42,7 @@ export const ID_PREFIXES = {
   whatsappConnection: 'wac',
   messengerConnection: 'fbc',
   whatsappIdentity: 'wai',
+  messengerIdentity: 'fbi',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

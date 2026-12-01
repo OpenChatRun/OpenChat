@@ -4,11 +4,11 @@
  * checked with the connection's app secret.
  */
 import { deleteMessengerRoute, getMessengerRoute, receiveMessengerWebhookRoute, saveMessengerRoute, verifyMessengerWebhookRoute } from '@openchat/api-contracts';
-import { acceptsMessengerChallenge, adminContext, countMessengerWebhook, deleteMessenger, getMessenger, hasValidSignature, openMessengerSecret, saveMessenger } from '@openchat/core';
+import { acceptsMessengerChallenge, adminContext, deleteMessenger, getMessenger, hasValidSignature, openMessengerSecret, saveMessenger } from '@openchat/core';
 import { createLogger } from '@openchat/shared';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
-import { messengerDeps, messengerWebhookConnection } from '../messenger';
+import { messengerDeps, messengerWebhookConnection, storeMessengerWebhook } from '../messenger';
 
 /** Meta's webhook bodies are small. Anything larger is not from Meta. */
 const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -75,11 +75,7 @@ export function registerMessengerRoutes(app: App) {
       c.get('log').warn('messenger_webhook_malformed', { workspaceId: connection.workspaceId });
       return c.text('OK', 200);
     }
-    // Step 1 keeps nothing: it records what reached the webhook, as counts only (ADR-0027).
-    const counts = countMessengerWebhook(connection.pageId, parsed);
-    for (const [kind, count] of Object.entries(counts)) {
-      if (count > 0) c.get('log').info(`messenger_webhook_${kind}`, { workspaceId: connection.workspaceId, count });
-    }
+    await storeMessengerWebhook(c, connection, parsed);
     return c.text('OK', 200);
   });
 }

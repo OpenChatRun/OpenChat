@@ -95,8 +95,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 7: replies on WhatsApp: `whatsappWindowEndsAt` on a conversation, `whatsapp.delivery` and `whatsapp.error` on a
  *   message, and retrying a failed reply (ADR-0026 step 3).
  * - 8: Messenger connections on websites (ADR-0027).
+ * - 9: `messenger` as a conversation's `channel`, and `messenger` on a message (ADR-0027 step 2).
  */
-export const API_MINOR_VERSION = 8;
+export const API_MINOR_VERSION = 9;
 
 // ---------- Authentication ----------
 
@@ -808,7 +809,9 @@ export const ConversationRatingSchema = z
   .object({ value: z.enum(['good', 'bad']), comment: z.string().nullable(), at: z.string() })
   .openapi('ConversationRating');
 
-export const ConversationChannelSchema = z.enum(['web', 'whatsapp']).openapi('ConversationChannel', { description: 'Where the customer writes from: `web`, the website widget, or `whatsapp` (ADR-0026).' });
+export const ConversationChannelSchema = z
+  .enum(['web', 'whatsapp', 'messenger'])
+  .openapi('ConversationChannel', { description: 'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), or `messenger`, Facebook Messenger (ADR-0027, from API minor 9).' });
 
 export const ConversationSchema = z
   .object({
@@ -901,6 +904,13 @@ export const MessageSchema = z
       })
       .optional()
       .openapi({ description: 'For a message on WhatsApp: what is not in `content` or `attachments`, and the delivery of a reply (ADR-0026). Absent otherwise.' }),
+    messenger: z
+      .object({
+        media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from Messenger, and `failed` when it could not be kept. Absent once the file is among `attachments`.' }),
+        unsupported: z.string().optional().openapi({ description: 'What was sent, such as `reaction` or `template`, when OpenChat cannot show it. It can be seen in Messenger.' }),
+      })
+      .optional()
+      .openapi({ description: 'For a message on Messenger: what is not in `content` or `attachments` (ADR-0027, from API minor 9). Absent otherwise.' }),
   })
   .openapi('Message');
 
@@ -1036,7 +1046,7 @@ export const sendMessageRoute = createRoute({
   operationId: 'sendMessage',
   summary: 'Send a reply or an internal note',
   description:
-    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`.",
+    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), replies cannot reach the customer yet: a reply is refused with 409 `messenger_replies_unavailable`, and an internal note is taken.",
   security: bearer,
   request: {
     params: conversationParams,
@@ -1442,6 +1452,9 @@ export const ContactExportSchema = z
     whatsapp: z
       .array(z.object({ phoneNumberId: z.string(), userId: z.string().nullable(), phone: z.string().nullable(), firstSeenAt: z.string() }))
       .openapi({ description: "How WhatsApp knows them, per connected number: Meta's business-scoped user ID and their phone number, either of which may be missing." }),
+    messenger: z
+      .array(z.object({ pageId: z.string(), psid: z.string(), firstSeenAt: z.string() }))
+      .openapi({ description: "How Messenger knows them, per connected Facebook Page: Meta's page-scoped ID (ADR-0027)." }),
     conversations: z.array(
       z.object({
         id: z.string(),

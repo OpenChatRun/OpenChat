@@ -178,3 +178,9 @@ export async function findMessengerConnection(database: Database, connectionId: 
   const raw = await rawHandle(database).prepare(`SELECT ${COLUMNS} FROM messenger_connections WHERE id = ?1`).bind(connectionId).first<Raw>();
   return raw ? toRow(raw) : null;
 }
+
+/** For background jobs, which act for a website rather than a person: its Page connection, if it still has one. */
+export async function messengerConnectionForWebsite(database: Database, workspaceId: string, websiteId: string): Promise<MessengerConnectionWithSecrets | null> {
+  const raw = await rawHandle(database).prepare(`SELECT ${COLUMNS} FROM messenger_connections WHERE workspace_id = ?1 AND website_id = ?2`).bind(workspaceId, websiteId).first<Raw>();
+  return raw ? toRow(raw) : null;
+}

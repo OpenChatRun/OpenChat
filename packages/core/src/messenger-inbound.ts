@@ -1,0 +1,302 @@
+/**
+ * Facebook Messenger as a channel of a website (ADR-0027), step 2: what customers send. Meta's webhook body is read
+ * into messages here, and stored by the caller after it has checked the signature. Files are not fetched in the
+ * webhook: the message is stored at once, and a job fetches the file from Meta's CDN into R2 and attaches it. Another
+ * job asks Meta for a new customer's name.
+ *
+ * Nothing is lost silently: what OpenChat cannot keep or show, such as a reaction or a template, is a message that
+ * says so, to be seen in Messenger. Echoes of the Page's own replies, deliveries and reads are for step 3.
+ */
+import type { DataKeys } from '@openchat/auth';
+import {
+  attachMessengerMedia,
+  failMessengerMedia,
+  messengerConnectionForWebsite,
+  messengerCustomer,
+  messengerMediaStorage,
+  messengerProfileTarget,
+  nameMessengerContact,
+  pendingMessengerMedia,
+  receiveMessengerMessage,
+  type Database,
+  type MessengerConnectionWithSecrets,
+  type MessengerMediaRef,
+} from '@openchat/database';
+import { AppError } from '@openchat/shared';
+import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
+import { type Fetcher } from './meta';
+import { messengerGraph, openMessengerSecret } from './messenger';
+import type { MediaStore } from './whatsapp-inbound';
+
+/** As for a member's message. Messenger's own limit is 2,000 characters. */
+const MAX_TEXT = 16_000;
+/** Meta's own "like" stickers, the thumbs-up button. Shown as the emoji, not fetched as a picture. */
+const LIKE_STICKERS = new Set(['369239263222822', '369239343222814', '369239383222810']);
+const MEDIA_KINDS = ['image', 'video', 'audio', 'file'] as const;
+
+export interface MessengerInbound {
+  /** The customer's page-scoped ID. */
+  psid: string;
+  /** Meta's message ID, the idempotency key. A second file of the same message gets `#2`, and so on. */
+  mid: string;
+  content: string;
+  messenger?: { media?: MessengerMediaRef; unsupported?: string };
+}
+
+type Json = Record<string, unknown>;
+const obj = (value: unknown): Json | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : null);
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const id = (value: unknown, max = 256): string | null => (typeof value === 'string' && value.length > 0 && value.length <= max ? value : null);
+const digits = (value: unknown): string | null => (typeof value === 'string' && /^\d{1,32}$/.test(value) ? value : null);
+const words = (value: unknown, max = MAX_TEXT): string => (typeof value === 'string' ? value.slice(0, max) : '');
+
+/** The file's name, from the last part of its link, which Meta keeps for documents. */
+function nameFromUrl(url: string): string | null {
+  try {
+    const last = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '');
+    return last.length > 0 && last.length <= 255 ? last : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One message per file: Messenger can carry several in one, and a message holds one file here. */
+function readAttachments(psid: string, mid: string, text: string, attachments: unknown[]): MessengerInbound[] {
+  const out: MessengerInbound[] = [];
+  attachments.slice(0, 10).forEach((raw, index) => {
+    const attachment = obj(raw);
+    const type = id(attachment?.type, 64) ?? 'unknown';
+    const payload = obj(attachment?.payload) ?? {};
+    const part = index === 0 ? mid : `${mid}#${index + 1}`;
+    const caption = index === 0 ? text : '';
+    // Meta sends a sticker's ID as a number.
+    const sticker = digits(typeof payload.sticker_id === 'number' ? String(payload.sticker_id) : payload.sticker_id);
+    if (sticker && LIKE_STICKERS.has(sticker)) {
+      out.push({ psid, mid: part, content: caption ? `${caption}\n👍` : '👍' });
+      return;
+    }
+    const url = id(payload.url, 4096);
+    if ((MEDIA_KINDS as readonly string[]).includes(type) && url) {
+      out.push({
+        psid,
+        mid: part,
+        content: caption,
+        messenger: {
+          media: {
+            status: 'pending',
+            url,
+            kind: sticker ? 'sticker' : type,
+            filename: type === 'file' ? nameFromUrl(url) : null,
+          },
+        },
+      });
+      return;
+    }
+    // A link preview ('fallback') is its link. A template, a location, or anything Meta adds later: said, not dropped.
+    if (type === 'fallback' && url) {
+      out.push({
+        psid,
+        mid: part,
+        content: [caption, words(payload.title, 500), url].filter(Boolean).join('\n'),
+      });
+      return;
+    }
+    out.push({ psid, mid: part, content: caption, messenger: { unsupported: type } });
+  });
+  return out;
+}
+
+/**
+ * Everything in a webhook body that is a customer's message to this Page, in order. Fields are read defensively:
+ * anything malformed, or for another Page, is skipped, never trusted.
+ */
+export function readMessengerWebhook(pageId: string, body: unknown): MessengerInbound[] {
+  const out: MessengerInbound[] = [];
+  const root = obj(body);
+  if (root?.object !== 'page') return out;
+  for (const entry of list(root.entry)) {
+    if (obj(entry)?.id !== pageId) continue;
+    for (const raw of list(obj(entry)?.messaging)) {
+      const event = obj(raw);
+      const psid = digits(obj(event?.sender)?.id);
+      if (!event || !psid || psid === pageId || digits(obj(event.recipient)?.id) !== pageId) continue;
+      const message = obj(event.message);
+      if (message) {
+        const mid = id(message.mid);
+        if (!mid || message.is_echo === true) continue;
+        const text = words(message.text);
+        const attachments = list(message.attachments);
+        if (attachments.length > 0) out.push(...readAttachments(psid, mid, text, attachments));
+        else if (text) out.push({ psid, mid, content: text });
+        continue;
+      }
+      // A button the customer tapped, such as "Get started": its title is what they chose.
+      const postback = obj(event.postback);
+      if (postback) {
+        const mid = id(postback.mid);
+        const title = words(postback.title, 500);
+        if (mid && title) out.push({ psid, mid, content: title });
+        continue;
+      }
+      const reaction = obj(event.reaction);
+      if (reaction && reaction.action === 'react') {
+        const mid = id(reaction.mid);
+        const emoji = words(reaction.emoji, 32);
+        // Keyed by the message reacted to and the emoji, so that a repeat writes nothing twice.
+        if (mid && emoji)
+          out.push({
+            psid,
+            mid: `reaction:${mid}:${emoji}`,
+            content: emoji,
+            messenger: { unsupported: 'reaction' },
+          });
+      }
+    }
+  }
+  return out;
+}
+
+export interface ReceivedMessengerWebhook {
+  /** By workspace: the conversations and messages written, for the outbox to dispatch now. */
+  written: Map<string, string[]>;
+  /** Messages whose file is to be fetched. A repeat is included: the job does nothing if it is done. */
+  media: { workspaceId: string; messageId: string }[];
+  /** New customers whose name is to be asked of Meta. */
+  profiles: { workspaceId: string; identityId: string }[];
+  /** Messages dropped because the installation refused a new conversation, as Cloud's free allowance can. */
+  refused: number;
+}
+
+/** Stores everything in a webhook body whose signature was checked with this connection's app secret. */
+export async function receiveMessengerWebhook(db: Database, connection: MessengerConnectionWithSecrets, body: unknown): Promise<ReceivedMessengerWebhook> {
+  const result: ReceivedMessengerWebhook = { written: new Map(), media: [], profiles: [], refused: 0 };
+  const page = {
+    workspaceId: connection.workspaceId,
+    websiteId: connection.websiteId,
+    pageId: connection.pageId,
+  };
+  for (const item of readMessengerWebhook(connection.pageId, body)) {
+    const customer = await messengerCustomer(db, page, item.psid);
+    if (customer.created) result.profiles.push({ workspaceId: page.workspaceId, identityId: customer.identityId });
+    const stored = await receiveMessengerMessage(db, page, customer, {
+      mid: item.mid,
+      content: item.content,
+      messenger: item.messenger,
+    });
+    if (stored.outcome === 'refused') {
+      result.refused += 1;
+      continue;
+    }
+    const ids = result.written.get(page.workspaceId) ?? [];
+    ids.push(stored.conversationId, stored.messageId);
+    result.written.set(page.workspaceId, ids);
+    if (item.messenger?.media) result.media.push({ workspaceId: page.workspaceId, messageId: stored.messageId });
+  }
+  return result;
+}
+
+// ---------- The customer's name ----------
+
+export interface MessengerJobDeps {
+  db: Database;
+  keys: DataKeys | null;
+  fetcher: Fetcher;
+}
+
+/**
+ * Asks Meta for a new customer's first and last name, and names their contact if it still has none. Needs the Meta
+ * app's "Business Asset User Profile Access". A name Meta refuses to give is not worth retrying: the contact stays
+ * unnamed, as a website visitor who gave no name does.
+ */
+export async function fetchMessengerProfile(deps: MessengerJobDeps, workspaceId: string, identityId: string): Promise<'named' | 'nothing'> {
+  const target = await messengerProfileTarget(deps.db, workspaceId, identityId);
+  if (!target || !deps.keys) return 'nothing';
+  const connection = await messengerConnectionForWebsite(deps.db, workspaceId, target.websiteId);
+  if (!connection || connection.pageId !== target.pageId) return 'nothing';
+  try {
+    const token = await openMessengerSecret(deps.keys, connection, 'accessToken');
+    const profile = obj(await messengerGraph(deps.fetcher, token, `${encodeURIComponent(target.psid)}?fields=first_name,last_name`)) ?? {};
+    const name = [words(profile.first_name, 100), words(profile.last_name, 100)].filter(Boolean).join(' ').trim();
+    if (!name) return 'nothing';
+    return (await nameMessengerContact(deps.db, workspaceId, target.contactId, name)) ? 'named' : 'nothing';
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return 'nothing';
+    throw error;
+  }
+}
+
+// ---------- Files ----------
+
+export interface MessengerMediaDeps extends MessengerJobDeps {
+  store: MediaStore;
+}
+
+/** After this, a file still failing to arrive is given up, and the message says so. */
+export const MESSENGER_MEDIA_GIVE_UP_MS = 60 * 60 * 1000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** Meta's CDN. Anything else is not followed. */
+const MEDIA_HOST = /(^|\.)(fbcdn\.net|fbsbx\.com|facebook\.com)$/;
+const DEFAULT_NAMES: Record<string, string> = {
+  image: 'photo',
+  video: 'video',
+  audio: 'audio',
+  file: 'file',
+  sticker: 'sticker',
+};
+const tryAgain = () => new AppError(503, 'messenger_unavailable', 'Meta could not be reached just now');
+
+/**
+ * Fetches a message's file from Meta's CDN into R2 and attaches it. The link is signed by Meta and needs no token.
+ * Safe to run twice, as for WhatsApp. Throws to be retried; gives up after an hour, or at once for an answer that will
+ * not change, such as a file too large or of a type OpenChat does not store.
+ */
+export async function fetchMessengerMedia(deps: MessengerMediaDeps, workspaceId: string, messageId: string, now = Date.now()): Promise<{ outcome: 'attached' | 'failed'; conversationId: string } | { outcome: 'nothing' }> {
+  const pending = await pendingMessengerMedia(deps.db, workspaceId, messageId);
+  if (!pending) return { outcome: 'nothing' };
+  const done = (outcome: 'attached' | 'failed') => ({ outcome, conversationId: pending.conversationId });
+  const fail = async () => ((await failMessengerMedia(deps.db, workspaceId, messageId)) ? done('failed') : { outcome: 'nothing' as const });
+  let link: URL;
+  try {
+    link = new URL(pending.media.url);
+  } catch {
+    return fail();
+  }
+  if (link.protocol !== 'https:' || !MEDIA_HOST.test(link.hostname)) return fail();
+  try {
+    let response: Response;
+    try {
+      response = await deps.fetcher(link.href, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      });
+    } catch {
+      throw tryAgain();
+    }
+    if (response.status === 429 || response.status >= 500) throw tryAgain();
+    if (!response.ok) return fail();
+    const length = Number(response.headers.get('content-length') ?? '0');
+    if (length > MAX_ATTACHMENT_BYTES) return fail();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) return fail();
+    const mimeType = response.headers.get('content-type');
+    if (!mimeType) return fail();
+    const file = whatsappMediaFile(mimeType, pending.media.filename ?? DEFAULT_NAMES[pending.media.kind] ?? 'file', bytes.subarray(0, ATTACHMENT_HEAD_BYTES));
+    if (!file) return fail();
+    const { attachmentId, storageKey } = await messengerMediaStorage(pending);
+    await deps.store.put(storageKey, bytes, { httpMetadata: { contentType: file.contentType } });
+    if (
+      await attachMessengerMedia(deps.db, pending, {
+        attachmentId,
+        storageKey,
+        ...file,
+        size: bytes.byteLength,
+      })
+    )
+      return done('attached');
+    await deps.store.delete(storageKey);
+    return { outcome: 'nothing' };
+  } catch (error) {
+    if (now - pending.createdAt > MESSENGER_MEDIA_GIVE_UP_MS) return fail();
+    throw error;
+  }
+}

@@ -48,6 +48,7 @@ export * from './help-assistant';
 export * from './translation';
 export * from './meta';
 export * from './messenger';
+export * from './messenger-inbound';
 export * from './whatsapp';
 export * from './whatsapp-inbound';
 export * from './whatsapp-outbound';

@@ -63,7 +63,7 @@ export function messengerGraph(fetcher: Fetcher, accessToken: string, path: stri
 const GRAPH_ID = /^\d{1,32}$/;
 
 /** What the webhook needs: messages, delivery and read receipts, and replies typed in Meta's own inbox (echoes). */
-export const MESSENGER_WEBHOOK_FIELDS = ['messages', 'message_deliveries', 'message_reads', 'message_echoes'] as const;
+export const MESSENGER_WEBHOOK_FIELDS = ['messages', 'message_deliveries', 'message_reads', 'message_echoes', 'messaging_postbacks', 'message_reactions'] as const;
 
 /**
  * Proves the keys before they are kept: the token is a Page token for this very Page, and the Page is subscribed to
@@ -185,43 +185,4 @@ export async function deleteMessenger(deps: MessengerDeps, ctx: AdminContext, wo
 export async function acceptsMessengerChallenge(keys: DataKeys, connection: MessengerConnectionWithSecrets, mode: string | undefined, token: string | undefined): Promise<boolean> {
   if (mode !== 'subscribe' || !token) return false;
   return matchesVerifyToken(await openMessengerSecret(keys, connection, 'verifyToken'), mode, token);
-}
-
-export interface MessengerWebhookCounts {
-  messages: number;
-  echoes: number;
-  deliveries: number;
-  reads: number;
-  other: number;
-  /** Entries for a Page other than the connection's, which are ignored. */
-  otherPages: number;
-}
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * What a signed webhook body carries, counted without keeping anything: step 1 records only that Meta reached the
- * webhook, and with what, to learn whether customers without a role on the Meta app get through (ADR-0027).
- * No IDs or content are read into the counts.
- */
-export function countMessengerWebhook(pageId: string, body: unknown): MessengerWebhookCounts {
-  const counts: MessengerWebhookCounts = { messages: 0, echoes: 0, deliveries: 0, reads: 0, other: 0, otherPages: 0 };
-  if (!isObject(body) || body.object !== 'page' || !Array.isArray(body.entry)) return counts;
-  for (const entry of body.entry) {
-    if (!isObject(entry)) continue;
-    if (entry.id !== pageId) {
-      counts.otherPages += 1;
-      continue;
-    }
-    for (const event of Array.isArray(entry.messaging) ? entry.messaging : []) {
-      if (!isObject(event)) continue;
-      if (isObject(event.message)) {
-        if (event.message.is_echo === true) counts.echoes += 1;
-        else counts.messages += 1;
-      } else if (isObject(event.delivery)) counts.deliveries += 1;
-      else if (isObject(event.read)) counts.reads += 1;
-      else counts.other += 1;
-    }
-  }
-  return counts;
 }

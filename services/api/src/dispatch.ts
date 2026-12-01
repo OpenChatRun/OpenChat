@@ -89,7 +89,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       await pushJobsFor(env, row);
-      await queueAssistantReply(env, row, message.senderType);
+      // Not on Messenger until replies reach the customer there (ADR-0027 step 3): an answer would go nowhere.
+      if (message.channel !== 'messenger') await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp goes to the customer by a job (ADR-0026). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && toMessage(message).whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);

@@ -36,7 +36,9 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Messenger
 
-- **Being built ([ADR-0027](architecture/decisions/0027-messenger-channel.md)).** Step 1 is done: an installation admin can connect a website's Facebook Page, which OpenChat checks with Meta and subscribes to the webhook. Messages do not reach the inbox yet, and the webhook only counts what arrives.
+- **Being built ([ADR-0027](architecture/decisions/0027-messenger-channel.md)).** Steps 1 and 2 are done: an installation admin can connect a website's Facebook Page, and customers' messages and files reach the inbox. Replies cannot be sent from OpenChat yet (step 3): the composer takes internal notes only, and the team replies in Meta's own inbox, which OpenChat does not show yet. The assistant does not answer on Messenger until then.
+- **A customer's name needs Meta's profile access.** OpenChat asks Meta for a new customer's first and last name; if the Meta app lacks access to it, the contact stays unnamed, as a website visitor who gave no name does.
+- **Reactions are shown as messages**, with the emoji, and a reaction removed later is not. Templates, locations and anything else OpenChat cannot show say so, to be seen in Messenger.
 - **Customers reach a business's own Meta app without App Review, once the app is published.** On 1 December 2026 a real Page (OpenChat's own) was connected on real Cloudflare: OpenChat checked the token, subscribed the Page, Meta verified the webhook, and messages arrived from a person with a role on the app and, after the app was published, from one without. While the app is unpublished, only people with a role get through.
 - **The Page token needs `pages_read_engagement`** as well as `pages_messaging`, `pages_manage_metadata` and `pages_show_list`: without it Meta refuses to let a Page token read its own Page (error 100), found in that test.
 - **Its dashboard text was machine-translated**, like the rest.

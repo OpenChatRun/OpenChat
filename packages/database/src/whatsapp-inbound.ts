@@ -9,7 +9,7 @@
 import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
-import { attachmentKey } from './repositories';
+import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
 
 export interface WhatsAppNumberRef {
   workspaceId: string;
@@ -227,78 +227,16 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
   return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
 }
 
-export interface PendingWhatsAppMedia {
-  workspaceId: string;
-  conversationId: string;
-  messageId: string;
-  websiteId: string;
-  /** The identity that sent it, who uploads the file. */
-  senderId: string;
-  createdAt: number;
-  media: WhatsAppMediaRef;
-}
+export type PendingWhatsAppMedia = PendingChannelMedia<WhatsAppMediaRef>;
 
 /** Null once the file is attached or has failed, or if the message is gone: there is nothing left to do. */
-export async function pendingWhatsAppMedia(database: Database, workspaceId: string, messageId: string): Promise<PendingWhatsAppMedia | null> {
-  const row = await rawHandle(database)
-    .prepare(
-      `SELECT m.workspace_id AS workspaceId, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.sender_id AS senderId, m.created_at AS createdAt,
-              json_extract(m.metadata_json, '$.whatsapp.media') AS media
-         FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
-        WHERE m.workspace_id = ?1 AND m.id = ?2 AND json_extract(m.metadata_json, '$.whatsapp.media.status') = 'pending'`,
-    )
-    .bind(workspaceId, messageId)
-    .first<Omit<PendingWhatsAppMedia, 'media'> & { media: string }>();
-  return row ? { ...row, media: JSON.parse(row.media) as WhatsAppMediaRef } : null;
-}
+export const pendingWhatsAppMedia = (database: Database, workspaceId: string, messageId: string) => pendingChannelMedia<WhatsAppMediaRef>(database, 'whatsapp', workspaceId, messageId);
 
 /** Where a message's file is stored. Fixed by the message, so a retried job writes the same object. */
-export async function whatsappMediaStorage(pending: Pick<PendingWhatsAppMedia, 'workspaceId' | 'conversationId' | 'messageId'>): Promise<{ attachmentId: string; storageKey: string }> {
-  const attachmentId = await deterministicId('attachment', `whatsapp|${pending.messageId}`);
-  return { attachmentId, storageKey: attachmentKey(pending.workspaceId, pending.conversationId, attachmentId) };
-}
+export const whatsappMediaStorage = (pending: Pick<PendingWhatsAppMedia, 'workspaceId' | 'conversationId' | 'messageId'>) => channelMediaStorage('whatsapp', pending);
 
-/**
- * The stored file goes on its message, which becomes an image or a file message, in one batch. False if the
- * message is gone or no longer waiting, such as after erasure, in which case the caller deletes what it stored.
- * True when it is attached, by this call or an earlier run of the same job.
- */
-export async function attachWhatsAppMedia(
-  database: Database,
-  pending: PendingWhatsAppMedia,
-  file: { attachmentId: string; storageKey: string; filename: string; contentType: string; size: number },
-): Promise<boolean> {
-  const d1 = rawHandle(database);
-  const waiting = `EXISTS (SELECT 1 FROM messages WHERE workspace_id = ?1 AND id = ?2 AND json_extract(metadata_json, '$.whatsapp.media.status') = 'pending')`;
-  const [attached] = await d1.batch([
-    d1
-      .prepare(
-        `INSERT INTO attachments (id, workspace_id, conversation_id, message_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
-         SELECT ?3, ?1, ?4, ?2, ?5, ?6, ?7, ?8, 'ready', 'visitor', ?9, ${DB_NOW_MS} WHERE ${waiting}
-         ON CONFLICT (id) DO NOTHING`,
-      )
-      .bind(pending.workspaceId, pending.messageId, file.attachmentId, pending.conversationId, file.storageKey, file.filename, file.contentType, file.size, pending.senderId),
-    d1
-      .prepare(
-        `UPDATE messages SET message_type = CASE WHEN ?4 LIKE 'image/%' THEN 'image' ELSE 'file' END, metadata_json = json_remove(metadata_json, '$.whatsapp.media')
-          WHERE workspace_id = ?1 AND id = ?2 AND EXISTS (SELECT 1 FROM attachments WHERE workspace_id = ?1 AND id = ?3 AND message_id = ?2)
-            AND json_extract(metadata_json, '$.whatsapp.media.status') = 'pending'`,
-      )
-      .bind(pending.workspaceId, pending.messageId, file.attachmentId, file.contentType),
-  ]);
-  if (attached?.meta.changes === 1) return true;
-  // Another run of the same job may have attached it first, under the same ID.
-  return (await d1.prepare(`SELECT 1 AS found FROM attachments WHERE workspace_id = ?1 AND id = ?2 AND message_id = ?3`).bind(pending.workspaceId, file.attachmentId, pending.messageId).first()) !== null;
-}
+/** See attachChannelMedia. */
+export const attachWhatsAppMedia = (database: Database, pending: PendingWhatsAppMedia, file: ChannelMediaFile) => attachChannelMedia(database, 'whatsapp', pending, file);
 
 /** The file could not be kept: too large, of a type OpenChat does not store, or gone from Meta. The message says so. */
-export async function failWhatsAppMedia(database: Database, workspaceId: string, messageId: string): Promise<boolean> {
-  const result = await rawHandle(database)
-    .prepare(
-      `UPDATE messages SET metadata_json = json_set(metadata_json, '$.whatsapp.media.status', 'failed')
-        WHERE workspace_id = ?1 AND id = ?2 AND json_extract(metadata_json, '$.whatsapp.media.status') = 'pending'`,
-    )
-    .bind(workspaceId, messageId)
-    .run();
-  return result.meta.changes === 1;
-}
+export const failWhatsAppMedia = (database: Database, workspaceId: string, messageId: string) => failChannelMedia(database, 'whatsapp', workspaceId, messageId);
