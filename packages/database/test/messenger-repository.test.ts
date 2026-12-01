@@ -49,6 +49,19 @@ describe('Messenger connections (ADR-0027)', () => {
     expect(await auditCount('messenger.updated')).toBe(0);
   });
 
+  it('turns Instagram on and off, keeps the account, and allows it on one connection only (ADR-0028)', async () => {
+    const repo = messengerAdminRepository(db(), await admin());
+    expect(await repo.create('w1', 's1', input('fbc_1', 'pg1'))).toMatchObject({ instagram: null });
+    expect(await repo.update('w1', 's1', { instagram: { accountId: 'ig1', username: 'shop', enabled: true } })).toMatchObject({ instagram: { accountId: 'ig1', username: 'shop', enabled: true }, enabled: true });
+    expect(await repo.update('w1', 's1', { instagram: { enabled: false } })).toMatchObject({ instagram: { accountId: 'ig1', username: 'shop', enabled: false } });
+    // A change that does not name Instagram leaves it as it is.
+    expect(await repo.update('w1', 's1', { pageName: 'Shop 2' })).toMatchObject({ instagram: { accountId: 'ig1', enabled: false } });
+
+    await repo.create('w1', 's2', input('fbc_2', 'pg2'));
+    expect(await repo.update('w1', 's2', { instagram: { accountId: 'ig1', username: 'shop', enabled: true } })).toBe('instagram_taken');
+    expect(await repo.get('w1', 's2')).toMatchObject({ instagram: null });
+  });
+
   it('finds nothing for a website named under another workspace', async () => {
     const repo = messengerAdminRepository(db(), await admin());
     expect(await repo.create('w2', 's1', input('fbc_1', 'pg1'))).toBe('not_found');

@@ -47,6 +47,15 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The Page token needs `pages_read_engagement`** as well as `pages_messaging`, `pages_manage_metadata` and `pages_show_list`: without it Meta refuses to let a Page token read its own Page (error 100), found in that test.
 - **Its dashboard text was machine-translated**, like the rest.
 
+## Instagram
+
+- **Only step 1 of [ADR-0028](architecture/decisions/0028-instagram-channel.md) is built:** an installation admin can turn on Instagram for the account linked to a website's Facebook Page, and Meta's webhook reaches OpenChat, which only counts what arrives. Instagram messages do not reach the inbox yet.
+- **A business needs a Facebook Page** linked to its Instagram professional account. Connecting with Instagram Login, which needs no Page, is a later decision.
+- **Comments on posts are not in the inbox**, only direct messages.
+- **GIFs and stickers a customer sends will never reach OpenChat:** Meta sends no webhook for them.
+- **Replies will show Sent and Read, never Delivered:** Instagram has no delivery receipts.
+- **Its dashboard text was machine-translated**, like the rest.
+
 ## WhatsApp
 
 - **All four steps of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) are built:** an installation admin can connect a website's number, customers' messages reach the inbox, members and the assistant reply on WhatsApp, and the apps show it all.
