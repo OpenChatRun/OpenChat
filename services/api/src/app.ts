@@ -20,6 +20,7 @@ import { registerWorkspaceRoutes } from './routes/workspaces';
 import { registerAssistantRoutes } from './routes/assistant';
 import { registerHelpRoutes } from './routes/help';
 import { registerHelpPublicRoutes } from './routes/help-public';
+import { registerMessengerRoutes } from './routes/messenger';
 import { registerWhatsAppRoutes } from './routes/whatsapp';
 import { discoveryRelay } from './push/relay-client';
 import { HSTS } from './app-headers';
@@ -124,6 +125,7 @@ export function createApp() {
   registerSavedReplyRoutes(app);
   registerAdminRoutes(app);
   registerWhatsAppRoutes(app);
+  registerMessengerRoutes(app);
   registerHealthRoutes(app);
   registerConversationRoutes(app);
   registerWidgetRoutes(app);

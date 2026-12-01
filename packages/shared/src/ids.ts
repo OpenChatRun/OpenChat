@@ -40,6 +40,7 @@ export const ID_PREFIXES = {
   helpAsset: 'hast',
   helpDraftRun: 'hdrf',
   whatsappConnection: 'wac',
+  messengerConnection: 'fbc',
   whatsappIdentity: 'wai',
 } as const;
 

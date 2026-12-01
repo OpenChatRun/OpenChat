@@ -25,7 +25,8 @@ import {
 import { AppError, createLogger, notFound } from '@openchat/shared';
 import { requireCapability } from './workspaces';
 import { toMessage, whatsappWindowClosed, whatsappWindowOpen } from './messaging';
-import { GRAPH_API_VERSION, GRAPH_TIMEOUT_MS, openWhatsAppSecret, type Fetcher } from './whatsapp';
+import { GRAPH_API_VERSION, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
+import { openWhatsAppSecret } from './whatsapp';
 
 /** WhatsApp's limit for a text message. A longer reply goes as several, in order. */
 export const WHATSAPP_TEXT_CHARS = 4096;

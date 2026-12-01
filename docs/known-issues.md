@@ -34,6 +34,12 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Changes take up to a minute to show**, because Vectorize applies writes in the background.
 - **Its dashboard text was machine-translated**, like the rest.
 
+## Messenger
+
+- **Being built ([ADR-0027](architecture/decisions/0027-messenger-channel.md)).** Step 1 is done: an installation admin can connect a website's Facebook Page, which OpenChat checks with Meta and subscribes to the webhook. Messages do not reach the inbox yet, and the webhook only counts what arrives.
+- **Whether customers reach a business's own Meta app without App Review is not yet known.** Meta's documentation says both. It is tested with a real Page before step 2.
+- **Its dashboard text was machine-translated**, like the rest.
+
 ## WhatsApp
 
 - **All four steps of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) are built:** an installation admin can connect a website's number, customers' messages reach the inbox, members and the assistant reply on WhatsApp, and the apps show it all.

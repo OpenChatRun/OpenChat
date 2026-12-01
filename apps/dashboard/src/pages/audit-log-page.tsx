@@ -62,6 +62,12 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditWhatsAppUpdated', { target }];
     case 'whatsapp.disconnected':
       return ['auditWhatsAppDisconnected', { target }];
+    case 'messenger.connected':
+      return ['auditMessengerConnected', { target }];
+    case 'messenger.updated':
+      return ['auditMessengerUpdated', { target }];
+    case 'messenger.disconnected':
+      return ['auditMessengerDisconnected', { target }];
     case 'relay.disconnected':
       return ['auditRelayDisconnected', {}];
     case 'relay.reconnected':

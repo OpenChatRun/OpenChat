@@ -94,8 +94,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 6: `channel` on a conversation, and `whatsapp` on a message (ADR-0026).
  * - 7: replies on WhatsApp: `whatsappWindowEndsAt` on a conversation, `whatsapp.delivery` and `whatsapp.error` on a
  *   message, and retrying a failed reply (ADR-0026 step 3).
+ * - 8: Messenger connections on websites (ADR-0027).
  */
-export const API_MINOR_VERSION = 7;
+export const API_MINOR_VERSION = 8;
 
 // ---------- Authentication ----------
 
@@ -1841,6 +1842,97 @@ export const receiveWhatsAppWebhookRoute = createRoute({
   tags: ['whatsapp'],
   operationId: 'receiveWhatsAppWebhook',
   summary: "Messages and statuses from Meta for a WhatsApp connection",
+  description: "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
+  security: [],
+  request: { params: z.object({ connectionId: z.string() }), headers: z.object({ 'x-hub-signature-256': z.string().optional() }) },
+  responses: {
+    200: { description: 'Accepted', content: { 'text/plain': { schema: z.string() } } },
+    403: { description: 'The signature does not match' },
+    404: { description: 'No such connection, or it is turned off' },
+    413: { description: 'Over 1 MB' },
+  },
+});
+
+// ---------- Messenger (ADR-0027) ----------
+
+export const MessengerConnectionSchema = z
+  .object({
+    id: z.string(),
+    pageId: z.string(),
+    pageName: z.string().nullable().openapi({ description: "The Page's name, as Meta gave it when it was last checked." }),
+    enabled: z.boolean(),
+    webhookUrl: z.string().openapi({ description: "The callback URL to paste into the Meta app's Messenger webhook settings." }),
+    verifyToken: z.string().openapi({ description: 'The verify token to paste with it. It only proves the webhook address to Meta.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('MessengerConnection', { description: 'A Facebook Page connected to a website for Messenger. The Page access token and the app secret are never returned.' });
+
+export const getMessengerRoute = createRoute({
+  ...adminRoute,
+  method: 'get',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/messenger',
+  operationId: 'getMessenger',
+  summary: "A website's Facebook Page for Messenger. 404 when it has none",
+  request: { params: websiteParams },
+  responses: { 200: { description: 'Connected', ...json(MessengerConnectionSchema) }, default: problemResponse },
+});
+
+export const saveMessengerRoute = createRoute({
+  ...adminRoute,
+  method: 'put',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/messenger',
+  operationId: 'saveMessenger',
+  summary: "Connect a website's Facebook Page for Messenger, or change it",
+  description:
+    "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes.",
+  request: {
+    params: websiteParams,
+    body: { required: true, ...json(z.strictObject({ pageId: GraphId, accessToken: MetaSecret.optional(), appSecret: MetaSecret.optional(), enabled: z.boolean().optional() })) },
+  },
+  responses: { 200: { description: 'Saved', ...json(MessengerConnectionSchema) }, default: problemResponse },
+});
+
+export const deleteMessengerRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/messenger',
+  operationId: 'deleteMessenger',
+  summary: "Disconnect a website's Facebook Page. Its keys are deleted",
+  description: 'The Page is unsubscribed from the Meta app first, when Meta allows it. The keys are deleted either way.',
+  request: { params: websiteParams },
+  responses: { 204: { description: 'Disconnected' }, default: problemResponse },
+});
+
+/**
+ * Meta's webhook for a Messenger connection. Public: Meta signs each POST with the connection's app secret
+ * (`X-Hub-Signature-256`), which is checked over the raw body before it is read. Not for other clients.
+ */
+export const verifyMessengerWebhookRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/messenger/webhook/{connectionId}',
+  tags: ['messenger'],
+  operationId: 'verifyMessengerWebhook',
+  summary: "Meta's subscription check for a Messenger connection",
+  security: [],
+  request: {
+    params: z.object({ connectionId: z.string() }),
+    query: z.object({ 'hub.mode': z.string().optional(), 'hub.verify_token': z.string().optional(), 'hub.challenge': z.string().optional() }),
+  },
+  responses: {
+    200: { description: 'The challenge, echoed', content: { 'text/plain': { schema: z.string() } } },
+    400: { description: 'The challenge is not a number' },
+    403: { description: 'Not subscribe, or the wrong verify token' },
+    404: { description: 'No such connection, or no DATA_ENCRYPTION_KEY' },
+  },
+});
+
+export const receiveMessengerWebhookRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/messenger/webhook/{connectionId}',
+  tags: ['messenger'],
+  operationId: 'receiveMessengerWebhook',
+  summary: 'Messages and receipts from Meta for a Messenger connection',
   description: "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
   security: [],
   request: { params: z.object({ connectionId: z.string() }), headers: z.object({ 'x-hub-signature-256': z.string().optional() }) },

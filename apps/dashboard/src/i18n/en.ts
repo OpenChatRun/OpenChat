@@ -346,6 +346,9 @@ export const en = {
   auditWhatsAppConnected: '{actor} connected WhatsApp to website {target}',
   auditWhatsAppUpdated: '{actor} changed WhatsApp on website {target}',
   auditWhatsAppDisconnected: '{actor} disconnected WhatsApp from website {target}',
+  auditMessengerConnected: '{actor} connected Messenger to website {target}',
+  auditMessengerUpdated: '{actor} changed Messenger on website {target}',
+  auditMessengerDisconnected: '{actor} disconnected Messenger from website {target}',
   auditRelayDisconnected: '{actor} disconnected push, and had the relay erase this installation',
   auditRelayReconnected: '{actor} reconnected push',
   auditInstallationCreated: '{actor} set up this installation',
@@ -683,6 +686,17 @@ export const en = {
   whatsappCopy: 'Copy',
   whatsappDisconnect: 'Disconnect',
   whatsappDisconnectConfirm: 'Disconnect this number? Its keys are deleted, and its messages stop reaching the inbox.',
+  // Messenger (ADR-0027)
+  messengerTab: 'Messenger',
+  messengerIntro: 'Connect this website’s Facebook Page. People who message the Page on Messenger will reach your inbox, with this website’s assistant, translation and opening hours.',
+  messengerPreview: 'Messenger is being built. Connecting now checks the Page and the webhook, but messages do not reach the inbox yet.',
+  messengerKeysHelp: 'From your Meta app: the Page ID; a Page access token that does not expire, for a system user with pages_messaging, pages_manage_metadata and pages_show_list; and the app secret under App settings, Basic. The admin guide shows each step.',
+  messengerPageId: 'Page ID',
+  messengerPageToken: 'Page access token',
+  messengerConnectedTo: 'Connected: {page}',
+  messengerEnabled: 'Receive messages from this Page',
+  messengerWebhookHelp: 'In your Meta app, under Messenger, Settings, add this callback URL and verify token. OpenChat has already subscribed the Page to messages, deliveries, reads and echoes.',
+  messengerDisconnectConfirm: 'Disconnect this Page? Its keys are deleted, and its messages stop reaching the inbox.',
 };
 
 export type Messages = Record<keyof typeof en, string>;
