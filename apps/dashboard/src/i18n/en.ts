@@ -690,7 +690,7 @@ export const en = {
   messengerTab: 'Messenger',
   messengerIntro: 'Connect this website’s Facebook Page. People who message the Page on Messenger will reach your inbox, with this website’s assistant, translation and opening hours.',
   messengerPreview: 'Messenger is being built. Connecting now checks the Page and the webhook, but messages do not reach the inbox yet.',
-  messengerKeysHelp: 'From your Meta app: the Page ID; a Page access token that does not expire, for a system user with pages_messaging, pages_manage_metadata and pages_show_list; and the app secret under App settings, Basic. The admin guide shows each step.',
+  messengerKeysHelp: 'From your Meta app: the Page ID; a Page access token that does not expire, for a system user with pages_messaging, pages_manage_metadata, pages_read_engagement and pages_show_list; and the app secret under App settings, Basic. The admin guide shows each step.',
   messengerPageId: 'Page ID',
   messengerPageToken: 'Page access token',
   messengerConnectedTo: 'Connected: {page}',

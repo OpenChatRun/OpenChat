@@ -677,7 +677,7 @@ export const ko: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: '이 웹사이트의 Facebook 페이지를 연결하세요. Messenger로 페이지에 메시지를 보낸 사람은 이 웹사이트의 어시스턴트, 번역, 운영 시간과 함께 받은편지함에 도착합니다.',
   messengerPreview: 'Messenger는 아직 준비 중입니다. 연결하면 페이지와 웹훅을 확인하지만, 메시지는 아직 받은편지함에 도착하지 않습니다.',
-  messengerKeysHelp: 'Meta 앱에서: 페이지 ID, pages_messaging, pages_manage_metadata, pages_show_list 권한이 있는 시스템 사용자의 만료되지 않는 페이지 액세스 토큰, 앱 설정 > 기본의 앱 시크릿. 관리자 가이드에서 각 단계를 확인할 수 있습니다.',
+  messengerKeysHelp: 'Meta 앱에서: 페이지 ID, pages_messaging, pages_manage_metadata, pages_read_engagement, pages_show_list 권한이 있는 시스템 사용자의 만료되지 않는 페이지 액세스 토큰, 앱 설정 > 기본의 앱 시크릿. 관리자 가이드에서 각 단계를 확인할 수 있습니다.',
   messengerPageId: '페이지 ID',
   messengerPageToken: '페이지 액세스 토큰',
   messengerConnectedTo: '연결됨: {page}',

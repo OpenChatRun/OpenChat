@@ -677,7 +677,7 @@ export const de: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: 'Verbinden Sie die Facebook-Seite dieser Website. Wer der Seite über Messenger schreibt, landet in Ihrem Posteingang, mit dem Assistenten, der Übersetzung und den Öffnungszeiten dieser Website.',
   messengerPreview: 'Messenger ist noch im Aufbau. Beim Verbinden werden die Seite und der Webhook geprüft, aber Nachrichten erreichen den Posteingang noch nicht.',
-  messengerKeysHelp: 'Aus Ihrer Meta-App: die Seiten-ID; ein nicht ablaufendes Seiten-Zugriffstoken für einen Systembenutzer mit pages_messaging, pages_manage_metadata und pages_show_list; und das App-Geheimnis unter App-Einstellungen, Allgemeines. Die Admin-Anleitung zeigt jeden Schritt.',
+  messengerKeysHelp: 'Aus Ihrer Meta-App: die Seiten-ID; ein nicht ablaufendes Seiten-Zugriffstoken für einen Systembenutzer mit pages_messaging, pages_manage_metadata, pages_read_engagement und pages_show_list; und das App-Geheimnis unter App-Einstellungen, Allgemeines. Die Admin-Anleitung zeigt jeden Schritt.',
   messengerPageId: 'Seiten-ID',
   messengerPageToken: 'Seiten-Zugriffstoken',
   messengerConnectedTo: 'Verbunden: {page}',

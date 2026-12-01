@@ -677,7 +677,7 @@ export const pt: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: 'Ligue a Página do Facebook deste site. Quem escrever à Página no Messenger chegará à sua caixa de entrada, com o assistente, a tradução e o horário deste site.',
   messengerPreview: 'O Messenger está em construção. Ao ligar, a Página e o webhook são verificados, mas as mensagens ainda não chegam à caixa de entrada.',
-  messengerKeysHelp: 'Da sua app Meta: o ID da Página; um token de acesso da Página que não expire, de um utilizador do sistema com pages_messaging, pages_manage_metadata e pages_show_list; e a chave secreta da app em Definições da app, Básicas. O guia de administração mostra cada passo.',
+  messengerKeysHelp: 'Da sua app Meta: o ID da Página; um token de acesso da Página que não expire, de um utilizador do sistema com pages_messaging, pages_manage_metadata, pages_read_engagement e pages_show_list; e a chave secreta da app em Definições da app, Básicas. O guia de administração mostra cada passo.',
   messengerPageId: 'ID da Página',
   messengerPageToken: 'Token de acesso da Página',
   messengerConnectedTo: 'Ligada: {page}',

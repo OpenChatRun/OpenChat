@@ -677,7 +677,7 @@ export const it: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: 'Collega la Pagina Facebook di questo sito web. Chi scrive alla Pagina su Messenger arriverà nella tua posta in arrivo, con l’assistente, la traduzione e gli orari di questo sito.',
   messengerPreview: 'Messenger è in costruzione. Il collegamento verifica la Pagina e il webhook, ma i messaggi non arrivano ancora nella posta in arrivo.',
-  messengerKeysHelp: 'Dalla tua app Meta: l’ID della Pagina; un token di accesso della Pagina che non scade, di un utente di sistema con pages_messaging, pages_manage_metadata e pages_show_list; e la chiave segreta dell’app in Impostazioni app, Di base. La guida per gli amministratori mostra ogni passaggio.',
+  messengerKeysHelp: 'Dalla tua app Meta: l’ID della Pagina; un token di accesso della Pagina che non scade, di un utente di sistema con pages_messaging, pages_manage_metadata, pages_read_engagement e pages_show_list; e la chiave segreta dell’app in Impostazioni app, Di base. La guida per gli amministratori mostra ogni passaggio.',
   messengerPageId: 'ID della Pagina',
   messengerPageToken: 'Token di accesso della Pagina',
   messengerConnectedTo: 'Collegata: {page}',

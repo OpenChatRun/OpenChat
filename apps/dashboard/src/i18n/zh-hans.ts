@@ -677,7 +677,7 @@ export const zhHans: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: '连接此网站的 Facebook 主页。通过 Messenger 给主页发消息的人将进入你的收件箱，并使用此网站的助手、翻译和营业时间。',
   messengerPreview: 'Messenger 正在开发中。现在连接会检查主页和 Webhook，但消息还不会进入收件箱。',
-  messengerKeysHelp: '从你的 Meta 应用获取：主页编号；系统用户的不会过期的主页访问口令，需具备 pages_messaging、pages_manage_metadata 和 pages_show_list 权限；以及“应用设置 > 基本”中的应用密钥。管理员指南列出了每一步。',
+  messengerKeysHelp: '从你的 Meta 应用获取：主页编号；系统用户的不会过期的主页访问口令，需具备 pages_messaging、pages_manage_metadata、pages_read_engagement 和 pages_show_list 权限；以及“应用设置 > 基本”中的应用密钥。管理员指南列出了每一步。',
   messengerPageId: '主页编号',
   messengerPageToken: '主页访问口令',
   messengerConnectedTo: '已连接：{page}',

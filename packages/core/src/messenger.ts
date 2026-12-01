@@ -48,7 +48,7 @@ export async function messengerGraphFailure(response: Response): Promise<AppErro
   if (response.status === 401 || code === 190 || code === 102) return new AppError(400, 'messenger_token_invalid', 'Meta did not accept the Page access token. Check it, and that it has not expired');
   // 10 and 200-299: the token lacks a permission.
   if (code === 10 || (code !== undefined && code >= 200 && code < 300)) {
-    return new AppError(400, 'messenger_permission_missing', 'The Page access token lacks a permission. Give it pages_messaging, pages_manage_metadata and pages_show_list');
+    return new AppError(400, 'messenger_permission_missing', 'The Page access token lacks a permission. Give it pages_messaging, pages_manage_metadata, pages_read_engagement and pages_show_list');
   }
   // 100: the object does not exist, or this token cannot see it.
   if (code === 100 || response.status === 404) return new AppError(400, 'messenger_not_found', 'Meta found no such Page for this token');

@@ -677,7 +677,7 @@ export const ja: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: 'このウェブサイトの Facebook ページを接続します。Messenger でページにメッセージを送った人は、このウェブサイトのアシスタント、翻訳、営業時間とともに受信トレイに届きます。',
   messengerPreview: 'Messenger は準備中です。接続するとページと Webhook を確認しますが、メッセージはまだ受信トレイに届きません。',
-  messengerKeysHelp: 'Meta アプリから: ページ ID、pages_messaging・pages_manage_metadata・pages_show_list の権限を持つシステムユーザーの無期限のページアクセストークン、「アプリの設定」の「ベーシック」にある app secret。管理者ガイドで各手順を確認できます。',
+  messengerKeysHelp: 'Meta アプリから: ページ ID、pages_messaging・pages_manage_metadata・pages_read_engagement・pages_show_list の権限を持つシステムユーザーの無期限のページアクセストークン、「アプリの設定」の「ベーシック」にある app secret。管理者ガイドで各手順を確認できます。',
   messengerPageId: 'ページ ID',
   messengerPageToken: 'ページアクセストークン',
   messengerConnectedTo: '接続済み: {page}',

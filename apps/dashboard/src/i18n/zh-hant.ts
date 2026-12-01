@@ -677,7 +677,7 @@ export const zhHant: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: '連接此網站的 Facebook 專頁。透過 Messenger 傳訊息給專頁的人會進入你的收件匣，並使用此網站的助理、翻譯和營業時間。',
   messengerPreview: 'Messenger 正在開發中。現在連接會檢查專頁和 Webhook，但訊息還不會進入收件匣。',
-  messengerKeysHelp: '從你的 Meta 應用程式取得：專頁編號；系統使用者不會過期的專頁存取權杖，需具備 pages_messaging、pages_manage_metadata 和 pages_show_list 權限；以及「應用程式設定 > 基本資料」中的應用程式密鑰。管理員指南列出了每一步。',
+  messengerKeysHelp: '從你的 Meta 應用程式取得：專頁編號；系統使用者不會過期的專頁存取權杖，需具備 pages_messaging、pages_manage_metadata、pages_read_engagement 和 pages_show_list 權限；以及「應用程式設定 > 基本資料」中的應用程式密鑰。管理員指南列出了每一步。',
   messengerPageId: '專頁編號',
   messengerPageToken: '專頁存取權杖',
   messengerConnectedTo: '已連接：{page}',

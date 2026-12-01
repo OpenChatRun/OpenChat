@@ -677,7 +677,7 @@ export const nl: Messages = {
   messengerTab: 'Messenger',
   messengerIntro: 'Koppel de Facebook-pagina van deze website. Wie de pagina via Messenger een bericht stuurt, komt in je inbox terecht, met de assistent, vertaling en openingstijden van deze website.',
   messengerPreview: 'Messenger wordt nog gebouwd. Bij het koppelen worden de pagina en de webhook gecontroleerd, maar berichten komen nog niet in de inbox.',
-  messengerKeysHelp: 'Uit je Meta-app: de pagina-ID; een pagina-toegangstoken dat niet verloopt, voor een systeemgebruiker met pages_messaging, pages_manage_metadata en pages_show_list; en het app-geheim onder App-instellingen, Basis. De beheerdershandleiding toont elke stap.',
+  messengerKeysHelp: 'Uit je Meta-app: de pagina-ID; een pagina-toegangstoken dat niet verloopt, voor een systeemgebruiker met pages_messaging, pages_manage_metadata, pages_read_engagement en pages_show_list; en het app-geheim onder App-instellingen, Basis. De beheerdershandleiding toont elke stap.',
   messengerPageId: 'Pagina-ID',
   messengerPageToken: 'Pagina-toegangstoken',
   messengerConnectedTo: 'Gekoppeld: {page}',
