@@ -193,6 +193,8 @@ export interface ReceivedWebhook {
   updated: { workspaceId: string; conversationId: string; messageId: string }[];
   /** Messages dropped because the installation refused a new conversation, or no enabled connection has the number. */
   refused: number;
+  /** Who wrote the refused messages, through which number: the installation may tell them (WHATSAPP_REFUSED_REPLY). */
+  refusedCustomers: { connection: WhatsAppConnectionWithSecrets; sender: WhatsAppSender }[];
   skipped: number;
 }
 
@@ -202,7 +204,7 @@ export interface ReceivedWebhook {
  * for that number's connection only if it is on and has the same app secret, so the signature covers it too.
  */
 export async function receiveWhatsAppWebhook(db: Database, keys: DataKeys, connection: WhatsAppConnectionWithSecrets, body: unknown): Promise<ReceivedWebhook> {
-  const result: ReceivedWebhook = { written: new Map(), media: [], updated: [], refused: 0, skipped: 0 };
+  const result: ReceivedWebhook = { written: new Map(), media: [], updated: [], refused: 0, refusedCustomers: [], skipped: 0 };
   const appSecret = await openWhatsAppSecret(keys, connection, 'appSecret');
   const numbers = new Map<string, WhatsAppConnectionWithSecrets | null>([[connection.phoneNumberId, connection]]);
   const numberFor = async (phoneNumberId: string) => {
@@ -227,6 +229,7 @@ export async function receiveWhatsAppWebhook(db: Database, keys: DataKeys, conne
     if (!stored) continue;
     if (stored.outcome === 'refused') {
       result.refused += 1;
+      if (item.kind === 'message') result.refusedCustomers.push({ connection: target, sender: item.sender });
       continue;
     }
     const ids = result.written.get(target.workspaceId) ?? [];

@@ -395,6 +395,52 @@ describe('receiving WhatsApp messages (ADR-0026 step 2)', () => {
   });
 });
 
+describe('a new conversation the installation refuses', () => {
+  const refuser = { ...catching, WHATSAPP_REFUSED_REPLY: 'We cannot take new conversations right now.' } as unknown as Env;
+  const sendTo = async (connectionId: string, body: string, testEnv: Env) => {
+    const response = await call('POST', `/api/v1/whatsapp/webhook/${connectionId}`, { raw: body, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, body) }, testEnv });
+    expect(response.status).toBe(200);
+  };
+  beforeEach(async () => {
+    // As OpenChat Cloud's free allowance does, past its limit.
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM job_receipts`),
+      env.DB.prepare(`CREATE TRIGGER test_refuse_whatsapp BEFORE INSERT ON conversations WHEN NEW.channel = 'whatsapp' BEGIN SELECT RAISE(IGNORE); END`),
+    ]);
+  });
+  afterEach(async () => {
+    await env.DB.prepare(`DROP TRIGGER IF EXISTS test_refuse_whatsapp`).run();
+  });
+
+  it('tells the customer once a day when the installation says what to tell them, and keeps no number for it', async () => {
+    const { id } = await connect();
+    const sent: { path: string; body: Record<string, unknown> }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${KEYS.accessToken}`);
+      sent.push({ path: url.pathname, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return Response.json({ messaging_product: 'whatsapp', messages: [{ id: 'wamid.notice' }] });
+    });
+    await sendTo(id, inbound([textMessage('wamid.1', 'Hello?')]), refuser);
+    await sendTo(id, inbound([textMessage('wamid.2', 'Anyone there?')]), refuser);
+    expect(await inbox()).toEqual([]);
+    expect(sent).toEqual([
+      { path: `/v26.0/${KEYS.phoneNumberId}/messages`, body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: CUSTOMER.wa_id, type: 'text', text: { body: 'We cannot take new conversations right now.' } } },
+    ]);
+    const receipts = JSON.stringify((await env.DB.prepare(`SELECT * FROM job_receipts`).all()).results);
+    expect(receipts).toContain('whatsapp.refused_reply:');
+    expect(receipts).not.toContain(CUSTOMER.wa_id);
+  });
+
+  it('tells them nothing without that setting', async () => {
+    const { id } = await connect();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await sendTo(id, inbound([textMessage('wamid.1', 'Hello?')]), catching);
+    expect(await inbox()).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
 describe('replying on WhatsApp (ADR-0026 step 3)', () => {
   beforeEach(() => {
     queued.length = 0;

@@ -1,7 +1,7 @@
 /** What the WhatsApp routes need from the environment (ADR-0026). Kept out of routes/, which may not reach the database. */
 import { importDataKeys, type DataKeys } from '@openchat/auth';
-import { fetchWhatsAppMedia, giveUpWhatsAppSend, receiveWhatsAppWebhook, sendWhatsAppReply, type WhatsAppDeps } from '@openchat/core';
-import { failWhatsAppMedia, findWhatsAppConnection, getInstallation, openDatabase, pendingWhatsAppMedia, type WhatsAppConnectionWithSecrets } from '@openchat/database';
+import { fetchWhatsAppMedia, giveUpWhatsAppSend, receiveWhatsAppWebhook, sendWhatsAppNotice, sendWhatsAppReply, type ReceivedWebhook, type WhatsAppDeps } from '@openchat/core';
+import { claimJob, failWhatsAppMedia, findWhatsAppConnection, getInstallation, openDatabase, pendingWhatsAppMedia, type WhatsAppConnectionWithSecrets } from '@openchat/database';
 import { hubName } from '@openchat/realtime';
 import { AppError, createLogger, newId, type JobEnvelope } from '@openchat/shared';
 import type { Context } from 'hono';
@@ -60,7 +60,34 @@ export async function storeWebhook(c: Context<AppEnv>, keys: DataKeys, connectio
   if (received.media.length > 0) await c.env.JOBS_QUEUE.sendBatch(received.media.map(({ workspaceId, messageId }) => ({ body: mediaJob(workspaceId, messageId) })));
   const log = c.get('log');
   if (received.refused > 0) log.warn('whatsapp_conversation_refused', { workspaceId: connection.workspaceId, count: received.refused });
+  const notice = c.env.WHATSAPP_REFUSED_REPLY?.trim();
+  if (notice && received.refusedCustomers.length > 0) c.executionCtx.waitUntil(tellRefused(c.env, keys, received.refusedCustomers, notice));
   if (received.skipped > 0) log.info('whatsapp_number_skipped', { workspaceId: connection.workspaceId, count: received.skipped });
+}
+
+export const WHATSAPP_REFUSED_REPLY = 'whatsapp.refused_reply';
+
+/**
+ * Tells customers whose new conversation was refused, at most once a day each, whatever Meta repeats. The receipt's
+ * key is a hash, so that no phone number is kept for it. Sent at most once: a failure is logged, not retried.
+ */
+async function tellRefused(env: Env, keys: DataKeys, customers: ReceivedWebhook['refusedCustomers'], notice: string): Promise<void> {
+  const db = openDatabase(env.DB);
+  const day = new Date().toISOString().slice(0, 10);
+  for (const { connection, sender } of customers) {
+    const who = sender.waId ?? sender.userId;
+    if (!who) continue;
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${connection.phoneNumberId}:${who}:${day}`)));
+    const key = `${WHATSAPP_REFUSED_REPLY}:${[...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+    const log = createLogger({ workspaceId: connection.workspaceId });
+    try {
+      if (!(await claimJob(db, key, WHATSAPP_REFUSED_REPLY))) continue;
+      await sendWhatsAppNotice((input, init) => fetch(input, init), keys, connection, sender, notice);
+      log.info('whatsapp_refused_reply_sent', {});
+    } catch (error) {
+      log.warn('whatsapp_refused_reply_failed', { errorName: (error as Error).name });
+    }
+  }
 }
 
 /** Fetches a message's file from Meta. Members with the conversation open hear that it changed. */
