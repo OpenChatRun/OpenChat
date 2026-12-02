@@ -23,11 +23,12 @@ export const MESSENGER_SEND_TOPIC = sendTopic('messenger');
 export const MESSENGER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * When the customer last wrote on this website's Messenger, for a query with conversations as c: across their
- * conversations, since a reply may go in an older one. The contact is theirs alone, made from their page-scoped ID.
+ * When the customer last wrote on this website's Messenger, or its Instagram (ADR-0028), for a query with conversations
+ * as c: across their conversations on that channel, since a reply may go in an older one. The contact is theirs alone,
+ * made from their page-scoped or Instagram-scoped ID.
  */
 export const MESSENGER_LAST_CUSTOMER_MESSAGE = `(SELECT MAX(o.last_visitor_message_at) FROM conversations o
-    WHERE o.workspace_id = c.workspace_id AND o.contact_id = c.contact_id AND o.website_id = c.website_id AND o.channel_kind = 'messenger')`;
+    WHERE o.workspace_id = c.workspace_id AND o.contact_id = c.contact_id AND o.website_id = c.website_id AND o.channel_kind = c.channel_kind)`;
 
 export interface MessengerReplyFile {
   id: string;
@@ -39,12 +40,14 @@ export interface MessengerReplyFile {
 
 export interface MessengerReply {
   workspaceId: string;
+  /** Messenger, or the Instagram account linked to the Page (ADR-0028). */
+  channel: 'messenger' | 'instagram';
   conversationId: string;
   messageId: string;
   websiteId: string;
   content: string;
   files: MessengerReplyFile[];
-  /** Who it goes to: the customer's page-scoped ID, with the Page it belongs to. Null if there is none, as after erasure. */
+  /** Who it goes to: the customer's page-scoped ID with the Page, or Instagram-scoped ID with the account. Null if there is none, as after erasure. */
   recipient: { pageId: string; psid: string } | null;
   lastCustomerMessageAt: number | null;
   /** Parts Meta accepted already, by an earlier run of the job. */
@@ -57,12 +60,12 @@ export async function messengerReplyToSend(database: Database, workspaceId: stri
   const [main, files, sent] = await d1.batch([
     d1
       .prepare(
-        `SELECT m.workspace_id AS workspaceId, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
+        `SELECT m.workspace_id AS workspaceId, c.channel_kind AS channel, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
                 ${MESSENGER_LAST_CUSTOMER_MESSAGE} AS lastCustomerMessageAt,
                 (SELECT json_object('pageId', mi.page_id, 'psid', mi.psid) FROM messenger_identities mi
-                  WHERE mi.workspace_id = c.workspace_id AND mi.contact_id = c.contact_id ORDER BY mi.updated_at DESC LIMIT 1) AS recipient
+                  WHERE mi.workspace_id = c.workspace_id AND mi.contact_id = c.contact_id AND mi.channel = c.channel_kind ORDER BY mi.updated_at DESC LIMIT 1) AS recipient
            FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
-          WHERE m.workspace_id = ?1 AND m.id = ?2 AND c.channel_kind = 'messenger' AND m.visibility = 'public'
+          WHERE m.workspace_id = ?1 AND m.id = ?2 AND c.channel_kind IN ('messenger', 'instagram') AND m.visibility = 'public'
             AND json_extract(m.metadata_json, '$.messenger.delivery') = 'sending'`,
       )
       .bind(workspaceId, messageId),
@@ -94,7 +97,7 @@ const STATUS_BATCH = 50;
 
 /**
  * Meta's delivery or read for one customer: every part sent to them at or before `watermark`, Meta's time in
- * milliseconds, is delivered or read. A status only moves forward. Returns the replies that changed.
+ * milliseconds, is delivered or read. On Instagram, which has no watermark, it is when they read. A status only moves forward. Returns the replies that changed.
  */
 export async function applyMessengerWatermark(
   database: Database,
@@ -108,7 +111,7 @@ export async function applyMessengerWatermark(
     .prepare(
       `SELECT DISTINCT s.message_id AS messageId, m.conversation_id AS conversationId
          FROM messenger_identities i
-         JOIN conversations c ON c.workspace_id = i.workspace_id AND c.contact_id = i.contact_id AND c.channel_kind = 'messenger'
+         JOIN conversations c ON c.workspace_id = i.workspace_id AND c.contact_id = i.contact_id AND c.channel_kind = i.channel
          JOIN messages m ON m.workspace_id = c.workspace_id AND m.conversation_id = c.id
          JOIN messenger_sent s ON s.workspace_id = m.workspace_id AND s.message_id = m.id
         WHERE i.workspace_id = ?1 AND i.page_id = ?2 AND i.psid = ?3 AND s.created_at <= ?5 AND s.status <> 'failed'

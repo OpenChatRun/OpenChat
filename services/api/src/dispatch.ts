@@ -92,12 +92,11 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       await pushJobsFor(env, row);
       const shown = toMessage(message);
-      // A reaction on Messenger is not a question: the assistant leaves it. Nor does it answer on Instagram until replies
-      // reach the customer there (ADR-0028 step 3): an answer would go nowhere.
-      if (shown.messenger?.unsupported !== 'reaction' && message.channel !== 'instagram') await queueAssistantReply(env, row, message.senderType);
-      // A reply on WhatsApp or Messenger goes to the customer by a job (ADR-0026, ADR-0027). It checks the message, so a repeat sends nothing twice.
+      // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
+      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent') await queueAssistantReply(env, row, message.senderType);
+      // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
-      if (message.channel === 'messenger' && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
+      if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);
       return;
     }

@@ -23,13 +23,17 @@ import {
 } from '@openchat/database';
 import { AppError, createLogger, notFound } from '@openchat/shared';
 import { requireCapability } from './workspaces';
-import { messengerWindowClosed, messengerWindowOpen, toMessage } from './messaging';
+import { instagramWindowClosed, messengerWindowClosed, messengerWindowOpen, toMessage } from './messaging';
 import { GRAPH_BASE_URL, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
 import { openMessengerSecret } from './messenger';
 import { replyParts, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
 
 /** Messenger's limit for a text message. A longer reply goes as several, in order. */
 export const MESSENGER_TEXT_CHARS = 2000;
+/** Instagram's is 1,000 bytes of UTF-8 (ADR-0028), not characters. */
+export const INSTAGRAM_TEXT_BYTES = 1000;
+const utf8 = new TextEncoder();
+export const utf8Bytes = (text: string) => utf8.encode(text).length;
 const UPLOAD_TIMEOUT_MS = 60_000;
 /** What a part's metadata starts with. The message ID follows, which only OpenChat reads back. */
 export const MESSENGER_METADATA_PREFIX = 'openchat:';
@@ -55,8 +59,8 @@ export function messengerAttachmentType(contentType: string): 'image' | 'video' 
  * 1, 2: temporary; 4, 17, 32, 613: rate limits; 341: application limit; 1200: temporary send failure.
  */
 const RETRYABLE_CODES = new Set([1, 2, 4, 17, 32, 341, 613, 1200]);
-/** Code 10 with this subcode: the message was sent outside the 24-hour window. */
-const OUTSIDE_WINDOW_SUBCODE = 2018278;
+/** Code 10 with these subcodes: the message was sent outside the 24-hour window, on Messenger or on Instagram. */
+const OUTSIDE_WINDOW_SUBCODES = new Set([2018278, 2534022]);
 
 class MetaRefused extends Error {
   constructor(readonly reason: 'window_closed' | `meta:${number}` | 'unavailable') {
@@ -84,7 +88,7 @@ async function send(fetcher: Fetcher, token: string, pageId: string, body: BodyI
   }
   const code = typeof answer.error?.code === 'number' ? answer.error.code : 0;
   if (response.status === 429 || response.status >= 500 || RETRYABLE_CODES.has(code)) throw tryAgain();
-  if (code === 10 && answer.error?.error_subcode === OUTSIDE_WINDOW_SUBCODE) throw new MetaRefused('window_closed');
+  if (code === 10 && OUTSIDE_WINDOW_SUBCODES.has(answer.error?.error_subcode as number)) throw new MetaRefused('window_closed');
   throw new MetaRefused(`meta:${code}`);
 }
 
@@ -118,7 +122,10 @@ export async function sendMessengerReply(deps: MessengerSendDeps, workspaceId: s
     return delivery ? { outcome: delivery === 'failed' ? 'failed' : 'sent', conversationId: reply.conversationId } : { outcome: 'nothing' };
   };
   const connection = await messengerConnectionForWebsite(deps.db, workspaceId, reply.websiteId);
-  if (!connection || !connection.enabled || !deps.keys || !reply.recipient || reply.recipient.pageId !== connection.pageId) {
+  // On Instagram (ADR-0028) the customer belongs to the linked account, which must still be on; the Page's token sends.
+  const instagram = reply.channel === 'instagram';
+  const from = instagram ? (connection?.instagram?.enabled ? connection.instagram.accountId : null) : connection?.pageId;
+  if (!connection || !connection.enabled || !deps.keys || !reply.recipient || !from || reply.recipient.pageId !== from) {
     await failMessengerPart(deps.db, workspaceId, messageId, 'not_connected');
     return finish();
   }
@@ -127,7 +134,7 @@ export async function sendMessengerReply(deps: MessengerSendDeps, workspaceId: s
     return finish();
   }
   const token = await openMessengerSecret(deps.keys, connection, 'accessToken');
-  const parts = replyParts(reply.content, reply.files as MessengerReplyFile[], MESSENGER_TEXT_CHARS);
+  const parts = instagram ? replyParts(reply.content, reply.files as MessengerReplyFile[], INSTAGRAM_TEXT_BYTES, utf8Bytes) : replyParts(reply.content, reply.files as MessengerReplyFile[], MESSENGER_TEXT_CHARS);
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {
@@ -160,8 +167,8 @@ export async function retryMessengerMessage(db: Database, ctx: WorkspaceContext,
   const repos = repositories(db, ctx);
   const conversation = await repos.conversations.get(conversationId);
   if (!conversation) throw notFound();
-  if (conversation.channel !== 'messenger') throw new AppError(409, 'not_failed', 'This message is not a failed Messenger reply');
-  if (!messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
+  if (conversation.channel !== 'messenger' && conversation.channel !== 'instagram') throw new AppError(409, 'not_failed', 'This message is not a failed Messenger reply');
+  if (!messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw conversation.channel === 'instagram' ? instagramWindowClosed() : messengerWindowClosed();
   if (!(await retryMessengerSend(db, ctx.workspaceId, conversationId, messageId))) {
     if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
     throw new AppError(409, 'not_failed', 'This message is not a failed Messenger reply');

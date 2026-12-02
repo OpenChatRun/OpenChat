@@ -101,8 +101,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 11: `instagram` on a Messenger connection, to turn on Instagram direct messages (ADR-0028).
  * - 12: `instagram` as a conversation's `channel`, `messenger` on its messages, and `instagram` in contact export
  *   (ADR-0028 step 2).
+ * - 13: replies on Instagram: `messengerWindowEndsAt` and `messenger.delivery` on Instagram conversations, 409
+ *   `instagram_window_closed`, and retryMessengerMessage for them (ADR-0028 step 3).
  */
-export const API_MINOR_VERSION = 12;
+export const API_MINOR_VERSION = 13;
 
 // ---------- Authentication ----------
 
@@ -868,7 +870,8 @@ export const ConversationSchema = z
         "On WhatsApp: when Meta's 24-hour window for replies ends, 24 hours after the customer last wrote. Past it a reply is refused with 409 `whatsapp_window_closed`; internal notes are not affected. Null when the customer has not written; absent for the website.",
     }),
     messengerWindowEndsAt: z.string().nullable().optional().openapi({
-      description: "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. Absent for other channels. From API minor 10.",
+      description:
+        "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. On Instagram, the same window, refused with 409 `instagram_window_closed` (from API minor 13). Absent for other channels. From API minor 10.",
     }),
   })
   .openapi('Conversation');
@@ -1073,7 +1076,7 @@ export const sendMessageRoute = createRoute({
   operationId: 'sendMessage',
   summary: 'Send a reply or an internal note',
   description:
-    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`.",
+    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`. On Instagram (ADR-0028), the same as Messenger, with 409 `instagram_window_closed` and a text limit of 1,000 bytes per part.",
   security: bearer,
   request: {
     params: conversationParams,

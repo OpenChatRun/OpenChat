@@ -502,7 +502,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   // A reply typed in Meta's own inbox (ADR-0027) is the team's too, though no member wrote it here.
   const echo = message.messenger?.echo === true;
   const fromTeam = message.sender.type === 'member' || ai || echo;
-  const sender = ai ? shown : echo ? t('sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
+  const sender = ai ? shown : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
     : ai
@@ -528,7 +528,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
         {message.messenger && (instagram ? <InstagramNote state={message.messenger} /> : <MessengerNote state={message.messenger} />)}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
-        {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" />}
+        {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" instagram={instagram} />}
       </div>
     </li>
   );
@@ -582,11 +582,13 @@ function InstagramNote({ state }: { state: NonNullable<Message['messenger']> }) 
       ? t('instagramMediaPending')
       : state.media === 'failed'
         ? t('instagramMediaFailed')
-        : kind && kind in INSTAGRAM_KINDS
-          ? t(INSTAGRAM_KINDS[kind as keyof typeof INSTAGRAM_KINDS])
-          : kind
-            ? t('instagramUnsupported')
-            : null;
+        : kind && state.echo
+          ? t('instagramEchoUnsupported', { kind })
+          : kind && kind in INSTAGRAM_KINDS
+            ? t(INSTAGRAM_KINDS[kind as keyof typeof INSTAGRAM_KINDS])
+            : kind
+              ? t('instagramUnsupported')
+              : null;
   return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
 }
 
@@ -602,18 +604,18 @@ function whatsappFailure(error: NonNullable<Message['whatsapp']>['error']): stri
   return t('whatsappErrorMeta', { code: String(error.code ?? '?') });
 }
 
-/** The same for Messenger. 551: the person cannot be reached; 190: the Page token is no longer valid. */
-function messengerFailure(error: NonNullable<Message['messenger']>['error']): string {
-  if (!error || error.reason === 'unavailable') return t('messengerErrorUnavailable');
+/** The same for Messenger, and Instagram (ADR-0028). 551: the person cannot be reached; 190: the Page token is no longer valid. */
+function messengerFailure(error: NonNullable<Message['messenger']>['error'], instagram: boolean): string {
+  if (!error || error.reason === 'unavailable') return t(instagram ? 'instagramErrorUnavailable' : 'messengerErrorUnavailable');
   if (error.reason === 'window_closed') return t('whatsappErrorWindow');
-  if (error.reason === 'not_connected') return t('messengerErrorNotConnected');
+  if (error.reason === 'not_connected') return t(instagram ? 'instagramErrorNotConnected' : 'messengerErrorNotConnected');
   if (error.code === 190) return t('messengerErrorToken');
-  if (error.code === 551) return t('messengerErrorUndeliverable');
-  return t('messengerErrorMeta', { code: String(error.code ?? '?') });
+  if (error.code === 551) return t(instagram ? 'instagramErrorUndeliverable' : 'messengerErrorUndeliverable');
+  return t(instagram ? 'instagramErrorMeta' : 'messengerErrorMeta', { code: String(error.code ?? '?') });
 }
 
 /** A reply on WhatsApp (ADR-0026) or Messenger (ADR-0027): Meta's status for it, or why it failed, with Try again. */
-function ReplyDelivery({ workspaceId, message, channel }: { workspaceId: string; message: Message; channel: 'whatsapp' | 'messenger' }) {
+function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { workspaceId: string; message: Message; channel: 'whatsapp' | 'messenger'; instagram?: boolean }) {
   const client = useQueryClient();
   const retry = useMutation({
     mutationFn: () => (channel === 'whatsapp' ? api.retryWhatsAppMessage : api.retryMessengerMessage)(workspaceId, message.conversationId, message.id),
@@ -624,7 +626,7 @@ function ReplyDelivery({ workspaceId, message, channel }: { workspaceId: string;
   const delivery = message[channel]?.delivery;
   if (!delivery) return null;
   if (delivery !== 'failed') return <p className="mt-1 text-right text-xs opacity-85">{t(DELIVERY_TEXT[delivery])}</p>;
-  const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : messengerFailure(message.messenger?.error);
+  const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : messengerFailure(message.messenger?.error, instagram);
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('whatsappNotDelivered', { reason })}</p>
@@ -633,6 +635,13 @@ function ReplyDelivery({ workspaceId, message, channel }: { workspaceId: string;
     </div>
   );
 }
+
+/** What the composer says about Meta's 24-hour window, by channel. */
+const WINDOW_TEXT = {
+  whatsapp: { open: 'whatsappWindowOpen', closed: 'whatsappWindowClosed' },
+  messenger: { open: 'messengerWindowOpen', closed: 'messengerWindowClosed' },
+  instagram: { open: 'instagramWindowOpen', closed: 'instagramWindowClosed' },
+} as const;
 
 /** A reply that could not be translated is not sent (ADR-0024): the member chooses what happens. */
 const TRANSLATION_REFUSALS = new Set(['translation_failed', 'translation_limit', 'translation_unavailable']);
@@ -702,7 +711,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
     },
     // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
     onError: (error) => {
-      if (error instanceof ApiError && (error.code === 'whatsapp_window_closed' || error.code === 'messenger_window_closed')) void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
+      if (error instanceof ApiError && (error.code === 'whatsapp_window_closed' || error.code === 'messenger_window_closed' || error.code === 'instagram_window_closed')) void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
     },
   });
   const submit = (untranslated = false) => {
@@ -727,13 +736,11 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
         <button type="button" className="tab" aria-pressed={!note} disabled={notesOnly} onClick={() => setMode('text')}>{t('reply')}</button>
         <button type="button" className="tab" aria-pressed={note} onClick={() => setMode('internal_note')}>{t('internalNote')}</button>
       </div>
-      {replyWindow && (
+      {replyWindow && channel && (
         <p className="text-xs text-slate-600 dark:text-slate-400">
-          {channel === 'instagram'
-            ? t('instagramRepliesUnavailable')
-            : replyWindow.open && replyWindow.until
-            ? t(channel === 'messenger' ? 'messengerWindowOpen' : 'whatsappWindowOpen', { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
-            : t(channel === 'messenger' ? 'messengerWindowClosed' : 'whatsappWindowClosed')}
+          {replyWindow.open && replyWindow.until
+            ? t(WINDOW_TEXT[channel].open, { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
+            : t(WINDOW_TEXT[channel].closed)}
         </p>
       )}
       {saved !== null && (
@@ -1130,8 +1137,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             : conversation.data?.channel === 'messenger'
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
               : conversation.data?.channel === 'instagram'
-                ? // Replies on Instagram come in ADR-0028 step 3: until then, notes only.
-                  { channel: 'instagram', endsAt: null }
+                ? { channel: 'instagram', endsAt: conversation.data.messengerWindowEndsAt ?? null }
                 : undefined
         } />
     </section>

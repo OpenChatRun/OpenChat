@@ -714,5 +714,12 @@ export const es: Messages = {
   instagramEphemeral: 'Envió una foto o un vídeo de visualización única. Solo puedes verlo en Instagram.',
   instagramUnsent: 'Anuló el envío de un mensaje en Instagram',
   instagramUnsupported: 'Envió algo que OpenChat no puede mostrar. Puedes verlo en Instagram.',
-  instagramRepliesUnavailable: 'Las respuestas en Instagram aún no se pueden enviar desde OpenChat. Responde en Instagram o añade una nota interna.',
+  sentFromInstagram: 'Enviado desde Instagram',
+  instagramWindowOpen: 'Las respuestas llegan al cliente por Instagram hasta las {time}.',
+  instagramWindowClosed: 'Han pasado más de 24 horas desde el último mensaje del cliente, así que Instagram no permite responder hasta que vuelva a escribir. Puedes añadir una nota interna.',
+  instagramEchoUnsupported: 'Se envió un archivo u otro contenido desde Instagram ({kind}). Puedes verlo en Instagram.',
+  instagramErrorUnavailable: 'no se pudo contactar con Instagram',
+  instagramErrorUndeliverable: 'no se puede contactar con el cliente en Instagram',
+  instagramErrorMeta: 'Instagram lo rechazó (error {code})',
+  instagramErrorNotConnected: 'Instagram está desactivado para este sitio web o su página de Facebook está desconectada',
 };

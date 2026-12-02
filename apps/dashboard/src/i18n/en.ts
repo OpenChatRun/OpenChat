@@ -727,7 +727,14 @@ export const en = {
   instagramEphemeral: 'Sent a view-once photo or video. You can see it only in Instagram.',
   instagramUnsent: 'Unsent a message in Instagram',
   instagramUnsupported: 'Sent something OpenChat cannot show. You can see it in Instagram.',
-  instagramRepliesUnavailable: 'Replies on Instagram cannot be sent from OpenChat yet. Reply in Instagram, or add an internal note.',
+  sentFromInstagram: 'Sent from Instagram',
+  instagramWindowOpen: 'Replies reach the customer on Instagram until {time}.',
+  instagramWindowClosed: 'More than 24 hours have passed since the customer last wrote, so Instagram allows no reply until they write again. You can add an internal note.',
+  instagramEchoUnsupported: 'Sent a file or other content from Instagram ({kind}). You can see it in Instagram.',
+  instagramErrorUnavailable: 'Instagram could not be reached',
+  instagramErrorUndeliverable: 'the customer cannot be reached on Instagram',
+  instagramErrorMeta: 'Instagram refused it (error {code})',
+  instagramErrorNotConnected: 'Instagram is off for this website, or its Facebook Page is disconnected',
 };
 
 export type Messages = Record<keyof typeof en, string>;
