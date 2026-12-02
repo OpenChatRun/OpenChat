@@ -699,7 +699,7 @@ export const ja: Messages = {
   messengerWebhookHelp: 'Meta アプリの Messenger の「設定」で、このコールバック URL と認証トークンを追加してください。OpenChat はすでにページを messages、deliveries、reads、echoes にサブスクライブしています。',
   messengerDisconnectConfirm: 'このページの接続を解除しますか？キーは削除され、メッセージは受信トレイに届かなくなります。',
   instagramTitle: 'Instagram',
-  instagramHelp: 'このページにリンクされた Instagram プロアカウントへのダイレクトメッセージも受信トレイに届くようにできます。ページアクセストークンには instagram_basic と instagram_manage_messages も必要です。また Instagram アプリの「メッセージとストーリーズへの返信」>「接続済みのツール」で「メッセージへのアクセスを許可」をオンにしてください。',
+  instagramHelp: 'このページにリンクされた Instagram プロアカウントへのダイレクトメッセージも受信トレイに届くようにできます。ページアクセストークンには instagram_basic と instagram_manage_messages も必要です。また Instagram アプリで「メッセージへのアクセスを許可」をオンにしてください（場所は管理者ガイドを参照）。',
   instagramOn: '{account} へのダイレクトメッセージを受信しています。',
   instagramOff: 'Instagram はオフです。{account} へのダイレクトメッセージは受信トレイに届きません。',
   instagramTurnOn: 'Instagram をオンにする',

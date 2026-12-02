@@ -699,7 +699,7 @@ export const nl: Messages = {
   messengerWebhookHelp: 'Voeg in je Meta-app onder Messenger, Instellingen deze callback-URL en verificatietoken toe. OpenChat heeft de pagina al geabonneerd op messages, deliveries, reads en echoes.',
   messengerDisconnectConfirm: 'Deze pagina ontkoppelen? De sleutels worden verwijderd en berichten komen niet meer in de inbox.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'Directe berichten aan het zakelijke Instagram-account dat aan deze pagina is gekoppeld, kunnen ook in je inbox komen. Het paginatoegangstoken heeft daarnaast instagram_basic en instagram_manage_messages nodig, en in de Instagram-app moet ‘Toegang tot berichten toestaan’ aan staan, onder Berichten en antwoorden op verhalen, Gekoppelde tools.',
+  instagramHelp: 'Directe berichten aan het zakelijke Instagram-account dat aan deze pagina is gekoppeld, kunnen ook in je inbox komen. Het paginatoegangstoken heeft daarnaast instagram_basic en instagram_manage_messages nodig, en in de Instagram-app moet ‘Toegang tot berichten toestaan’ aan staan. De beheerdershandleiding laat zien waar.',
   instagramOn: 'Directe berichten aan {account} worden ontvangen.',
   instagramOff: 'Instagram staat uit. Directe berichten aan {account} komen niet in de inbox.',
   instagramTurnOn: 'Instagram aanzetten',

@@ -699,7 +699,7 @@ export const zhHans: Messages = {
   messengerWebhookHelp: '在你的 Meta 应用中，于 Messenger > 设置添加此回调网址和验证口令。OpenChat 已为主页订阅 messages、deliveries、reads 和 echoes。',
   messengerDisconnectConfirm: '断开此主页？其密钥将被删除，消息也不会再进入收件箱。',
   instagramTitle: 'Instagram',
-  instagramHelp: '发给与此主页关联的 Instagram 专业账号的私信也可以进入你的收件箱。主页访问口令还需要 instagram_basic 和 instagram_manage_messages，并且必须在 Instagram 应用的“消息和快拍回复”>“已连接的工具”中打开“允许访问消息”。',
+  instagramHelp: '发给与此主页关联的 Instagram 专业账号的私信也可以进入你的收件箱。主页访问口令还需要 instagram_basic 和 instagram_manage_messages，并且必须在 Instagram 应用中打开“允许访问消息”（位置见管理员指南）。',
   instagramOn: '正在接收发给 {account} 的私信。',
   instagramOff: 'Instagram 已关闭。发给 {account} 的私信不会进入收件箱。',
   instagramTurnOn: '开启 Instagram',

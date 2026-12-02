@@ -699,7 +699,7 @@ export const de: Messages = {
   messengerWebhookHelp: 'Fügen Sie in Ihrer Meta-App unter Messenger, Einstellungen diese Callback-URL und dieses Verifizierungstoken hinzu. OpenChat hat die Seite bereits für messages, deliveries, reads und echoes abonniert.',
   messengerDisconnectConfirm: 'Diese Seite trennen? Ihre Schlüssel werden gelöscht, und ihre Nachrichten erreichen den Posteingang nicht mehr.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'Direktnachrichten an das mit dieser Seite verknüpfte Instagram-Professional-Konto können ebenfalls Ihren Posteingang erreichen. Das Seiten-Zugriffstoken braucht zusätzlich instagram_basic und instagram_manage_messages, und in der Instagram-App muss unter Nachrichten und Story-Antworten, Verbundene Tools, „Zugriff auf Nachrichten erlauben“ aktiviert sein.',
+  instagramHelp: 'Direktnachrichten an das mit dieser Seite verknüpfte Instagram-Professional-Konto können ebenfalls Ihren Posteingang erreichen. Das Seiten-Zugriffstoken braucht zusätzlich instagram_basic und instagram_manage_messages, und in der Instagram-App muss „Zugriff auf Nachrichten erlauben“ aktiviert sein.',
   instagramOn: 'Direktnachrichten an {account} werden empfangen.',
   instagramOff: 'Instagram ist aus. Direktnachrichten an {account} erreichen den Posteingang nicht.',
   instagramTurnOn: 'Instagram einschalten',

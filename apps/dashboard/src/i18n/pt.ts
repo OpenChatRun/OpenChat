@@ -699,7 +699,7 @@ export const pt: Messages = {
   messengerWebhookHelp: 'Na sua app Meta, em Messenger, Definições, adicione este URL de callback e este token de verificação. O OpenChat já subscreveu a Página a messages, deliveries, reads e echoes.',
   messengerDisconnectConfirm: 'Desligar esta Página? As suas chaves são eliminadas e as mensagens deixam de chegar à caixa de entrada.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'As mensagens diretas para a conta profissional do Instagram ligada a esta Página também podem chegar à sua caixa de entrada. O token de acesso da Página também precisa de instagram_basic e instagram_manage_messages, e na app do Instagram tem de estar ativado «Permitir acesso às mensagens», em Mensagens e respostas a stories, Ferramentas ligadas.',
+  instagramHelp: 'As mensagens diretas para a conta profissional do Instagram ligada a esta Página também podem chegar à sua caixa de entrada. O token de acesso da Página também precisa de instagram_basic e instagram_manage_messages, e na app do Instagram tem de estar ativado «Permitir acesso às mensagens». O guia de administração indica onde.',
   instagramOn: 'As mensagens diretas para {account} são recebidas.',
   instagramOff: 'O Instagram está desativado. As mensagens diretas para {account} não chegam à caixa de entrada.',
   instagramTurnOn: 'Ativar o Instagram',

@@ -712,7 +712,7 @@ export const en = {
   messengerWebhookHelp: 'In your Meta app, under Messenger, Settings, add this callback URL and verify token. OpenChat has already subscribed the Page to messages, deliveries, reads and echoes.',
   messengerDisconnectConfirm: 'Disconnect this Page? Its keys are deleted, and its messages stop reaching the inbox.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'Direct messages to the Instagram professional account linked to this Page can reach your inbox too. The Page access token also needs instagram_basic and instagram_manage_messages, and “Allow access to messages” must be on in the Instagram app, under Messages and story replies, Connected tools.',
+  instagramHelp: 'Direct messages to the Instagram professional account linked to this Page can reach your inbox too. The Page access token also needs instagram_basic and instagram_manage_messages, and “Allow access to messages” must be on in the Instagram app. The admin guide shows where.',
   instagramOn: 'Receiving direct messages to {account}.',
   instagramOff: 'Instagram is off. Direct messages to {account} do not reach the inbox.',
   instagramTurnOn: 'Turn on Instagram',

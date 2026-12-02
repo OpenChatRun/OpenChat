@@ -699,7 +699,7 @@ export const zhHant: Messages = {
   messengerWebhookHelp: '在你的 Meta 應用程式中，於 Messenger > 設定加入此回呼網址和驗證權杖。OpenChat 已為專頁訂閱 messages、deliveries、reads 和 echoes。',
   messengerDisconnectConfirm: '中斷此專頁？其密鑰將被刪除，訊息也不會再進入收件匣。',
   instagramTitle: 'Instagram',
-  instagramHelp: '傳給與此專頁連結的 Instagram 專業帳號的私訊也可以進入你的收件匣。專頁存取權杖還需要 instagram_basic 和 instagram_manage_messages，並且必須在 Instagram 應用程式的「訊息和限時動態回覆」>「已連結的工具」中開啟「允許存取訊息」。',
+  instagramHelp: '傳給與此專頁連結的 Instagram 專業帳號的私訊也可以進入你的收件匣。專頁存取權杖還需要 instagram_basic 和 instagram_manage_messages，並且必須在 Instagram 應用程式中開啟「允許存取訊息」（位置見管理員指南）。',
   instagramOn: '正在接收傳給 {account} 的私訊。',
   instagramOff: 'Instagram 已關閉。傳給 {account} 的私訊不會進入收件匣。',
   instagramTurnOn: '開啟 Instagram',

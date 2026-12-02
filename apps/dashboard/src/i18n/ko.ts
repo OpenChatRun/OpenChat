@@ -699,7 +699,7 @@ export const ko: Messages = {
   messengerWebhookHelp: 'Meta 앱의 Messenger > 설정에서 이 콜백 URL과 인증 토큰을 추가하세요. OpenChat이 이미 페이지를 messages, deliveries, reads, echoes에 구독했습니다.',
   messengerDisconnectConfirm: '이 페이지의 연결을 해제할까요? 키가 삭제되고 메시지가 더 이상 받은편지함에 도착하지 않습니다.',
   instagramTitle: 'Instagram',
-  instagramHelp: '이 페이지에 연결된 Instagram 프로페셔널 계정으로 오는 다이렉트 메시지도 받은편지함으로 받을 수 있습니다. 페이지 액세스 토큰에는 instagram_basic과 instagram_manage_messages도 필요하며, Instagram 앱의 메시지 및 스토리 답장 > 연결된 도구에서 “메시지 액세스 허용”을 켜야 합니다.',
+  instagramHelp: '이 페이지에 연결된 Instagram 프로페셔널 계정으로 오는 다이렉트 메시지도 받은편지함으로 받을 수 있습니다. 페이지 액세스 토큰에는 instagram_basic과 instagram_manage_messages도 필요하며, Instagram 앱에서 “메시지 액세스 허용”을 켜야 합니다(위치는 관리자 가이드 참고).',
   instagramOn: '{account}(으)로 오는 다이렉트 메시지를 받고 있습니다.',
   instagramOff: 'Instagram이 꺼져 있습니다. {account}(으)로 오는 다이렉트 메시지는 받은편지함에 도착하지 않습니다.',
   instagramTurnOn: 'Instagram 켜기',

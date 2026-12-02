@@ -699,7 +699,7 @@ export const fr: Messages = {
   messengerWebhookHelp: 'Dans votre app Meta, sous Messenger, Paramètres, ajoutez cette URL de rappel et ce jeton de vérification. OpenChat a déjà abonné la Page à messages, deliveries, reads et echoes.',
   messengerDisconnectConfirm: 'Déconnecter cette Page ? Ses clés sont supprimées et ses messages n’arrivent plus dans la boîte de réception.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'Les messages privés adressés au compte professionnel Instagram lié à cette Page peuvent aussi arriver dans votre boîte de réception. Le jeton d’accès de la Page doit aussi avoir instagram_basic et instagram_manage_messages, et « Autoriser l’accès aux messages » doit être activé dans l’app Instagram, sous Messages et réponses aux stories, Outils connectés.',
+  instagramHelp: 'Les messages privés adressés au compte professionnel Instagram lié à cette Page peuvent aussi arriver dans votre boîte de réception. Le jeton d’accès de la Page doit aussi avoir instagram_basic et instagram_manage_messages, et « Autoriser l’accès aux messages » doit être activé dans l’app Instagram. Le guide d’administration indique où.',
   instagramOn: 'Les messages privés adressés à {account} sont reçus.',
   instagramOff: 'Instagram est désactivé. Les messages privés adressés à {account} n’arrivent pas dans la boîte de réception.',
   instagramTurnOn: 'Activer Instagram',

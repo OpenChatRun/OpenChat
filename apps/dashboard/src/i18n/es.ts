@@ -699,7 +699,7 @@ export const es: Messages = {
   messengerWebhookHelp: 'En tu app de Meta, en Messenger, Configuración, añade esta URL de devolución de llamada y este token de verificación. OpenChat ya ha suscrito la página a messages, deliveries, reads y echoes.',
   messengerDisconnectConfirm: '¿Desconectar esta página? Sus claves se eliminan y sus mensajes dejan de llegar a la bandeja de entrada.',
   instagramTitle: 'Instagram',
-  instagramHelp: 'Los mensajes directos a la cuenta profesional de Instagram vinculada a esta página también pueden llegar a tu bandeja de entrada. El token de acceso de la página necesita además instagram_basic e instagram_manage_messages, y en la app de Instagram debe estar activado «Permitir acceso a los mensajes», en Mensajes y respuestas a historias, Herramientas conectadas.',
+  instagramHelp: 'Los mensajes directos a la cuenta profesional de Instagram vinculada a esta página también pueden llegar a tu bandeja de entrada. El token de acceso de la página necesita además instagram_basic e instagram_manage_messages, y en la app de Instagram debe estar activado «Permitir acceso a los mensajes». La guía de administración indica dónde.',
   instagramOn: 'Se reciben los mensajes directos a {account}.',
   instagramOff: 'Instagram está desactivado. Los mensajes directos a {account} no llegan a la bandeja de entrada.',
   instagramTurnOn: 'Activar Instagram',
