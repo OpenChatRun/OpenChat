@@ -3,7 +3,7 @@
  * so each query filters on an ID from an outbox row. See docs/architecture/background-jobs.md.
  */
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
-import { CONVERSATION_TAGS_JSON, MESSAGE_SELECT, type AssistantState, type ConversationPriority, type ConversationStatus, type StoredMessage } from './repositories';
+import { CONVERSATION_TAGS_JSON, MESSAGE_SELECT, type AssistantState, type ConversationChannel, type ConversationPriority, type ConversationStatus, type StoredMessage } from './repositories';
 
 export interface OutboxRow {
   id: string;
@@ -51,14 +51,14 @@ export async function recordOutboxFailure(database: Database, id: string): Promi
   await rawHandle(database).prepare(`UPDATE outbox SET attempts = attempts + 1 WHERE id = ?1`).bind(id).run();
 }
 
-export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: 'web' | 'whatsapp' | 'messenger' }) | null> {
+export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: ConversationChannel }) | null> {
   const d1 = rawHandle(database);
   const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.id = ?2`).bind(workspaceId, messageId).first<StoredMessage>();
   if (!message) return null;
   const site = await d1
     .prepare(`SELECT s.settings_json AS settings, c.version, COALESCE(c.channel_kind, c.channel) AS channel FROM conversations c JOIN websites s ON s.workspace_id = c.workspace_id AND s.id = c.website_id WHERE c.workspace_id = ?1 AND c.id = ?2`)
     .bind(workspaceId, message.conversationId)
-    .first<{ settings: string | null; version: number; channel: 'web' | 'whatsapp' | 'messenger' }>();
+    .first<{ settings: string | null; version: number; channel: ConversationChannel }>();
   const settings = site?.settings ? (JSON.parse(site.settings) as { showAgentNames?: boolean }) : {};
   return { ...message, showAgentNames: settings.showAgentNames === true, conversationVersion: site?.version ?? null, channel: site?.channel ?? 'web' };
 }

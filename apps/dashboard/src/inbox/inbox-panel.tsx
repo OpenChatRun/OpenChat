@@ -351,6 +351,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                 </span>
                 {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
                 {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
+                {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
@@ -485,7 +486,7 @@ function SentTranslated({ message, original }: { message: Message; original: { l
   );
 }
 
-function MessageBubble({ workspaceId, message, translation }: { workspaceId: string; message: Message; translation?: { workspaceId: string; reader: string; from: string } | null }) {
+function MessageBubble({ workspaceId, message, translation, instagram = false }: { workspaceId: string; message: Message; translation?: { workspaceId: string; reader: string; from: string } | null; instagram?: boolean }) {
   const shown = message.sender.displayName ?? t('agent');
   if (message.assistant?.kind === 'handover') {
     return (
@@ -525,7 +526,7 @@ function MessageBubble({ workspaceId, message, translation }: { workspaceId: str
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
-        {message.messenger && <MessengerNote state={message.messenger} />}
+        {message.messenger && (instagram ? <InstagramNote state={message.messenger} /> : <MessengerNote state={message.messenger} />)}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
         {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" />}
       </div>
@@ -562,6 +563,30 @@ function MessengerNote({ state }: { state: NonNullable<Message['messenger']> }) 
             : state.unsupported
               ? t('messengerUnsupported', { kind: state.unsupported })
               : null;
+  return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
+}
+
+/** The same for an Instagram message (ADR-0028), which shares Messenger's fields and adds what only Instagram sends. */
+const INSTAGRAM_KINDS = {
+  reaction: 'messengerReaction',
+  story_reply: 'instagramStoryReply',
+  story_mention: 'instagramStoryMention',
+  share: 'instagramShare',
+  ephemeral: 'instagramEphemeral',
+  unsent: 'instagramUnsent',
+} as const;
+function InstagramNote({ state }: { state: NonNullable<Message['messenger']> }) {
+  const kind = state.unsupported;
+  const text =
+    state.media === 'pending'
+      ? t('instagramMediaPending')
+      : state.media === 'failed'
+        ? t('instagramMediaFailed')
+        : kind && kind in INSTAGRAM_KINDS
+          ? t(INSTAGRAM_KINDS[kind as keyof typeof INSTAGRAM_KINDS])
+          : kind
+            ? t('instagramUnsupported')
+            : null;
   return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
 }
 
@@ -625,7 +650,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger'; endsAt: string | null } | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -704,7 +729,9 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
       </div>
       {replyWindow && (
         <p className="text-xs text-slate-600 dark:text-slate-400">
-          {replyWindow.open && replyWindow.until
+          {channel === 'instagram'
+            ? t('instagramRepliesUnavailable')
+            : replyWindow.open && replyWindow.until
             ? t(channel === 'messenger' ? 'messengerWindowOpen' : 'whatsappWindowOpen', { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t(channel === 'messenger' ? 'messengerWindowClosed' : 'whatsappWindowClosed')}
         </p>
@@ -1040,8 +1067,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             <span className="avatar size-10 text-sm" aria-hidden="true"><Initials name={data.contactName ?? data.contactEmail} /></span>
             <h2 className="min-w-0 font-semibold">
               <span className="block truncate">{label(data)}</span>
-              {data.channel === 'whatsapp' || data.channel === 'messenger' ? (
-                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t(data.channel === 'whatsapp' ? 'onWhatsApp' : 'onMessenger')}</span>
+              {data.channel === 'whatsapp' || data.channel === 'messenger' || data.channel === 'instagram' ? (
+                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : 'onMessenger')}</span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
                   <span className={`size-2 rounded-full ${props.visitorOnline ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
@@ -1093,7 +1120,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         {rows.length > 0 && (rows[0]?.seq ?? 1) > 1 && !noMoreHistory && <button className="button-quiet mx-auto mb-3 flex" disabled={older.isPending} onClick={() => older.mutate()}>{t('loadEarlier')}</button>}
         {/* Polite, so a screen reader reads a new message once it finishes what it is saying, as the widget does. */}
         <ol className="space-y-3" aria-label={t('messages')} aria-live="polite">
-          {rows.map((message) => <MessageBubble key={message.id} workspaceId={workspaceId} message={message} translation={translation} />)}
+          {rows.map((message) => <MessageBubble key={message.id} workspaceId={workspaceId} message={message} translation={translation} instagram={conversation.data?.channel === 'instagram'} />)}
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
@@ -1102,7 +1129,10 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null }
             : conversation.data?.channel === 'messenger'
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
-              : undefined
+              : conversation.data?.channel === 'instagram'
+                ? // Replies on Instagram come in ADR-0028 step 3: until then, notes only.
+                  { channel: 'instagram', endsAt: null }
+                : undefined
         } />
     </section>
     {data && (
