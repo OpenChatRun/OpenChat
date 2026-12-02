@@ -21,8 +21,8 @@ Meta offers two ways for an app to read and answer Instagram direct messages:
 The owner chose the first way. What it requires, as read from Meta's documentation in December 2026:
 
 - **The account.** It must be an Instagram professional account (business or creator) linked to the Page. In the
-  Instagram app, *Settings → Messages and story replies → Message controls → Connected tools → Allow access to
-  messages* must be on. A creator account must make one Conversations API request before webhooks arrive.
+  Instagram app, *Allow access to messages* must be on (in December 2026 under *Settings and activity → Account
+  type and tools → Messaging tools → Message controls*). A creator account must make one Conversations API request before webhooks arrive.
 - **The token.** The Page access token also needs `instagram_basic` and `instagram_manage_messages`, on top of what
   Messenger asks for. `business_management` is a dependency of both. In a business portfolio, the system user must be
   given the Instagram account as well as the Page.
