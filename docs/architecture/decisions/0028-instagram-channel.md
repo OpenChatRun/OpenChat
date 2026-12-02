@@ -64,6 +64,13 @@ with an account that has a role on the app: a text, a photo, a reaction and an u
 was named from Meta's profile. The test found that Instagram's CDN redirects a request with no User-Agent, which is
 what a Worker sends, to an "unsupported browser" page, so file downloads now send one.
 
+**Step 3 note, 2 December 2026.** Replies go with the Page's token to `POST /{page-id}/messages`, as on Messenger.
+Instagram's read names one message and has no watermark, so everything sent before the read's time counts as read, and
+a window refused by Meta comes as code 10, subcode 2534022. Past the window, a reply is refused with its own code,
+`instagram_window_closed`. Tested the same day on real Cloudflare: a short reply and a 1,053-byte reply in Chinese,
+which went as two parts, reached the customer and were marked Read when they opened the chat. A reply typed in the
+Instagram app showed as sent from Instagram, and the echoes of OpenChat's own replies were not shown again.
+
 ## Decision
 
 Instagram is an addition to a website's **Messenger connection**, not a separate connection. A business connects
