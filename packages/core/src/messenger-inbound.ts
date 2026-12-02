@@ -360,6 +360,8 @@ export async function fetchMessengerMedia(deps: MessengerMediaDeps, workspaceId:
     try {
       response = await deps.fetcher(link.href, {
         redirect: 'follow',
+        // Without one, Instagram's CDN redirects to an "unsupported browser" page, found on real Cloudflare (ADR-0028).
+        headers: { 'user-agent': 'OpenChat' },
         signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       });
     } catch {

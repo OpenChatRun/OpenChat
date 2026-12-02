@@ -639,7 +639,10 @@ describe('receiving Instagram direct messages (ADR-0028 step 2)', () => {
       ['❤️', { unsupported: 'reaction' }],
     ]);
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(png, { headers: { 'content-type': 'image/png' } }));
+    // Instagram's CDN sends a request with no User-Agent to an "unsupported browser" page.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      new Headers(init?.headers).get('user-agent') ? new Response(png, { headers: { 'content-type': 'image/png' } }) : new Response('<html>', { headers: { 'content-type': 'text/html' } }),
+    );
     await runMessengerMediaJob(queued.find((j) => j.type === 'messenger.media')!, withKey);
     expect((await thread(conversation.id))[0]).toMatchObject({ type: 'image', attachments: [{ contentType: 'image/png' }] });
   });
