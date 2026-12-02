@@ -56,6 +56,14 @@ after the request was accepted. So, unlike Messenger, Instagram customers reach 
 grants Advanced Access to `instagram_manage_messages` through App Review, which needs business verification. Until
 then only people with a role on the app get through, which is enough to build and test the next steps.
 
+**Step 2 note, 2 December 2026.** Two details differ from the Decision. `messenger_identities` gains a `channel`
+column (migration 0043, expand only), so that export and the profile job tell an Instagram customer from a Messenger
+one without depending on the connection, which can be removed. A message the customer unsends keeps its own Meta ID, so
+the line saying so is keyed `unsent:<mid>`, or it would be taken for a repeat. Tested the same day on real Cloudflare
+with an account that has a role on the app: a text, a photo, a reaction and an unsent message arrived, and the contact
+was named from Meta's profile. The test found that Instagram's CDN redirects a request with no User-Agent, which is
+what a Worker sends, to an "unsupported browser" page, so file downloads now send one.
+
 ## Decision
 
 Instagram is an addition to a website's **Messenger connection**, not a separate connection. A business connects
