@@ -47,6 +47,15 @@ The owner chose the first way. What it requires, as read from Meta's documentati
   Messenger customers with no role. Whether that holds for Instagram decides how hard setup is, so step 1 tests it
   first, as ADR-0027 did.
 
+**Step 1 finding, 2 December 2026.** Tested on real Cloudflare with OpenChat's own Page, its linked Instagram business
+account (@openchat.run) and the same published Meta app as Messenger's test, with no App Review and an unverified
+business portfolio. Turning Instagram on worked: Meta named the account, and the Conversations API call succeeded, so
+"Allow access to messages" was on. A direct message from an Instagram account linked to the app's admin reached the
+webhook. Three from an account with no role on the app did not, neither while in the account's message requests nor
+after the request was accepted. So, unlike Messenger, Instagram customers reach a business's own app only after Meta
+grants Advanced Access to `instagram_manage_messages` through App Review, which needs business verification. Until
+then only people with a role on the app get through, which is enough to build and test the next steps.
+
 ## Decision
 
 Instagram is an addition to a website's **Messenger connection**, not a separate connection. A business connects
