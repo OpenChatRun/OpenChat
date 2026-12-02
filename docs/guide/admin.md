@@ -106,6 +106,8 @@ Direct messages to an Instagram account can reach the same website's inbox, thro
 3. Choose **Turn on Instagram**. OpenChat asks Meta for the account linked to the Page and checks that the token can read its messages. If Meta names no account, or refuses, it says which, and nothing changes.
 4. In the Meta app, under **Instagram**, **Webhooks** (in some dashboards, **Messenger**, **Instagram settings**), add the same callback URL and verify token as for Messenger, and subscribe to `messages`, `messaging_seen`, `message_reactions`, `messaging_postbacks` and `messaging_referral`.
 
+**App Review is needed before customers get through.** Unlike Messenger, Meta sends Instagram messages from people with no role on the app only once the app has Advanced Access to `instagram_manage_messages`, granted through App Review, which needs your business to be verified ([test of 2 December 2026](../architecture/decisions/0028-instagram-channel.md)). Until then, only messages from people with a role on the app, such as its admins and testers, arrive. In the Meta app, open **App Review**, **Permissions and features**, and request Advanced Access to `instagram_manage_messages` (Meta also asks for `business_management`).
+
 An Instagram account can be connected to one website at a time. **Turn off Instagram** stops its messages without forgetting the account. Messenger cannot be turned off while Instagram is on.
 
 ### Retention
