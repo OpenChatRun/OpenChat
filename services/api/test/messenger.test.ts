@@ -14,6 +14,7 @@ const DATA_ENCRYPTION_KEY = JSON.stringify({ active: generateDataKey(1) });
 const withKey = { ...env, DATA_ENCRYPTION_KEY } as unknown as Env;
 const PATH = '/api/v1/admin/workspaces/work_1/websites/site_1/messenger';
 const KEYS = { pageId: '1035550001', accessToken: 'EAAG-page-token', appSecret: 'first-app-secret' };
+const IG_ACCOUNT = '17841400000000001';
 
 let counter = 0;
 async function call(method: string, path: string, options: { token?: string | undefined; body?: unknown; raw?: string; headers?: Record<string, string>; testEnv?: Env } = {}) {
@@ -29,7 +30,7 @@ async function call(method: string, path: string, options: { token?: string | un
 const code = async (response: Response) => ((await response.json()) as { code: string }).code;
 
 /** Meta's Graph API, as far as connecting a Page needs it. Records each call, without its token. */
-function fakeMeta(options: { tokenOk?: (token: string) => boolean; me?: string; unsubscribe?: 'ok' | 'refuse' } = {}) {
+function fakeMeta(options: { tokenOk?: (token: string) => boolean; me?: string; unsubscribe?: 'ok' | 'refuse'; instagram?: string | null; conversations?: 'ok' | 'refuse' } = {}) {
   const calls: { method: string; path: string; query: string; token: string }[] = [];
   const realFetch = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -43,6 +44,14 @@ function fakeMeta(options: { tokenOk?: (token: string) => boolean; me?: string; 
     expect(version).toBe('v26.0');
     if (id === 'me' && !edge) return Response.json({ id: options.me ?? KEYS.pageId, name: 'Shop Page' });
     if (edge === 'subscribed_apps' && method === 'POST') return Response.json({ success: true });
+    if (id !== 'me' && !edge && url.searchParams.get('fields') === 'instagram_business_account{id,username}') {
+      const account = options.instagram === undefined ? IG_ACCOUNT : options.instagram;
+      return Response.json(account ? { id, instagram_business_account: { id: account, username: 'shop.ig' } } : { id });
+    }
+    if (edge === 'conversations') {
+      expect(url.searchParams.get('platform')).toBe('instagram');
+      return options.conversations === 'refuse' ? Response.json({ error: { code: 230 } }, { status: 403 }) : Response.json({ data: [] });
+    }
     if (edge === 'subscribed_apps' && method === 'DELETE') return options.unsubscribe === 'refuse' ? Response.json({ error: { code: 190 } }, { status: 401 }) : Response.json({ success: true });
     return Response.json({ error: { code: 100 } }, { status: 400 });
   });
@@ -189,6 +198,96 @@ describe('connecting a Facebook Page (ADR-0027)', () => {
     await connect();
     await env.DB.prepare(`DELETE FROM websites WHERE id = 'site_1'`).run();
     expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messenger_connections`).first('n')).toBe(0);
+  });
+});
+
+describe('turning on Instagram (ADR-0028)', () => {
+  it('finds the linked account, proves it can read messages, and keeps it when turned off', async () => {
+    await connect();
+    const calls = fakeMeta();
+    const on = await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } });
+    expect(on.status).toBe(200);
+    expect(await on.json()).toMatchObject({ enabled: true, instagram: { accountId: IG_ACCOUNT, username: 'shop.ig', enabled: true } });
+    expect(calls.map((c) => c.path)).toEqual([`/v26.0/${KEYS.pageId}`, `/v26.0/${KEYS.pageId}/conversations`]);
+
+    // Saving again without a change does not ask Meta.
+    calls.length = 0;
+    expect((await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId } })).status).toBe(200);
+    expect(calls).toHaveLength(0);
+
+    expect(await code(await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, enabled: false } }))).toBe('instagram_needs_messenger');
+    const off = await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: false } });
+    expect(await off.json()).toMatchObject({ instagram: { accountId: IG_ACCOUNT, enabled: false } });
+    const got = await call('GET', PATH, { token: tokens.boss });
+    expect(await got.json()).toMatchObject({ instagram: { accountId: IG_ACCOUNT, enabled: false } });
+  });
+
+  it("says why when Meta names no account, or won't let the token read messages, and keeps nothing", async () => {
+    await connect();
+    fakeMeta({ instagram: null });
+    expect(await code(await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } }))).toBe('instagram_not_linked');
+    vi.restoreAllMocks();
+    fakeMeta({ conversations: 'refuse' });
+    expect(await code(await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } }))).toBe('instagram_permission_missing');
+    vi.restoreAllMocks();
+    fakeMeta({ tokenOk: (t) => t !== 'EAAG-expired' });
+    expect(await code(await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, accessToken: 'EAAG-expired', instagram: true } }))).toBe('messenger_token_invalid');
+    expect(await env.DB.prepare(`SELECT instagram_account_id FROM messenger_connections`).first('instagram_account_id')).toBeNull();
+  });
+
+  it('refuses Instagram before the Page is connected, and an account another website has', async () => {
+    fakeMeta();
+    expect(await code(await call('PUT', PATH, { token: tokens.boss, body: { ...KEYS, instagram: true } }))).toBe('validation_failed');
+    vi.restoreAllMocks();
+    await connect();
+    fakeMeta();
+    expect((await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } })).status).toBe(200);
+    await env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES ('site_3', 'work_1', 'Blog', 'key_3', 1, 1)`).run();
+    vi.restoreAllMocks();
+    const other = '/api/v1/admin/workspaces/work_1/websites/site_3/messenger';
+    fakeMeta({ me: '1035550002' });
+    expect((await call('PUT', other, { token: tokens.boss, body: { ...KEYS, pageId: '1035550002' } })).status).toBe(200);
+    vi.restoreAllMocks();
+    // Meta names the same Instagram account for the second Page.
+    fakeMeta();
+    expect(await code(await call('PUT', other, { token: tokens.boss, body: { pageId: '1035550002', instagram: true } }))).toBe('instagram_account_taken');
+  });
+
+  it("counts Instagram events for the connection's account in the log, with no IDs or text, and stores nothing", async () => {
+    const { id } = await connect();
+    fakeMeta();
+    await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } });
+    vi.restoreAllMocks();
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
+    const body = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: IG_ACCOUNT,
+          time: 1764500000000,
+          messaging: [
+            { sender: { id: '9000001' }, recipient: { id: IG_ACCOUNT }, message: { mid: 'ig_secret', text: 'my private words' } },
+            { sender: { id: IG_ACCOUNT }, recipient: { id: '9000001' }, message: { mid: 'ig_2', text: 'hello', is_echo: true } },
+            { sender: { id: '9000001' }, recipient: { id: IG_ACCOUNT }, read: { mid: 'ig_2' } },
+          ],
+        },
+      ],
+    });
+    const signed = async (raw: string) => call('POST', `/api/v1/messenger/webhook/${id}`, { raw, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, raw) } });
+    expect((await signed(body)).status).toBe(200);
+    const all = lines.join('\n');
+    expect(all).toContain('instagram_webhook_message');
+    expect(all).toContain('instagram_webhook_echo');
+    expect(all).toContain('instagram_webhook_read');
+    expect(all).not.toContain('my private words');
+    expect(all).not.toContain('9000001');
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first('n')).toBe(0);
+
+    // Another account's entries, or anything while Instagram is off, are acknowledged and dropped.
+    lines.length = 0;
+    expect((await signed(body.replaceAll(IG_ACCOUNT, '17841400000000099'))).status).toBe(200);
+    expect(lines.join('\n')).toContain('instagram_webhook_ignored');
   });
 });
 

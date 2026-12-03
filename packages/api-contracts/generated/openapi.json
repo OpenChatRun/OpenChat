@@ -3935,6 +3935,33 @@
             "type": "string",
             "description": "The verify token to paste with it. It only proves the webhook address to Meta."
           },
+          "instagram": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The account's username, as Meta gave it when it was last checked."
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "accountId",
+              "username",
+              "enabled"
+            ],
+            "description": "The Instagram professional account linked to the Page, once Instagram has been turned on (ADR-0028, from API minor 11). Null until then. Its webhook uses the same `webhookUrl` and `verifyToken`, pasted into the Meta app's Instagram webhook settings."
+          },
           "createdAt": {
             "type": "string"
           },
@@ -3949,6 +3976,7 @@
           "enabled",
           "webhookUrl",
           "verifyToken",
+          "instagram",
           "createdAt",
           "updatedAt"
         ],
@@ -11882,7 +11910,7 @@
         ],
         "operationId": "saveMessenger",
         "summary": "Connect a website's Facebook Page for Messenger, or change it",
-        "description": "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes.",
+        "description": "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes. `instagram: true` (from API minor 11) asks Meta for the Instagram account linked to the Page and turns on its direct messages: 400 `instagram_not_linked` when the Page has none, 400 `instagram_permission_missing` when Meta will not let the token read its messages, and 409 `instagram_account_taken` when another website has it. It is refused with 400 `validation_failed` until the Page is connected. Messenger cannot be turned off while Instagram is on: 400 `instagram_needs_messenger`.",
         "parameters": [
           {
             "schema": {
@@ -11923,6 +11951,9 @@
                     "maxLength": 1024
                   },
                   "enabled": {
+                    "type": "boolean"
+                  },
+                  "instagram": {
                     "type": "boolean"
                   }
                 },
@@ -12073,7 +12104,7 @@
           "messenger"
         ],
         "operationId": "receiveMessengerWebhook",
-        "summary": "Messages and receipts from Meta for a Messenger connection",
+        "summary": "Messages and receipts from Meta for a Messenger connection, and for its Instagram account",
         "description": "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
         "security": [],
         "parameters": [
