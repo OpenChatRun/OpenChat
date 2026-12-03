@@ -98,8 +98,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 9: `messenger` as a conversation's `channel`, and `messenger` on a message (ADR-0027 step 2).
  * - 10: replies on Messenger: `messengerWindowEndsAt` on a conversation, `messenger.delivery`, `messenger.error` and
  *   `messenger.echo` on a message, and retryMessengerMessage (ADR-0027 step 3).
+ * - 11: `instagram` on a Messenger connection, to turn on Instagram direct messages (ADR-0028).
  */
-export const API_MINOR_VERSION = 10;
+export const API_MINOR_VERSION = 11;
 
 // ---------- Authentication ----------
 
@@ -1907,6 +1908,17 @@ export const MessengerConnectionSchema = z
     enabled: z.boolean(),
     webhookUrl: z.string().openapi({ description: "The callback URL to paste into the Meta app's Messenger webhook settings." }),
     verifyToken: z.string().openapi({ description: 'The verify token to paste with it. It only proves the webhook address to Meta.' }),
+    instagram: z
+      .object({
+        accountId: z.string(),
+        username: z.string().nullable().openapi({ description: "The account's username, as Meta gave it when it was last checked." }),
+        enabled: z.boolean(),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "The Instagram professional account linked to the Page, once Instagram has been turned on (ADR-0028, from API minor 11). Null until then. Its webhook uses the same `webhookUrl` and `verifyToken`, pasted into the Meta app's Instagram webhook settings.",
+      }),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
@@ -1929,10 +1941,13 @@ export const saveMessengerRoute = createRoute({
   operationId: 'saveMessenger',
   summary: "Connect a website's Facebook Page for Messenger, or change it",
   description:
-    "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes.",
+    "The token is checked with Meta, which must answer, before anything is kept: it must be a Page access token for that Page. To connect, accessToken and appSecret are required; afterwards they are given only to replace them. The Page is subscribed to the Meta app's webhook fields for messages, deliveries, reads and echoes. `instagram: true` (from API minor 11) asks Meta for the Instagram account linked to the Page and turns on its direct messages: 400 `instagram_not_linked` when the Page has none, 400 `instagram_permission_missing` when Meta will not let the token read its messages, and 409 `instagram_account_taken` when another website has it. It is refused with 400 `validation_failed` until the Page is connected. Messenger cannot be turned off while Instagram is on: 400 `instagram_needs_messenger`.",
   request: {
     params: websiteParams,
-    body: { required: true, ...json(z.strictObject({ pageId: GraphId, accessToken: MetaSecret.optional(), appSecret: MetaSecret.optional(), enabled: z.boolean().optional() })) },
+    body: {
+      required: true,
+      ...json(z.strictObject({ pageId: GraphId, accessToken: MetaSecret.optional(), appSecret: MetaSecret.optional(), enabled: z.boolean().optional(), instagram: z.boolean().optional() })),
+    },
   },
   responses: { 200: { description: 'Saved', ...json(MessengerConnectionSchema) }, default: problemResponse },
 });
@@ -1976,7 +1991,7 @@ export const receiveMessengerWebhookRoute = createRoute({
   path: '/api/v1/messenger/webhook/{connectionId}',
   tags: ['messenger'],
   operationId: 'receiveMessengerWebhook',
-  summary: 'Messages and receipts from Meta for a Messenger connection',
+  summary: 'Messages and receipts from Meta for a Messenger connection, and for its Instagram account',
   description: "The body is Meta's JSON, at most 1 MB, signed with the Meta app's secret in `X-Hub-Signature-256`. It is not described here, because it is read only after the signature over the raw bytes is checked.",
   security: [],
   request: { params: z.object({ connectionId: z.string() }), headers: z.object({ 'x-hub-signature-256': z.string().optional() }) },

@@ -95,6 +95,21 @@ Each new customer becomes a contact, named from their Messenger profile when Met
 
 A Page can be connected to one website at a time. **Receive messages from this Page** turns it off without forgetting the keys. **Disconnect** unsubscribes the Page from the app, if Meta allows it, and deletes the keys. Each change is in the audit log.
 
+### Connecting Instagram
+
+Direct messages to an Instagram account can reach the same website's inbox, through the Facebook Page the account is linked to ([ADR-0028](../architecture/decisions/0028-instagram-channel.md)). Connect Messenger first, as above: Instagram uses the Page's token and app.
+
+**Instagram messages do not reach the inbox yet.** This is step 1 of four: OpenChat checks the account and Meta's webhook reaches it, but the messages themselves arrive in a later step.
+
+1. The Instagram account must be a **professional** account (business or creator) linked to the Page. In the Instagram app, under **Settings and activity**, **Account type and tools**, **Messaging tools**, **Message controls**, turn on **Allow access to messages** (as of December 2026; Meta moves it from time to time). It is only in the phone app.
+2. In [Business settings](https://business.facebook.com/settings), give the system user the Instagram account as well as the Page, and **Generate new token** again with `instagram_basic` and `instagram_manage_messages` added to the Messenger permissions (Meta adds `business_management` with them). Get the Page access token from it as before, and paste it on the website's **Messenger & Instagram** tab, replacing the old one.
+3. Choose **Turn on Instagram**. OpenChat asks Meta for the account linked to the Page and checks that the token can read its messages. If Meta names no account, or refuses, it says which, and nothing changes.
+4. In the Meta app, under **Instagram**, **Webhooks** (in some dashboards, **Messenger**, **Instagram settings**), add the same callback URL and verify token as for Messenger, and subscribe to `messages`, `messaging_seen`, `message_reactions`, `messaging_postbacks` and `messaging_referral`.
+
+**App Review is needed before customers get through.** Unlike Messenger, Meta sends Instagram messages from people with no role on the app only once the app has Advanced Access to `instagram_manage_messages`, granted through App Review, which needs your business to be verified ([test of 2 December 2026](../architecture/decisions/0028-instagram-channel.md)). Until then, only messages from people with a role on the app, such as its admins and testers, arrive. In the Meta app, open **App Review**, **Permissions and features**, and request Advanced Access to `instagram_manage_messages` (Meta also asks for `business_management`).
+
+An Instagram account can be connected to one website at a time. **Turn off Instagram** stops its messages without forgetting the account. Messenger cannot be turned off while Instagram is on.
+
 ### Retention
 
 **Keep closed conversations** decides how long resolved and archived conversations stay: **Forever**, the default, or 30 days to two years after their last message. Once one is older, it is deleted with its messages and files, within the hour, and cannot be recovered from OpenChat. Contacts left with no conversations go too. Open and pending conversations are never deleted this way. Each run is in the audit log.
