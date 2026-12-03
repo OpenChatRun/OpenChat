@@ -714,5 +714,12 @@ export const ko: Messages = {
   instagramEphemeral: '한 번만 볼 수 있는 사진 또는 동영상을 보냈습니다. Instagram에서만 볼 수 있습니다.',
   instagramUnsent: 'Instagram에서 메시지 전송을 취소했습니다',
   instagramUnsupported: 'OpenChat에서 표시할 수 없는 것을 보냈습니다. Instagram에서 볼 수 있습니다.',
-  instagramRepliesUnavailable: 'Instagram 답장은 아직 OpenChat에서 보낼 수 없습니다. Instagram에서 답장하거나 내부 메모를 추가하세요.',
+  sentFromInstagram: 'Instagram에서 보냄',
+  instagramWindowOpen: '{time}까지 답장이 Instagram로 고객에게 전달됩니다.',
+  instagramWindowClosed: '고객의 마지막 메시지 후 24시간이 지나 고객이 다시 메시지를 보낼 때까지 Instagram에서 답장할 수 없습니다. 내부 메모는 추가할 수 있습니다.',
+  instagramEchoUnsupported: 'Instagram에서 파일 등을 보냈습니다({kind}). Instagram에서 확인할 수 있습니다.',
+  instagramErrorUnavailable: 'Instagram에 연결할 수 없었습니다',
+  instagramErrorUndeliverable: 'Instagram에서 고객에게 연락할 수 없습니다',
+  instagramErrorMeta: 'Instagram가 거부했습니다(오류 {code})',
+  instagramErrorNotConnected: '이 웹사이트에서 Instagram이 꺼져 있거나 Facebook 페이지 연결이 끊어졌습니다',
 };
