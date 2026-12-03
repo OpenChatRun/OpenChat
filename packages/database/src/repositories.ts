@@ -358,7 +358,7 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
     c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, ${CHANNEL} AS channel,
     CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
-    CASE WHEN c.channel_kind = 'messenger' THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
+    CASE WHEN c.channel_kind IN ('messenger', 'instagram') THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)

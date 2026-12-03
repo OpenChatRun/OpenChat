@@ -6,7 +6,8 @@
  * Instagram sends things Messenger does not: story mentions and replies, shared posts, view-once media, and unsent
  * messages. Each becomes a message saying what it was, with Meta's link where there is one, rather than being dropped.
  */
-import type { MessengerInbound } from './messenger-inbound';
+import type { MessengerInbound, MessengerPageEvent } from './messenger-inbound';
+import { MESSENGER_METADATA_PREFIX } from './messenger-outbound';
 
 /** As for Messenger. Instagram's own limit is 1,000 bytes. */
 const MAX_TEXT = 16_000;
@@ -108,6 +109,45 @@ export function readInstagramWebhook(accountId: string, body: unknown): Messenge
         const emoji = words(reaction.emoji, 32) || (reaction.reaction === 'love' ? '❤️' : '');
         if (mid && emoji) out.push({ psid: igsid, mid: `reaction:${mid}:${emoji}`, content: emoji, messenger: { unsupported: 'reaction' } });
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * The business's side (ADR-0028 step 3): replies sent from the Instagram app or Meta Business Suite, shown as sent from
+ * Instagram, and the customer's reads of OpenChat's replies. An echo of OpenChat's own reply carries its metadata, or
+ * is found by its message ID when stored. Instagram sends no deliveries, and a read names the message read, not a
+ * watermark: everything sent before the read's time counts as read.
+ */
+export function readInstagramPageEvents(accountId: string, body: unknown): MessengerPageEvent[] {
+  const out: MessengerPageEvent[] = [];
+  const root = obj(body);
+  if (root?.object !== 'instagram') return out;
+  for (const entry of list(root.entry)) {
+    if (obj(entry)?.id !== accountId) continue;
+    for (const raw of list(obj(entry)?.messaging)) {
+      const event = obj(raw);
+      if (!event) continue;
+      const sender = digits(obj(event.sender)?.id);
+      const recipient = digits(obj(event.recipient)?.id);
+      const message = obj(event.message);
+      if (message?.is_echo === true) {
+        const mid = id(message.mid);
+        if (sender !== accountId || !recipient || recipient === accountId || !mid || message.is_deleted === true) continue;
+        if (typeof message.metadata === 'string' && message.metadata.startsWith(MESSENGER_METADATA_PREFIX)) continue;
+        const attachments = list(message.attachments);
+        const text = words(message.text);
+        if (!text && attachments.length === 0) continue;
+        out.push({ kind: 'echo', psid: recipient, mid, content: text, ...(attachments.length > 0 ? { unsupported: id(obj(attachments[0])?.type, 64) ?? 'unknown' } : {}) });
+        continue;
+      }
+      const read = obj(event.read);
+      if (!read || !sender || sender === accountId || recipient !== accountId) continue;
+      const at = event.timestamp;
+      const mid = id(read.mid);
+      if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) continue;
+      out.push({ kind: 'status', psid: sender, status: 'read', watermark: at, mids: mid ? [mid] : [] });
     }
   }
   return out;

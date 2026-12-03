@@ -714,5 +714,12 @@ export const de: Messages = {
   instagramEphemeral: 'Hat ein einmal anzeigbares Foto oder Video gesendet. Es ist nur in Instagram zu sehen.',
   instagramUnsent: 'Hat eine Nachricht in Instagram zurückgezogen',
   instagramUnsupported: 'Hat etwas gesendet, das OpenChat nicht anzeigen kann. Sie können es in Instagram sehen.',
-  instagramRepliesUnavailable: 'Antworten auf Instagram können noch nicht aus OpenChat gesendet werden. Antworten Sie in Instagram oder fügen Sie eine interne Notiz hinzu.',
+  sentFromInstagram: 'Aus Instagram gesendet',
+  instagramWindowOpen: 'Antworten erreichen die Person auf Instagram bis {time}.',
+  instagramWindowClosed: 'Seit der letzten Nachricht sind über 24 Stunden vergangen, daher erlaubt Instagram keine Antwort, bis die Person wieder schreibt. Sie können eine interne Notiz hinzufügen.',
+  instagramEchoUnsupported: 'Eine Datei oder anderer Inhalt wurde aus Instagram gesendet ({kind}). Es ist in Instagram zu sehen.',
+  instagramErrorUnavailable: 'Instagram war nicht erreichbar',
+  instagramErrorUndeliverable: 'die Person ist auf Instagram nicht erreichbar',
+  instagramErrorMeta: 'Instagram hat sie abgelehnt (Fehler {code})',
+  instagramErrorNotConnected: 'Instagram ist für diese Website ausgeschaltet oder ihre Facebook-Seite ist getrennt',
 };

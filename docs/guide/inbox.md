@@ -87,9 +87,9 @@ If an admin has [connected a Facebook Page](admin.md#connecting-messenger) to a 
 
 ### Instagram
 
-If an admin has [turned on Instagram](admin.md#connecting-instagram) for a website's Page, direct messages to its Instagram account appear in the inbox marked **Instagram**, under the customer's Instagram name, or their @username if they have none. Photos, videos and files arrive as on Messenger.
+If an admin has [turned on Instagram](admin.md#connecting-instagram) for a website's Page, direct messages to its Instagram account appear in the inbox marked **Instagram**, under the customer's Instagram name, or their @username if they have none. Photos, videos and files arrive as on Messenger. Replying, Try again and the assistant work as on [Messenger](#messenger), with the same 24 hours, with two differences: a long reply goes as several messages of 1,000 bytes at most, which is fewer characters in scripts such as Chinese or Japanese, and Instagram says when a reply was **Read** but not when it was delivered.
 
-- **You cannot reply from OpenChat yet**, and the assistant does not answer there. Reply in Instagram, or add an internal note. Replies come in a later version.
+- **Replies from the Instagram app** or Meta Business Suite are shown as **Sent from Instagram**.
 - **What only Instagram sends** shows as a line saying what it was: a reply to your story or a mention in theirs, with Meta's link to the story, a shared post with its link, a view-once photo or video, which you can see only in Instagram, and a message the customer unsent. OpenChat keeps the unsent message's text.
 - **GIFs and stickers** a customer sends never reach OpenChat: Meta does not pass them on.
 

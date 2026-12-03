@@ -647,15 +647,6 @@ describe('receiving Instagram direct messages (ADR-0028 step 2)', () => {
     expect((await thread(conversation.id))[0]).toMatchObject({ type: 'image', attachments: [{ contentType: 'image/png' }] });
   });
 
-  it('takes no reply and no assistant answer there yet, but takes a note', async () => {
-    const { id } = await connectInstagram();
-    await deliver(id, igInbound([igText('ig_1', 'Hello')]));
-    const conversationId = (await inbox())[0]!.id;
-    const send = (type: string) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), type, content: 'Hi' } });
-    expect(await code(await send('text'))).toBe('instagram_replies_unavailable');
-    expect((await send('internal_note')).status).toBe(201);
-  });
-
   it('drops what is for another account, from the account itself, or while Instagram is off', async () => {
     const { id } = await connectInstagram();
     await deliver(id, igInbound([igText('ig_1', 'Hello')], '17841400000000099'));
@@ -678,6 +669,119 @@ describe('receiving Instagram direct messages (ADR-0028 step 2)', () => {
     expect(exported.messenger).toEqual([]);
     expect(exported.instagram).toEqual([{ accountId: IG_ACCOUNT, igsid: IGSID, firstSeenAt: expect.any(String) }]);
     expect(exported.conversations).toMatchObject([{ channel: 'instagram' }]);
+  });
+});
+
+describe('replying on Instagram (ADR-0028 step 3)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  function fakeSend(options: { refuse?: number; subcode?: number } = {}) {
+    const sent: { path: string; body: Record<string, unknown> }[] = [];
+    let n = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${KEYS.accessToken}`);
+      sent.push({ path: url.pathname, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      if (options.refuse) return Response.json({ error: { code: options.refuse, error_subcode: options.subcode, message: 'Refused' } }, { status: 400 });
+      return Response.json({ recipient_id: IGSID, message_id: `ig_out${++n}` });
+    });
+    return sent;
+  }
+  async function customerWrote(): Promise<{ connectionId: string; conversationId: string }> {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_in1', 'Do you ship to Spain?')]));
+    return { connectionId: id, conversationId: (await inbox())[0]!.id };
+  }
+  const reply = (conversationId: string, body: object) =>
+    call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), ...body }, testEnv: catching });
+  const latest = async (conversationId: string) => (await thread(conversationId)).at(-1)!;
+  const sendJobs = () => queued.filter((j) => j.type === 'messenger.send');
+  const igEcho = (mid: string, words: string, extra: Record<string, unknown> = {}): Event => ({
+    sender: { id: IG_ACCOUNT },
+    recipient: { id: IGSID },
+    timestamp: Date.now(),
+    message: { mid, is_echo: true, text: words, ...extra },
+  });
+
+  it("sends a reply to the customer's Instagram-scoped ID with the Page's token, and marks it read when they read it", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const conversation = (await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}`, { token: tokens.lead })).json()) as { messengerWindowEndsAt: string };
+    expect(Date.parse(conversation.messengerWindowEndsAt)).toBeGreaterThan(Date.now() + 23 * 3600_000);
+    const created = (await (await reply(conversationId, { type: 'text', content: 'Yes, in 3 days.' })).json()) as Msg;
+    expect(created.messenger).toEqual({ delivery: 'sending' });
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect(sent).toEqual([
+      { path: `/v26.0/${KEYS.pageId}/messages`, body: { recipient: { id: IGSID }, messaging_type: 'RESPONSE', message: { text: 'Yes, in 3 days.', metadata: `openchat:${created.id}` } } },
+    ]);
+    vi.restoreAllMocks();
+    const mine = async () => (await thread(conversationId)).find((m) => m.id === created.id)!.messenger;
+    expect(await mine()).toEqual({ delivery: 'sent' });
+    // A read from before it was sent changes nothing; Instagram's read names a message and has no watermark.
+    await deliver(connectionId, igInbound([igFrom({ timestamp: 1000, read: { mid: 'ig_in1' } })]));
+    expect(await mine()).toEqual({ delivery: 'sent' });
+    await deliver(connectionId, igInbound([igFrom({ timestamp: Date.now() + 60_000, read: { mid: 'ig_out1' } })]));
+    expect(await mine()).toEqual({ delivery: 'read' });
+  });
+
+  it("shows a reply sent from the Instagram app as sent from Instagram, but not the echo of OpenChat's own", async () => {
+    const { connectionId, conversationId } = await customerWrote();
+    const created = (await (await reply(conversationId, { type: 'text', content: 'From OpenChat' })).json()) as Msg;
+    fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    vi.restoreAllMocks();
+    queued.length = 0;
+    await deliver(
+      connectionId,
+      igInbound([
+        igEcho('ig_out1', 'From OpenChat', { metadata: `openchat:${created.id}` }),
+        igEcho('ig_out1', 'From OpenChat'),
+        igEcho('ig_app1', 'Typed in Instagram'),
+        igEcho('ig_app2', '', { attachments: [{ type: 'image', payload: { url: 'https://scontent.cdninstagram.com/x.jpg' } }] }),
+        igEcho('ig_app1', '', { is_deleted: true }),
+      ]),
+    );
+    expect((await thread(conversationId)).map((m) => [m.content, m.sender.type, m.messenger])).toEqual([
+      ['Do you ship to Spain?', 'visitor', undefined],
+      ['From OpenChat', 'member', { delivery: 'sent' }],
+      ['Typed in Instagram', 'system', { echo: true }],
+      ['', 'system', { echo: true, unsupported: 'image' }],
+    ]);
+    expect(sendJobs()).toHaveLength(0);
+  });
+
+  it("sends a long reply in parts of at most 1,000 bytes, whatever the script", async () => {
+    const { conversationId } = await customerWrote();
+    const words = '你好世界 '.repeat(150).trim();
+    await reply(conversationId, { type: 'text', content: words });
+    const sent = fakeSend();
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    const texts = sent.map((s) => (s.body as { message: { text: string } }).message.text);
+    expect(texts.length).toBeGreaterThan(1);
+    for (const text of texts) expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(1000);
+    expect(texts.join(' ')).toBe(words);
+    // Never inside an emoji, which is two UTF-16 units.
+    expect(replyParts('😀'.repeat(300), [], 1000, (t) => new TextEncoder().encode(t).length).map((p) => (p.kind === 'text' ? p.body.length : 0))).toEqual([500, 100]);
+  });
+
+  it('refuses a reply after the window with its own code, fails on Meta saying so, and on Instagram being turned off', async () => {
+    const { conversationId } = await customerWrote();
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now() - 25 * 3600_000).run();
+    expect(await code(await reply(conversationId, { type: 'text', content: 'Late' }))).toBe('instagram_window_closed');
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?1`).bind(Date.now()).run();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    fakeSend({ refuse: 10, subcode: 2534022 });
+    await runMessengerSendJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'window_closed' } });
+    vi.restoreAllMocks();
+    await reply(conversationId, { type: 'text', content: 'Hello again' });
+    await env.DB.prepare(`UPDATE messenger_connections SET instagram_enabled = 0`).run();
+    await runMessengerSendJob(sendJobs()[1]!, withKey);
+    expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
+    const retry = await call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages/${(await latest(conversationId)).id}/messenger-retry`, { token: tokens.lead, testEnv: catching });
+    expect(retry.status).toBe(200);
   });
 });
 

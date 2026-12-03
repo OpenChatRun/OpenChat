@@ -99,7 +99,7 @@ A Page can be connected to one website at a time. **Receive messages from this P
 
 Direct messages to an Instagram account can reach the same website's inbox, through the Facebook Page the account is linked to ([ADR-0028](../architecture/decisions/0028-instagram-channel.md)). Connect Messenger first, as above: Instagram uses the Page's token and app.
 
-**Replies from OpenChat come later.** Customers' direct messages reach the inbox, but the team replies in Instagram until a later version ([ADR-0028](../architecture/decisions/0028-instagram-channel.md) step 3).
+Replies from OpenChat use the Page's token, so it needs no more permissions than receiving does.
 
 1. The Instagram account must be a **professional** account (business or creator) linked to the Page. In the Instagram app, under **Settings and activity**, **Account type and tools**, **Messaging tools**, **Message controls**, turn on **Allow access to messages** (as of December 2026; Meta moves it from time to time). It is only in the phone app.
 2. In [Business settings](https://business.facebook.com/settings), give the system user the Instagram account as well as the Page, and **Generate new token** again with `instagram_basic` and `instagram_manage_messages` added to the Messenger permissions (Meta adds `business_management` with them). Get the Page access token from it as before, and paste it on the website's **Messenger & Instagram** tab, replacing the old one.

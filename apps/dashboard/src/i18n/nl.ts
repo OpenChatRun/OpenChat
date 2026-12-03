@@ -714,5 +714,12 @@ export const nl: Messages = {
   instagramEphemeral: 'Heeft een foto of video gestuurd die één keer te bekijken is. Die is alleen in Instagram te zien.',
   instagramUnsent: 'Heeft een bericht in Instagram ingetrokken',
   instagramUnsupported: 'Heeft iets gestuurd dat OpenChat niet kan tonen. Je kunt het in Instagram zien.',
-  instagramRepliesUnavailable: 'Antwoorden op Instagram kunnen nog niet vanuit OpenChat worden verstuurd. Antwoord in Instagram of voeg een interne notitie toe.',
+  sentFromInstagram: 'Verstuurd vanuit Instagram',
+  instagramWindowOpen: 'Antwoorden bereiken de klant via Instagram tot {time}.',
+  instagramWindowClosed: 'Er zijn meer dan 24 uur verstreken sinds het laatste bericht van de klant, dus Instagram staat geen antwoord toe tot de klant opnieuw schrijft. Je kunt een interne notitie toevoegen.',
+  instagramEchoUnsupported: 'Er is een bestand of andere inhoud verstuurd vanuit Instagram ({kind}). Je kunt het in Instagram zien.',
+  instagramErrorUnavailable: 'Instagram was niet bereikbaar',
+  instagramErrorUndeliverable: 'de klant is niet bereikbaar via Instagram',
+  instagramErrorMeta: 'Instagram heeft het geweigerd (fout {code})',
+  instagramErrorNotConnected: 'Instagram staat uit voor deze website, of de Facebook-pagina is losgekoppeld',
 };

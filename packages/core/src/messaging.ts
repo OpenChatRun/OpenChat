@@ -10,14 +10,15 @@ import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
 import { requireCapability } from './workspaces';
 
-/** Until OpenChat sends replies on Instagram (ADR-0028 step 3), one would be stored and never reach the customer. */
-export const instagramRepliesUnavailable = () => new AppError(409, 'instagram_replies_unavailable', 'Replies on Instagram cannot be sent from OpenChat yet. Reply in Instagram, or add a note.');
 /** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
 export const whatsappWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + WHATSAPP_WINDOW_MS;
 /** Meta's 24-hour window for replies on Messenger (ADR-0027), from the customer's last message. */
 export const messengerWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + MESSENGER_WINDOW_MS;
 export const messengerWindowClosed = () =>
   new AppError(409, 'messenger_window_closed', 'More than 24 hours have passed since the customer last wrote on Messenger, so Meta allows no reply until they write again. Add an internal note instead');
+/** Instagram's window is Messenger's (ADR-0028), but the customer is told where they wrote. */
+export const instagramWindowClosed = () =>
+  new AppError(409, 'instagram_window_closed', 'More than 24 hours have passed since the customer last wrote on Instagram, so Meta allows no reply until they write again. Add an internal note instead');
 export const whatsappWindowClosed = () =>
   new AppError(409, 'whatsapp_window_closed', 'More than 24 hours have passed since the customer last wrote on WhatsApp, so Meta allows no reply until they write again. Add an internal note instead');
 
@@ -53,7 +54,7 @@ const toConversation = (row: ConversationRow) => ({
   rating: toRating(row),
   channel: row.channel,
   ...(row.channel === 'whatsapp' ? { whatsappWindowEndsAt: row.whatsappLastCustomerMessageAt === null ? null : toIso(row.whatsappLastCustomerMessageAt + WHATSAPP_WINDOW_MS) } : {}),
-  ...(row.channel === 'messenger' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
+  ...(row.channel === 'messenger' || row.channel === 'instagram' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
 });
 
 const invalidAttachments = () => new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
@@ -256,7 +257,7 @@ export async function sendMessage(
     // Meta refuses a reply after its window. The send job checks again, since time passes before it runs.
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
-    if (conversation.channel === 'instagram') throw instagramRepliesUnavailable();
+    if (conversation.channel === 'instagram' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw instagramWindowClosed();
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }

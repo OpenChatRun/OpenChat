@@ -34,7 +34,7 @@ import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from '
 import { type Fetcher } from './meta';
 import { messengerGraph, openMessengerSecret } from './messenger';
 import { MESSENGER_METADATA_PREFIX } from './messenger-outbound';
-import { readInstagramWebhook } from './instagram-inbound';
+import { readInstagramPageEvents, readInstagramWebhook } from './instagram-inbound';
 import type { MediaStore } from './whatsapp-inbound';
 
 /** As for a member's message. Messenger's own limit is 2,000 characters. */
@@ -261,8 +261,7 @@ export async function receiveMessengerWebhook(db: Database, connection: Messenge
     if (item.messenger?.media) result.media.push({ workspaceId: page.workspaceId, messageId: stored.messageId });
   }
   const w = page.workspaceId;
-  // Instagram's echoes and reads come with replies, in step 3.
-  for (const event of instagram ? [] : readMessengerPageEvents(connection.pageId, body)) {
+  for (const event of instagram ? readInstagramPageEvents(page.pageId, body) : readMessengerPageEvents(connection.pageId, body)) {
     if (event.kind === 'echo') {
       if (await isMessengerSent(db, w, event.mid)) continue;
       const stored = await receiveMessengerEcho(db, page, event.psid, event);
