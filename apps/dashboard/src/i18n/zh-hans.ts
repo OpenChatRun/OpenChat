@@ -714,5 +714,12 @@ export const zhHans: Messages = {
   instagramEphemeral: '发送了阅后即焚的照片或视频，只能在 Instagram 中查看。',
   instagramUnsent: '在 Instagram 中撤回了一条消息',
   instagramUnsupported: '发送了 OpenChat 无法显示的内容。你可以在 Instagram 中查看。',
-  instagramRepliesUnavailable: '暂时还不能从 OpenChat 回复 Instagram 消息。请在 Instagram 中回复，或添加内部备注。',
+  sentFromInstagram: '从 Instagram 发送',
+  instagramWindowOpen: '在 {time} 之前，回复会通过 Instagram 送达客户。',
+  instagramWindowClosed: '距客户上一条消息已超过 24 小时，在客户再次发消息之前，Instagram 不允许回复。你可以添加内部备注。',
+  instagramEchoUnsupported: '从 Instagram 发送了文件或其他内容（{kind}）。你可以在 Instagram 中查看。',
+  instagramErrorUnavailable: '无法连接 Instagram',
+  instagramErrorUndeliverable: '无法通过 Instagram 联系到客户',
+  instagramErrorMeta: 'Instagram 拒绝了它（错误 {code}）',
+  instagramErrorNotConnected: '此网站的 Instagram 已关闭，或其 Facebook 主页已断开连接',
 };

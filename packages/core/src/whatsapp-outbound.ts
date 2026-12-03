@@ -47,16 +47,33 @@ export interface WhatsAppSendDeps {
 export type ReplyPart = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
 type Part = ReplyPart;
 
-/** The text in pieces the channel takes, split at a line or a space where one is near the end, then the files. */
-export function replyParts(content: string, files: WhatsAppReplyFile[], limit = WHATSAPP_TEXT_CHARS): Part[] {
+/** The longest start of `text` whose size is within `limit`, never ending inside a surrogate pair. */
+function fitting(text: string, limit: number, size: (text: string) => number): number {
+  let low = 1;
+  let high = Math.min(text.length, limit);
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (size(text.slice(0, mid)) <= limit) low = mid;
+    else high = mid - 1;
+  }
+  const code = text.charCodeAt(low - 1);
+  return low > 1 && code >= 0xd800 && code <= 0xdbff ? low - 1 : low;
+}
+
+/**
+ * The text in pieces the channel takes, split at a line or a space where one is near the end, then the files. `size`
+ * measures a piece in the channel's unit: characters, or bytes for Instagram (ADR-0028).
+ */
+export function replyParts(content: string, files: WhatsAppReplyFile[], limit = WHATSAPP_TEXT_CHARS, size: (text: string) => number = (text) => text.length): Part[] {
   const parts: Part[] = [];
   let rest = content.trim();
   while (rest.length > 0) {
     let cut = rest.length;
-    if (rest.length > limit) {
-      const window = rest.slice(0, limit);
+    if (size(rest) > limit) {
+      const end = fitting(rest, limit, size);
+      const window = rest.slice(0, end);
       const at = Math.max(window.lastIndexOf('\n'), window.lastIndexOf(' '));
-      cut = at > limit / 2 ? at : limit;
+      cut = at > end / 2 ? at : end;
     }
     parts.push({ kind: 'text', body: rest.slice(0, cut) });
     rest = rest.slice(cut).trim();

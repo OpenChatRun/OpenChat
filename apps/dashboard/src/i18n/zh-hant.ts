@@ -714,5 +714,12 @@ export const zhHant: Messages = {
   instagramEphemeral: '傳送了只能觀看一次的相片或影片，只能在 Instagram 中查看。',
   instagramUnsent: '在 Instagram 中收回了一則訊息',
   instagramUnsupported: '傳送了 OpenChat 無法顯示的內容。你可以在 Instagram 中查看。',
-  instagramRepliesUnavailable: '暫時還不能從 OpenChat 回覆 Instagram 訊息。請在 Instagram 中回覆，或新增內部備註。',
+  sentFromInstagram: '從 Instagram 傳送',
+  instagramWindowOpen: '在 {time} 之前，回覆會透過 Instagram 送達客戶。',
+  instagramWindowClosed: '距客戶上一則訊息已超過 24 小時，在客戶再次傳訊之前，Instagram 不允許回覆。你可以新增內部備註。',
+  instagramEchoUnsupported: '從 Instagram 傳送了檔案或其他內容（{kind}）。你可以在 Instagram 中查看。',
+  instagramErrorUnavailable: '無法連線至 Instagram',
+  instagramErrorUndeliverable: '無法透過 Instagram 聯絡到客戶',
+  instagramErrorMeta: 'Instagram 拒絕了它（錯誤 {code}）',
+  instagramErrorNotConnected: '此網站的 Instagram 已關閉，或其 Facebook 粉絲專頁已中斷連線',
 };

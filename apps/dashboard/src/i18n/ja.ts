@@ -714,5 +714,12 @@ export const ja: Messages = {
   instagramEphemeral: '1回だけ表示できる写真または動画を送信しました。Instagram でのみ確認できます。',
   instagramUnsent: 'Instagram でメッセージの送信を取り消しました',
   instagramUnsupported: 'OpenChat で表示できないものを送信しました。Instagram で確認できます。',
-  instagramRepliesUnavailable: 'Instagram への返信はまだ OpenChat から送信できません。Instagram で返信するか、内部メモを追加してください。',
+  sentFromInstagram: 'Instagram から送信',
+  instagramWindowOpen: '{time}まで、返信はInstagramでお客様に届きます。',
+  instagramWindowClosed: 'お客様の最後のメッセージから24時間以上が経過したため、お客様が再度メッセージを送るまでInstagramでは返信できません。社内メモは追加できます。',
+  instagramEchoUnsupported: 'Instagram からファイルなどが送信されました（{kind}）。Instagram で確認できます。',
+  instagramErrorUnavailable: 'Instagramに接続できませんでした',
+  instagramErrorUndeliverable: 'お客様に Instagram で連絡できません',
+  instagramErrorMeta: 'Instagram に拒否されました（エラー {code}）',
+  instagramErrorNotConnected: 'このウェブサイトでは Instagram がオフになっているか、Facebook ページの接続が解除されています',
 };
