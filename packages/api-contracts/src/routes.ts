@@ -99,8 +99,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 10: replies on Messenger: `messengerWindowEndsAt` on a conversation, `messenger.delivery`, `messenger.error` and
  *   `messenger.echo` on a message, and retryMessengerMessage (ADR-0027 step 3).
  * - 11: `instagram` on a Messenger connection, to turn on Instagram direct messages (ADR-0028).
+ * - 12: `instagram` as a conversation's `channel`, `messenger` on its messages, and `instagram` in contact export
+ *   (ADR-0028 step 2).
  */
-export const API_MINOR_VERSION = 11;
+export const API_MINOR_VERSION = 12;
 
 // ---------- Authentication ----------
 
@@ -813,8 +815,11 @@ export const ConversationRatingSchema = z
   .openapi('ConversationRating');
 
 export const ConversationChannelSchema = z
-  .enum(['web', 'whatsapp', 'messenger'])
-  .openapi('ConversationChannel', { description: 'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), or `messenger`, Facebook Messenger (ADR-0027, from API minor 9).' });
+  .enum(['web', 'whatsapp', 'messenger', 'instagram'])
+  .openapi('ConversationChannel', {
+    description:
+      'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), or `instagram`, Instagram direct messages (ADR-0028, from API minor 12).',
+  });
 
 export const ConversationSchema = z
   .object({
@@ -929,7 +934,10 @@ export const MessageSchema = z
         echo: z.literal(true).optional().openapi({ description: "A reply the Page sent from outside OpenChat, such as Meta Business Suite, shown so that the team sees the whole conversation. A system message with no member as its author (from API minor 10)." }),
       })
       .optional()
-      .openapi({ description: 'For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Absent otherwise.' }),
+      .openapi({
+        description:
+          "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Also on Instagram conversations (ADR-0028, from API minor 12), where `unsupported` can also be `story_mention`, `story_reply`, `share`, `ephemeral` (view-once media), `unsent` (the customer unsent a message) or `unsupported` (Meta does not say what). Absent otherwise.",
+      }),
   })
   .openapi('Message');
 
@@ -1487,6 +1495,10 @@ export const ContactExportSchema = z
     messenger: z
       .array(z.object({ pageId: z.string(), psid: z.string(), firstSeenAt: z.string() }))
       .openapi({ description: "How Messenger knows them, per connected Facebook Page: Meta's page-scoped ID (ADR-0027)." }),
+    instagram: z
+      .array(z.object({ accountId: z.string(), igsid: z.string(), firstSeenAt: z.string() }))
+      .optional()
+      .openapi({ description: "How Instagram knows them, per connected Instagram account: Meta's Instagram-scoped ID (ADR-0028, from API minor 12)." }),
     conversations: z.array(
       z.object({
         id: z.string(),

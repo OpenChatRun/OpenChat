@@ -718,6 +718,16 @@ export const en = {
   instagramTurnOn: 'Turn on Instagram',
   instagramTurnOff: 'Turn off Instagram',
   instagramWebhookHelp: 'Then in your Meta app, under Instagram, Webhooks, add the same callback URL and verify token, and subscribe to messages, messaging_seen, message_reactions, messaging_postbacks and messaging_referral.',
+  onInstagram: 'On Instagram',
+  instagramMediaPending: 'Fetching the file from Instagram…',
+  instagramMediaFailed: 'A file was sent that OpenChat could not keep. You can see it in Instagram.',
+  instagramStoryReply: 'Replied to your story',
+  instagramStoryMention: 'Mentioned you in their story',
+  instagramShare: 'Shared a post',
+  instagramEphemeral: 'Sent a view-once photo or video. You can see it only in Instagram.',
+  instagramUnsent: 'Unsent a message in Instagram',
+  instagramUnsupported: 'Sent something OpenChat cannot show. You can see it in Instagram.',
+  instagramRepliesUnavailable: 'Replies on Instagram cannot be sent from OpenChat yet. Reply in Instagram, or add an internal note.',
 };
 
 export type Messages = Record<keyof typeof en, string>;
