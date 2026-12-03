@@ -72,6 +72,8 @@ OpenChat is built for Cloudflare only. It does not run on your own server or on 
 
 What it costs you: you depend on one provider, a D1 database holds at most 10 GB, and the free Workers plan is not enough. The limits we checked are in [Cloudflare validation](docs/architecture/cloudflare-validation.md).
 
+Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups program. OpenChat is not endorsed by Cloudflare.
+
 ## How it compares
 
 A summary, checked in November 2026. Prices and plans change, so check each product's own pages.
