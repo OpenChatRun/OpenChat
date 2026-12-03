@@ -21,8 +21,8 @@ Meta offers two ways for an app to read and answer Instagram direct messages:
 The owner chose the first way. What it requires, as read from Meta's documentation in December 2026:
 
 - **The account.** It must be an Instagram professional account (business or creator) linked to the Page. In the
-  Instagram app, *Allow access to messages* must be on (in December 2026 under *Settings and activity → Account
-  type and tools → Messaging tools → Message controls*). A creator account must make one Conversations API request before webhooks arrive.
+  Instagram app, *Settings → Messages and story replies → Message controls → Connected tools → Allow access to
+  messages* must be on. A creator account must make one Conversations API request before webhooks arrive.
 - **The token.** The Page access token also needs `instagram_basic` and `instagram_manage_messages`, on top of what
   Messenger asks for. `business_management` is a dependency of both. In a business portfolio, the system user must be
   given the Instagram account as well as the Page.
@@ -46,30 +46,6 @@ The owner chose the first way. What it requires, as read from Meta's documentati
   the app, and that the app must be published. ADR-0027's step 1 found that a published app with no App Review heard
   Messenger customers with no role. Whether that holds for Instagram decides how hard setup is, so step 1 tests it
   first, as ADR-0027 did.
-
-**Step 1 finding, 2 December 2026.** Tested on real Cloudflare with OpenChat's own Page, its linked Instagram business
-account (@openchat.run) and the same published Meta app as Messenger's test, with no App Review and an unverified
-business portfolio. Turning Instagram on worked: Meta named the account, and the Conversations API call succeeded, so
-"Allow access to messages" was on. A direct message from an Instagram account linked to the app's admin reached the
-webhook. Three from an account with no role on the app did not, neither while in the account's message requests nor
-after the request was accepted. So, unlike Messenger, Instagram customers reach a business's own app only after Meta
-grants Advanced Access to `instagram_manage_messages` through App Review, which needs business verification. Until
-then only people with a role on the app get through, which is enough to build and test the next steps.
-
-**Step 2 note, 2 December 2026.** Two details differ from the Decision. `messenger_identities` gains a `channel`
-column (migration 0043, expand only), so that export and the profile job tell an Instagram customer from a Messenger
-one without depending on the connection, which can be removed. A message the customer unsends keeps its own Meta ID, so
-the line saying so is keyed `unsent:<mid>`, or it would be taken for a repeat. Tested the same day on real Cloudflare
-with an account that has a role on the app: a text, a photo, a reaction and an unsent message arrived, and the contact
-was named from Meta's profile. The test found that Instagram's CDN redirects a request with no User-Agent, which is
-what a Worker sends, to an "unsupported browser" page, so file downloads now send one.
-
-**Step 3 note, 2 December 2026.** Replies go with the Page's token to `POST /{page-id}/messages`, as on Messenger.
-Instagram's read names one message and has no watermark, so everything sent before the read's time counts as read, and
-a window refused by Meta comes as code 10, subcode 2534022. Past the window, a reply is refused with its own code,
-`instagram_window_closed`. Tested the same day on real Cloudflare: a short reply and a 1,053-byte reply in Chinese,
-which went as two parts, reached the customer and were marked Read when they opened the chat. A reply typed in the
-Instagram app showed as sent from Instagram, and the echoes of OpenChat's own replies were not shown again.
 
 ## Decision
 

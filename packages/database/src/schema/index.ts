@@ -307,6 +307,10 @@ export const messengerConnections = sqliteTable(
     /** The DATA_ENCRYPTION_KEY version all three were sealed with. They are always sealed together. */
     keyVersion: integer('key_version').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** The Instagram professional account linked to the Page, once Instagram is turned on (ADR-0028). Kept when it is turned off. */
+    instagramAccountId: text('instagram_account_id').unique(),
+    instagramUsername: text('instagram_username'),
+    instagramEnabled: integer('instagram_enabled', { mode: 'boolean' }).notNull().default(false),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },

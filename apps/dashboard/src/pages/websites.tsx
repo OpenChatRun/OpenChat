@@ -332,6 +332,7 @@ function MessengerForm({ website, workspaceId, connection, onChange }: { website
           <p className={quiet}>{t('messengerWebhookHelp')}</p>
           <CopyField label={t('whatsappCallbackUrl')} value={connection.webhookUrl} />
           <CopyField label={t('whatsappVerifyToken')} value={connection.verifyToken} />
+          <InstagramSettings website={website} workspaceId={workspaceId} connection={connection} onChange={onChange} />
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button type="button" className="button-quiet" disabled={remove.isPending} onClick={() => window.confirm(t('messengerDisconnectConfirm')) && remove.mutate()}>
               {t('whatsappDisconnect')}
@@ -340,6 +341,42 @@ function MessengerForm({ website, workspaceId, connection, onChange }: { website
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Instagram direct messages through the account linked to the Page (ADR-0028). Turning it on asks Meta for the account,
+ * with the Page's saved token; the webhook is the Page's own.
+ */
+function InstagramSettings({ website, workspaceId, connection, onChange }: { website: Website; workspaceId: string; connection: MessengerConnection; onChange: (next: MessengerConnection) => void }) {
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => api.saveMessenger(workspaceId, website.id, { pageId: connection.pageId, instagram: on }),
+    onSuccess: onChange,
+  });
+  const instagram = connection.instagram;
+  const account = instagram ? (instagram.username ? `@${instagram.username}` : instagram.accountId) : '';
+  return (
+    <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <h4 className="font-medium">{t('instagramTitle')}</h4>
+      <p className={quiet}>{t('instagramHelp')}</p>
+      {instagram && (
+        <p className="text-sm font-medium" role="status">
+          {t(instagram.enabled ? 'instagramOn' : 'instagramOff', { account })}
+        </p>
+      )}
+      {instagram?.enabled && <p className={quiet}>{t('instagramWebhookHelp')}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={instagram?.enabled ? 'button-quiet' : 'button'} disabled={toggle.isPending} onClick={() => toggle.mutate(!instagram?.enabled)}>
+          {t(instagram?.enabled ? 'instagramTurnOff' : 'instagramTurnOn')}
+        </button>
+        {toggle.isPending && (
+          <p className={quiet} role="status">
+            {t('whatsappChecking')}
+          </p>
+        )}
+        <Failure error={toggle.error} />
+      </div>
     </div>
   );
 }

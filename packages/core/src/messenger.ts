@@ -79,6 +79,44 @@ async function checkWithMeta(fetcher: Fetcher, input: { accessToken: string; pag
   return { pageName: typeof me.name === 'string' && me.name.length > 0 ? me.name.slice(0, 200) : null };
 }
 
+// ---------- Instagram (ADR-0028) ----------
+
+const instagramPermissionMissing = () =>
+  new AppError(
+    400,
+    'instagram_permission_missing',
+    'Meta did not let this token read Instagram messages. Give it instagram_basic and instagram_manage_messages, give the system user the Instagram account, and turn on "Allow access to messages" in the Instagram app',
+  );
+
+/** Meta's refusals of the Instagram calls. A bad token is still the token's fault; anything else the admin fixes in Meta. */
+async function instagramGraphFailure(response: Response): Promise<AppError> {
+  if (response.status >= 500) return messengerGraphFailure(response);
+  const code = await graphErrorCode(response.clone());
+  if (response.status === 401 || code === 190 || code === 102) return messengerGraphFailure(response);
+  createLogger().warn('instagram_graph_refused', { status: response.status, ...(code !== undefined ? { errorCode: String(code) } : {}) });
+  return instagramPermissionMissing();
+}
+
+const instagramGraph = (fetcher: Fetcher, accessToken: string, path: string): Promise<unknown> =>
+  callGraph(fetcher, accessToken, path, {}, instagramGraphFailure, () => new AppError(503, 'messenger_unavailable', 'Meta could not be reached just now. Try again'), 'messenger');
+
+/**
+ * The Instagram professional account linked to the Page, proved able to read direct messages: the Conversations API is
+ * asked for one conversation, which needs instagram_manage_messages and "Allow access to messages". Meta also asks a
+ * creator account to make that request once before it sends webhooks.
+ */
+async function linkedInstagram(fetcher: Fetcher, accessToken: string, pageId: string): Promise<{ accountId: string; username: string | null }> {
+  const page = (await instagramGraph(fetcher, accessToken, `${pageId}?fields=instagram_business_account%7Bid,username%7D`)) as { instagram_business_account?: { id?: unknown; username?: unknown } };
+  const account = page.instagram_business_account;
+  const accountId = typeof account?.id === 'string' && GRAPH_ID.test(account.id) ? account.id : null;
+  if (!accountId) {
+    throw new AppError(400, 'instagram_not_linked', 'Meta named no Instagram professional account linked to this Page. Link one in the Page settings, and check that the token has instagram_basic');
+  }
+  await instagramGraph(fetcher, accessToken, `${pageId}/conversations?platform=instagram&limit=1`);
+  const username = typeof account?.username === 'string' && account.username.length > 0 ? account.username.slice(0, 100) : null;
+  return { accountId, username };
+}
+
 // ---------- What the admin sees ----------
 
 export const messengerWebhookUrl = (publicBaseUrl: string, connectionId: string) => `${publicBaseUrl.replace(/\/+$/, '')}/api/v1/messenger/webhook/${connectionId}`;
@@ -92,6 +130,7 @@ async function toView(keys: DataKeys, row: MessengerConnectionWithSecrets, publi
     webhookUrl: messengerWebhookUrl(publicBaseUrl, row.id),
     // Shown again so the admin can paste it into Meta at any time. It only proves the webhook address to Meta.
     verifyToken: await openMessengerSecret(keys, row, 'verifyToken'),
+    instagram: row.instagram,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
@@ -116,9 +155,13 @@ export interface MessengerInput {
   accessToken?: string | undefined;
   appSecret?: string | undefined;
   enabled?: boolean | undefined;
+  /** Instagram direct messages through the account linked to the Page (ADR-0028). */
+  instagram?: boolean | undefined;
 }
 
 const pageTaken = () => new AppError(409, 'messenger_page_taken', 'This Page is already connected to a website');
+const instagramTaken = () => new AppError(409, 'instagram_account_taken', 'This Instagram account is already connected to a website');
+const instagramNeedsMessenger = () => new AppError(400, 'instagram_needs_messenger', 'Instagram uses the Page connection, so turn Instagram off before turning Messenger off');
 
 /** Connects the website's Page, or changes it. Meta is asked again whenever the Page or its token change. */
 export async function saveMessenger(deps: MessengerDeps, ctx: AdminContext, workspaceId: string, websiteId: string, input: MessengerInput) {
@@ -128,6 +171,8 @@ export async function saveMessenger(deps: MessengerDeps, ctx: AdminContext, work
   const existing = await repo.get(workspaceId, websiteId);
 
   if (!existing) {
+    // Instagram is turned on once the Page is connected, so that a refusal from Meta does not lose the Page.
+    if (input.instagram) throw new AppError(400, 'validation_failed', 'Connect the Page first, then turn on Instagram');
     if (!input.accessToken || !input.appSecret) throw new AppError(400, 'messenger_keys_required', 'A Page access token and the app secret are needed to connect');
     const id = newId('messengerConnection');
     const display = await checkWithMeta(deps.fetcher, { accessToken: input.accessToken, pageId: input.pageId });
@@ -149,14 +194,27 @@ export async function saveMessenger(deps: MessengerDeps, ctx: AdminContext, work
   const display = recheck ? await checkWithMeta(deps.fetcher, { accessToken: next.accessToken, pageId: input.pageId }) : {};
   // Sealed again with the active key when anything secret changed, or the row predates the active key.
   const reseal = next.accessToken !== current.accessToken || next.appSecret !== current.appSecret || existing.sealed.keyVersion !== keys.active.version;
+
+  // Instagram stays on unless turned off, and is asked about again whenever it is turned on or the Page or token change.
+  const instagramOn = input.instagram ?? existing.instagram?.enabled ?? false;
+  if (instagramOn && (input.enabled ?? existing.enabled) === false) throw instagramNeedsMessenger();
+  const askInstagram = instagramOn && (recheck || existing.instagram?.enabled !== true);
+  const instagram = askInstagram
+    ? ({ ...(await linkedInstagram(deps.fetcher, next.accessToken, input.pageId)), enabled: true } as const)
+    : input.instagram === false && existing.instagram?.enabled
+      ? ({ enabled: false } as const)
+      : undefined;
+
   const row = await repo.update(workspaceId, websiteId, {
     pageId: input.pageId,
     enabled: input.enabled,
     ...display,
+    instagram,
     sealed: reseal ? await sealAll(keys, workspaceId, existing.id, next) : undefined,
   });
   if (row === 'not_found') throw notFound();
   if (row === 'page_taken') throw pageTaken();
+  if (row === 'instagram_taken') throw instagramTaken();
   return toView(keys, row, deps.publicBaseUrl);
 }
 
@@ -180,6 +238,30 @@ export async function deleteMessenger(deps: MessengerDeps, ctx: AdminContext, wo
 }
 
 // ---------- Meta's webhook ----------
+
+/**
+ * What an Instagram webhook body for this connection carries, counted by kind for the log (ADR-0028 step 1: nothing is
+ * stored yet). Null when it is not for this connection's Instagram account, or Instagram is off.
+ */
+export function countInstagramWebhook(connection: Pick<MessengerConnectionWithSecrets, 'instagram'>, body: unknown): Record<string, number> | null {
+  const root = typeof body === 'object' && body !== null ? (body as { object?: unknown; entry?: unknown }) : null;
+  const account = connection.instagram;
+  if (root?.object !== 'instagram' || !account?.enabled) return null;
+  const counts: Record<string, number> = {};
+  let matched = false;
+  for (const entry of Array.isArray(root.entry) ? root.entry : []) {
+    const e = typeof entry === 'object' && entry !== null ? (entry as { id?: unknown; messaging?: unknown }) : null;
+    if (e?.id !== account.accountId) continue;
+    matched = true;
+    for (const raw of Array.isArray(e.messaging) ? e.messaging.slice(0, 1000) : []) {
+      const event = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+      const message = typeof event.message === 'object' && event.message !== null ? (event.message as Record<string, unknown>) : null;
+      const kind = message ? (message.is_echo === true ? 'echo' : 'message') : (['read', 'reaction', 'postback', 'referral'].find((k) => k in event) ?? 'other');
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    }
+  }
+  return matched ? counts : null;
+}
 
 /** Meta's subscription check: `hub.mode=subscribe` with the verify token the admin pasted. */
 export async function acceptsMessengerChallenge(keys: DataKeys, connection: MessengerConnectionWithSecrets, mode: string | undefined, token: string | undefined): Promise<boolean> {

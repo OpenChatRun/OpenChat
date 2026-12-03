@@ -1,6 +1,6 @@
 /** What the Messenger routes and jobs need from the environment (ADR-0027). Kept out of routes/, which may not reach the database. */
 import type { DataKeys } from '@openchat/auth';
-import { fetchMessengerMedia, fetchMessengerProfile, giveUpMessengerSend, receiveMessengerWebhook, sendMessengerReply, type MessengerDeps } from '@openchat/core';
+import { countInstagramWebhook, fetchMessengerMedia, fetchMessengerProfile, giveUpMessengerSend, receiveMessengerWebhook, sendMessengerReply, type MessengerDeps } from '@openchat/core';
 import { failMessengerMedia, findMessengerConnection, getInstallation, openDatabase, pendingMessengerMedia, type MessengerConnectionWithSecrets } from '@openchat/database';
 import { AppError, createLogger, newId, type JobEnvelope } from '@openchat/shared';
 import type { Context } from 'hono';
@@ -47,6 +47,17 @@ const job = <P>(type: string, key: string, workspaceId: string, payload: P): Job
  * again; what was stored is then found, not repeated.
  */
 export async function storeMessengerWebhook(c: Context<AppEnv>, connection: MessengerConnectionWithSecrets, body: unknown): Promise<void> {
+  // Instagram's direct messages (ADR-0028) come to the same address. Step 1 only counts them; anything not for this
+  // connection's account, or while Instagram is off, is acknowledged and dropped.
+  if ((body as { object?: unknown } | null)?.object === 'instagram') {
+    const counts = countInstagramWebhook(connection, body);
+    if (!counts) {
+      c.get('log').info('instagram_webhook_ignored', { workspaceId: connection.workspaceId });
+      return;
+    }
+    for (const [kind, count] of Object.entries(counts)) c.get('log').info(`instagram_webhook_${kind}`, { workspaceId: connection.workspaceId, count });
+    return;
+  }
   const received = await receiveMessengerWebhook(openDatabase(c.env.DB), connection, body);
   for (const [workspaceId, ids] of received.written) dispatchSoon(c, workspaceId, ids);
   await announceUpdated(c.env, received.updated);
