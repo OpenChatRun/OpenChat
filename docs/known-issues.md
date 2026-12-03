@@ -49,7 +49,8 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Instagram
 
-- **Only step 1 of [ADR-0028](architecture/decisions/0028-instagram-channel.md) is built:** an installation admin can turn on Instagram for the account linked to a website's Facebook Page, and Meta's webhook reaches OpenChat, which only counts what arrives. Instagram messages do not reach the inbox yet.
+- **Steps 1 and 2 of [ADR-0028](architecture/decisions/0028-instagram-channel.md) are built:** an installation admin can turn on Instagram for the account linked to a website's Facebook Page, and customers' direct messages, files, story replies and mentions, shares and reactions reach the inbox. Members cannot reply from OpenChat yet (409 `instagram_replies_unavailable`, notes only), and the assistant does not answer there, until step 3. The apps show Instagram conversations without Instagram's mark until step 4.
+- **An unsent message stays in OpenChat.** When a customer unsends a direct message, a line says so, but the original text is kept, since OpenChat cannot delete a single message yet.
 - **Customers get through only after Meta's App Review.** On 2 December 2026, with a published app and no review, a direct message from an account linked to the app's admin reached OpenChat, and three from an account with no role did not, even after its message request was accepted. Each business's Meta app needs Advanced Access to `instagram_manage_messages`, which needs App Review and business verification. A single Orango Labs app on Cloud, reviewed once, would spare businesses this; it is a separate decision.
 - **A business needs a Facebook Page** linked to its Instagram professional account. Connecting with Instagram Login, which needs no Page, is a later decision.
 - **Comments on posts are not in the inbox**, only direct messages.

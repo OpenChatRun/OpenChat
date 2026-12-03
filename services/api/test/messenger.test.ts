@@ -252,43 +252,6 @@ describe('turning on Instagram (ADR-0028)', () => {
     fakeMeta();
     expect(await code(await call('PUT', other, { token: tokens.boss, body: { pageId: '1035550002', instagram: true } }))).toBe('instagram_account_taken');
   });
-
-  it("counts Instagram events for the connection's account in the log, with no IDs or text, and stores nothing", async () => {
-    const { id } = await connect();
-    fakeMeta();
-    await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } });
-    vi.restoreAllMocks();
-    const lines: string[] = [];
-    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
-    const body = JSON.stringify({
-      object: 'instagram',
-      entry: [
-        {
-          id: IG_ACCOUNT,
-          time: 1764500000000,
-          messaging: [
-            { sender: { id: '9000001' }, recipient: { id: IG_ACCOUNT }, message: { mid: 'ig_secret', text: 'my private words' } },
-            { sender: { id: IG_ACCOUNT }, recipient: { id: '9000001' }, message: { mid: 'ig_2', text: 'hello', is_echo: true } },
-            { sender: { id: '9000001' }, recipient: { id: IG_ACCOUNT }, read: { mid: 'ig_2' } },
-          ],
-        },
-      ],
-    });
-    const signed = async (raw: string) => call('POST', `/api/v1/messenger/webhook/${id}`, { raw, headers: { 'x-hub-signature-256': await signature(KEYS.appSecret, raw) } });
-    expect((await signed(body)).status).toBe(200);
-    const all = lines.join('\n');
-    expect(all).toContain('instagram_webhook_message');
-    expect(all).toContain('instagram_webhook_echo');
-    expect(all).toContain('instagram_webhook_read');
-    expect(all).not.toContain('my private words');
-    expect(all).not.toContain('9000001');
-    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first('n')).toBe(0);
-
-    // Another account's entries, or anything while Instagram is off, are acknowledged and dropped.
-    lines.length = 0;
-    expect((await signed(body.replaceAll(IG_ACCOUNT, '17841400000000099'))).status).toBe(200);
-    expect(lines.join('\n')).toContain('instagram_webhook_ignored');
-  });
 });
 
 describe("Meta's Messenger webhook", () => {
@@ -585,6 +548,136 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     await env.DB.prepare(`DELETE FROM contacts`).run();
     expect(await count('messenger_identities')).toBe(0);
     expect(await count('conversations')).toBe(0);
+  });
+});
+
+const IGSID = '6100000000000001';
+const igInbound = (events: Event[], account = IG_ACCOUNT) => JSON.stringify({ object: 'instagram', entry: [{ id: account, time: 1764500000000, messaging: events }] });
+const igFrom = (event: Event, igsid = IGSID): Event => ({ sender: { id: igsid }, recipient: { id: IG_ACCOUNT }, timestamp: 1764500000000, ...event });
+const igText = (mid: string, words: string) => igFrom({ message: { mid, text: words } });
+
+/** A connection with Instagram on. */
+async function connectInstagram(): Promise<Connection> {
+  const connection = await connect();
+  fakeMeta();
+  expect((await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: true } })).status).toBe(200);
+  vi.restoreAllMocks();
+  return connection;
+}
+
+describe('receiving Instagram direct messages (ADR-0028 step 2)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+
+  it('puts a direct message in the inbox as an Instagram conversation, once however often Meta sends it', async () => {
+    const { id } = await connectInstagram();
+    const body = igInbound([igText('ig_1', 'Is this in stock?')]);
+    await deliver(id, body);
+    await deliver(id, body);
+    const [conversation, ...others] = await inbox();
+    expect(others).toEqual([]);
+    expect(conversation).toMatchObject({ channel: 'instagram', status: 'open' });
+    expect((await thread(conversation!.id)).map((m) => m.content)).toEqual(['Is this in stock?']);
+    expect(await env.DB.prepare(`SELECT channel, channel_kind AS kind FROM conversations`).first()).toEqual({ channel: 'web', kind: 'instagram' });
+    expect(await env.DB.prepare(`SELECT page_id AS pageId, psid, channel FROM messenger_identities`).first()).toEqual({ pageId: IG_ACCOUNT, psid: IGSID, channel: 'instagram' });
+    expect(queued.map((job) => job.type)).toEqual(['messenger.profile']);
+  });
+
+  it('keeps Instagram and Messenger conversations apart, even for the same Page', async () => {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_1', 'From Instagram')]));
+    await deliver(id, inbound([text('m_1', 'From Messenger')]));
+    const rows = await inbox();
+    expect(rows.map((r) => r.channel).sort()).toEqual(['instagram', 'messenger']);
+    expect(await count('contacts')).toBe(2);
+  });
+
+  it('names the contact from Instagram: their name, or else @username', async () => {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_1', 'Hello'), igFrom({ message: { mid: 'ig_2', text: 'Hi' } }, '6100000000000002')]));
+    const seen: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      seen.push(`${url.pathname}${url.search}`);
+      if (url.pathname.endsWith(IGSID)) return Response.json({ name: 'Ana Silva', username: 'ana.s' });
+      return Response.json({ name: '', username: 'shopper_2' });
+    });
+    for (const job of queued.filter((j) => j.type === 'messenger.profile')) await runMessengerProfileJob(job, withKey);
+    expect(seen.sort()).toEqual([`/v26.0/${IGSID}?fields=name,username`, '/v26.0/6100000000000002?fields=name,username'].sort());
+    const names = (await env.DB.prepare(`SELECT name FROM contacts ORDER BY name`).all<{ name: string }>()).results.map((r) => r.name);
+    expect(names).toEqual(['@shopper_2', 'Ana Silva']);
+  });
+
+  it("fetches a photo from Instagram's CDN, and says what a story, a share, view-once media or an unsent message was", async () => {
+    const { id } = await connectInstagram();
+    const photo = 'https://scontent-lhr8-1.cdninstagram.com/v/t51/photo.jpg?sig=1';
+    const story = 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1&signature=x';
+    await deliver(
+      id,
+      igInbound([
+        igFrom({ message: { mid: 'ig_img', attachments: [{ type: 'image', payload: { url: photo } }] } }),
+        igFrom({ message: { mid: 'ig_story', text: 'Love this!', reply_to: { story: { url: story, id: '1799' } } } }),
+        igFrom({ message: { mid: 'ig_mention', attachments: [{ type: 'story_mention', payload: { url: story } }] } }),
+        igFrom({ message: { mid: 'ig_share', attachments: [{ type: 'share', payload: { url: 'https://www.instagram.com/p/abc/' } }] } }),
+        igFrom({ message: { mid: 'ig_once', attachments: [{ type: 'ephemeral', payload: {} }] } }),
+        igFrom({ message: { mid: 'ig_story', is_deleted: true } }),
+        igFrom({ message: { mid: 'ig_odd', is_unsupported: true } }),
+        igFrom({ reaction: { mid: 'ig_story', action: 'react', reaction: 'love', emoji: '❤️' } }),
+      ]),
+    );
+    const conversation = (await inbox())[0]!;
+    const messages = await thread(conversation.id);
+    expect(messages.map((m) => [m.content, m.messenger])).toEqual([
+      ['', { media: 'pending' }],
+      [`Love this!\n${story}`, { unsupported: 'story_reply' }],
+      [story, { unsupported: 'story_mention' }],
+      ['https://www.instagram.com/p/abc/', { unsupported: 'share' }],
+      ['', { unsupported: 'ephemeral' }],
+      ['', { unsupported: 'unsent' }],
+      ['', { unsupported: 'unsupported' }],
+      ['❤️', { unsupported: 'reaction' }],
+    ]);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    // Instagram's CDN sends a request with no User-Agent to an "unsupported browser" page.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      new Headers(init?.headers).get('user-agent') ? new Response(png, { headers: { 'content-type': 'image/png' } }) : new Response('<html>', { headers: { 'content-type': 'text/html' } }),
+    );
+    await runMessengerMediaJob(queued.find((j) => j.type === 'messenger.media')!, withKey);
+    expect((await thread(conversation.id))[0]).toMatchObject({ type: 'image', attachments: [{ contentType: 'image/png' }] });
+  });
+
+  it('takes no reply and no assistant answer there yet, but takes a note', async () => {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_1', 'Hello')]));
+    const conversationId = (await inbox())[0]!.id;
+    const send = (type: string) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), type, content: 'Hi' } });
+    expect(await code(await send('text'))).toBe('instagram_replies_unavailable');
+    expect((await send('internal_note')).status).toBe(201);
+  });
+
+  it('drops what is for another account, from the account itself, or while Instagram is off', async () => {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_1', 'Hello')], '17841400000000099'));
+    await deliver(id, igInbound([{ sender: { id: IG_ACCOUNT }, recipient: { id: IG_ACCOUNT }, message: { mid: 'ig_2', text: 'x' } }]));
+    await deliver(id, igInbound([igFrom({ message: { mid: 'ig_3', text: 'Mine', is_echo: true } }, IG_ACCOUNT)]));
+    fakeMeta();
+    await call('PUT', PATH, { token: tokens.boss, body: { pageId: KEYS.pageId, instagram: false } });
+    vi.restoreAllMocks();
+    await deliver(id, igInbound([igText('ig_4', 'Hello')]));
+    expect(await count('messages')).toBe(0);
+    expect(await count('contacts')).toBe(0);
+  });
+
+  it('is in the contact export under instagram, not messenger', async () => {
+    const { id } = await connectInstagram();
+    await deliver(id, igInbound([igText('ig_1', 'Hello')]));
+    const contactId = (await inbox())[0]!.contactId;
+    await env.DB.prepare(`INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at) VALUES ('mem_boss', 'work_1', 'user_boss', 'owner', 'active', 1, 1)`).run();
+    const exported = (await (await call('GET', `/api/v1/workspaces/work_1/contacts/${contactId}/export`, { token: tokens.boss })).json()) as { messenger: unknown; instagram: unknown; conversations: { channel: string }[] };
+    expect(exported.messenger).toEqual([]);
+    expect(exported.instagram).toEqual([{ accountId: IG_ACCOUNT, igsid: IGSID, firstSeenAt: expect.any(String) }]);
+    expect(exported.conversations).toMatchObject([{ channel: 'instagram' }]);
   });
 });
 

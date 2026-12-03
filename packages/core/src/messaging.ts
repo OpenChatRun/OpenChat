@@ -10,6 +10,8 @@ import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
 import { requireCapability } from './workspaces';
 
+/** Until OpenChat sends replies on Instagram (ADR-0028 step 3), one would be stored and never reach the customer. */
+export const instagramRepliesUnavailable = () => new AppError(409, 'instagram_replies_unavailable', 'Replies on Instagram cannot be sent from OpenChat yet. Reply in Instagram, or add a note.');
 /** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
 export const whatsappWindowOpen = (lastCustomerMessageAt: number | null, now = Date.now()) => lastCustomerMessageAt !== null && now < lastCustomerMessageAt + WHATSAPP_WINDOW_MS;
 /** Meta's 24-hour window for replies on Messenger (ADR-0027), from the customer's last message. */
@@ -254,6 +256,7 @@ export async function sendMessage(
     // Meta refuses a reply after its window. The send job checks again, since time passes before it runs.
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
+    if (conversation.channel === 'instagram') throw instagramRepliesUnavailable();
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }
@@ -417,7 +420,9 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     // How WhatsApp knows them (ADR-0026): per connected number, Meta's business-scoped user ID and their phone number.
     whatsapp: rows.whatsapp.map((i) => ({ phoneNumberId: i.phoneNumberId, userId: i.userId, phone: i.waId === null ? null : `+${i.waId}`, firstSeenAt: toIso(i.createdAt) })),
     // How Messenger knows them (ADR-0027): per connected Page, Meta's page-scoped ID.
-    messenger: rows.messenger.map((i) => ({ pageId: i.pageId, psid: i.psid, firstSeenAt: toIso(i.createdAt) })),
+    messenger: rows.messenger.filter((i) => i.channel !== 'instagram').map((i) => ({ pageId: i.pageId, psid: i.psid, firstSeenAt: toIso(i.createdAt) })),
+    // How Instagram knows them (ADR-0028): per connected account, Meta's Instagram-scoped ID.
+    instagram: rows.messenger.filter((i) => i.channel === 'instagram').map((i) => ({ accountId: i.pageId, igsid: i.psid, firstSeenAt: toIso(i.createdAt) })),
     conversations: rows.conversations.map((c) => ({
       id: c.id,
       websiteId: c.websiteId,

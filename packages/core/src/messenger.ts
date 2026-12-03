@@ -239,30 +239,6 @@ export async function deleteMessenger(deps: MessengerDeps, ctx: AdminContext, wo
 
 // ---------- Meta's webhook ----------
 
-/**
- * What an Instagram webhook body for this connection carries, counted by kind for the log (ADR-0028 step 1: nothing is
- * stored yet). Null when it is not for this connection's Instagram account, or Instagram is off.
- */
-export function countInstagramWebhook(connection: Pick<MessengerConnectionWithSecrets, 'instagram'>, body: unknown): Record<string, number> | null {
-  const root = typeof body === 'object' && body !== null ? (body as { object?: unknown; entry?: unknown }) : null;
-  const account = connection.instagram;
-  if (root?.object !== 'instagram' || !account?.enabled) return null;
-  const counts: Record<string, number> = {};
-  let matched = false;
-  for (const entry of Array.isArray(root.entry) ? root.entry : []) {
-    const e = typeof entry === 'object' && entry !== null ? (entry as { id?: unknown; messaging?: unknown }) : null;
-    if (e?.id !== account.accountId) continue;
-    matched = true;
-    for (const raw of Array.isArray(e.messaging) ? e.messaging.slice(0, 1000) : []) {
-      const event = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
-      const message = typeof event.message === 'object' && event.message !== null ? (event.message as Record<string, unknown>) : null;
-      const kind = message ? (message.is_echo === true ? 'echo' : 'message') : (['read', 'reaction', 'postback', 'referral'].find((k) => k in event) ?? 'other');
-      counts[kind] = (counts[kind] ?? 0) + 1;
-    }
-  }
-  return matched ? counts : null;
-}
-
 /** Meta's subscription check: `hub.mode=subscribe` with the verify token the admin pasted. */
 export async function acceptsMessengerChallenge(keys: DataKeys, connection: MessengerConnectionWithSecrets, mode: string | undefined, token: string | undefined): Promise<boolean> {
   if (mode !== 'subscribe' || !token) return false;

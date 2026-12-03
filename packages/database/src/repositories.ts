@@ -13,9 +13,9 @@ import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 
 
-/** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026) or Messenger (ADR-0027). */
-export type ConversationChannel = 'web' | 'whatsapp' | 'messenger';
-/** A conversation's channel. Messenger's is in `channel_kind`, since `channel`'s CHECK cannot take it (ADR-0027). */
+/** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026), Messenger (ADR-0027) or Instagram (ADR-0028). */
+export type ConversationChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram';
+/** A conversation's channel. Messenger's and Instagram's are in `channel_kind`, since `channel`'s CHECK cannot take them (ADR-0027). */
 const CHANNEL = 'COALESCE(c.channel_kind, c.channel)';
 
 export interface WorkspaceRow {
@@ -168,7 +168,8 @@ export interface ContactExportRows {
   tags: string[];
   browsers: { id: string; websiteId: string; firstSeenAt: number; lastSeenAt: number }[];
   whatsapp: { phoneNumberId: string; userId: string | null; waId: string | null; createdAt: number }[];
-  messenger: { pageId: string; psid: string; createdAt: number }[];
+  /** Messenger's and Instagram's (ADR-0028), told apart by `channel`. */
+  messenger: { pageId: string; psid: string; channel: 'messenger' | 'instagram'; createdAt: number }[];
   conversations: { id: string; websiteId: string; channel: ConversationChannel; status: string; subject: string | null; createdAt: number; visitorPageUrl: string | null; visitorPageAt: number | null; visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }[];
   messages: { id: string; conversationId: string; senderType: 'visitor' | 'member' | 'system'; type: string; visibility: 'public' | 'internal'; content: string; createdAt: number; translationsJson: string; originalLanguage: string | null; originalContent: string | null }[];
   files: { messageId: string; filename: string; contentType: string; size: number }[];
@@ -441,7 +442,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1.prepare(`SELECT t.name FROM contact_tags ct JOIN tags t ON t.workspace_id = ct.workspace_id AND t.id = ct.tag_id WHERE ct.workspace_id = ?1 AND ct.contact_id = ?2 ORDER BY t.name`).bind(w, contactId),
           d1.prepare(`SELECT id, website_id AS websiteId, created_at AS firstSeenAt, last_seen_at AS lastSeenAt FROM visitors WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1.prepare(`SELECT phone_number_id AS phoneNumberId, user_id AS userId, wa_id AS waId, created_at AS createdAt FROM whatsapp_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
-          d1.prepare(`SELECT page_id AS pageId, psid, created_at AS createdAt FROM messenger_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
+          d1.prepare(`SELECT page_id AS pageId, psid, channel, created_at AS createdAt FROM messenger_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1.prepare(`SELECT id, website_id AS websiteId, COALESCE(channel_kind, channel) AS channel, status, subject, created_at AS createdAt, visitor_page_url AS visitorPageUrl, visitor_page_at AS visitorPageAt, visitor_rating AS visitorRating, visitor_rating_comment AS visitorRatingComment, visitor_rated_at AS visitorRatedAt FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1
             .prepare(

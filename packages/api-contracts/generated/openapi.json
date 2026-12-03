@@ -1906,6 +1906,29 @@
             },
             "description": "How Messenger knows them, per connected Facebook Page: Meta's page-scoped ID (ADR-0027)."
           },
+          "instagram": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string"
+                },
+                "igsid": {
+                  "type": "string"
+                },
+                "firstSeenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "accountId",
+                "igsid",
+                "firstSeenAt"
+              ]
+            },
+            "description": "How Instagram knows them, per connected Instagram account: Meta's Instagram-scoped ID (ADR-0028, from API minor 12)."
+          },
           "conversations": {
             "type": "array",
             "items": {
@@ -2090,9 +2113,10 @@
         "enum": [
           "web",
           "whatsapp",
-          "messenger"
+          "messenger",
+          "instagram"
         ],
-        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), or `messenger`, Facebook Messenger (ADR-0027, from API minor 9)."
+        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), or `instagram`, Instagram direct messages (ADR-0028, from API minor 12)."
       },
       "ConversationRating": {
         "type": [
@@ -3262,7 +3286,7 @@
                 "description": "A reply the Page sent from outside OpenChat, such as Meta Business Suite, shown so that the team sees the whole conversation. A system message with no member as its author (from API minor 10)."
               }
             },
-            "description": "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Absent otherwise."
+            "description": "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Also on Instagram conversations (ADR-0028, from API minor 12), where `unsupported` can also be `story_mention`, `story_reply`, `share`, `ephemeral` (view-once media), `unsent` (the customer unsent a message) or `unsupported` (Meta does not say what). Absent otherwise."
           }
         },
         "required": [

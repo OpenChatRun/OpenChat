@@ -401,8 +401,13 @@ export const messengerIdentities = sqliteTable(
     workspaceId: text('workspace_id').notNull(),
     contactId: text('contact_id').notNull(),
     pageId: text('page_id').notNull(),
-    /** Meta's page-scoped ID (PSID): another Page sees the same person under another ID. */
+    /** Meta's page-scoped ID (PSID): another Page sees the same person under another ID. On Instagram, the IGSID. */
     psid: text('psid').notNull(),
+    /**
+     * 'instagram' for a customer of the Instagram account linked to a Page (ADR-0028), whose ID is in `page_id` and whose
+     * IGSID is in `psid`; 'messenger' otherwise. Validated in code, with no CHECK, as `conversations.channel_kind`.
+     */
+    channel: text('channel', { enum: ['messenger', 'instagram'] }).notNull().default('messenger'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -507,10 +512,10 @@ export const conversations = sqliteTable(
     channel: text('channel', { enum: ['web', 'whatsapp'] }).notNull().default('web'),
     /**
      * A channel `channel`'s CHECK cannot take, which SQLite cannot change without rebuilding this table (ADR-0027):
-     * 'messenger', with `channel` left 'web'. Null otherwise. Validated in code, with no CHECK. Read the two together
-     * as COALESCE(channel_kind, channel).
+     * 'messenger', or 'instagram' (ADR-0028), with `channel` left 'web'. Null otherwise. Validated in code, with no
+     * CHECK. Read the two together as COALESCE(channel_kind, channel).
      */
-    channelKind: text('channel_kind', { enum: ['messenger'] }),
+    channelKind: text('channel_kind', { enum: ['messenger', 'instagram'] }),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
