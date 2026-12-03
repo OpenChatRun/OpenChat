@@ -34,6 +34,7 @@ import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from '
 import { type Fetcher } from './meta';
 import { messengerGraph, openMessengerSecret } from './messenger';
 import { MESSENGER_METADATA_PREFIX } from './messenger-outbound';
+import { readInstagramWebhook } from './instagram-inbound';
 import type { MediaStore } from './whatsapp-inbound';
 
 /** As for a member's message. Messenger's own limit is 2,000 characters. */
@@ -225,15 +226,24 @@ export interface ReceivedMessengerWebhook {
   updated: { workspaceId: string; conversationId: string; messageId: string }[];
 }
 
-/** Stores everything in a webhook body whose signature was checked with this connection's app secret. */
-export async function receiveMessengerWebhook(db: Database, connection: MessengerConnectionWithSecrets, body: unknown): Promise<ReceivedMessengerWebhook> {
+/**
+ * Stores everything in a webhook body whose signature was checked with this connection's app secret: the Page's
+ * Messenger, or its linked Instagram account's direct messages (ADR-0028) while Instagram is on. `ignored` is true for
+ * an Instagram body OpenChat does not take: for another account, or while Instagram is off.
+ */
+export async function receiveMessengerWebhook(db: Database, connection: MessengerConnectionWithSecrets, body: unknown): Promise<ReceivedMessengerWebhook & { ignored?: true }> {
   const result: ReceivedMessengerWebhook = { written: new Map(), media: [], profiles: [], refused: 0, updated: [] };
+  const instagram = obj(body)?.object === 'instagram';
+  const account = connection.instagram;
+  if (instagram && !account?.enabled) return { ...result, ignored: true };
   const page = {
     workspaceId: connection.workspaceId,
     websiteId: connection.websiteId,
-    pageId: connection.pageId,
+    pageId: instagram && account ? account.accountId : connection.pageId,
+    channel: instagram ? ('instagram' as const) : ('messenger' as const),
   };
-  for (const item of readMessengerWebhook(connection.pageId, body)) {
+  const items = instagram ? readInstagramWebhook(page.pageId, body) : readMessengerWebhook(connection.pageId, body);
+  for (const item of items) {
     const customer = await messengerCustomer(db, page, item.psid);
     if (customer.created) result.profiles.push({ workspaceId: page.workspaceId, identityId: customer.identityId });
     const stored = await receiveMessengerMessage(db, page, customer, {
@@ -251,7 +261,8 @@ export async function receiveMessengerWebhook(db: Database, connection: Messenge
     if (item.messenger?.media) result.media.push({ workspaceId: page.workspaceId, messageId: stored.messageId });
   }
   const w = page.workspaceId;
-  for (const event of readMessengerPageEvents(connection.pageId, body)) {
+  // Instagram's echoes and reads come with replies, in step 3.
+  for (const event of instagram ? [] : readMessengerPageEvents(connection.pageId, body)) {
     if (event.kind === 'echo') {
       if (await isMessengerSent(db, w, event.mid)) continue;
       const stored = await receiveMessengerEcho(db, page, event.psid, event);
@@ -283,17 +294,22 @@ export interface MessengerJobDeps {
 /**
  * Asks Meta for a new customer's first and last name, and names their contact if it still has none. Needs the Meta
  * app's "Business Asset User Profile Access". A name Meta refuses to give is not worth retrying: the contact stays
- * unnamed, as a website visitor who gave no name does.
+ * unnamed, as a website visitor who gave no name does. On Instagram (ADR-0028), the name they chose, else @username.
  */
 export async function fetchMessengerProfile(deps: MessengerJobDeps, workspaceId: string, identityId: string): Promise<'named' | 'nothing'> {
   const target = await messengerProfileTarget(deps.db, workspaceId, identityId);
   if (!target || !deps.keys) return 'nothing';
   const connection = await messengerConnectionForWebsite(deps.db, workspaceId, target.websiteId);
-  if (!connection || connection.pageId !== target.pageId) return 'nothing';
+  const instagram = target.channel === 'instagram';
+  if (!connection || (instagram ? connection.instagram?.accountId : connection.pageId) !== target.pageId) return 'nothing';
   try {
     const token = await openMessengerSecret(deps.keys, connection, 'accessToken');
-    const profile = obj(await messengerGraph(deps.fetcher, token, `${encodeURIComponent(target.psid)}?fields=first_name,last_name`)) ?? {};
-    const name = [words(profile.first_name, 100), words(profile.last_name, 100)].filter(Boolean).join(' ').trim();
+    const fields = instagram ? 'name,username' : 'first_name,last_name';
+    const profile = obj(await messengerGraph(deps.fetcher, token, `${encodeURIComponent(target.psid)}?fields=${fields}`)) ?? {};
+    const username = words(profile.username, 100).trim();
+    const name = instagram
+      ? words(profile.name, 100).trim() || (username ? `@${username}` : '')
+      : [words(profile.first_name, 100), words(profile.last_name, 100)].filter(Boolean).join(' ').trim();
     if (!name) return 'nothing';
     return (await nameMessengerContact(deps.db, workspaceId, target.contactId, name)) ? 'named' : 'nothing';
   } catch (error) {
@@ -311,8 +327,8 @@ export interface MessengerMediaDeps extends MessengerJobDeps {
 /** After this, a file still failing to arrive is given up, and the message says so. */
 export const MESSENGER_MEDIA_GIVE_UP_MS = 60 * 60 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
-/** Meta's CDN. Anything else is not followed. */
-const MEDIA_HOST = /(^|\.)(fbcdn\.net|fbsbx\.com|facebook\.com)$/;
+/** Meta's CDN, Instagram's included. Anything else is not followed. */
+const MEDIA_HOST = /(^|\.)(fbcdn\.net|fbsbx\.com|facebook\.com|cdninstagram\.com)$/;
 const DEFAULT_NAMES: Record<string, string> = {
   image: 'photo',
   video: 'video',
@@ -344,6 +360,8 @@ export async function fetchMessengerMedia(deps: MessengerMediaDeps, workspaceId:
     try {
       response = await deps.fetcher(link.href, {
         redirect: 'follow',
+        // Without one, Instagram's CDN redirects to an "unsupported browser" page, found on real Cloudflare (ADR-0028).
+        headers: { 'user-agent': 'OpenChat' },
         signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       });
     } catch {

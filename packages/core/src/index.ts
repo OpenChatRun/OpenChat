@@ -49,6 +49,7 @@ export * from './translation';
 export * from './meta';
 export * from './messenger';
 export * from './messenger-inbound';
+export * from './instagram-inbound';
 export * from './messenger-outbound';
 export * from './whatsapp';
 export * from './whatsapp-inbound';

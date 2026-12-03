@@ -1,5 +1,6 @@
 /**
- * What arrives from Messenger (ADR-0027): customers, their conversations, and their messages. Meta's webhook has no
+ * What arrives from Messenger (ADR-0027), and from the Instagram account linked to a Page (ADR-0028), which shares
+ * the same tables: customers, their conversations, and their messages. Meta's webhook has no
  * signed-in user, so these take the connection it named, whose signature the caller has already checked.
  *
  * As for WhatsApp (whatsapp-inbound), Meta delivers at least once and may deliver at the same time, so every write
@@ -11,12 +12,19 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
 
+/** Which of Meta's inboxes a customer writes to. Instagram's IDs never collide with a Page's. */
+export type MetaInboxChannel = 'messenger' | 'instagram';
+
 export interface MessengerPageRef {
   workspaceId: string;
   websiteId: string;
-  /** Meta's ID for the connected Page. Identities hang from it, so they outlive a connection. */
+  /** Meta's ID for the connected Page, or for its Instagram account. Identities hang from it, so they outlive a connection. */
   pageId: string;
+  /** Messenger when absent. */
+  channel?: MetaInboxChannel | undefined;
 }
+
+const channelOf = (page: Pick<MessengerPageRef, 'channel'>): MetaInboxChannel => page.channel ?? 'messenger';
 
 export interface MessengerCustomer {
   identityId: string;
@@ -50,7 +58,8 @@ export async function messengerCustomer(database: Database, page: MessengerPageR
     return { ...found, created: false };
   }
   const key = `${w}|${page.pageId}|${psid}`;
-  const [identityId, contactId] = await Promise.all([deterministicId('messengerIdentity', key), deterministicId('contact', `messenger|${key}`)]);
+  const channel = channelOf(page);
+  const [identityId, contactId] = await Promise.all([deterministicId('messengerIdentity', key), deterministicId('contact', `${channel}|${key}`)]);
   await d1.batch([
     d1
       .prepare(
@@ -60,11 +69,11 @@ export async function messengerCustomer(database: Database, page: MessengerPageR
       .bind(w, contactId),
     d1
       .prepare(
-        `INSERT INTO messenger_identities (id, workspace_id, contact_id, page_id, psid, created_at, updated_at)
-         SELECT ?2, ?1, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS} WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?1 AND id = ?3)
+        `INSERT INTO messenger_identities (id, workspace_id, contact_id, page_id, psid, channel, created_at, updated_at)
+         SELECT ?2, ?1, ?3, ?4, ?5, ?6, ${DB_NOW_MS}, ${DB_NOW_MS} WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?1 AND id = ?3)
          ON CONFLICT DO NOTHING`,
       )
-      .bind(w, identityId, contactId, page.pageId, psid),
+      .bind(w, identityId, contactId, page.pageId, psid, channel),
   ]);
   const made = await find();
   if (!made) throw new Error('A Messenger identity was not readable after its batch');
@@ -89,10 +98,11 @@ export type MessengerReceiveResult =
   /** No new conversation could be made, because the installation refused it in SQL, as Cloud's free allowance does. */
   | { outcome: 'refused' };
 
-/** Into the customer's newest open or pending Messenger conversation on this website, or a new one. A resolved one is not reopened. */
+/** Into the customer's newest open or pending conversation on this channel and website, or a new one. A resolved one is not reopened. */
 export async function receiveMessengerMessage(database: Database, page: MessengerPageRef, customer: Omit<MessengerCustomer, 'created'>, input: MessengerMessageInput): Promise<MessengerReceiveResult> {
   const d1 = rawHandle(database);
   const w = page.workspaceId;
+  const channel = channelOf(page);
 
   const seen = await d1
     .prepare(
@@ -112,14 +122,14 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
   const [open, newest] = await d1.batch<{ id: string }>([
     d1
       .prepare(
-        `SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = 'messenger' AND status IN ('open', 'pending')
+        `SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = ?4 AND status IN ('open', 'pending')
           ORDER BY last_message_at DESC, id DESC LIMIT 1`,
       )
-      .bind(w, customer.contactId, page.websiteId),
-    d1.prepare(`SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = 'messenger' ORDER BY created_at DESC, id DESC LIMIT 1`).bind(w, customer.contactId, page.websiteId),
+      .bind(w, customer.contactId, page.websiteId, channel),
+    d1.prepare(`SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = ?4 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(w, customer.contactId, page.websiteId, channel),
   ]);
   const current = open?.results[0]?.id;
-  const conversationId = current ?? (await deterministicId('conversation', `messenger|${page.websiteId}|${customer.contactId}|${newest?.results[0]?.id ?? '-'}`));
+  const conversationId = current ?? (await deterministicId('conversation', `${channel}|${page.websiteId}|${customer.contactId}|${newest?.results[0]?.id ?? '-'}`));
   const messageId = newId('message');
 
   const statements = [
@@ -129,9 +139,9 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, 'messenger', ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+               VALUES (?1, ?2, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(conversationId, w, page.websiteId, customer.contactId),
+            .bind(conversationId, w, page.websiteId, customer.contactId, channel),
         ]),
     ...messageStatements(d1, {
       id: messageId,
@@ -168,7 +178,7 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
   const again = await d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, conversationId, input.mid).first<{ id: string }>();
   if (!again) {
     if (!current && !(await d1.prepare(`SELECT 1 AS found FROM conversations WHERE workspace_id = ?1 AND id = ?2`).bind(w, conversationId).first())) return { outcome: 'refused' };
-    throw new Error('A Messenger message was neither written nor found');
+    throw new Error(`A ${channel} message was neither written nor found`);
   }
   return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
 }
@@ -192,10 +202,10 @@ export async function receiveMessengerEcho(
   const target = await d1
     .prepare(
       `SELECT c.id FROM messenger_identities i JOIN conversations c ON c.workspace_id = i.workspace_id AND c.contact_id = i.contact_id
-        WHERE i.workspace_id = ?1 AND i.page_id = ?2 AND i.psid = ?3 AND c.website_id = ?4 AND c.channel_kind = 'messenger'
+        WHERE i.workspace_id = ?1 AND i.page_id = ?2 AND i.psid = ?3 AND c.website_id = ?4 AND c.channel_kind = ?5
         ORDER BY c.created_at DESC, c.id DESC LIMIT 1`,
     )
-    .bind(w, page.pageId, psid, page.websiteId)
+    .bind(w, page.pageId, psid, page.websiteId, channelOf(page))
     .first<{ id: string }>();
   if (!target) return null;
   const messageId = newId('message');
@@ -224,15 +234,17 @@ export interface MessengerProfileTarget {
   contactId: string;
   pageId: string;
   psid: string;
+  channel: MetaInboxChannel;
 }
 
 /** An identity whose contact still has no name, for the job that asks Meta. Null when there is nothing to do. */
 export async function messengerProfileTarget(database: Database, workspaceId: string, identityId: string): Promise<MessengerProfileTarget | null> {
   return rawHandle(database)
     .prepare(
-      `SELECT i.workspace_id AS workspaceId, w.website_id AS websiteId, i.contact_id AS contactId, i.page_id AS pageId, i.psid
+      `SELECT i.workspace_id AS workspaceId, w.website_id AS websiteId, i.contact_id AS contactId, i.page_id AS pageId, i.psid, i.channel
          FROM messenger_identities i JOIN contacts c ON c.workspace_id = i.workspace_id AND c.id = i.contact_id
-         JOIN messenger_connections w ON w.workspace_id = i.workspace_id AND w.page_id = i.page_id
+         JOIN messenger_connections w ON w.workspace_id = i.workspace_id
+          AND ((i.channel = 'messenger' AND w.page_id = i.page_id) OR (i.channel = 'instagram' AND w.instagram_account_id = i.page_id))
         WHERE i.workspace_id = ?1 AND i.id = ?2 AND c.name IS NULL`,
     )
     .bind(workspaceId, identityId)

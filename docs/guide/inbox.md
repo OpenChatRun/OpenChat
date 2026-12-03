@@ -85,6 +85,14 @@ If an admin has [connected a Facebook Page](admin.md#connecting-messenger) to a 
 - **Reactions** show as the emoji, marked as a reaction. The assistant does not answer them.
 - **Erasing** a contact removes their messages from OpenChat only.
 
+### Instagram
+
+If an admin has [turned on Instagram](admin.md#connecting-instagram) for a website's Page, direct messages to its Instagram account appear in the inbox marked **Instagram**, under the customer's Instagram name, or their @username if they have none. Photos, videos and files arrive as on Messenger.
+
+- **You cannot reply from OpenChat yet**, and the assistant does not answer there. Reply in Instagram, or add an internal note. Replies come in a later version.
+- **What only Instagram sends** shows as a line saying what it was: a reply to your story or a mention in theirs, with Meta's link to the story, a shared post with its link, a view-once photo or video, which you can see only in Instagram, and a message the customer unsent. OpenChat keeps the unsent message's text.
+- **GIFs and stickers** a customer sends never reach OpenChat: Meta does not pass them on.
+
 ## Contacts and tags
 
 The contact card shows what the visitor told you: a name, and an email address if the website asked for one. **The address is not verified.** Anyone can type any address, so do not share account details because of it. You can correct the name, or add a phone number, and **Save contact**. The address is the visitor's own to give, in the widget, where they also choose whether to allow follow-up emails, so nobody on the team can change it.
