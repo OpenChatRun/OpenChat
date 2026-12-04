@@ -64,7 +64,6 @@ On the script tag, or in `window.OpenChatConfig` before it:
 | `data-website-key` | `websiteKey` | Required |
 | `data-locale` | `locale` | The widget's language, such as `fr` or `zh-Hant`. For a site in several languages, set it on each page |
 | `data-consent="pending"` | `consent: 'pending'` | Stores nothing that outlives the browser tab until the page calls `window.OpenChat.grantConsent()`. For sites that ask for consent first |
-
 | | `attributes` | What your site knows about the visitor, for your team to see. See [Telling your team who the visitor is](#telling-your-team-who-the-visitor-is) |
 
 The page can also call `window.OpenChat.open()` and `window.OpenChat.close()`, for example from a "Chat with us" link.
