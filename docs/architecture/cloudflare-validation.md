@@ -246,7 +246,7 @@ On a temporary installation, since removed, with `oc deploy --cloudflare-email -
 - **The message ID Cloudflare returns is the email's `Message-ID`,** such as `<MCV5…@openchat.run>`, so it can be named in the next email's `References`.
 - **A new Worker's cron did not run for about 8 minutes.** Deployed at 21:52, its first run was at 22:01. Until then `/health/queues` said `no_heartbeat`, and the first two emails waited for it. Later runs were each minute.
 - **A check takes one to two minutes,** not one: the minute before it is due, the wait for the next cron run, and up to a minute more before the queue delivers the job.
-- **`wrangler email sending list` answered `Authentication error [code: 10000]`** for every zone, with an OAuth login that lists `email_sending:write`, on Wrangler 4.162 and 4.171. So `oc preflight --cloudflare-email` failed, and `oc deploy --cloudflare-email` with it. Sending itself worked: the installation was deployed without email, and `cloudflareEmailFrom` was then put in its `state.json` by hand before a second deploy. Not yet understood, and not fixed.
+- **A Wrangler login can go stale for email.** `wrangler email sending list` answered `Authentication error [code: 10000]` for every zone, with an OAuth login that still listed `email_sending:write`, so `oc preflight --cloudflare-email` failed, and `oc deploy --cloudflare-email` with it. Running `wrangler login` again fixed it, as the preflight's message says. For this check the installation was deployed without email, and `cloudflareEmailFrom` was put in its `state.json` by hand before a second deploy.
 
 ### Cloudflare Email Service suppressions and headers, 2026-11-06
 
