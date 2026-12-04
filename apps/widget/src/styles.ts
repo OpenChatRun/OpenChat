@@ -66,6 +66,7 @@ export const CHAT_CSS = `
 .oc-thumb:disabled{opacity:.6;cursor:default}
 .oc-form label{display:flex;flex-direction:column;gap:4px;font-size:12px}
 .oc-form label.oc-check{flex-direction:row;align-items:flex-start;gap:6px}
+.oc-hint{font-size:12px;color:var(--oc-muted)}
 .oc-actions{display:flex;gap:12px;align-items:center}
 .oc-tabs{display:flex;gap:4px;margin:-12px 16px 0;position:relative;z-index:2;padding:4px;border-radius:12px;background:var(--oc-bg);box-shadow:0 1px 4px rgba(14,26,79,.12)}
 .oc-tabs button{flex:1;min-height:36px;border:0;border-radius:9px;background:none;color:var(--oc-muted);font:inherit;font-weight:600;cursor:pointer}

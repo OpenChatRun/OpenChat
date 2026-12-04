@@ -9,6 +9,7 @@ import { AppError, createLogger, newId, retryDelaySeconds, type JobEnvelope } fr
 import { dispatchNow, sweepOutbox } from './dispatch';
 import { RETIRED_HANDLERS } from './email/delivery';
 import { FOLLOW_UP_HANDLERS } from './email/follow-ups';
+import { REPLY_EMAIL_HANDLERS } from './email/replies';
 import { DISPATCH_JOB, NOTIFICATION_HANDLERS } from './push/fanout';
 import { ASSISTANT_INDEX_JOB, runIndexJob } from './assistant/jobs';
 import { HELP_INDEX_ARTICLE_JOB, runIndexHelpArticleJob } from './assistant/help-articles';
@@ -100,6 +101,7 @@ const HANDLERS: Record<string, Handler> = {
   ...NOTIFICATION_HANDLERS,
   ...RETIRED_HANDLERS,
   ...FOLLOW_UP_HANDLERS,
+  ...REPLY_EMAIL_HANDLERS,
   [ASSISTANT_INDEX_JOB]: (job, env) => runIndexJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [ASSISTANT_REPLY_JOB]: (job, env) => runReplyJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [ASSISTANT_LEARN_JOB]: (job, env) => runLearnJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),

@@ -30,3 +30,25 @@ test('a supervisor can add, turn off, and delete a follow-up rule', async ({ pag
   await row.getByRole('button', { name: 'Delete' }).click();
   await expect(row).toBeHidden();
 });
+
+test('a supervisor can turn replies by email off and change the wait', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Email', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Replies by email' });
+  const toggle = panel.getByRole('checkbox', { name: /Email replies to visitors who have left/ });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await panel.getByLabel('Longest wait, in minutes').fill('15');
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Email', exact: true }).click();
+  await expect(panel.getByLabel('Longest wait, in minutes')).toHaveValue('15');
+  await expect(toggle).not.toBeChecked();
+  // Back as it was, for the tests that share this workspace.
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await panel.getByLabel('Longest wait, in minutes').fill('5');
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('button', { name: 'Save' })).toBeDisabled();
+});

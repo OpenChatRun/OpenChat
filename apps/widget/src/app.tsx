@@ -173,7 +173,7 @@ function Rating({ controller, rating }: { controller: Controller; rating: 'good'
   );
 }
 
-function ProfileForm({ controller, required }: { controller: Controller; required: boolean }) {
+function ProfileForm({ controller, required, replyEmails }: { controller: Controller; required: boolean; replyEmails: boolean }) {
   const { S } = useContext(Language);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -200,8 +200,10 @@ function ProfileForm({ controller, required }: { controller: Controller; require
       </label>
       <label>
         {S.email}
-        <input class="oc-input" type="email" autocomplete="email" required maxLength={254} value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
+        <input class="oc-input" type="email" autocomplete="email" required maxLength={254} value={email} onInput={(e) => setEmail(e.currentTarget.value)} aria-describedby={replyEmails ? 'oc-email-hint' : undefined} />
       </label>
+      {/* Outside the label, so that the field is still named "Email" and this is read as its description. */}
+      {replyEmails && <span class="oc-hint" id="oc-email-hint">{S.replyByEmail}</span>}
       <label class="oc-check">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} />
         <span>{S.followUpConsent}</span>
@@ -549,8 +551,8 @@ export function App({
       {state.notice && <p class="oc-note bad" role="alert">{state.notice === 'rate_limited' ? S.rateLimited : state.notice === 'daily_limit' ? S.dailyLimit : state.notice === 'bad_file' ? S.badFile : state.notice === 'challenge' ? S.challengeFailed : S.unavailable}</p>}
       {state.conversation?.status === 'resolved' && <p class="oc-note">{S.resolved}</p>}
       {state.conversation?.status === 'resolved' && state.settings?.askForRating !== false && <Rating key={state.conversation.id} controller={controller} rating={state.rating} />}
-      {state.profile === 'offered' && state.messages.some((m) => m.mine) && <ProfileForm controller={controller} required={false} />}
-      {state.profile === 'required' ? <ProfileForm controller={controller} required /> : <Composer controller={controller} maxChars={state.messageMaxChars} canAttach={state.conversation !== null} />}
+      {state.profile === 'offered' && state.messages.some((m) => m.mine) && <ProfileForm controller={controller} required={false} replyEmails={state.replyEmails} />}
+      {state.profile === 'required' ? <ProfileForm controller={controller} required replyEmails={state.replyEmails} /> : <Composer controller={controller} maxChars={state.messageMaxChars} canAttach={state.conversation !== null} />}
       </>
       )}
     </div>

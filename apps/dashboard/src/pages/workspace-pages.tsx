@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage, preference, queryClient, session } from '../app-context';
 import { InboxPanel } from '../inbox/inbox-panel';
-import { FollowUpRulesPanel, SuppressionsPanel } from './email-panels';
+import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email-panels';
 import { AnalyticsPage } from './analytics-page';
 import { AssistantPage } from './assistant-page';
 import { ContactsPage } from './contacts-page';
@@ -93,6 +93,7 @@ function EmailPanels({ workspaceId, isSupervisor }: { workspaceId: string; isSup
   if (!isSupervisor) return <p className="card text-sm">{t('supervisorEmail')}</p>;
   return (
     <div className="space-y-6">
+      <ReplyEmailsPanel workspaceId={workspaceId} />
       <FollowUpRulesPanel workspaceId={workspaceId} />
       <SuppressionsPanel workspaceId={workspaceId} />
     </div>

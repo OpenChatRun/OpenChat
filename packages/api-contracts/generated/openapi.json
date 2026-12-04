@@ -2335,6 +2335,27 @@
           "updatedAt"
         ]
       },
+      "ReplyEmailSettings": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when the installation cannot send email. Nothing is emailed then, whatever `enabled` says."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "waitMinutes": {
+            "type": "integer",
+            "description": "The longest a reply waits unread before it is emailed. A visitor with no connection to the chat gets it sooner, after about a minute."
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "waitMinutes"
+        ]
+      },
       "SavedReply": {
         "type": "object",
         "properties": {
@@ -2400,6 +2421,10 @@
               "type": "string"
             },
             "description": "Languages with published help articles, most articles first. Empty: the widget shows no Help tab."
+          },
+          "replyEmails": {
+            "type": "boolean",
+            "description": "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not."
           }
         },
         "required": [
@@ -7125,6 +7150,122 @@
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/reply-emails": {
+      "get": {
+        "tags": [
+          "email"
+        ],
+        "operationId": "getReplyEmailSettings",
+        "summary": "Whether the team's replies are emailed to website visitors who have not read them. For supervisors.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyEmailSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "email"
+        ],
+        "operationId": "updateReplyEmailSettings",
+        "summary": "Turn reply emails on or off, or change the wait. For supervisors.",
+        "description": "Audited. On by default. The email carries public messages from the team and the assistant only, to a visitor who gave an email address, and never an internal note or what the visitor wrote.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "waitMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "waitMinutes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyEmailSettings"
+                }
+              }
+            }
           },
           "default": {
             "description": "RFC 9457 problem details",

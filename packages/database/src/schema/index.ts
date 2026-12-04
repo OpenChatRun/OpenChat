@@ -167,6 +167,10 @@ export const workspaces = sqliteTable(
     translationEnabled: integer('translation_enabled', { mode: 'boolean' }).notNull().default(false),
     /** The model for visitors' messages. NULL is the default, m2m100. */
     translationModel: text('translation_model'),
+    /** A reply the visitor has not read is emailed to them (ADR-0029). On by default; supervisors turn it off. */
+    replyEmailEnabled: integer('reply_email_enabled', { mode: 'boolean' }).notNull().default(true),
+    /** The longest a reply waits unread before it is emailed, when the visitor still seems to be on the website. */
+    replyEmailWaitMinutes: integer('reply_email_wait_minutes').notNull().default(5),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -476,6 +480,10 @@ export const conversations = sqliteTable(
     lastAgentMessageAt: integer('last_agent_message_at'),
     /** Cron work-list. See docs/architecture/background-jobs.md. */
     nextAutomationAt: integer('next_automation_at'),
+    /** Cron work-list for emailing unread replies (ADR-0029). Set by a public message from the team on the website. */
+    nextReplyEmailAt: integer('next_reply_email_at'),
+    /** The public_seq the last reply email reached, so that no reply is emailed twice. */
+    replyEmailedSeq: integer('reply_emailed_seq').notNull().default(0),
     /** No longer written, since members are not emailed (amendment A15). A later contract migration drops it. */
     nextUnansweredAlertAt: integer('next_unanswered_alert_at'),
     /** Optimistic concurrency token. */
@@ -546,6 +554,7 @@ export const conversations = sqliteTable(
     ),
     index('conversations_contact_idx').on(t.workspaceId, t.contactId, sql`${t.lastMessageAt} DESC`),
     index('conversations_automation_idx').on(t.nextAutomationAt).where(sql`${t.nextAutomationAt} IS NOT NULL`),
+    index('conversations_reply_email_idx').on(t.nextReplyEmailAt).where(sql`${t.nextReplyEmailAt} IS NOT NULL`),
     index('conversations_unanswered_idx').on(t.nextUnansweredAlertAt).where(sql`${t.nextUnansweredAlertAt} IS NOT NULL`),
     index('conversations_updated_idx').on(t.workspaceId, t.updatedAt, t.id),
     index('conversations_website_idx').on(t.workspaceId, t.websiteId),
@@ -998,6 +1007,8 @@ export const emailDeliveries = sqliteTable(
   },
   (t) => [
     unique('email_deliveries_dedupe_uq').on(t.workspaceId, t.dedupeKey),
+    /** For the daily limits on reply emails (ADR-0029), which count a workspace's last day. */
+    index('email_deliveries_recent_idx').on(t.workspaceId, t.createdAt),
     check('email_deliveries_status_ck', sql`${t.status} IN ('claimed','sent','failed','suppressed')`),
   ],
 );

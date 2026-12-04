@@ -5,6 +5,11 @@ import { DB_NOW_MS } from './handle';
 const SHORTEST_FOLLOW_UP_WAIT_MS = `(SELECT MIN(json_extract(r.conditions_json, '$.inactiveMinutes')) * 60000 FROM automation_rules r
      WHERE r.workspace_id = ?4 AND r.trigger_type = 'conversation_inactive' AND r.enabled = 1)`;
 
+/** Whether the workspace emails unread replies (ADR-0029), in the update below. */
+const REPLY_EMAILS_ON = `(SELECT w.reply_email_enabled FROM workspaces w WHERE w.id = ?4) = 1`;
+/** A reply is first looked at this long after it is sent. An earlier time already set is kept. */
+const REPLY_EMAIL_FIRST_CHECK_MS = 60_000;
+
 export interface MessageStatementsInput {
   id: string;
   workspaceId: string;
@@ -140,6 +145,8 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                 last_visitor_message_at = CASE WHEN ?3 = 'visitor' THEN ${DB_NOW_MS} ELSE last_visitor_message_at END,
                 last_agent_message_at = CASE WHEN ?3 = 'member' AND ?2 = 'public' THEN ${DB_NOW_MS} ELSE last_agent_message_at END,
                 next_automation_at = CASE WHEN ?2 = 'public' AND COALESCE(channel_kind, channel) = 'web' THEN ${DB_NOW_MS} + ${SHORTEST_FOLLOW_UP_WAIT_MS} ELSE next_automation_at END,
+                next_reply_email_at = CASE WHEN ?2 = 'public' AND ?3 <> 'visitor' AND COALESCE(channel_kind, channel) = 'web' AND ${REPLY_EMAILS_ON}
+                                           THEN COALESCE(next_reply_email_at, ${DB_NOW_MS} + ${REPLY_EMAIL_FIRST_CHECK_MS}) ELSE next_reply_email_at END,
                 status = CASE WHEN ?3 = 'visitor' THEN 'open' ELSE status END,
                 assistant_state = CASE WHEN ?6 IS NOT NULL THEN ?6
                                        WHEN ?3 = 'member' AND (assistant_state IS NULL OR assistant_state = 'answering') THEN 'stopped'
