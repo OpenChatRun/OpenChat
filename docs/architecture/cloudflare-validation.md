@@ -265,6 +265,22 @@ The three things [ADR-0029](decisions/0029-email-replies.md) asked to be seen be
 - **The local part of an address is at most 64 characters,** and Email Sending refused a longer recipient with `E_VALIDATION_ERROR`.
 - **Not seen:** a subdomain, for sending or receiving, and a real mail app's reply.
 
+### Answers by email on real Cloudflare, 2026-12-04
+
+[ADR-0029](decisions/0029-email-replies.md) step 2, on a throwaway installation made with `oc deploy --cloudflare-email --reply-email`, receiving at a test address on `openchat.run`, where subaddressing was already on. The emails in were sent by a script speaking SMTP to Cloudflare's mail server, from a domain with no DMARC record, to a token put in the installation's database for the test.
+
+| Checked | Result |
+|---|---|
+| `oc deploy --reply-email` | Added one Email Routing rule to the Worker, beside the domain's four forwarding rules, which were unchanged, and the lifecycle rule `oc-email-in` on the bucket |
+| An answer with a quote beneath, a PNG and an HTML file | A visitor's message 20 seconds later, with the text above the quote, the PNG attached, `filesNotKept: 1`, and the sender's address, which was not the contact's. The widget's API showed it to the visitor as theirs |
+| The same address in capitals | Accepted, a second message |
+| `Auto-Submitted: auto-replied` | Accepted by the server, and no message |
+| A token never made, and the address without one | `555 5.7.1 Address not in use` at the end of `DATA` |
+| The reply email out | Sent 6 minutes after the reply, since a new Worker's cron takes minutes to start, with a row in `conversation_reply_addresses` for its Reply-To |
+
+- **`postal-mime` runs in a Worker as it is,** and `wrangler r2 bucket lifecycle add` needs `--force` to run without a question.
+- **Not seen:** an answer written in a real mail app to the email as delivered, which the owner was asked to send, and a subdomain.
+
 ### Cloudflare Email Service suppressions and headers, 2026-11-06
 
 From the docs, not yet seen on a real send. Cloudflare adds [suppressions](https://developers.cloudflare.com/email-service/concepts/suppressions/) for bounces and complaints, and with "Drop suppressed recipients" off, which is the default, a send fails with `E_RECIPIENT_SUPPRESSED`. [Event subscriptions](https://developers.cloudflare.com/email-service/reference/event-subscriptions/) can report delivery events to a queue, and their payload includes the recipient and subject. [`List-Unsubscribe` and `List-Unsubscribe-Post`](https://developers.cloudflare.com/email-service/reference/headers/) are allowed headers, and a header not on the allowlist makes the whole send fail.
