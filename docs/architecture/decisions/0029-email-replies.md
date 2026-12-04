@@ -1,7 +1,9 @@
 # ADR-0029: Replies by email when the visitor has left, and answers by email back into the chat
 
-**Status:** Proposed, 2026-12-04. Not accepted. The [choices for the owner](#choices-for-the-owner) are open, and
-each has a recommendation that the rest of this document assumes.
+**Status:** Accepted, 2026-12-04, by the owner, who chose: every visitor who gave an email address gets reply
+emails, not only those who ticked the follow-up box; the switch is on by default; the assistant's replies are emailed
+as members' are; and whether the visitor is connected decides how soon the email goes. One choice, what to do with an
+answer from [a different address](#still-open), is open until step 2.
 
 ## Context
 
@@ -42,13 +44,28 @@ themselves.
 
 ### Sending a reply by email
 
-A workspace has a new switch on its **Email** tab, **Email replies to visitors who have left**, with a wait in
-minutes, 5 unless changed.
+A workspace has a new switch on its **Email** tab, **Email replies to visitors who have left**, on unless turned
+off, with a wait in minutes, 5 unless changed. It does nothing on an installation without email.
 
 When a public message from a member or from the AI assistant is committed in a website conversation whose contact has
-an email address, a check is scheduled for the end of the wait, by the column and sweep that follow-ups already use.
-Nothing reads sockets or browsers ([M4](../../plan/milestones.md#m4-exit-check)). The check sends an email only if the
-visitor's read cursor is still behind that message. A visitor who is reading the chat gets no email.
+an email address, a check is scheduled for one minute later, by a column and the sweep that follow-ups already use.
+
+- **The read cursor decides whether.** An email is sent only if the visitor's read cursor is still behind that
+  message. A visitor who has read the reply never gets it by email.
+- **The connection decides when.** The check asks the conversation's `ConversationRoom` whether the visitor has a
+  socket open. With none, the visitor has left, and the email goes then, a minute after the reply. With one, the
+  visitor is still on the website with the reply unread, perhaps in another tab, and the check comes back at the end
+  of the wait and sends then if it is still unread.
+
+A socket is a hint, not a fact ([rule 3](../../../AGENTS.md#rules-that-are-easy-to-break)): a phone that locks drops
+it, and a tab left open keeps it. So it only ever moves the email earlier or later within the wait, and the minute
+lets a visitor who is moving between pages connect again. Follow-ups go on ignoring sockets
+([M4](../../plan/milestones.md#m4-exit-check)).
+
+Every visitor who gave an email address gets reply emails. A reply to their own question is a service message, not
+marketing, so it does not need the follow-up tick box, which stays for follow-ups. The widget says under its email
+field that replies are emailed to a visitor who has left. The owner checks that wording with legal advice, as for the
+consent wording.
 
 One email carries every public message from the team and the assistant that the visitor has not read and that no
 earlier email carried. So five quick replies make one email, not five.
@@ -156,21 +173,12 @@ Attribution licence.
 3. **Cloud and the apps.** The reply subdomain and the new legal versions on Cloud, and the **by email** label in
    the phone apps.
 
-## Choices for the owner
+## Still open
 
-1. **Who gets reply emails.**
-   - *Recommended:* every visitor who gave an email address, with a line under the widget's email field saying that
-     replies are emailed to them if they leave. A reply to their own question is a service message, not marketing.
-     The tick box stays, for follow-ups only. This needs the owner's legal check, as the consent wording did.
-   - Or only visitors who ticked the box. Safer, and far fewer visitors get their answer.
-2. **On or off to begin with.**
-   - *Recommended:* off until a supervisor turns it on, because it changes where message content goes.
-   - Or on for every workspace that has email, as ratings were.
-3. **An answer from a different address.**
-   - *Recommended:* accept it and show the address, as above.
-   - Or refuse it. Safer against a forwarded email, and it loses real answers from people with several addresses.
-4. **Should the assistant's replies be emailed too,** or only members'?
-   - *Recommended:* both. A visitor who asked and left gets their answer either way.
+**An answer from a different address.** The reply address holds the conversation's token, so an answer reaches the
+right conversation whichever address it was sent from. The question is only whether to take it. This document assumes
+the recommendation: accept it and show the address it came from. The other choice is to refuse it, which is safer
+against a forwarded email and loses real answers from people with several addresses. The owner decides before step 2.
 
 ## Consequences
 
