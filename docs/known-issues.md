@@ -144,7 +144,6 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **One fixed follow-up template**, which cannot be edited per workspace.
 - **A new rule, or a shorter wait, applies to a conversation only after its next public message.**
 - **Gmail did not show its own Unsubscribe button.** The link in the email works.
-- **`oc deploy --cloudflare-email` may stop at its own check,** saying the login cannot manage Email Sending when it can ([seen on 2026-12-04](architecture/cloudflare-validation.md#replies-by-email-on-real-cloudflare-2026-12-04)). An installation that already sends email is not affected.
 - **Bounces and complaints are not received from the provider.** Cloudflare refuses those addresses itself, but they do not appear in **Addresses not to email**.
 - **Rarely, an email can be sent twice, or not at all,** if a failure falls between sending and recording it. Cloudflare's email service documents no way to prevent this.
 
