@@ -18,6 +18,11 @@ export interface Env {
   EMAIL?: SendEmail;
   /** The sending address for system email, on a domain verified with the provider. */
   SYSTEM_EMAIL_FROM?: string;
+  /**
+   * Where visitors' answers to reply emails arrive (ADR-0029), such as `reply@mail.example.com`: an Email Routing
+   * address that leads to this Worker, on a domain with subaddressing on. Without it, reply emails cannot be answered.
+   */
+  REPLY_EMAIL_ADDRESS?: string;
   NOTIFICATIONS_QUEUE: Queue;
   /** Optional, all four together: with any missing, this installation has no push and messaging is unaffected. */
   RELAY_URL?: string;

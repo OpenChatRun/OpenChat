@@ -137,7 +137,11 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 ## Email
 
 - **Three uses only:** replies a visitor has not read, follow-ups to visitors, and account emails to colleagues. No alerts to members, transcripts, or summaries.
-- **An answer to a reply email is not read.** The email says so, and sends the visitor back to the chat on the website, which shows their conversation only in the browser they used. Receiving answers by email is step 2 of [ADR-0029](architecture/decisions/0029-email-replies.md), not built.
+- **Answers by email need Cloudflare and a step by hand.** An installation that sends with Resend, or was deployed without `--reply-email`, sends reply emails that cannot be answered, and says so in them. Subaddressing is turned on in the Cloudflare dashboard, because Wrangler has no command for it. Receiving was seen on a domain's apex only, not on a subdomain. See [answers by email](guide/admin.md#answers-by-email).
+- **What a mail app quoted is cut by rules,** which know Gmail, Apple Mail and Outlook, in the widget's languages. A mail app they do not know leaves the quote in the message. A signature is never cut.
+- **An answer by email is accepted from anyone who holds the reply email,** such as a colleague it was forwarded to. The sender's address is shown when it is not the contact's, and it is not proven: an email from a domain without DMARC can claim any address.
+- **Small pictures inside an email are dropped,** under 20 KB, because they are nearly always a signature's logo. Attachments of kinds the widget does not take are counted, not kept.
+- **The phone apps do not yet mark a message as sent by email.**
 - **Whether a visitor has left is a guess.** A phone that locks looks like leaving, and a tab left open looks like staying. So the visitor's read position decides whether a reply is emailed, and the connection only whether it goes after a minute or two or after the workspace's wait. Checks run once a minute, so times are that rough.
 - **A reply email has one layout,** which cannot be edited, in the widget's languages, machine-translated like the widget. Each names the conversation's earlier emails, so that mail apps can keep them in one thread, which has not yet been looked at in a real mailbox.
 - **Replies by email are switched in the dashboard only.** The phone apps do not show the setting. Replies written before the upgrade that added it are never emailed.

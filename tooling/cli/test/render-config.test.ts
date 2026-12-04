@@ -28,6 +28,11 @@ describe('renderConfig', () => {
     expect(renderConfig(source, { ...state, cloudflareEmailFrom: 'no-reply@example.com' }, '../../services/api').send_email).toEqual([{ name: 'EMAIL', allowed_sender_addresses: ['no-reply@example.com'] }]);
   });
 
+  it('names the reply address only with Cloudflare email, which is what receives', () => {
+    expect((renderConfig(source, { ...state, replyEmailAddress: 'reply@example.com' }, '../../services/api').vars as Record<string, string> | undefined)?.REPLY_EMAIL_ADDRESS).toBeUndefined();
+    expect((renderConfig(source, { ...state, cloudflareEmailFrom: 'no-reply@example.com', replyEmailAddress: 'reply@example.com' }, '../../services/api').vars as Record<string, string>).REPLY_EMAIL_ADDRESS).toBe('reply@example.com');
+  });
+
   const rendered = renderConfig(source, state, '../../services/api');
 
   it('prefixes every resource', () => {

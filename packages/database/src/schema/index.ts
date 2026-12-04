@@ -973,6 +973,24 @@ export const emailUnsubscribeLinks = sqliteTable(
   (t) => [index('email_unsubscribe_links_email_idx').on(t.workspaceId, t.email)],
 );
 
+/**
+ * The addresses a visitor answers a reply email at (ADR-0029): `reply+<token>@…`, one for each email sent. The token
+ * is the proof that the sender was sent that email. Only its hash is kept, and it goes with its conversation.
+ */
+export const conversationReplyAddresses = sqliteTable(
+  'conversation_reply_addresses',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    foreignKey({ name: 'conversation_reply_addresses_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
+    index('conversation_reply_addresses_conversation_idx').on(t.workspaceId, t.conversationId),
+  ],
+);
+
 export const emailSuppressions = sqliteTable(
   'email_suppressions',
   {

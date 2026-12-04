@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -93,6 +93,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `notification.unregister` | Removing nothing still succeeds at the relay | None |
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
 | `email.reply_check` | The same claim in `email_deliveries`, keyed by the conversation and the last reply the email carries. `conversations.reply_emailed_seq` then moves forward and never back | As `email.follow_up` |
+| `email.inbound` | Unique `messages (workspace_id, conversation_id, client_message_id)`, from the reply token and the email's `Message-ID`. Attachment IDs are made from the same, so a repeat overwrites the same objects | None |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
 | `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
 | `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
@@ -260,6 +261,15 @@ Nothing here knows about browsers or sockets, so a disconnect alone triggers not
 5. It sends through the claim in `email_deliveries`, naming the conversation's earlier reply emails in `In-Reply-To` and `References` when the provider's message IDs are `Message-ID`s, then raises `reply_emailed_seq`. A conversation gets at most 20 reply emails in a day and an address 50, counted from that table.
 
 Here a socket does count, but only towards when. Whether an email is sent at all is decided by the read cursor, which is in D1. `email.follow_up` skips a conversation whose `reply_emailed_seq` has reached its last public message.
+
+### Answers by email
+
+Step 2, on an installation with `REPLY_EMAIL_ADDRESS`. Sending makes a token for each reply email, stores its hash in `conversation_reply_addresses`, and sets Reply-To to `reply+<token>@…`.
+
+1. The Worker's `email` handler finds the token in the address the email was sent to, and its conversation. It refuses with `setReject` an unknown address, an email over 10 MiB, and a token's 31st email in an hour. It drops automatic email without an answer.
+2. It writes the raw email to R2 under `email-in/` and queues `email.inbound` on `oc-jobs`, with the key and the token's hash. It returns only after both, so that a failure of either is a temporary failure to the sending server, which tries again.
+3. The job parses the email with `postal-mime`, stores its attachments under IDs made from the token, the email's `Message-ID` and each one's place, and writes the visitor's message in one batch, with a client message ID made from the token and the `Message-ID`. A redelivered email and a retried job therefore find the message and write nothing ([rule 7](../../AGENTS.md#rules-that-are-easy-to-break)).
+4. It dispatches the conversation's outbox, as a webhook does, so the inbox, push, the assistant and translation follow as for any visitor message. Then it deletes the stored email. A job that keeps failing leaves the email for a replay from the failed-jobs page, until the lifecycle rule removes it after 7 days. A replay after that finds nothing and does nothing.
 
 Rule edits take effect at the next evaluation. A new rule, or a threshold that shrinks, reaches a conversation only after its next public message or its next scheduled check. That is acceptable, and the rule editor says so.
 

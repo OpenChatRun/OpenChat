@@ -15,16 +15,17 @@
     "migrate:local": "wrangler d1 migrations apply DB --local -c wrangler.template.jsonc"
   },
   "dependencies": {
-    "@openchat/shared": "workspace:*",
-    "@openchat/database": "workspace:*",
+    "@hono/zod-openapi": "^1.6.3",
     "@openchat/api-contracts": "workspace:*",
-    "@openchat/core": "workspace:*",
-    "@openchat/realtime": "workspace:*",
-    "@openchat/email": "workspace:*",
     "@openchat/auth": "workspace:*",
+    "@openchat/core": "workspace:*",
+    "@openchat/database": "workspace:*",
+    "@openchat/email": "workspace:*",
     "@openchat/notification-protocol": "workspace:*",
+    "@openchat/realtime": "workspace:*",
+    "@openchat/shared": "workspace:*",
     "hono": "^4.13.18",
-    "@hono/zod-openapi": "^1.6.3"
+    "postal-mime": "^4.2.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.8.2",

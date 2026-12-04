@@ -112,6 +112,8 @@ export interface StoredMessage {
   whatsappJson: string | null;
   /** What Messenger needs said (ADR-0027): a file on its way, or what cannot be shown. */
   messengerJson: string | null;
+  /** Set when the visitor sent it by answering a reply email (ADR-0029): `{}`, or `{from}` when it came from another address than theirs. */
+  emailJson?: string | null;
 }
 
 export type AssistantMessageKind = 'answer' | 'handover';
@@ -272,7 +274,8 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
     CASE WHEN m.original_language IS NOT NULL THEN (SELECT o.content FROM message_translations o
       WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
     json_extract(m.metadata_json, '$.whatsapp') AS whatsappJson,
-    json_extract(m.metadata_json, '$.messenger') AS messengerJson
+    json_extract(m.metadata_json, '$.messenger') AS messengerJson,
+    json_extract(m.metadata_json, '$.email') AS emailJson
   FROM messages m
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
   LEFT JOIN users u ON u.id = sm.user_id

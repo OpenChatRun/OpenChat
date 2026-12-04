@@ -239,6 +239,17 @@ Installation admins read it on the dashboard's **Audit log** page (`GET /api/v1/
 - **The setting** is on by default, changed only by supervisors (`automation.manage`), and audited as `email.reply_settings_changed`. The widget's bootstrap says whether it is on, and nothing else about the workspace.
 - **Personal data.** The team's replies pass through the email provider. The delivery log keeps a hash of the address and no content, as for follow-ups.
 
+### Answers by email
+
+Step 2. Email is a way into the inbox for anyone holding a reply email, and the Worker's `email` handler has no signed-in user.
+
+- **The token is the only authority.** Each reply email's Reply-To is `reply+<token>@…`, 32 random bytes in lower-case base32, of which `conversation_reply_addresses` keeps the SHA-256 hash. It names one conversation and nothing else. The message is written through `messageStatements` with the conversation's own contact as owner, so a token cannot reach another conversation or workspace. An address without a known token, and one whose conversation is archived or gone, are refused in the same words.
+- **The sender is not proven.** Cloudflare refuses email that fails a `reject` DMARC policy before the Worker runs, and delivers email from a domain with no policy ([validation](cloudflare-validation.md#receiving-email-in-a-worker-2026-12-04)). So `From` decides nothing. It is only shown to the team when it differs from the contact's address, and reply emails never go to it.
+- **Loops.** Email with `Auto-Submitted` other than `no`, `Precedence` of `bulk`, `list`, `junk` or `auto_reply`, a list header, an autoresponder header, an empty envelope sender, or `mailer-daemon` or `postmaster` as sender is dropped without an answer. Reply emails ask for no automatic reply with `X-Auto-Response-Suppress`.
+- **Limits.** 10 MiB an email, 30 emails an hour for a token, five attachments, and the installation's message length, beyond which the text is cut.
+- **Attachments** pass the widget's own check of type, name and first bytes ([attachments](#attachments)), and anything else is counted and not stored. HTML is never stored or shown: an email without a plain part is reduced to text.
+- **Stored email.** The raw email waits in R2 under `email-in/` for its job, which deletes it. A lifecycle rule removes any left after 7 days. The job's payload holds the object's key and the token's hash, never content, and nothing of the email is logged.
+
 ## Privacy
 
 Customers are the controllers of visitor data. For GDPR and similar laws, the product needs:

@@ -84,11 +84,20 @@ const WHATSAPP_EXTENSIONS: Record<string, string[]> = {
  * extension if it lacks one. Null for a type OpenChat does not store, or bytes that are not what Meta said.
  */
 export function whatsappMediaFile(mimeType: string, name: string, head: Uint8Array): { contentType: string; filename: string } | null {
+  return channelFile(mimeType, name, head, true);
+}
+
+/** A file attached to an answer by email (ADR-0029): the widget's own types and no others, by the same checks. */
+export function emailAnswerFile(mimeType: string, name: string, head: Uint8Array): { contentType: string; filename: string } | null {
+  return channelFile(mimeType, name, head, false);
+}
+
+function channelFile(mimeType: string, name: string, head: Uint8Array, media: boolean): { contentType: string; filename: string } | null {
   const contentType = mimeType.split(';')[0]!.trim().toLowerCase();
   // Own keys only, so that a type named `constructor` is not a check.
   const own = <T>(map: Record<string, T>) => (Object.hasOwn(map, contentType) ? map[contentType] : undefined);
-  const check = own(SIGNATURES) ?? own(WHATSAPP_SIGNATURES);
-  const extensions = own(EXTENSIONS) ?? own(WHATSAPP_EXTENSIONS);
+  const check = own(SIGNATURES) ?? (media ? own(WHATSAPP_SIGNATURES) : undefined);
+  const extensions = own(EXTENSIONS) ?? (media ? own(WHATSAPP_EXTENSIONS) : undefined);
   if (!check || !extensions || !check(head)) return null;
   let filename: string;
   try {

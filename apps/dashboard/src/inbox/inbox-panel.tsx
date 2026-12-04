@@ -525,6 +525,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
           message.content && <div className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
+        {message.email && <EmailNote state={message.email} />}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
         {message.messenger && (instagram ? <InstagramNote state={message.messenger} /> : <MessengerNote state={message.messenger} />)}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
@@ -535,6 +536,16 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
 }
 
 /** What a WhatsApp message holds that is not shown here (ADR-0026): a file on its way or not kept, or something only WhatsApp shows. */
+/** A visitor's answer to a reply email (ADR-0029). The address is shown only when it is not the contact's own. */
+function EmailNote({ state }: { state: NonNullable<Message['email']> }) {
+  return (
+    <p className="mt-1 text-xs italic opacity-85">
+      {state.from ? t('byEmailFrom', { address: state.from }) : t('byEmail')}
+      {state.filesNotKept ? ` · ${t('emailFilesNotKept', { count: state.filesNotKept })}` : ''}
+    </p>
+  );
+}
+
 function WhatsAppNote({ state }: { state: NonNullable<Message['whatsapp']> }) {
   const text =
     state.media === 'pending'

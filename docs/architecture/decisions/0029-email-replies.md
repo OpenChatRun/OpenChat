@@ -104,17 +104,22 @@ has no message text.
 ### Receiving the answer
 
 When replies by email are set up for the installation, the reply email's Reply-To is
-`reply+<token>@<reply domain>`. The token is 32 random bytes, made when a conversation's first reply email is sent,
-written in lower-case base32 because mail servers may change the case of an address. Only its SHA-256 hash is stored,
-in a new table `conversation_reply_addresses`, which goes with its conversation, so erasure and retention reach it.
-The token is the proof that the sender was sent the email. It names no workspace and no conversation.
+`reply+<token>@<reply domain>`. The token is 32 random bytes, written in lower-case base32 because mail servers may
+change the case of an address. Only its SHA-256 hash is stored, in a new table `conversation_reply_addresses`, which
+goes with its conversation, so erasure and retention reach it. The token is the proof that the sender was sent the
+email. It names no workspace and no conversation.
+
+*As built:* each reply email gets a token of its own, as each gets an unsubscribe link of its own. With only the hash
+kept, a conversation's first token could not be put in its later emails, and keeping the token itself would make the
+database enough to write into any conversation. Every token of a conversation leads to it.
 
 The Worker's `email` handler does as little as it can:
 
 1. An address without a known token is refused with `setReject`. So is an email over 10 MiB, and one for a
    conversation that has been deleted.
 2. An automatic email is dropped without an answer: one with `Auto-Submitted` other than `no`, `Precedence` of
-   `bulk`, `list` or `junk`, or an empty return path. This is what stops an out-of-office reply and a bounce from
+   `bulk`, `list` or `junk`, or an empty return path. As built, also one with a mailing list's or an autoresponder's
+   headers, and one from `mailer-daemon` or `postmaster`. This is what stops an out-of-office reply and a bounce from
    becoming messages, and stops two systems writing to each other for ever.
 3. Anything else is written to R2 as it came, and an `email.inbound` job is queued. The handler returns only after
    both, so an accepted email is not lost.
@@ -127,8 +132,9 @@ keeps failing stays for 7 days, for the failed-jobs page to replay, and is then 
 - **The text** is the plain part, or the HTML part turned into text. What the visitor's mail app quoted beneath their
   answer is cut: everything from the line that introduces the quote. When the cut is not certain, more is kept, not
   less.
-- **Attachments** are kept as attachments, under the widget's own limits on kind and size. One that is refused
-  becomes a line saying an attachment came by email and was not kept.
+- **Attachments** are kept as attachments, under the widget's own limits on kind and size, five at most. Those
+  refused are counted on the message, and the inbox says how many were not kept, in the member's language. A picture
+  inside the email under 20 KB is taken for a signature's logo and dropped.
 - **It is a visitor message in every other way.** It is marked **by email** in the inbox. A resolved conversation
   opens again, as it does when a visitor writes on the website. Members get their push notification. The assistant
   answers if it is answering that conversation, translation runs, and the answer goes back by email after the wait,
@@ -143,9 +149,12 @@ No full message, address or token is logged ([rule 11](../../../AGENTS.md#rules-
 ### Providers and setting up
 
 - **Cloudflare first.** An installation that sends with Cloudflare Email Sending turns receiving on with one more
-  option at deploy, naming the reply address, such as `reply@mail.company.com`. `oc deploy` writes the `addresses`
-  field and the R2 lifecycle rule. Turning Email Routing and subaddressing on for the domain is a step in the guide
-  if the CLI cannot do it.
+  option at deploy, naming the reply address, such as `reply@mail.company.com`. `oc deploy` adds the Email Routing
+  rule and the R2 lifecycle rule. Turning Email Routing and subaddressing on for the domain is a step in the guide
+  if the CLI cannot do it. *As built:* the rule is added with `wrangler email routing rules create`, one rule and no
+  other touched, and not with the `addresses` field, which sets a domain's rules to match the file and so could
+  remove the forwarding rules a company's domain already has. Subaddressing is a step in the guide: Wrangler has no
+  command for it.
 - **Without receiving** — an installation on Resend, or on Cloudflare without the option — reply emails are still
   sent. They have no Reply-To token, and say that the way to answer is on the website.
 - **Resend receiving** is a later step and a separate decision.
