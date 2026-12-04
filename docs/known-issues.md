@@ -139,11 +139,12 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Three uses only:** replies a visitor has not read, follow-ups to visitors, and account emails to colleagues. No alerts to members, transcripts, or summaries.
 - **An answer to a reply email is not read.** The email says so, and sends the visitor back to the chat on the website, which shows their conversation only in the browser they used. Receiving answers by email is step 2 of [ADR-0029](architecture/decisions/0029-email-replies.md), not built.
 - **Whether a visitor has left is a guess.** A phone that locks looks like leaving, and a tab left open looks like staying. So the visitor's read position decides whether a reply is emailed, and the connection only whether it goes after a minute or two or after the workspace's wait. Checks run once a minute, so times are that rough.
-- **A reply email has one layout,** which cannot be edited, in the widget's languages, machine-translated like the widget. Not yet seen on a real mailbox: whether mail apps keep a conversation's emails in one thread.
+- **A reply email has one layout,** which cannot be edited, in the widget's languages, machine-translated like the widget. Each names the conversation's earlier emails, so that mail apps can keep them in one thread, which has not yet been looked at in a real mailbox.
 - **Replies by email are switched in the dashboard only.** The phone apps do not show the setting. Replies written before the upgrade that added it are never emailed.
 - **One fixed follow-up template**, which cannot be edited per workspace.
 - **A new rule, or a shorter wait, applies to a conversation only after its next public message.**
 - **Gmail did not show its own Unsubscribe button.** The link in the email works.
+- **`oc deploy --cloudflare-email` may stop at its own check,** saying the login cannot manage Email Sending when it can ([seen on 2026-12-04](architecture/cloudflare-validation.md#replies-by-email-on-real-cloudflare-2026-12-04)). An installation that already sends email is not affected.
 - **Bounces and complaints are not received from the provider.** Cloudflare refuses those addresses itself, but they do not appear in **Addresses not to email**.
 - **Rarely, an email can be sent twice, or not at all,** if a failure falls between sending and recording it. Cloudflare's email service documents no way to prevent this.
 

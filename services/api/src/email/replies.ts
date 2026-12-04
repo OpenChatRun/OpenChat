@@ -11,6 +11,7 @@ import {
   markRepliesEmailed,
   openDatabase,
   repliesForEmail,
+  replyEmailMessageIds,
   replyEmailFacts,
   replyEmailsToday,
   scheduleReplyEmailCheck,
@@ -32,6 +33,8 @@ const MAX_REPLIES = 20;
 /** In a day. A mistake or an abuser cannot flood a mailbox. */
 const MAX_PER_CONVERSATION = 20;
 const MAX_PER_ADDRESS = 50;
+/** Earlier emails named in `References`. Mail apps need only the last few to keep a thread together. */
+const MAX_REFERENCES = 10;
 
 /** As for follow-ups: queue, then clear only the time read, so a crash between them queues twice and sends once. */
 export async function sweepReplyEmails(env: Env, db: Database): Promise<void> {
@@ -91,11 +94,14 @@ async function handleReplyCheck(job: JobEnvelope, env: Env, email: EmailProvider
     to,
     message: async () => {
       const { url, headers } = await newUnsubscribeHeaders(db, { workspaceId, email: to, publicBaseUrl: installation.publicBaseUrl });
+      // So that a mail app keeps a conversation's emails in one thread. The provider sets each Message-ID itself.
+      const earlier = await replyEmailMessageIds(db, { workspaceId, conversationId, limit: MAX_REFERENCES });
+      const thread = earlier.length ? { 'In-Reply-To': earlier.at(-1)!, References: earlier.join(' ') } : {};
       return {
         to,
         from: { name: facts.workspaceName, email: systemFrom(env, installation.publicBaseUrl) },
         // Asks mail servers not to answer with an out-of-office reply.
-        headers: { ...headers, 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
+        headers: { ...headers, ...thread, 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
         ...replyEmail({
           workspaceName: facts.workspaceName,
           language: facts.visitorLanguage,

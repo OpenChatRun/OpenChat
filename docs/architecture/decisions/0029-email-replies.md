@@ -2,8 +2,8 @@
 
 **Status:** Accepted, 2026-12-04, by the owner, who chose: every visitor who gave an email address gets reply
 emails, not only those who ticked the follow-up box; the switch is on by default; the assistant's replies are emailed
-as members' are; and whether the visitor is connected decides how soon the email goes. One choice, what to do with an
-answer from [a different address](#still-open), is open until step 2.
+as members' are; and whether the visitor is connected decides how soon the email goes. An answer from a different address than the
+visitor typed is accepted, and the inbox shows the address it came from.
 
 ## Context
 
@@ -74,7 +74,8 @@ The email:
 
 - is from the workspace's name at the system address, as follow-ups are;
 - has one subject for the whole conversation, so that mail apps keep it in one thread, with `In-Reply-To` and
-  `References` if the first real sends show that the provider's message ID can be used for them;
+  `References` naming the conversation's earlier emails. The first real sends showed that Cloudflare returns each
+  email's `Message-ID`, so they can be;
 - shows each reply with who wrote it, and marks the assistant's as the assistant's. If the reply was translated for
   the visitor ([ADR-0024](0024-automatic-translation.md)), it shows the translation they would have seen in the widget;
 - **never quotes what the visitor wrote.** The address was typed into the widget and never proven. An email that
@@ -172,13 +173,6 @@ Attribution licence.
    the ADR is amended before more is built.
 3. **Cloud and the apps.** The reply subdomain and the new legal versions on Cloud, and the **by email** label in
    the phone apps.
-
-## Still open
-
-**An answer from a different address.** The reply address holds the conversation's token, so an answer reaches the
-right conversation whichever address it was sent from. The question is only whether to take it. This document assumes
-the recommendation: accept it and show the address it came from. The other choice is to refuse it, which is safer
-against a forwarded email and loses real answers from people with several addresses. The owner decides before step 2.
 
 ## Consequences
 

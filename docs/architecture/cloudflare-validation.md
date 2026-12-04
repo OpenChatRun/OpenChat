@@ -231,6 +231,23 @@ On a temporary installation, since removed, with `oc deploy --cloudflare-email -
 - **Not seen:** a bounce, a complaint, or `E_RECIPIENT_SUPPRESSED`.
 - **Edge rejection:** a script calling the deployed Worker must not set `cf-connecting-ip`. Cloudflare's edge answers 403 before the Worker runs.
 
+### Replies by email on real Cloudflare, 2026-12-04
+
+[ADR-0029](decisions/0029-email-replies.md), step 1, on a throwaway installation, `oc-preview-re`, since removed, sending through Cloudflare Email Sending to an outside Gmail address. One workspace, with the wait left at 5 minutes. Read from `email_deliveries` and `conversations` in D1. What the emails look like in the mailbox, and whether Gmail threads them, is for the owner to say.
+
+| Case | Result |
+|---|---|
+| Two replies and an internal note, visitor with no socket | One email, key `reply:<conversation>:3`, so both replies shared it. See the first limit below for its timing |
+| A later reply in that conversation, no socket | Reply at 22:01:56, emailed at 22:03:59 |
+| A reply while the visitor held a socket open | Not sent at the first check. `next_reply_email_at` was set to the reply's time plus 5 minutes, 22:06:55, and the email went at 22:07:59, with the socket still open |
+| A reply the visitor marked read | Nothing sent, and the column cleared |
+| A reply after a deploy that adds `In-Reply-To` and `References` | Sent at 22:11:59 for a reply at 22:10:39. Cloudflare accepted both headers |
+
+- **The message ID Cloudflare returns is the email's `Message-ID`,** such as `<MCV5…@openchat.run>`, so it can be named in the next email's `References`.
+- **A new Worker's cron did not run for about 8 minutes.** Deployed at 21:52, its first run was at 22:01. Until then `/health/queues` said `no_heartbeat`, and the first two emails waited for it. Later runs were each minute.
+- **A check takes one to two minutes,** not one: the minute before it is due, the wait for the next cron run, and up to a minute more before the queue delivers the job.
+- **`wrangler email sending list` answered `Authentication error [code: 10000]`** for every zone, with an OAuth login that lists `email_sending:write`, on Wrangler 4.162 and 4.171. So `oc preflight --cloudflare-email` failed, and `oc deploy --cloudflare-email` with it. Sending itself worked: the installation was deployed without email, and `cloudflareEmailFrom` was then put in its `state.json` by hand before a second deploy. Not yet understood, and not fixed.
+
 ### Cloudflare Email Service suppressions and headers, 2026-11-06
 
 From the docs, not yet seen on a real send. Cloudflare adds [suppressions](https://developers.cloudflare.com/email-service/concepts/suppressions/) for bounces and complaints, and with "Drop suppressed recipients" off, which is the default, a send fails with `E_RECIPIENT_SUPPRESSED`. [Event subscriptions](https://developers.cloudflare.com/email-service/reference/event-subscriptions/) can report delivery events to a queue, and their payload includes the recipient and subject. [`List-Unsubscribe` and `List-Unsubscribe-Post`](https://developers.cloudflare.com/email-service/reference/headers/) are allowed headers, and a header not on the allowlist makes the whole send fail.

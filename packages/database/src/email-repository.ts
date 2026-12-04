@@ -419,3 +419,20 @@ export async function replyEmailsEnabledFor(database: Database, workspaceId: str
   const row = await rawHandle(database).prepare(`SELECT reply_email_enabled AS enabled FROM workspaces WHERE id = ?1`).bind(workspaceId).first<{ enabled: number }>();
   return row?.enabled === 1;
 }
+
+/**
+ * The Message-IDs of the reply emails already sent in a conversation, oldest first, for the next one's `References`.
+ * Only values shaped like a Message-ID: a provider that answers with some other ID gives none.
+ */
+export async function replyEmailMessageIds(database: Database, input: { workspaceId: string; conversationId: string; limit: number }): Promise<string[]> {
+  const prefix = `reply:${input.conversationId}:`;
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT provider_message_id AS id FROM email_deliveries
+        WHERE workspace_id = ?1 AND dedupe_key >= ?2 AND dedupe_key < ?3 AND status = 'sent' AND provider_message_id LIKE '<%@%>'
+        ORDER BY created_at DESC LIMIT ?4`,
+    )
+    .bind(input.workspaceId, prefix, `${prefix}\uffff`, input.limit)
+    .all<{ id: string }>();
+  return results.map((row) => row.id).filter((id) => /^<[^<>\s]+@[^<>\s]+>$/.test(id)).reverse();
+}
