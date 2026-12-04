@@ -642,6 +642,39 @@ export const confirmUnsubscribeRoute = createRoute({
   responses: { 200: { description: 'Page', ...unsubscribePage }, 404: { description: 'No such link', ...unsubscribePage }, default: problemResponse },
 });
 
+// ---------- Replies by email (ADR-0029) ----------
+
+export const ReplyEmailSettingsSchema = z
+  .object({
+    available: z.boolean().openapi({ description: 'False when the installation cannot send email. Nothing is emailed then, whatever `enabled` says.' }),
+    enabled: z.boolean(),
+    waitMinutes: z.number().int().openapi({ description: 'The longest a reply waits unread before it is emailed. A visitor with no connection to the chat gets it sooner, after about a minute.' }),
+  })
+  .openapi('ReplyEmailSettings');
+
+export const getReplyEmailSettingsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/reply-emails',
+  tags: ['email'],
+  operationId: 'getReplyEmailSettings',
+  summary: "Whether the team's replies are emailed to website visitors who have not read them. For supervisors.",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Settings', ...json(ReplyEmailSettingsSchema) }, default: problemResponse },
+});
+
+export const updateReplyEmailSettingsRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/reply-emails',
+  tags: ['email'],
+  operationId: 'updateReplyEmailSettings',
+  summary: 'Turn reply emails on or off, or change the wait. For supervisors.',
+  description: 'Audited. On by default. The email carries public messages from the team and the assistant only, to a visitor who gave an email address, and never an internal note or what the visitor wrote.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ enabled: z.boolean(), waitMinutes: z.number().int().min(1).max(1440) })) } },
+  responses: { 200: { description: 'Settings', ...json(ReplyEmailSettingsSchema) }, default: problemResponse },
+});
+
 export const FollowUpRuleSchema = z
   .object({ id: z.string(), name: z.string(), enabled: z.boolean(), inactiveMinutes: z.number().int(), createdAt: z.number(), updatedAt: z.number() })
   .openapi('FollowUpRule');
@@ -1162,6 +1195,7 @@ export const WidgetBootstrapSchema = z
     reportPage: z.boolean().openapi({ description: 'Whether the widget should say which page the visitor is on, with setVisitorPage. False when the operator turned it off.' }),
     messageMaxChars: z.number().int().openapi({ description: "The longest message this installation accepts from a visitor. A longer one is refused with `message_too_long`." }),
     helpLanguages: z.array(z.string()).openapi({ description: 'Languages with published help articles, most articles first. Empty: the widget shows no Help tab.' }),
+    replyEmails: z.boolean().optional().openapi({ description: "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not." }),
   })
   .openapi('WidgetBootstrap');
 

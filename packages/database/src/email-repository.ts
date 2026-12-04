@@ -230,6 +230,8 @@ export async function claimFollowUpRun(database: Database, input: { workspaceId:
 
 export interface FollowUpFacts {
   workspaceName: string;
+  /** The last public message a reply email carried (ADR-0029). At `lastPublicSeq`, the visitor has had it by email. */
+  replyEmailedSeq: number;
   ruleEnabled: number;
   status: string;
   lastPublicSeq: number;
@@ -243,7 +245,7 @@ export interface FollowUpFacts {
 export function followUpFactsForSend(database: Database, input: { workspaceId: string; conversationId: string; ruleId: string }): Promise<FollowUpFacts | null> {
   return rawHandle(database)
     .prepare(
-      `SELECT w.name AS workspaceName, r.enabled AS ruleEnabled, c.status, c.last_public_seq AS lastPublicSeq, ct.email,
+      `SELECT w.name AS workspaceName, r.enabled AS ruleEnabled, c.status, c.last_public_seq AS lastPublicSeq, c.reply_emailed_seq AS replyEmailedSeq, ct.email,
               ct.follow_up_consent_at IS NOT NULL AS hasConsent,
               EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = c.workspace_id AND s.email = ct.email) AS suppressed,
               site.allowed_origins_json AS originsJson
@@ -256,4 +258,164 @@ export function followUpFactsForSend(database: Database, input: { workspaceId: s
     )
     .bind(input.workspaceId, input.conversationId, input.ruleId)
     .first<FollowUpFacts>();
+}
+
+// ---------- Replies by email (ADR-0029) ----------
+
+export interface ReplyEmailSettingsRow {
+  enabled: boolean;
+  waitMinutes: number;
+}
+
+/** For supervisors: whether unread replies are emailed, and the longest they wait. */
+export function replyEmailSettingsRepository(database: Database, ctx: WorkspaceContext) {
+  const d1 = rawHandle(database);
+  const w = ctx.workspaceId;
+  return {
+    async get(): Promise<ReplyEmailSettingsRow> {
+      const row = await d1.prepare(`SELECT reply_email_enabled AS enabled, reply_email_wait_minutes AS waitMinutes FROM workspaces WHERE id = ?1`).bind(w).first<{ enabled: number; waitMinutes: number }>();
+      return { enabled: row?.enabled === 1, waitMinutes: row?.waitMinutes ?? 5 };
+    },
+
+    /** Audited when anything changes. */
+    async set(input: ReplyEmailSettingsRow): Promise<void> {
+      const differs = `EXISTS (SELECT 1 FROM workspaces WHERE id = ?1 AND (reply_email_enabled <> ?2 OR reply_email_wait_minutes <> ?3))`;
+      await d1.batch([
+        d1
+          .prepare(
+            `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+             SELECT ?4, ?1, 'user', (SELECT user_id FROM workspace_members WHERE id = ?5), 'email.reply_settings_changed', 'workspace', ?1,
+                    json_object('enabled', CAST(?2 AS INTEGER), 'waitMinutes', CAST(?3 AS INTEGER)), ${DB_NOW_MS}
+              WHERE ${differs}`,
+          )
+          .bind(w, input.enabled ? 1 : 0, input.waitMinutes, newId('audit'), ctx.memberId),
+        d1.prepare(`UPDATE workspaces SET reply_email_enabled = ?2, reply_email_wait_minutes = ?3, updated_at = ${DB_NOW_MS} WHERE id = ?1 AND ${differs}`).bind(w, input.enabled ? 1 : 0, input.waitMinutes),
+      ]);
+    },
+  };
+}
+
+export async function dueReplyEmailConversations(database: Database, limit: number): Promise<{ workspaceId: string; id: string; dueAt: number }[]> {
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT workspace_id AS workspaceId, id, next_reply_email_at AS dueAt
+         FROM conversations WHERE next_reply_email_at IS NOT NULL AND next_reply_email_at <= ${DB_NOW_MS} ORDER BY next_reply_email_at LIMIT ?1`,
+    )
+    .bind(limit)
+    .all<{ workspaceId: string; id: string; dueAt: number }>();
+  return results;
+}
+
+/** Only the time it read, so that a check asked for since then is kept. */
+export async function clearReplyEmailDue(database: Database, due: { workspaceId: string; id: string; dueAt: number }[]): Promise<void> {
+  if (due.length === 0) return;
+  const d1 = rawHandle(database);
+  const statement = d1.prepare(`UPDATE conversations SET next_reply_email_at = NULL WHERE workspace_id = ?1 AND id = ?2 AND next_reply_email_at = ?3`);
+  await d1.batch(due.map((row) => statement.bind(row.workspaceId, row.id, row.dueAt)));
+}
+
+/** Look again at this time, or sooner if a sooner look is already set. */
+export async function scheduleReplyEmailCheck(database: Database, input: { workspaceId: string; conversationId: string; at: number }): Promise<void> {
+  await rawHandle(database)
+    .prepare(`UPDATE conversations SET next_reply_email_at = MIN(COALESCE(next_reply_email_at, ?3), ?3) WHERE workspace_id = ?1 AND id = ?2`)
+    .bind(input.workspaceId, input.conversationId, input.at)
+    .run();
+}
+
+export interface ReplyEmailFacts {
+  workspaceName: string;
+  enabled: number;
+  waitMinutes: number;
+  status: string;
+  channel: string;
+  email: string | null;
+  suppressed: number;
+  originsJson: string;
+  websiteSettingsJson: string | null;
+  visitorLanguage: string | null;
+  replyEmailedSeq: number;
+  /** The furthest any of the visitor's browsers has read. */
+  visitorReadSeq: number;
+  now: number;
+}
+
+/** Everything that decides a reply email, read together just before sending. */
+export function replyEmailFacts(database: Database, input: { workspaceId: string; conversationId: string }): Promise<ReplyEmailFacts | null> {
+  return rawHandle(database)
+    .prepare(
+      `SELECT w.name AS workspaceName, w.reply_email_enabled AS enabled, w.reply_email_wait_minutes AS waitMinutes, c.status,
+              COALESCE(c.channel_kind, c.channel) AS channel, ct.email,
+              EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = c.workspace_id AND s.email = ct.email) AS suppressed,
+              site.allowed_origins_json AS originsJson, site.settings_json AS websiteSettingsJson, c.visitor_language AS visitorLanguage,
+              c.reply_emailed_seq AS replyEmailedSeq,
+              COALESCE((SELECT MAX(vr.read_seq) FROM conversation_read_cursors vr
+                 WHERE vr.workspace_id = c.workspace_id AND vr.conversation_id = c.id AND vr.reader_type = 'visitor'), 0) AS visitorReadSeq,
+              ${DB_NOW_MS} AS now
+         FROM conversations c
+         JOIN workspaces w ON w.id = c.workspace_id
+         JOIN contacts ct ON ct.workspace_id = c.workspace_id AND ct.id = c.contact_id
+         JOIN websites site ON site.workspace_id = c.workspace_id AND site.id = c.website_id
+        WHERE c.workspace_id = ?1 AND c.id = ?2`,
+    )
+    .bind(input.workspaceId, input.conversationId)
+    .first<ReplyEmailFacts>();
+}
+
+export interface ReplyForEmail {
+  publicSeq: number;
+  createdAt: number;
+  content: string;
+  /** A member's name, or the assistant's. */
+  senderName: string | null;
+  fromAssistant: number;
+  attachmentNamesJson: string;
+}
+
+/**
+ * The newest public messages from the team and the assistant after a position, oldest first. Public only, by the
+ * column every visitor-facing query filters on, so an internal note cannot be among them (rule 4).
+ */
+export async function repliesForEmail(database: Database, input: { workspaceId: string; conversationId: string; afterSeq: number; limit: number }): Promise<ReplyForEmail[]> {
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT m.public_seq AS publicSeq, m.created_at AS createdAt, m.content, COALESCE(u.name, asst.name) AS senderName, m.assistant_id IS NOT NULL AS fromAssistant,
+              (SELECT COALESCE(json_group_array(a.filename), '[]') FROM attachments a
+                WHERE a.workspace_id = m.workspace_id AND a.message_id = m.id AND a.status = 'ready') AS attachmentNamesJson
+         FROM messages m
+         LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
+         LEFT JOIN users u ON u.id = sm.user_id
+         LEFT JOIN assistant_settings asst ON m.assistant_id IS NOT NULL AND asst.workspace_id = m.workspace_id AND asst.id = m.assistant_id
+        WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.visibility = 'public' AND m.public_seq > ?3
+          AND (m.sender_type = 'member' OR m.assistant_id IS NOT NULL)
+        ORDER BY m.public_seq DESC LIMIT ?4`,
+    )
+    .bind(input.workspaceId, input.conversationId, input.afterSeq, input.limit)
+    .all<ReplyForEmail>();
+  return results.reverse();
+}
+
+/** Never backwards, so that a late job cannot make an old reply new again. */
+export async function markRepliesEmailed(database: Database, input: { workspaceId: string; conversationId: string; publicSeq: number }): Promise<void> {
+  await rawHandle(database)
+    .prepare(`UPDATE conversations SET reply_emailed_seq = MAX(reply_emailed_seq, ?3) WHERE workspace_id = ?1 AND id = ?2`)
+    .bind(input.workspaceId, input.conversationId, input.publicSeq)
+    .run();
+}
+
+/** Reply emails claimed in the last day, for this conversation and for this address across the workspace. */
+export async function replyEmailsToday(database: Database, input: { workspaceId: string; conversationId: string; recipientHash: string }): Promise<{ conversation: number; address: number }> {
+  const row = await rawHandle(database)
+    .prepare(
+      `SELECT COALESCE(SUM(substr(dedupe_key, 1, length(?2)) = ?2), 0) AS conversation, COALESCE(SUM(recipient_hash = ?3), 0) AS address
+         FROM email_deliveries WHERE workspace_id = ?1 AND template = 'reply' AND created_at > ${DB_NOW_MS} - 86400000`,
+    )
+    .bind(input.workspaceId, `reply:${input.conversationId}:`, input.recipientHash)
+    .first<{ conversation: number; address: number }>();
+  return row ?? { conversation: 0, address: 0 };
+}
+
+/** For the widget, which says under its email field that replies are emailed, only where they are. */
+export async function replyEmailsEnabledFor(database: Database, workspaceId: string): Promise<boolean> {
+  const row = await rawHandle(database).prepare(`SELECT reply_email_enabled AS enabled FROM workspaces WHERE id = ?1`).bind(workspaceId).first<{ enabled: number }>();
+  return row?.enabled === 1;
 }

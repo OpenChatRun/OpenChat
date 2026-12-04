@@ -133,6 +133,8 @@ const CASES: Record<string, Case> = {
   confirmUnsubscribe: { kind: 'public', reason: 'Acts only on the address of the presented token' },
   listEmailSuppressions: { kind: 'workspace', ownerStatus: 200 },
   listFollowUpRules: { kind: 'workspace', ownerStatus: 200 },
+  getReplyEmailSettings: { kind: 'workspace', ownerStatus: 200 },
+  updateReplyEmailSettings: { kind: 'workspace', body: { enabled: false, waitMinutes: 9 }, ownerStatus: 200 },
   createFollowUpRule: { kind: 'workspace', body: { name: 'Taken over', inactiveMinutes: 30 }, ownerStatus: 201 },
   updateFollowUpRule: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
   deleteFollowUpRule: { kind: 'workspace', ownerStatus: 204 },

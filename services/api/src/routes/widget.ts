@@ -33,6 +33,7 @@ import {
   enforce,
   limitKeyForIp,
   publishedHelpLanguages,
+  replyEmailsOn,
   acceptHelpFeedback,
   countHelpFeedback,
   countHelpView,
@@ -48,6 +49,7 @@ import {
 import { AppError, notFound, openingState, readAbuseLimits, toIso } from '@openchat/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { hubName } from '@openchat/realtime';
+import { sendsEmail } from '../background';
 import { authDeps, limiterFor, publicDatabase, type App, type AppEnv } from '../context';
 import { HELP_PAGE_LIMIT } from './help-public';
 import { receiveUpload, sendFile } from '../attachments';
@@ -105,6 +107,8 @@ interface CachedBootstrap {
   opensAt?: string;
   /** Languages with published help articles: the Help tab shows if there are any. */
   helpLanguages?: string[];
+  /** The workspace's switch for emailing unread replies (ADR-0029). */
+  replyEmails?: boolean;
 }
 
 /**
@@ -142,6 +146,7 @@ async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Promise<Ca
         settings: website.settings,
         allowedOrigins: website.allowedOrigins,
         helpLanguages: await publishedHelpLanguages(publicDatabase(c.env), website.id),
+        replyEmails: await replyEmailsOn(publicDatabase(c.env), website.workspaceId),
       }
     : { found: false };
   await cache.put(key, new Response(JSON.stringify(value), { headers: { 'cache-control': `public, max-age=${BOOTSTRAP_TTL_SECONDS}` } }));
@@ -175,7 +180,7 @@ export function registerWidgetRoutes(app: App) {
     if (!bootstrap.found) throw notFound();
     const origin = c.req.header('origin');
     if (origin !== undefined && !bootstrap.allowedOrigins!.includes(origin)) throw new AppError(403, 'bad_origin', 'This website does not allow requests from this origin');
-    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}) }, 200);
+    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}) }, 200);
   });
 
   /** The Help tab reads with no session, so it is limited per address, as the public help centre is. */

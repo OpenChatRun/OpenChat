@@ -1,0 +1,230 @@
+/**
+ * Replies by email (ADR-0029): the email that carries the team's unread replies to a visitor who has left, and the
+ * workspace's setting for it. The email holds what the team and the assistant wrote and never what the visitor wrote,
+ * because the address was typed into the widget and never proven: quoting the visitor would let anyone send words of
+ * their choice to any address.
+ */
+import { replyEmailSettingsRepository, replyEmailsEnabledFor, type Database, type WorkspaceContext } from '@openchat/database';
+import { escapeHtml } from './auth-flows';
+import { requireCapability } from './workspaces';
+
+// ---------- The setting ----------
+
+export const REPLY_EMAIL_WAIT = { min: 1, max: 1440, default: 5 } as const;
+
+/** `available` is whether the installation can send email at all. Without it the switch is kept and does nothing. */
+export async function getReplyEmailSettings(db: Database, ctx: WorkspaceContext, available: boolean) {
+  requireCapability(ctx, 'automation.manage');
+  return { available, ...(await replyEmailSettingsRepository(db, ctx).get()) };
+}
+
+export async function saveReplyEmailSettings(db: Database, ctx: WorkspaceContext, available: boolean, input: { enabled: boolean; waitMinutes: number }) {
+  requireCapability(ctx, 'automation.manage');
+  await replyEmailSettingsRepository(db, ctx).set(input);
+  return getReplyEmailSettings(db, ctx, available);
+}
+
+/** For the widget's bootstrap, with no member: only whether the switch is on. */
+export const replyEmailsOn = (db: Database, workspaceId: string) => replyEmailsEnabledFor(db, workspaceId);
+
+// ---------- The email ----------
+
+interface ReplyEmailStrings {
+  /** One subject for a whole conversation, so that mail apps keep its emails in one thread. */
+  subject: string;
+  intro: string;
+  assistant: string;
+  attachments: string;
+  back: string;
+  backLink: string;
+  noAnswerByEmail: string;
+  why: string;
+  stop: string;
+}
+
+const en: ReplyEmailStrings = {
+  subject: 'New reply from {workspace}',
+  intro: '{workspace} replied in your chat:',
+  assistant: 'AI assistant',
+  attachments: 'Files sent with this, which you can open in the chat: {names}',
+  back: 'To answer, go back to the chat: {url}',
+  backLink: 'Go back to the chat',
+  noAnswerByEmail: 'Answers to this email are not read.',
+  why: 'You are getting this because you gave your email address in this chat.',
+  stop: 'Stop these emails',
+};
+
+const STRINGS: Record<string, ReplyEmailStrings> = {
+  en,
+  es: {
+    subject: 'Nueva respuesta de {workspace}',
+    intro: '{workspace} ha respondido en tu chat:',
+    assistant: 'Asistente de IA',
+    attachments: 'Archivos enviados con este mensaje, que puedes abrir en el chat: {names}',
+    back: 'Para responder, vuelve al chat: {url}',
+    backLink: 'Volver al chat',
+    noAnswerByEmail: 'Las respuestas a este correo no se leen.',
+    why: 'Recibes este correo porque diste tu dirección en este chat.',
+    stop: 'Dejar de recibir estos correos',
+  },
+  fr: {
+    subject: 'Nouvelle réponse de {workspace}',
+    intro: '{workspace} a répondu dans votre conversation :',
+    assistant: 'Assistant IA',
+    attachments: 'Fichiers envoyés avec ce message, à ouvrir dans la conversation : {names}',
+    back: 'Pour répondre, revenez à la conversation : {url}',
+    backLink: 'Revenir à la conversation',
+    noAnswerByEmail: 'Les réponses à cet e-mail ne sont pas lues.',
+    why: 'Vous recevez cet e-mail parce que vous avez donné votre adresse dans cette conversation.',
+    stop: 'Ne plus recevoir ces e-mails',
+  },
+  de: {
+    subject: 'Neue Antwort von {workspace}',
+    intro: '{workspace} hat in Ihrem Chat geantwortet:',
+    assistant: 'KI-Assistent',
+    attachments: 'Mitgesendete Dateien, die Sie im Chat öffnen können: {names}',
+    back: 'Um zu antworten, kehren Sie zum Chat zurück: {url}',
+    backLink: 'Zurück zum Chat',
+    noAnswerByEmail: 'Antworten auf diese E-Mail werden nicht gelesen.',
+    why: 'Sie erhalten diese E-Mail, weil Sie in diesem Chat Ihre E-Mail-Adresse angegeben haben.',
+    stop: 'Diese E-Mails abbestellen',
+  },
+  it: {
+    subject: 'Nuova risposta da {workspace}',
+    intro: '{workspace} ha risposto nella tua chat:',
+    assistant: 'Assistente IA',
+    attachments: 'File inviati con questo messaggio, che puoi aprire nella chat: {names}',
+    back: 'Per rispondere, torna alla chat: {url}',
+    backLink: 'Torna alla chat',
+    noAnswerByEmail: 'Le risposte a questa email non vengono lette.',
+    why: 'Ricevi questa email perché hai lasciato il tuo indirizzo in questa chat.',
+    stop: 'Non ricevere più queste email',
+  },
+  pt: {
+    subject: 'Nova resposta de {workspace}',
+    intro: '{workspace} respondeu no seu chat:',
+    assistant: 'Assistente de IA',
+    attachments: 'Arquivos enviados com esta mensagem, que você pode abrir no chat: {names}',
+    back: 'Para responder, volte ao chat: {url}',
+    backLink: 'Voltar ao chat',
+    noAnswerByEmail: 'As respostas a este e-mail não são lidas.',
+    why: 'Você recebeu este e-mail porque informou seu endereço neste chat.',
+    stop: 'Parar de receber estes e-mails',
+  },
+  nl: {
+    subject: 'Nieuw antwoord van {workspace}',
+    intro: '{workspace} heeft in je chat geantwoord:',
+    assistant: 'AI-assistent',
+    attachments: 'Meegestuurde bestanden, die je in de chat kunt openen: {names}',
+    back: 'Ga terug naar de chat om te antwoorden: {url}',
+    backLink: 'Terug naar de chat',
+    noAnswerByEmail: 'Antwoorden op deze e-mail worden niet gelezen.',
+    why: 'Je krijgt deze e-mail omdat je in deze chat je e-mailadres hebt opgegeven.',
+    stop: 'Deze e-mails stoppen',
+  },
+  ja: {
+    subject: '{workspace} から新しい返信があります',
+    intro: '{workspace} がチャットに返信しました。',
+    assistant: 'AI アシスタント',
+    attachments: '一緒に送信されたファイル（チャットで開けます）: {names}',
+    back: '返信するにはチャットに戻ってください: {url}',
+    backLink: 'チャットに戻る',
+    noAnswerByEmail: 'このメールへの返信は読まれません。',
+    why: 'このチャットでメールアドレスを入力されたため、このメールをお送りしています。',
+    stop: 'このメールの配信を停止する',
+  },
+  ko: {
+    subject: '{workspace}에서 새 답변이 도착했습니다',
+    intro: '{workspace}에서 채팅에 답변했습니다.',
+    assistant: 'AI 어시스턴트',
+    attachments: '함께 보낸 파일(채팅에서 열 수 있습니다): {names}',
+    back: '답장하려면 채팅으로 돌아가세요: {url}',
+    backLink: '채팅으로 돌아가기',
+    noAnswerByEmail: '이 이메일에 대한 답장은 확인하지 않습니다.',
+    why: '이 채팅에 이메일 주소를 남기셨기 때문에 이 이메일을 보내드립니다.',
+    stop: '이 이메일 수신 중지',
+  },
+  'zh-Hans': {
+    subject: '{workspace} 有新回复',
+    intro: '{workspace} 在聊天中回复了你：',
+    assistant: 'AI 助手',
+    attachments: '随消息发送的文件，可在聊天中打开：{names}',
+    back: '如需回复，请回到聊天：{url}',
+    backLink: '回到聊天',
+    noAnswerByEmail: '回复这封邮件不会被看到。',
+    why: '你收到这封邮件，是因为你在这次聊天中留下了电子邮箱。',
+    stop: '不再接收这些邮件',
+  },
+  'zh-Hant': {
+    subject: '{workspace} 有新回覆',
+    intro: '{workspace} 在對話中回覆了你：',
+    assistant: 'AI 助理',
+    attachments: '隨訊息傳送的檔案，可在對話中開啟：{names}',
+    back: '如要回覆，請回到對話：{url}',
+    backLink: '回到對話',
+    noAnswerByEmail: '回覆這封電子郵件不會有人看到。',
+    why: '你收到這封電子郵件，是因為你在這次對話中留下了電子郵件地址。',
+    stop: '不再接收這些電子郵件',
+  },
+};
+
+const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/;
+
+/** The widget's languages, by the rule the widget itself uses, or English. */
+function stringsFor(language: string | null): ReplyEmailStrings {
+  const lower = (language ?? '').trim().toLowerCase().replace(/_/g, '-');
+  if (lower.startsWith('zh')) return STRINGS[TRADITIONAL.test(lower) ? 'zh-Hant' : 'zh-Hans']!;
+  return STRINGS[lower.split('-')[0]!] ?? en;
+}
+
+const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+
+export interface EmailedReply {
+  /** Null when the website does not show members' names: the workspace's name stands in. */
+  senderName: string | null;
+  fromAssistant: boolean;
+  content: string;
+  attachmentNames: string[];
+}
+
+/**
+ * `replies` are public messages from the team and the assistant only. Everything written by a person is escaped, and
+ * nothing here is a link but the website and the unsubscribe page.
+ */
+export function replyEmail(input: { workspaceName: string; language: string | null; websiteUrl: string | null; unsubscribeUrl: string; replies: EmailedReply[] }) {
+  const s = stringsFor(input.language);
+  const workspace = oneLine(input.workspaceName);
+  const intro = fill(s.intro, { workspace });
+  const blocks = input.replies.map((reply) => {
+    const name = oneLine(reply.senderName ?? '') || workspace;
+    return {
+      heading: reply.fromAssistant ? `${name} (${s.assistant})` : name,
+      content: reply.content.trim(),
+      files: reply.attachmentNames.length ? fill(s.attachments, { names: reply.attachmentNames.map(oneLine).join(', ') }) : null,
+    };
+  });
+  const text = [
+    intro,
+    ...blocks.map((b) => [`${b.heading}:`, b.content, b.files].filter(Boolean).join('\n')),
+    input.websiteUrl ? fill(s.back, { url: input.websiteUrl }) : null,
+    s.noAnswerByEmail,
+    s.why,
+    `${s.stop}: ${input.unsubscribeUrl}`,
+  ];
+  const small = 'color:#666;font-size:13px';
+  const html = [
+    `<p>${escapeHtml(intro)}</p>`,
+    ...blocks.map(
+      (b) =>
+        `<div style="margin:16px 0;padding:0 0 0 12px;border-left:3px solid #ccc"><p style="margin:0 0 4px"><strong>${escapeHtml(b.heading)}</strong></p>` +
+        (b.content ? `<p style="margin:0">${escapeHtml(b.content).replace(/\r?\n/g, '<br>')}</p>` : '') +
+        (b.files ? `<p style="margin:4px 0 0;${small}">${escapeHtml(b.files)}</p>` : '') +
+        `</div>`,
+    ),
+    input.websiteUrl ? `<p><a href="${escapeHtml(input.websiteUrl)}">${escapeHtml(s.backLink)}</a></p>` : '',
+    `<p style="${small}">${escapeHtml(s.noAnswerByEmail)}</p>`,
+    `<p style="${small}">${escapeHtml(s.why)} <a href="${escapeHtml(input.unsubscribeUrl)}">${escapeHtml(s.stop)}</a></p>`,
+  ];
+  return { subject: fill(s.subject, { workspace }), text: text.filter(Boolean).join('\n\n'), html: html.join('') };
+}

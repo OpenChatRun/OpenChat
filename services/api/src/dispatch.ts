@@ -33,6 +33,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from './context';
 import type { Env } from './env';
 import { sweepFollowUps } from './email/follow-ups';
+import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
 import { pushJobsFor } from './push/fanout';
 import { indexJob, refreshAssistantPages, removeVectors } from './assistant/jobs';
@@ -223,6 +224,7 @@ export async function sweepOutbox(env: Env, scheduledTime: number): Promise<void
   const db = openDatabase(env.DB);
   await dispatchRows(env, db, await staleOutbox(db, SWEEP_AGE_MS, SWEEP_LIMIT));
   await sweepFollowUps(env, db);
+  await sweepReplyEmails(env, db);
   if (new Date(scheduledTime).getUTCMinutes() === 0) {
     await purgeDispatchedOutbox(db, PURGE_AGE_MS, PURGE_LIMIT);
     await sweepAttachments(env, db);

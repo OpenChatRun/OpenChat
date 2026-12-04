@@ -74,6 +74,8 @@ async function handleFollowUp(job: JobEnvelope, env: Env, email: EmailProvider):
   if (!facts || !installation) return;
   const stillQuiet = facts.status === 'open' && String(facts.lastPublicSeq) === triggerKey;
   if (!stillQuiet || facts.ruleEnabled !== 1 || !facts.email || facts.hasConsent !== 1 || facts.suppressed !== 0) return;
+  // The visitor already has this last message by email (ADR-0029). Two emails about one reply is one too many.
+  if (facts.replyEmailedSeq >= facts.lastPublicSeq) return;
   const to = facts.email;
   const origins = JSON.parse(facts.originsJson) as string[];
   await deliverOnce(db, email, {

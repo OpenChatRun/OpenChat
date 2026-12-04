@@ -26,6 +26,7 @@ import type {
   listPushSubscriptionsRoute,
   listEmailSuppressionsRoute,
   listFollowUpRulesRoute,
+  getReplyEmailSettingsRoute,
   listSavedRepliesRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
@@ -82,6 +83,7 @@ export type PushSubscription = Json200<typeof listPushSubscriptionsRoute>['data'
 export type PushSubscriptionInput = BodyOf<typeof recordPushSubscriptionRoute>;
 export type SavedReply = Json200<typeof listSavedRepliesRoute>['data'][number];
 export type FollowUpRule = Json200<typeof listFollowUpRulesRoute>['data'][number];
+export type ReplyEmailSettings = Json200<typeof getReplyEmailSettingsRoute>;
 export type EmailSuppressionPage = Json200<typeof listEmailSuppressionsRoute>;
 export type NotificationPreferences = Json200<typeof getNotificationPreferencesRoute>;
 export type WebsiteInput = BodyOf<typeof createWebsiteRoute>;
@@ -315,6 +317,8 @@ export function createClient(options: ClientOptions) {
     createSavedReply: (workspaceId: string, input: { title: string; content: string }) => request<SavedReply>('POST', `${workspace(workspaceId)}/saved-replies`, input),
     updateSavedReply: (workspaceId: string, savedReplyId: string, change: { title?: string; content?: string }) => request<SavedReply>('PATCH', `${workspace(workspaceId)}/saved-replies/${savedReplyId}`, change),
     deleteSavedReply: (workspaceId: string, savedReplyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/saved-replies/${savedReplyId}`),
+    getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),
+    updateReplyEmailSettings: (workspaceId: string, input: { enabled: boolean; waitMinutes: number }) => request<ReplyEmailSettings>('PUT', `${workspace(workspaceId)}/reply-emails`, input),
     listFollowUpRules: (workspaceId: string) => get<{ data: FollowUpRule[] }>(`${workspace(workspaceId)}/follow-up-rules`),
     createFollowUpRule: (workspaceId: string, input: { name: string; inactiveMinutes: number }) => request<FollowUpRule>('POST', `${workspace(workspaceId)}/follow-up-rules`, input),
     updateFollowUpRule: (workspaceId: string, ruleId: string, change: { name?: string; enabled?: boolean; inactiveMinutes?: number }) => request<FollowUpRule>('PATCH', `${workspace(workspaceId)}/follow-up-rules/${encodeURIComponent(ruleId)}`, change),

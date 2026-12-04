@@ -228,6 +228,17 @@ Installation admins read it on the dashboard's **Audit log** page (`GET /api/v1/
 - **Only supervisors** start runs (`help.manage`), and a run reads only for its own website.
 - **Without Workers AI** the routes answer 409 `drafting_unavailable`, and the dashboard does not offer it.
 
+## Replies by email
+
+[ADR-0029](decisions/0029-email-replies.md), step 1. A reply a website visitor has not read is emailed to the address they typed into the widget.
+
+- **The address is unproven,** so the email holds only what the team and the assistant wrote. It never quotes the visitor. An email that did would let anyone send words of their choice to any address, from the installation's domain.
+- **Internal notes cannot be in it.** The query takes `visibility = 'public'` rows from members and the assistant, as every visitor-facing query does (rule 4), and a test holds that a note and the visitor's words are absent.
+- **Everything a person wrote is escaped** in the HTML part, and the only links are the website's first allowed origin and the unsubscribe page.
+- **Limits.** At most 20 reply emails a day for a conversation and 50 for an address in a workspace, and the workspace's suppression list is read just before sending. A visitor who types someone else's address can therefore cause that person a bounded number of emails, each with an unsubscribe link, and nothing the visitor wrote.
+- **The setting** is on by default, changed only by supervisors (`automation.manage`), and audited as `email.reply_settings_changed`. The widget's bootstrap says whether it is on, and nothing else about the workspace.
+- **Personal data.** The team's replies pass through the email provider. The delivery log keeps a hash of the address and no content, as for follow-ups.
+
 ## Privacy
 
 Customers are the controllers of visitor data. For GDPR and similar laws, the product needs:

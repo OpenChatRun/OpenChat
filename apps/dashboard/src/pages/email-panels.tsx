@@ -1,5 +1,5 @@
 /** Email settings for supervisors: follow-up rules, and addresses not to email. */
-import type { FollowUpRule } from '@openchat/api-client';
+import type { FollowUpRule, ReplyEmailSettings } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -36,6 +36,45 @@ export function SuppressionsPanel({ workspaceId }: { workspaceId: string }) {
         ))}
       </ul>
       {list.data?.nextCursor ? <p className="text-xs text-slate-600 dark:text-slate-400">{t('showingFirst100')}</p> : null}
+    </section>
+  );
+}
+
+/** For supervisors. The team's unread replies, emailed to visitors who have left (ADR-0029). */
+export function ReplyEmailsPanel({ workspaceId }: { workspaceId: string }) {
+  const client = useQueryClient();
+  const key = ['reply-emails', workspaceId];
+  const settings = useQuery({ queryKey: key, queryFn: () => api.getReplyEmailSettings(workspaceId) });
+  const save = useMutation({
+    mutationFn: (input: { enabled: boolean; waitMinutes: number }) => api.updateReplyEmailSettings(workspaceId, input),
+    onSuccess: (data: ReplyEmailSettings) => { client.setQueryData(key, data); setWait(null); },
+  });
+  const [wait, setWait] = useState<string | null>(null);
+  const data = settings.data;
+  const failure = settings.error ?? save.error;
+  return (
+    <section className="card space-y-3" aria-label={t('replyEmails')}>
+      <h2 className="font-medium">{t('replyEmails')}</h2>
+      <p className="text-xs text-slate-600 dark:text-slate-400">{t('replyEmailsHelp')}</p>
+      {failure ? <p className="error" role="alert">{errorMessage(failure)}</p> : null}
+      {data && !data.available ? <p className="text-sm">{t('replyEmailsUnavailable')}</p> : null}
+      {data ? (
+        <>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={save.isPending ? save.variables.enabled : data.enabled} disabled={save.isPending} onChange={(event) => save.mutate({ enabled: event.target.checked, waitMinutes: data.waitMinutes })} aria-describedby="reply-emails-privacy" />
+            <span>
+              <span className="font-medium">{t('replyEmailsEnable')}</span>
+              <span id="reply-emails-privacy" className="block text-xs text-slate-600 dark:text-slate-400">{t('replyEmailsPrivacy')}</span>
+            </span>
+          </label>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); save.mutate({ enabled: data.enabled, waitMinutes: Number(wait ?? data.waitMinutes) }); }}>
+            <label className="w-48 text-sm">{t('replyEmailsWait')}
+              <input className="field" type="number" required min={1} max={1440} value={wait ?? String(data.waitMinutes)} onChange={(event) => setWait(event.target.value)} />
+            </label>
+            <button className="button" disabled={save.isPending || wait === null || Number(wait) === data.waitMinutes}>{t('save')}</button>
+          </form>
+        </>
+      ) : null}
     </section>
   );
 }
