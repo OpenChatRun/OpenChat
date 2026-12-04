@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 30 November 2026: release 0.3.0 and what has been merged since. OpenChat is before 1.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 4 December 2026: release 0.3.0 and what has been merged since. OpenChat is before 1.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -36,7 +36,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Messenger
 
-- **All four steps of [ADR-0027](architecture/decisions/0027-messenger-channel.md) are built:** an installation admin can connect a website's Facebook Page, customers' messages and files reach the inbox, and members and the assistant reply on Messenger, with delivery and read status and Try again. Replies, files, delivery, read and echoes were tested on real Cloudflare with a real Page and phone on 1 December 2026; the assistant on Messenger was tested only in automated tests. The apps' Messenger support (step 4) is merged but not yet in a store release, and was checked by automated tests only: until the next release, the apps show Messenger conversations without Messenger's mark, delivery status or window.
+- **All four steps of [ADR-0027](architecture/decisions/0027-messenger-channel.md) are built:** an installation admin can connect a website's Facebook Page, customers' messages and files reach the inbox, and members and the assistant reply on Messenger, with delivery and read status and Try again. Replies, files, delivery, read and echoes were tested on real Cloudflare with a real Page and phone on 1 December 2026; the assistant on Messenger was tested only in automated tests. The apps' Messenger support (step 4) is in app version 1.4.0, sent to Apple and Google for review on 4 December 2026, and was checked by automated tests only: until it is out, the apps show Messenger conversations without Messenger's mark, delivery status or window.
 - **A business cannot reply after 24 hours.** Meta allows replies only within 24 hours of the customer's last message. Its `HUMAN_AGENT` tag, which allows 7 days, needs each business's Meta app approved for it, and OpenChat does not use it. The composer then allows internal notes only.
 - **Replies typed in Meta's own inbox are shown, but only as text.** They appear as **Sent from Messenger**, with no member as author. A file sent that way is a line saying so, to be seen in Messenger. Such a reply does not stop the assistant, since Meta's automatic replies arrive the same way.
 - **A reply could, rarely, reach the customer twice**, as on WhatsApp: Meta's Send API has no idempotency key.
@@ -49,14 +49,13 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Instagram
 
-- **Steps 1 to 3 of [ADR-0028](architecture/decisions/0028-instagram-channel.md) are built:** customers' direct messages reach the inbox and members and the assistant reply from OpenChat. The apps show Instagram conversations, and can reply, but without Instagram's mark, and show Instagram's window as Messenger's, until step 4 and a new store build.
+- **All four steps of [ADR-0028](architecture/decisions/0028-instagram-channel.md) are built:** customers' direct messages reach the inbox, and members and the assistant reply from OpenChat. The apps' Instagram support (step 4) is in app version 1.4.0, sent to Apple and Google for review on 4 December 2026; until it is out, the apps show Instagram conversations without Instagram's mark, and show Instagram's window as Messenger's. On OpenChat Cloud since 3 December 2026.
 - **Instagram shows no Delivered.** Meta sends only reads for Instagram, so a reply stays **Sent** until the customer reads it.
 - **An unsent message stays in OpenChat.** When a customer unsends a direct message, a line says so, but the original text is kept, since OpenChat cannot delete a single message yet.
-- **Customers get through only after Meta's App Review.** On 2 December 2026, with a published app and no review, a direct message from an account linked to the app's admin reached OpenChat, and three from an account with no role did not, even after its message request was accepted. Each business's Meta app needs Advanced Access to `instagram_manage_messages`, which needs App Review and business verification. A single Orango Labs app on Cloud, reviewed once, would spare businesses this; it is a separate decision.
+- **Customers get through only after Meta's App Review.** On 2 December 2026, with a published app and no review, a direct message from an account linked to the app's admin reached OpenChat, and three from an account with no role did not, even after its message request was accepted. Each business's Meta app needs Advanced Access to `instagram_manage_messages`, which needs App Review and business verification. Orango Labs sent its own Meta app, the one connected to OpenChat's Page, for App Review on 4 December 2026; Meta says most reviews take up to 20 days. A single Orango Labs app that businesses on Cloud connect through, reviewed once, would spare them this; it is a separate decision.
 - **A business needs a Facebook Page** linked to its Instagram professional account. Connecting with Instagram Login, which needs no Page, is a later decision.
 - **Comments on posts are not in the inbox**, only direct messages.
 - **GIFs and stickers a customer sends will never reach OpenChat:** Meta sends no webhook for them.
-- **Replies will show Sent and Read, never Delivered:** Instagram has no delivery receipts.
 - **Its dashboard text was machine-translated**, like the rest.
 
 ## WhatsApp
@@ -66,7 +65,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **A reply could, rarely, reach the customer twice.** Meta's API has no idempotency key: if the job stops between Meta taking a part and OpenChat recording it, the retry sends that part again.
 - **A status Meta sends before OpenChat has recorded the part** is lost, so a reply can show Sent when it was delivered. Later statuses put it right.
 - **Translation on WhatsApp needs the customer's language set by hand** on the conversation, since WhatsApp does not say it. The assistant's handover, unless the team wrote its own, is sent in English.
-- **The iPhone and Android apps learn WhatsApp in their version after 1.2.0** (step 4, built, not yet in the stores). Until then they show its conversations, but not the WhatsApp mark, a file still on its way, or what OpenChat cannot show, which appear as empty messages there; nor a reply's delivery, Try again, or the closed window, where a reply from the app is refused.
+- **The iPhone and Android apps show WhatsApp from version 1.3.0.** Older versions show its conversations, but not the WhatsApp mark, a file still on its way, or what OpenChat cannot show, which appear as empty messages there; nor a reply's delivery, Try again, or the closed window, where a reply from the app is refused.
 - **Some of what customers send is not kept:** files of types OpenChat does not store, such as old Word and Excel files, or over 25 MB, and orders and polls. The inbox says so, to be seen in WhatsApp. Edits and deletions made in WhatsApp do not reach OpenChat.
 - **A WhatsApp contact is not joined to a website contact** with the same number, since that number was never proven, and contacts cannot be merged by hand yet.
 - **Setting it up takes about half an hour in Meta's dashboard,** with the business's own Meta app and a system user's token ([guide](guide/admin.md#connecting-whatsapp)). A "Connect with Facebook" button needs Orango Labs to be approved by Meta first.

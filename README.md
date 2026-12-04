@@ -32,16 +32,18 @@
   <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's question and the team's answer">
 </p>
 
-A chat button for your website, a team inbox on the web, iPhone and Android, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
+A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
 - **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
 - **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment and tags, across several workspaces.
+- **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
 - **The OpenChat app** for [iPhone](https://apps.apple.com/app/id6833420293) and [Android](https://play.google.com/store/apps/details?id=com.orangolabs.openchat), with notifications end-to-end encrypted to each phone, so the relay that carries them cannot read them. The app and the relay are not open source, but your installation works with them.
 - **Follow-up emails**, only with the visitor's consent, with an unsubscribe link.
-- **An AI assistant that answers first**, if you turn it on. It answers visitors from your website's pages and texts you give it, and from answers it learns from your team's resolved conversations once a supervisor approves them. It hands over to a person when it cannot answer, or the visitor asks for one, and every answer is labelled AI. It runs on Workers AI in your own Cloudflare account. Not yet on OpenChat Cloud.
+- **An AI assistant that answers first**, if you turn it on. It answers visitors from your website's pages and texts you give it, and from answers it learns from your team's resolved conversations once a supervisor approves them. It hands over to a person when it cannot answer, or the visitor asks for one, and every answer is labelled AI. It runs on Workers AI in your own Cloudflare account.
 - **A help centre**: articles your visitors read and search on a public page and in the widget, with views and "Was this helpful?" counts. The AI assistant answers from them too.
-- **Automatic translation**, if you turn it on. Visitors write in their language and your team in theirs, with the original one tap away. It needs Workers AI, so it is not yet on OpenChat Cloud.
-- **Saved replies, opening hours, chat ratings, contacts and analytics.**
+- **Automatic translation**, if you turn it on. Visitors write in their language and your team in theirs, with the original one tap away. It runs on Workers AI too.
+- **Saved replies, opening hours, chat ratings, contacts, search and analytics.**
+- **Sign in** with a code sent by email, with Google, or with a password.
 - **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, data export and erasure, and an audit log.
 
 **Status: before 1.0.** It works, and has been tested on real Cloudflare, but has not had an independent security review. Read the [known issues](docs/known-issues.md) before relying on it.
@@ -76,7 +78,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat in December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -86,22 +88,23 @@ A summary, checked in November 2026. Prices and plans change, so check each prod
 | **No fee per seat** | ✅ | ✅ | ✅ | ❌ | ✅ |
 | **AI that answers first** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Website chat** | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Email, WhatsApp and social channels** | ❌ | ✅ | ✅ | ✅ | ✅ |
+| **WhatsApp, Messenger and Instagram** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Email to a support address** | ❌ | ✅ | ✅ | ✅ | ✅ |
 | **Past version 1.0** | ❌ | ✅ | ✅ | ✅ | ✅ |
 
 OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition.
 
 **Choose OpenChat** if you want your conversations in an account you own, a bill that does not grow with your team, and nothing to maintain.
 
-**Choose something else** if you need WhatsApp, email or social channels in the same inbox today (they are on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with security certifications.
+**Choose something else** if you need email to a support address or Telegram in the same inbox today (they are on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with security certifications.
 
 ## Roadmap
 
 **Planned.** These have no dates yet, and each gets a design before it is built.
 
 - **More languages**, including right-to-left ones such as Arabic and Hebrew.
-- **WhatsApp.** Customers write to your WhatsApp Business number, and the conversation arrives in the same inbox as website chats, with the same assignment, notes and tags.
-- **More channels in the same inbox:** email to a support address, Facebook Messenger, Instagram and Telegram.
+- **More channels in the same inbox:** email to a support address, and Telegram. WhatsApp, Messenger and Instagram are already there.
+- **Starting a WhatsApp conversation,** or writing after 24 hours, with message templates Meta has approved.
 - **Routing:** teams, and rules that assign new conversations automatically, such as by website, language or turn.
 - **Webhooks and integrations**, so that other tools, such as Slack or a CRM, hear about new conversations and messages.
 

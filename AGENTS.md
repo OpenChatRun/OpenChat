@@ -1,7 +1,7 @@
 # Project context for developers and AI agents
 
 OpenChat is an open-source,
-Cloudflare-native customer messaging platform: a website widget, a team inbox, and email follow-ups.
+Cloudflare-native customer messaging platform: a website widget, a team inbox that also takes WhatsApp, Messenger and Instagram messages, and email follow-ups.
 The server also sends push notifications to the iPhone app through a notification relay. The app and the relay
 are not in this repository ([ADR-0019](docs/architecture/decisions/0019-app-and-relay-leave-open-source.md)), but the
 server's side of push, and the protocol it speaks to the relay, are.
