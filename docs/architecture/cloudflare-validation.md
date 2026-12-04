@@ -248,6 +248,23 @@ On a temporary installation, since removed, with `oc deploy --cloudflare-email -
 - **A check takes one to two minutes,** not one: the minute before it is due, the wait for the next cron run, and up to a minute more before the queue delivers the job.
 - **A Wrangler login can go stale for email.** `wrangler email sending list` answered `Authentication error [code: 10000]` for every zone, with an OAuth login that still listed `email_sending:write`, so `oc preflight --cloudflare-email` failed, and `oc deploy --cloudflare-email` with it. Running `wrangler login` again fixed it, as the preflight's message says. For this check the installation was deployed without email, and `cloudflareEmailFrom` was put in its `state.json` by hand before a second deploy.
 
+### Receiving email in a Worker, 2026-12-04
+
+The three things [ADR-0029](decisions/0029-email-replies.md) asked to be seen before its step 2 was built, on `openchat.run`, which already sent through Email Sending and received through Email Routing, with four forwarding rules. A throwaway Worker with an `email` handler, and one more rule, a literal address sent to that Worker, both since removed. Email came from Email Sending in another Worker, and from a script speaking SMTP to `route1.mx.cloudflare.net` on port 25.
+
+| Question | Answer |
+|---|---|
+| Can one domain send with Email Sending and receive to a Worker? | **Yes.** An email sent from `noreply@openchat.run` to the rule's address reached the handler, with `dkim=pass` and `dmarc=pass` |
+| Does `name+code@` reach the rule for `name@`? | **Only with subaddressing on.** Off, the server answered `550 5.1.1 Address does not exist` at `RCPT TO`. It is a zone setting, `support_subaddress`, with no Wrangler command: `PATCH /zones/{id}/email/routing` with `{"support_subaddress": true}` turned it on, and addresses with a code were accepted within two minutes. `message.to` held the whole address, code included, in the capitals the sender used. A local part of 58 characters arrived |
+| What happens to email that fails DMARC? | **Refused before the Worker,** when the sender's domain asks for that: an email claiming to be from `openchat.run`, whose policy is `reject`, got `550 5.7.1 DMARC checks failed`. An email from a domain with no DMARC record reached the handler, with `dmarc=none` and `spf=none` in the first `Authentication-Results` header, whose `authserv-id` was `mx.cloudflare.net`. So the handler sees unauthenticated email and must not take the `From` header as proof |
+
+- **`message.from` is the envelope sender,** not the `From` header. For email sent by Email Sending it was a long address at `cf-bounce.openchat.run`. Who wrote an email is in the header.
+- **`setReject` reaches the sender's server** as `555 5.7.1` with the handler's own words, at the end of `DATA`.
+- **Cloudflare refuses some senders itself:** a sender domain on a blocklist got `571 5.7.2` at `MAIL FROM`.
+- **A new rule was not live at once.** Email sent seconds after the rule was made never arrived. Three minutes later it did.
+- **The local part of an address is at most 64 characters,** and Email Sending refused a longer recipient with `E_VALIDATION_ERROR`.
+- **Not seen:** a subdomain, for sending or receiving, and a real mail app's reply.
+
 ### Cloudflare Email Service suppressions and headers, 2026-11-06
 
 From the docs, not yet seen on a real send. Cloudflare adds [suppressions](https://developers.cloudflare.com/email-service/concepts/suppressions/) for bounces and complaints, and with "Drop suppressed recipients" off, which is the default, a send fails with `E_RECIPIENT_SUPPRESSED`. [Event subscriptions](https://developers.cloudflare.com/email-service/reference/event-subscriptions/) can report delivery events to a queue, and their payload includes the recipient and subject. [`List-Unsubscribe` and `List-Unsubscribe-Post`](https://developers.cloudflare.com/email-service/reference/headers/) are allowed headers, and a header not on the allowlist makes the whole send fail.

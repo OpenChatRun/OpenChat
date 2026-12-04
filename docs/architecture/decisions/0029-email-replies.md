@@ -16,7 +16,11 @@ OpenChat receives no email.
 The owner asked for the two halves that other inboxes have: the team's reply goes to the visitor's email when they
 have left, and the visitor's answer to that email continues the same conversation.
 
-What the platform gives, read from Cloudflare's documentation on 2026-12-04 and **not yet seen working**:
+What the platform gives, read from Cloudflare's documentation on 2026-12-04. The three points it left open were then
+[seen on real Cloudflare](../cloudflare-validation.md#receiving-email-in-a-worker-2026-12-04), on a domain's apex:
+one domain sends and receives, an address with a code reaches its rule once subaddressing is on, and email that
+fails a `reject` DMARC policy is refused before the Worker, while email from a domain with no policy arrives marked
+unauthenticated.
 
 - **Receiving.** Cloudflare Email Routing, now part of Email Service, hands an incoming email to a Worker's
   `email(message, env, ctx)` handler, with the envelope sender and recipient, the headers, and the raw message as a
@@ -145,7 +149,8 @@ No full message, address or token is logged ([rule 11](../../../AGENTS.md#rules-
 - **Without receiving** — an installation on Resend, or on Cloudflare without the option — reply emails are still
   sent. They have no Reply-To token, and say that the way to answer is on the website.
 - **Resend receiving** is a later step and a separate decision.
-- **OpenChat Cloud** receives on a subdomain of `openchat.run`, because the apex has the company's own mailboxes.
+- **OpenChat Cloud** receives at `reply@openchat.run`, by the owner's choice. The apex already receives through Email
+  Routing, where the company's addresses are forwarding rules, so one more rule sits beside them.
 
 `postal-mime` is a new dependency, which this ADR approves if accepted
 ([working agreement](../../../AGENTS.md#working-agreement)). It has no dependencies of its own and is under the MIT No
@@ -171,7 +176,7 @@ Attribution licence.
    all for the three things the documentation leaves open: sending and receiving on one subdomain, subaddressing on a
    subdomain, and what Cloudflare does with an email that fails DMARC. If one of them fails, this step stops and
    the ADR is amended before more is built.
-3. **Cloud and the apps.** The reply subdomain and the new legal versions on Cloud, and the **by email** label in
+3. **Cloud and the apps.** The reply address and the new legal versions on Cloud, and the **by email** label in
    the phone apps.
 
 ## Consequences
