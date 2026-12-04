@@ -1,6 +1,6 @@
 # OpenChat user guide
 
-OpenChat is customer chat that a company runs in its own Cloudflare account. Visitors write from a chat button on the company's website. The team answers from a web dashboard, or from an iPhone app, and can send a follow-up email to visitors who go quiet.
+OpenChat is customer chat that a company runs in its own Cloudflare account. Visitors write from a chat button on the company's website, and customers can also write on WhatsApp, Facebook Messenger or Instagram. The team answers from a web dashboard, or from the iPhone and Android apps, and can send a follow-up email to visitors who go quiet.
 
 This guide is for the people who use it. To set up an installation, see the [self-hosting guide](../operations/self-hosting.md). To work on OpenChat itself, see [the documentation index](../README.md).
 
@@ -11,6 +11,7 @@ This guide is for the people who use it. To set up an installation, see the [sel
 | Answering customers | [The inbox](inbox.md), on the web and on iPhone |
 | Running the installation for your company | [Administration](admin.md) |
 | Putting the chat button on a website or in a mobile app | [The website widget](widget.md) |
+| Connecting WhatsApp, Messenger or Instagram | [Administration: connecting WhatsApp](admin.md#connecting-whatsapp), [Messenger](admin.md#connecting-messenger), [Instagram](admin.md#connecting-instagram) |
 | Writing help articles for visitors | [Administration: the help centre](admin.md#the-help-centre) |
 | Responsible for privacy, or answering a person's request about their data | [Privacy and data](privacy.md) |
 
