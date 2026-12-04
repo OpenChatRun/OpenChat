@@ -224,6 +224,36 @@ describe('sending', () => {
     expect(sent[1]!.subject).toBe(sent[0]!.subject);
   });
 
+  it('names the earlier emails of a conversation, so that mail apps keep them in one thread', async () => {
+    let n = 0;
+    sendImpl = async (m) => {
+      sent.push(m);
+      return { messageId: `<id-${++n}@mail.example.com>` };
+    };
+    const { id } = await visitor();
+    for (const text of ['One', 'Two', 'Three']) {
+      await say(id, text);
+      await age(id, 2);
+      await runSweep();
+    }
+    expect(sent[0]!.headers).not.toHaveProperty('References');
+    expect(sent[1]!.headers).toMatchObject({ 'In-Reply-To': '<id-1@mail.example.com>', References: '<id-1@mail.example.com>' });
+    expect(sent[2]!.headers).toMatchObject({ 'In-Reply-To': '<id-2@mail.example.com>', References: '<id-1@mail.example.com> <id-2@mail.example.com>' });
+
+    // A provider that answers with some other kind of ID gives nothing to refer to.
+    const other = await visitor();
+    sendImpl = async (m) => {
+      sent.push(m);
+      return { messageId: 'abc-123' };
+    };
+    for (const text of ['One', 'Two']) {
+      await say(other.id, text);
+      await age(other.id, 2);
+      await runSweep();
+    }
+    expect(sent[4]!.headers).not.toHaveProperty('References');
+  });
+
   it('waits out the workspace wait while the visitor is still connected, then sends', async () => {
     queueEnv = withVisitorConnected;
     const { id } = await visitor();
