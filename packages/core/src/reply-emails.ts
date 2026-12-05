@@ -43,6 +43,12 @@ interface ReplyEmailStrings {
   answerByEmail: string;
   why: string;
   stop: string;
+  /**
+   * For whoever gets an email they never asked for: the address in the widget is typed in and never proven, so the
+   * email says so, and offers a report that also stops the emails.
+   */
+  notMe: string;
+  report: string;
 }
 
 const en: ReplyEmailStrings = {
@@ -56,6 +62,8 @@ const en: ReplyEmailStrings = {
   answerByEmail: 'You can also answer by replying to this email.',
   why: 'You are getting this because you gave your email address in this chat.',
   stop: 'Stop these emails',
+  notMe: 'Didn\'t start this chat? Someone may have typed your email address.',
+  report: 'Report it and stop these emails',
 };
 
 const STRINGS: Record<string, ReplyEmailStrings> = {
@@ -71,6 +79,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'También puedes contestar respondiendo a este correo.',
     why: 'Recibes este correo porque diste tu dirección en este chat.',
     stop: 'Dejar de recibir estos correos',
+    notMe: '¿No iniciaste este chat? Puede que alguien haya escrito tu dirección de correo.',
+    report: 'Avisar y dejar de recibir estos correos',
   },
   fr: {
     subject: 'Nouvelle réponse de {workspace}',
@@ -83,6 +93,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'Vous pouvez aussi répondre directement à cet e-mail.',
     why: 'Vous recevez cet e-mail parce que vous avez donné votre adresse dans cette conversation.',
     stop: 'Ne plus recevoir ces e-mails',
+    notMe: 'Vous n’avez pas commencé cette conversation ? Quelqu’un a peut-être saisi votre adresse e-mail.',
+    report: 'Le signaler et ne plus recevoir ces e-mails',
   },
   de: {
     subject: 'Neue Antwort von {workspace}',
@@ -95,6 +107,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'Sie können auch direkt auf diese E-Mail antworten.',
     why: 'Sie erhalten diese E-Mail, weil Sie in diesem Chat Ihre E-Mail-Adresse angegeben haben.',
     stop: 'Diese E-Mails abbestellen',
+    notMe: 'Sie haben diesen Chat nicht begonnen? Vielleicht hat jemand Ihre E-Mail-Adresse eingegeben.',
+    report: 'Melden und diese E-Mails abbestellen',
   },
   it: {
     subject: 'Nuova risposta da {workspace}',
@@ -107,6 +121,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'Puoi anche rispondere direttamente a questa email.',
     why: 'Ricevi questa email perché hai lasciato il tuo indirizzo in questa chat.',
     stop: 'Non ricevere più queste email',
+    notMe: 'Non hai avviato tu questa chat? Qualcuno potrebbe aver inserito il tuo indirizzo email.',
+    report: 'Segnalalo e non ricevere più queste email',
   },
   pt: {
     subject: 'Nova resposta de {workspace}',
@@ -119,6 +135,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'Você também pode responder diretamente a este e-mail.',
     why: 'Você recebeu este e-mail porque informou seu endereço neste chat.',
     stop: 'Parar de receber estes e-mails',
+    notMe: 'Não iniciou este chat? Alguém pode ter digitado seu endereço de e-mail.',
+    report: 'Denunciar e parar de receber estes e-mails',
   },
   nl: {
     subject: 'Nieuw antwoord van {workspace}',
@@ -131,6 +149,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'Je kunt ook antwoorden door deze e-mail te beantwoorden.',
     why: 'Je krijgt deze e-mail omdat je in deze chat je e-mailadres hebt opgegeven.',
     stop: 'Deze e-mails stoppen',
+    notMe: 'Heb je deze chat niet zelf gestart? Misschien heeft iemand je e-mailadres ingevuld.',
+    report: 'Meld het en stop deze e-mails',
   },
   ja: {
     subject: '{workspace} から新しい返信があります',
@@ -143,6 +163,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: 'このメールに返信してお答えいただくこともできます。',
     why: 'このチャットでメールアドレスを入力されたため、このメールをお送りしています。',
     stop: 'このメールの配信を停止する',
+    notMe: 'このチャットに心当たりがない場合は、誰かがあなたのメールアドレスを入力した可能性があります。',
+    report: '報告して、このメールの配信を停止する',
   },
   ko: {
     subject: '{workspace}에서 새 답변이 도착했습니다',
@@ -155,6 +177,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: '이 이메일에 답장하여 답변하실 수도 있습니다.',
     why: '이 채팅에 이메일 주소를 남기셨기 때문에 이 이메일을 보내드립니다.',
     stop: '이 이메일 수신 중지',
+    notMe: '이 채팅을 시작하지 않으셨나요? 누군가 이메일 주소를 잘못 입력했을 수 있습니다.',
+    report: '신고하고 이 이메일 수신 중지',
   },
   'zh-Hans': {
     subject: '{workspace} 有新回复',
@@ -167,6 +191,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: '你也可以直接回复这封邮件来回答。',
     why: '你收到这封邮件，是因为你在这次聊天中留下了电子邮箱。',
     stop: '不再接收这些邮件',
+    notMe: '不是你发起的聊天？可能有人填写了你的电子邮箱。',
+    report: '举报并不再接收这些邮件',
   },
   'zh-Hant': {
     subject: '{workspace} 有新回覆',
@@ -179,6 +205,8 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     answerByEmail: '你也可以直接回覆這封電子郵件來回答。',
     why: '你收到這封電子郵件，是因為你在這次對話中留下了電子郵件地址。',
     stop: '不再接收這些電子郵件',
+    notMe: '不是你發起的對話？可能有人填寫了你的電子郵件地址。',
+    report: '檢舉並不再接收這些電子郵件',
   },
 };
 
@@ -192,6 +220,9 @@ function stringsFor(language: string | null): ReplyEmailStrings {
 }
 
 const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+/** The unsubscribe link with `report=1`: the same token, so nothing new can be guessed, and the page says it was reported. */
+export const reportUrlOf = (unsubscribeUrl: string) => `${unsubscribeUrl}&report=1`;
+
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
 
 export interface EmailedReply {
@@ -208,6 +239,7 @@ export interface EmailedReply {
  */
 export function replyEmail(input: { workspaceName: string; language: string | null; websiteUrl: string | null; unsubscribeUrl: string; answerable?: boolean; replies: EmailedReply[] }) {
   const s = stringsFor(input.language);
+  const reportUrl = reportUrlOf(input.unsubscribeUrl);
   const workspace = oneLine(input.workspaceName);
   const intro = fill(s.intro, { workspace });
   const answer = input.answerable ? s.answerByEmail : s.noAnswerByEmail;
@@ -226,6 +258,7 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
     answer,
     s.why,
     `${s.stop}: ${input.unsubscribeUrl}`,
+    `${s.notMe} ${s.report}: ${reportUrl}`,
   ];
   const small = 'color:#666;font-size:13px';
   const html = [
@@ -240,6 +273,7 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
     input.websiteUrl ? `<p><a href="${escapeHtml(input.websiteUrl)}">${escapeHtml(s.backLink)}</a></p>` : '',
     `<p style="${small}">${escapeHtml(answer)}</p>`,
     `<p style="${small}">${escapeHtml(s.why)} <a href="${escapeHtml(input.unsubscribeUrl)}">${escapeHtml(s.stop)}</a></p>`,
+    `<p style="${small}">${escapeHtml(s.notMe)} <a href="${escapeHtml(reportUrl)}">${escapeHtml(s.report)}</a></p>`,
   ];
   return { subject: fill(s.subject, { workspace }), text: text.filter(Boolean).join('\n\n'), html: html.join('') };
 }

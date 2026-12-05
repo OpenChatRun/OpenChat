@@ -21,15 +21,30 @@ const GONE = '<h1>This link does not work</h1><p>Check that you copied the whole
 
 export function registerEmailRoutes(app: App) {
   app.openapi(showUnsubscribeRoute, async (c) => {
-    const { token } = c.req.valid('query');
+    const { token, report } = c.req.valid('query');
     const valid = await unsubscribeLinkIsValid(await authDeps(c.env), { token, ip: clientIp(c) });
     if (!valid) return page(c, 404, GONE);
-    return page(c, 200, `<h1>Stop these emails?</h1><p>You will no longer get emails about your conversations with this website.</p><form method="post" action="?token=${encodeURIComponent(token!)}"><button>Unsubscribe</button></form>`);
+    const action = `?token=${encodeURIComponent(token!)}${report ? '&amp;report=1' : ''}`;
+    return page(
+      c,
+      200,
+      report
+        ? `<h1>Didn't start this chat?</h1><p>Someone may have typed your email address into a chat on this website. Reporting it stops these emails, and tells the website's team that the address was not given by its owner.</p><form method="post" action="${action}"><button>Report and stop these emails</button></form>`
+        : `<h1>Stop these emails?</h1><p>You will no longer get emails about your conversations with this website.</p><form method="post" action="${action}"><button>Unsubscribe</button></form>`,
+    );
   });
 
   app.openapi(confirmUnsubscribeRoute, async (c) => {
-    const done = await confirmUnsubscribe(await authDeps(c.env), { token: c.req.valid('query').token, ip: clientIp(c) });
-    return done ? page(c, 200, '<h1>You are unsubscribed</h1><p>You will no longer get emails about your conversations with this website.</p>') : page(c, 404, GONE);
+    const { token, report } = c.req.valid('query');
+    const done = await confirmUnsubscribe(await authDeps(c.env), { token, ip: clientIp(c), report: report === '1' });
+    if (!done) return page(c, 404, GONE);
+    return page(
+      c,
+      200,
+      report
+        ? "<h1>Thank you for telling us</h1><p>You will not get these emails again, and the website's team can see that your address was reported.</p>"
+        : '<h1>You are unsubscribed</h1><p>You will no longer get emails about your conversations with this website.</p>',
+    );
   });
 
   const scoped = async (c: Context<AppEnv>, workspaceId: string) => {

@@ -271,7 +271,7 @@ export const zhHans: Messages = {
 
   reasonUnsubscribe: '已退订',
   reasonBounce: '退信',
-  reasonComplaint: '被标记为垃圾邮件',
+  reasonComplaint: '被举报为不想收到',
   reasonManual: '手动添加',
   notToEmail: '不发送邮件的地址',
   emailAddress: '邮箱地址',

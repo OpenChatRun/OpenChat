@@ -271,7 +271,7 @@ export const es: Messages = {
 
   reasonUnsubscribe: 'Se dio de baja',
   reasonBounce: 'Rebotado',
-  reasonComplaint: 'Marcado como spam',
+  reasonComplaint: 'Denunciado como no deseado',
   reasonManual: 'Añadido a mano',
   notToEmail: 'Direcciones a las que no escribir',
   emailAddress: 'Dirección de correo',

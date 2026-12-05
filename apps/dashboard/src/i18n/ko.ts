@@ -271,7 +271,7 @@ export const ko: Messages = {
 
   reasonUnsubscribe: '수신 거부',
   reasonBounce: '반송됨',
-  reasonComplaint: '스팸으로 신고됨',
+  reasonComplaint: '원치 않음으로 신고됨',
   reasonManual: '직접 추가',
   notToEmail: '이메일을 보내지 않을 주소',
   emailAddress: '이메일 주소',

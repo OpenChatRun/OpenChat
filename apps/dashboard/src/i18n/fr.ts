@@ -271,7 +271,7 @@ export const fr: Messages = {
 
   reasonUnsubscribe: 'Désabonné',
   reasonBounce: 'Rejeté',
-  reasonComplaint: 'Signalé comme spam',
+  reasonComplaint: 'Signalé comme non souhaité',
   reasonManual: 'Ajouté manuellement',
   notToEmail: 'Adresses à ne pas contacter',
   emailAddress: 'Adresse e-mail',

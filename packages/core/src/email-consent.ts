@@ -19,9 +19,9 @@ export async function unsubscribeLinkIsValid(deps: Pick<AuthDeps, 'db' | 'limite
   return input.token ? unsubscribeLinkExists(deps.db, await hashOpaqueToken(input.token)) : false;
 }
 
-export async function confirmUnsubscribe(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, input: { token: string | undefined; ip: string }): Promise<boolean> {
+export async function confirmUnsubscribe(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, input: { token: string | undefined; ip: string; report?: boolean }): Promise<boolean> {
   if (!(await unsubscribeLinkIsValid(deps, input))) return false;
-  await unsubscribeByLink(deps.db, await hashOpaqueToken(input.token!));
+  await unsubscribeByLink(deps.db, await hashOpaqueToken(input.token!), input.report ? 'complaint' : 'unsubscribe');
   return true;
 }
 

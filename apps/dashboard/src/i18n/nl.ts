@@ -271,7 +271,7 @@ export const nl: Messages = {
 
   reasonUnsubscribe: 'Afgemeld',
   reasonBounce: 'Gebounced',
-  reasonComplaint: 'Als spam gemarkeerd',
+  reasonComplaint: 'Als ongewenst gemeld',
   reasonManual: 'Handmatig toegevoegd',
   notToEmail: 'Adressen die geen e-mail krijgen',
   emailAddress: 'E-mailadres',
