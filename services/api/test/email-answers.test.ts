@@ -189,6 +189,16 @@ describe('the reply email', () => {
 });
 
 describe('an answer by email', () => {
+  it('is announced to the team at once, without waiting for the sweep', async () => {
+    const v = await emailedReply();
+    const { queued } = await receive(v.replyTo, mime({ text: 'Blue, please.' }), { run: false });
+    otherJobs = [];
+    await deliver('oc-local-jobs', queued);
+    const waiting = await env.DB.prepare(`SELECT COUNT(*) AS n FROM outbox WHERE topic = 'message.created' AND dispatched_at IS NULL AND aggregate_id IN (SELECT id FROM messages WHERE conversation_id = ?1)`).bind(v.id).first<{ n: number }>();
+    expect((await messagesOf(v.id)).at(-1)!.content).toBe('Blue, please.');
+    expect(waiting!.n).toBe(0);
+  });
+
   it('becomes the visitor\'s message, without what their mail app quoted, and the stored email goes', async () => {
     const { id, replyTo } = await emailedReply();
     const result = await receive(replyTo.toUpperCase().replace('REPLY+', 'Reply+'), mime({ text: 'Thanks, that works!\n\nOn Fri, 4 Dec 2026 at 10:00, Acme <no-reply@mail.example.com> wrote:\n> Acme replied in your chat:\n> Hello Vera\n' }));
