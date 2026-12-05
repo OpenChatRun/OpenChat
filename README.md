@@ -79,7 +79,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat in December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.0 on 5 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -91,13 +91,12 @@ A summary, checked in November 2026 and updated for OpenChat in December 2026. P
 | **Website chat** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **WhatsApp, Messenger and Instagram** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Email to a support address** | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **Past version 1.0** | ❌ | ✅ | ✅ | ✅ | ✅ |
 
-OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition.
+OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition. OpenChat reached 1.0 in December 2026, while the others have been in use for years.
 
 **Choose OpenChat** if you want your conversations in an account you own, a bill that does not grow with your team, and nothing to maintain.
 
-**Choose something else** if you need email to a support address or Telegram in the same inbox today (they are on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with security certifications.
+**Choose something else** if you need email to a support address or Telegram in the same inbox today (they are on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with a long track record or security certifications.
 
 ## Roadmap
 
