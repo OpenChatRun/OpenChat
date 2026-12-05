@@ -15,6 +15,7 @@ function usage(): never {
   pnpm oc preflight [--analytics] [--public-url <https origin>] [--cloudflare-email] [--email-from <address>]
   pnpm oc deploy --env <name> --owner-email <address> [--owner-name <name>] [--workspace <name>]
                  [--public-url <https origin>] [--location <hint>] [--analytics] [--cloudflare-email] [--email-from <address>]
+                 [--reply-email <address> | none]      where visitors' answers to reply emails arrive (ADR-0029)
                  [--security-contact <mailto:...|https://...>[,...] | none] [--security-policy <https://...>]
                  [--source-url <https://...> | none]   where users get your source, if you changed the code
                  [--update-check off | on]             whether admins are told of a newer release; on unless turned off
@@ -106,6 +107,7 @@ async function main(name: string) {
       sourceUrl: flag('source-url'),
       updateCheck: flag('update-check'),
       cloudflareEmail: rest.includes('--cloudflare-email'),
+      replyEmail: flag('reply-email'),
     });
     return;
   }

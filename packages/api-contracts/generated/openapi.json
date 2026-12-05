@@ -3202,6 +3202,20 @@
               }
             ]
           },
+          "email": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "The address it was sent from, when that is not the contact's own. The address is whatever the email claimed: it is not proven."
+              },
+              "filesNotKept": {
+                "type": "integer",
+                "description": "How many of its attachments were not kept: of a kind OpenChat does not store, or more than five."
+              }
+            },
+            "description": "Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget."
+          },
           "whatsapp": {
             "type": "object",
             "properties": {

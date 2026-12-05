@@ -37,7 +37,10 @@ interface ReplyEmailStrings {
   attachments: string;
   back: string;
   backLink: string;
+  /** When the installation receives no email. */
   noAnswerByEmail: string;
+  /** When it does (ADR-0029 step 2): the email's Reply-To leads back to the conversation. */
+  answerByEmail: string;
   why: string;
   stop: string;
 }
@@ -50,6 +53,7 @@ const en: ReplyEmailStrings = {
   back: 'To answer, go back to the chat: {url}',
   backLink: 'Go back to the chat',
   noAnswerByEmail: 'Answers to this email are not read.',
+  answerByEmail: 'You can also answer by replying to this email.',
   why: 'You are getting this because you gave your email address in this chat.',
   stop: 'Stop these emails',
 };
@@ -64,6 +68,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Para responder, vuelve al chat: {url}',
     backLink: 'Volver al chat',
     noAnswerByEmail: 'Las respuestas a este correo no se leen.',
+    answerByEmail: 'También puedes contestar respondiendo a este correo.',
     why: 'Recibes este correo porque diste tu dirección en este chat.',
     stop: 'Dejar de recibir estos correos',
   },
@@ -75,6 +80,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Pour répondre, revenez à la conversation : {url}',
     backLink: 'Revenir à la conversation',
     noAnswerByEmail: 'Les réponses à cet e-mail ne sont pas lues.',
+    answerByEmail: 'Vous pouvez aussi répondre directement à cet e-mail.',
     why: 'Vous recevez cet e-mail parce que vous avez donné votre adresse dans cette conversation.',
     stop: 'Ne plus recevoir ces e-mails',
   },
@@ -86,6 +92,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Um zu antworten, kehren Sie zum Chat zurück: {url}',
     backLink: 'Zurück zum Chat',
     noAnswerByEmail: 'Antworten auf diese E-Mail werden nicht gelesen.',
+    answerByEmail: 'Sie können auch direkt auf diese E-Mail antworten.',
     why: 'Sie erhalten diese E-Mail, weil Sie in diesem Chat Ihre E-Mail-Adresse angegeben haben.',
     stop: 'Diese E-Mails abbestellen',
   },
@@ -97,6 +104,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Per rispondere, torna alla chat: {url}',
     backLink: 'Torna alla chat',
     noAnswerByEmail: 'Le risposte a questa email non vengono lette.',
+    answerByEmail: 'Puoi anche rispondere direttamente a questa email.',
     why: 'Ricevi questa email perché hai lasciato il tuo indirizzo in questa chat.',
     stop: 'Non ricevere più queste email',
   },
@@ -108,6 +116,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Para responder, volte ao chat: {url}',
     backLink: 'Voltar ao chat',
     noAnswerByEmail: 'As respostas a este e-mail não são lidas.',
+    answerByEmail: 'Você também pode responder diretamente a este e-mail.',
     why: 'Você recebeu este e-mail porque informou seu endereço neste chat.',
     stop: 'Parar de receber estes e-mails',
   },
@@ -119,6 +128,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: 'Ga terug naar de chat om te antwoorden: {url}',
     backLink: 'Terug naar de chat',
     noAnswerByEmail: 'Antwoorden op deze e-mail worden niet gelezen.',
+    answerByEmail: 'Je kunt ook antwoorden door deze e-mail te beantwoorden.',
     why: 'Je krijgt deze e-mail omdat je in deze chat je e-mailadres hebt opgegeven.',
     stop: 'Deze e-mails stoppen',
   },
@@ -130,6 +140,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: '返信するにはチャットに戻ってください: {url}',
     backLink: 'チャットに戻る',
     noAnswerByEmail: 'このメールへの返信は読まれません。',
+    answerByEmail: 'このメールに返信してお答えいただくこともできます。',
     why: 'このチャットでメールアドレスを入力されたため、このメールをお送りしています。',
     stop: 'このメールの配信を停止する',
   },
@@ -141,6 +152,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: '답장하려면 채팅으로 돌아가세요: {url}',
     backLink: '채팅으로 돌아가기',
     noAnswerByEmail: '이 이메일에 대한 답장은 확인하지 않습니다.',
+    answerByEmail: '이 이메일에 답장하여 답변하실 수도 있습니다.',
     why: '이 채팅에 이메일 주소를 남기셨기 때문에 이 이메일을 보내드립니다.',
     stop: '이 이메일 수신 중지',
   },
@@ -152,6 +164,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: '如需回复，请回到聊天：{url}',
     backLink: '回到聊天',
     noAnswerByEmail: '回复这封邮件不会被看到。',
+    answerByEmail: '你也可以直接回复这封邮件来回答。',
     why: '你收到这封邮件，是因为你在这次聊天中留下了电子邮箱。',
     stop: '不再接收这些邮件',
   },
@@ -163,6 +176,7 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     back: '如要回覆，請回到對話：{url}',
     backLink: '回到對話',
     noAnswerByEmail: '回覆這封電子郵件不會有人看到。',
+    answerByEmail: '你也可以直接回覆這封電子郵件來回答。',
     why: '你收到這封電子郵件，是因為你在這次對話中留下了電子郵件地址。',
     stop: '不再接收這些電子郵件',
   },
@@ -192,10 +206,11 @@ export interface EmailedReply {
  * `replies` are public messages from the team and the assistant only. Everything written by a person is escaped, and
  * nothing here is a link but the website and the unsubscribe page.
  */
-export function replyEmail(input: { workspaceName: string; language: string | null; websiteUrl: string | null; unsubscribeUrl: string; replies: EmailedReply[] }) {
+export function replyEmail(input: { workspaceName: string; language: string | null; websiteUrl: string | null; unsubscribeUrl: string; answerable?: boolean; replies: EmailedReply[] }) {
   const s = stringsFor(input.language);
   const workspace = oneLine(input.workspaceName);
   const intro = fill(s.intro, { workspace });
+  const answer = input.answerable ? s.answerByEmail : s.noAnswerByEmail;
   const blocks = input.replies.map((reply) => {
     const name = oneLine(reply.senderName ?? '') || workspace;
     return {
@@ -208,7 +223,7 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
     intro,
     ...blocks.map((b) => [`${b.heading}:`, b.content, b.files].filter(Boolean).join('\n')),
     input.websiteUrl ? fill(s.back, { url: input.websiteUrl }) : null,
-    s.noAnswerByEmail,
+    answer,
     s.why,
     `${s.stop}: ${input.unsubscribeUrl}`,
   ];
@@ -223,7 +238,7 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
         `</div>`,
     ),
     input.websiteUrl ? `<p><a href="${escapeHtml(input.websiteUrl)}">${escapeHtml(s.backLink)}</a></p>` : '',
-    `<p style="${small}">${escapeHtml(s.noAnswerByEmail)}</p>`,
+    `<p style="${small}">${escapeHtml(answer)}</p>`,
     `<p style="${small}">${escapeHtml(s.why)} <a href="${escapeHtml(input.unsubscribeUrl)}">${escapeHtml(s.stop)}</a></p>`,
   ];
   return { subject: fill(s.subject, { workspace }), text: text.filter(Boolean).join('\n\n'), html: html.join('') };

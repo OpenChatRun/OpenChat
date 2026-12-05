@@ -3,9 +3,10 @@
  * is sent. Whether they have a socket open only decides when: sooner without one, at the end of the workspace's wait
  * with one. See docs/architecture/background-jobs.md.
  */
-import { emailRecipientHash, newUnsubscribeHeaders, replyEmail } from '@openchat/core';
+import { emailRecipientHash, newReplyToken, newUnsubscribeHeaders, replyAddress, replyEmail, replyTokenHash } from '@openchat/core';
 import {
   clearReplyEmailDue,
+  createReplyAddress,
   dueReplyEmailConversations,
   getInstallation,
   markRepliesEmailed,
@@ -22,6 +23,7 @@ import { roomName } from '@openchat/realtime';
 import { createLogger, type JobEnvelope } from '@openchat/shared';
 import type { Env } from '../env';
 import { deliverOnce, emailConfigured, envelope, systemFrom } from './delivery';
+import { replyBase } from './inbound';
 
 export const REPLY_CHECK_JOB = 'email.reply_check';
 
@@ -97,9 +99,14 @@ async function handleReplyCheck(job: JobEnvelope, env: Env, email: EmailProvider
       // So that a mail app keeps a conversation's emails in one thread. The provider sets each Message-ID itself.
       const earlier = await replyEmailMessageIds(db, { workspaceId, conversationId, limit: MAX_REFERENCES });
       const thread = earlier.length ? { 'In-Reply-To': earlier.at(-1)!, References: earlier.join(' ') } : {};
+      // An address of its own for each email, as each has an unsubscribe link of its own: only the hash is kept.
+      const base = replyBase(env);
+      const token = base ? newReplyToken() : null;
+      if (token) await createReplyAddress(db, { workspaceId, conversationId, tokenHash: await replyTokenHash(token) });
       return {
         to,
         from: { name: facts.workspaceName, email: systemFrom(env, installation.publicBaseUrl) },
+        ...(base && token ? { replyTo: replyAddress(base, token) } : {}),
         // Asks mail servers not to answer with an out-of-office reply.
         headers: { ...headers, ...thread, 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
         ...replyEmail({
@@ -107,6 +114,7 @@ async function handleReplyCheck(job: JobEnvelope, env: Env, email: EmailProvider
           language: facts.visitorLanguage,
           websiteUrl: origins[0] ?? null,
           unsubscribeUrl: url,
+          answerable: token !== null,
           replies: replies.map((reply) => ({
             senderName: reply.fromAssistant === 1 || showAgentNames ? reply.senderName : null,
             fromAssistant: reply.fromAssistant === 1,

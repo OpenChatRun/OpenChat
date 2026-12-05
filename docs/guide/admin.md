@@ -128,7 +128,23 @@ A visitor who closes your website does not see your reply until they come back. 
 - **What is in it.** The unread replies from your team and from the AI assistant, each under its writer's name, or your workspace's name if the website does not show names. Replies sent close together go in one email. Files are listed by name and are not attached. It never has an internal note, and never what the visitor wrote, because their address was typed in and not proven.
 - **Who gets it.** Website visitors who gave an email address, whether or not they ticked the follow-up box. The widget tells them so under its email field. WhatsApp, Messenger and Instagram customers get their replies there, not by email.
 - **Stopping.** Every email has an unsubscribe link. An address on **Addresses not to email** gets none. A conversation gets at most 20 of these emails a day.
-- **Answering.** The visitor answers by going back to the chat on your website. An answer sent to the email itself is not read yet ([known issues](../known-issues.md#email)).
+- **Answering.** The visitor answers by going back to the chat on your website, or, on an installation [set up to receive email](#answers-by-email), by replying to the email.
+
+### Answers by email
+
+When the installation has a reply address, a visitor can answer a reply email from their mail app, and the answer appears in the same conversation as a message from them, marked **Sent by email**. OpenChat Cloud has one. On your own installation it needs Cloudflare Email Sending and one more option at deploy:
+
+```sh
+pnpm oc deploy --env production --cloudflare-email --email-from no-reply@mail.company.com --reply-email reply@mail.company.com
+```
+
+The deploy adds one Email Routing rule that sends that address to the installation's Worker, and touches no other rule. Then, once, in the Cloudflare dashboard, under **Email Routing** for the domain, **Settings**, turn on **Subaddressing**: each email is answered at an address of its own, `reply+…@`, and without subaddressing Cloudflare refuses them all. The name before the `@` can be at most 11 characters. `--reply-email none` turns it off again.
+
+- **What arrives.** The text the visitor wrote, without what their mail app quoted beneath it. When it is not certain where the quote starts, more is kept, not less. Up to five attachments of the kinds the widget takes; the message says how many others were not kept.
+- **A resolved conversation opens again,** your team is notified, and the AI assistant answers if it is answering that conversation, as for a message written on the website. Your reply then goes back by email after the wait.
+- **From another address.** People answer from a different address than the one they typed, and forward email to colleagues. The answer is accepted from whoever holds the email, and when the sender's address is not the contact's, the message shows it. That address is what the email claimed, not proof of who wrote it. Reply emails still go only to the contact's own address.
+- **What is not taken.** Automatic email, such as an out-of-office reply. Email over 10 MiB. More than 30 emails an hour to one reply address. Answers to a conversation that has been deleted.
+- **Without a reply address,** as on an installation that sends with Resend, reply emails still go out and say that answers to them are not read.
 
 When a reply has gone by email, the follow-up email for that same reply is not sent.
 

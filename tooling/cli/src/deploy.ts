@@ -18,6 +18,9 @@ import { createResource, describeFailure, type RunWrangler, sleep, UUID, wrangle
 export interface State extends Omit<DeploymentState, 'd1DatabaseId'> {
   d1DatabaseId?: string;
   r2Created?: boolean;
+  /** Answers by email (ADR-0029): the address its Email Routing rule was made for, and whether stored emails expire. */
+  replyRoutingFor?: string | undefined;
+  replyLifecycleSet?: boolean;
   queuesCreated?: string[];
   /** The assistant's Vectorize index, and its metadata index on websiteId, which must exist before any vector. */
   vectorizeCreated?: boolean;
@@ -64,6 +67,8 @@ export interface DeployOptions {
   turnstileSiteKey?: string | undefined;
   googleClientId?: string | undefined;
   cloudflareEmail?: boolean;
+  /** Where visitors' answers to reply emails arrive (ADR-0029). Remembered; `none` removes it. */
+  replyEmail?: string | undefined;
   limitFlag?: (name: string) => string | undefined;
   relayUrl?: string | undefined;
   relayId?: string | undefined;
@@ -259,6 +264,38 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
     }
   }
 
+  /**
+   * Answers by email (ADR-0029), after the Worker exists: stored emails expire, and the address leads to the Worker.
+   * One rule is added and no other is touched, since the domain may have the company's own addresses. Neither step
+   * stops a deploy: what could not be done is said, with how to do it by hand.
+   */
+  function receiveReplies(state: State) {
+    const address = state.replyEmailAddress;
+    if (!address) return;
+    const prefix = `oc-${state.name}`;
+    if (!state.replyLifecycleSet) {
+      try {
+        wrangler(['r2', 'bucket', 'lifecycle', 'add', `${prefix}-attachments`, 'oc-email-in', 'email-in/', '--expire-days', '7', '--force']);
+        state.replyLifecycleSet = true;
+        save(state);
+      } catch {
+        log(`Could not set the rule that deletes stored emails after 7 days. Add it by hand: bucket ${prefix}-attachments, prefix email-in/, expire after 7 days.`);
+      }
+    }
+    if (state.replyRoutingFor !== address) {
+      const domain = address.split('@')[1]!;
+      try {
+        wrangler(['email', 'routing', 'rules', 'create', domain, '--name', `OpenChat answers (${state.name})`, '--match-type', 'literal', '--match-field', 'to', '--match-value', address, '--action-type', 'worker', '--action-value', prefix]);
+        state.replyRoutingFor = address;
+        save(state);
+        log(`Email to ${address} now goes to this installation.`);
+      } catch {
+        log(`\nCould not add the Email Routing rule for ${address}. In the Cloudflare dashboard, under Email Routing for its domain, add a custom address ${address} with the action "Send to a Worker", ${prefix}.`);
+      }
+    }
+    log(`Answers by email also need subaddressing: in the Cloudflare dashboard, Email Routing for the domain of ${address}, Settings, turn on "Subaddressing". Without it every answer is refused. See docs/guide/admin.md.`);
+  }
+
   async function initialize(state: State, options: DeployOptions): Promise<string | null> {
     if (state.initialized) return null;
     if (!options.ownerEmail) throw new Error('A first deploy needs --owner-email');
@@ -452,8 +489,21 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       } else if (process.env.RESEND_API_KEY) {
         delete state.cloudflareEmailFrom;
       }
+      if (options.replyEmail === 'none') {
+        if (state.replyEmailAddress) log(`Answers by email are off from this deploy. The Email Routing rule for ${state.replyEmailAddress} is kept: delete it in the Cloudflare dashboard if you no longer want it.`);
+        delete state.replyEmailAddress;
+        delete state.replyRoutingFor;
+      } else if (options.replyEmail) {
+        const address = options.replyEmail.trim().toLowerCase();
+        assertEmail(address);
+        // A local part is at most 64 characters, and the code after the plus takes 53 of them.
+        if (address.split('@')[0]!.length > 11 || address.includes('+')) throw new Error('--reply-email needs a name of at most 11 characters before the @, without a plus, such as reply@mail.example.com');
+        state.replyEmailAddress = address;
+      }
+      if (state.replyEmailAddress && !state.cloudflareEmailFrom) throw new Error('--reply-email needs --cloudflare-email: answers arrive through Cloudflare Email Routing');
       await createResources(state, options.location);
       buildAndDeploy(state);
+      receiveReplies(state);
       await setSecrets(state, options.emailFrom);
       if (Boolean(process.env.TURNSTILE_SECRET_KEY) !== Boolean(options.turnstileSiteKey)) throw new Error('TURNSTILE_SECRET_KEY and --turnstile-site-key go together');
       if (options.turnstileSiteKey) putSecrets(state, { TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY!, TURNSTILE_SITE_KEY: options.turnstileSiteKey });

@@ -932,6 +932,13 @@ export const MessageSchema = z
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
+    email: z
+      .object({
+        from: z.string().optional().openapi({ description: "The address it was sent from, when that is not the contact's own. The address is whatever the email claimed: it is not proven." }),
+        filesNotKept: z.number().int().optional().openapi({ description: 'How many of its attachments were not kept: of a kind OpenChat does not store, or more than five.' }),
+      })
+      .optional()
+      .openapi({ description: 'Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget.' }),
     whatsapp: z
       .object({
         media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from WhatsApp, and `failed` when it could not be kept, as for a file too large or of a type OpenChat does not store. Absent once the file is among `attachments`.' }),

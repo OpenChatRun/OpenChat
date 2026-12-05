@@ -19,6 +19,8 @@ export interface DeploymentState {
   analyticsEngine?: boolean;
   /** The sending address, for a deployment using Cloudflare Email Service. The binding can send from nothing else. */
   cloudflareEmailFrom?: string;
+  /** Where visitors' answers to reply emails arrive (ADR-0029), such as reply@mail.example.com. Needs Cloudflare email. */
+  replyEmailAddress?: string | undefined;
   /** Only what the operator chose. Anything left out takes its default in the Worker. */
   limits?: Partial<AbuseLimits> | undefined;
   /** For /.well-known/security.txt. Without it, that answers 404. */
@@ -162,6 +164,7 @@ export function renderConfig(templateSource: string, state: DeploymentState, rel
   if (state.security) t.vars = { ...(t.vars as object | undefined), ...securityVars(state.security) };
   if (release) t.vars = { ...(t.vars as object | undefined), OPENCHAT_VERSION: release };
   if (state.sourceUrl) t.vars = { ...(t.vars as object | undefined), SOURCE_URL: state.sourceUrl };
+  if (state.replyEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), REPLY_EMAIL_ADDRESS: state.replyEmailAddress };
   if (state.updateCheck === false) t.vars = { ...(t.vars as object | undefined), UPDATE_CHECK: 'off' };
   if (state.assistant) {
     t.ai = { binding: 'AI' };

@@ -5,6 +5,7 @@ export * from './visitor-repository';
 export * from './outbox-repository';
 export * from './push-repository';
 export * from './email-repository';
+export * from './email-inbound';
 export * from './saved-reply-repository';
 export * from './analytics-repository';
 export * from './retention-repository';
