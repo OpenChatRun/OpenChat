@@ -39,7 +39,7 @@ This applies to this project and the managed relay only. It cannot speak for the
 
 ## Supported versions
 
-OpenChat is before 1.0. Security fixes go into the latest release only. Upgrade with `pnpm oc upgrade`, as [deployment](docs/operations/deployment.md#upgrades-oc-upgrade) describes.
+Security fixes go into the latest release only. Upgrade with `pnpm oc upgrade`, as [deployment](docs/operations/deployment.md#upgrades-oc-upgrade) describes.
 
 ## For operators
 
