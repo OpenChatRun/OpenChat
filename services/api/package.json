@@ -24,7 +24,7 @@
     "@openchat/notification-protocol": "workspace:*",
     "@openchat/realtime": "workspace:*",
     "@openchat/shared": "workspace:*",
-    "hono": "^4.13.18",
+    "hono": "^4.13.23",
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {
