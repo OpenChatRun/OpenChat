@@ -113,6 +113,16 @@ These are not settings. They are in `LIMITS` in `packages/core/src/auth-flows.ts
 | Uploads per visitor | 20 per hour |
 | Uploads per website | 500 per hour |
 
+Emails to visitors have limits of their own, in `services/api/src/email/replies.ts`. A visitor's address is typed into the widget and never proven, so without them anyone could make a workspace email any address. Reply emails and follow-ups count together, over the last 24 hours:
+
+| Limit | Value |
+|---|---|
+| Reply emails per conversation | 20 a day |
+| Emails to one address, per workspace | 50 a day |
+| Emails to visitors, per workspace | 2,000 a day |
+
+An email over a limit is not sent, and the Worker logs `reply_email_limit_reached` or `follow_up_limit_reached`.
+
 ## How far this has been tested
 
 Everything above has automated tests. On a real Cloudflare deployment on 2026-11-05 we checked the message length, the limit per address over IPv4, the daily limit, changing settings by redeploying, the widget's message, and the log line. See the [results](../architecture/cloudflare-validation.md#abuse-limits-on-real-cloudflare-2026-11-05).

@@ -51,7 +51,7 @@ Installation                                        Relay
 
 The document must list the key under `relay.publicKeys`. The fetch proves control of the domain and is restricted: HTTPS, port 443, no redirects, 64 KB, 5-second timeout, and a block on IP addresses, single-label names, and `.local`, `.localhost`, and `.internal` names. All its failures answer the same `422`, so it cannot be used to probe networks.
 
-The first registration of an ID wins, and an address holds one ID. A different key answers `409` and changes nothing. Because of that, someone who learns an installation's ID before it registers could claim it from their own domain and lock it out, until the operator removes the claim. They gain no access to its devices, as these need grants signed by the real key.
+The first registration of an ID wins, and an address holds one ID. A different key answers `409` and changes nothing. A registered ID is checked against its stored key: a request offering another key answers `409` before the installation's request allowance is touched, so knowing an ID, which is public, does not let anyone use up that allowance. A new ID is charged to its own request guard, which also stops replays, only after the domain proof succeeds. Because of that, someone who learns an installation's ID before it registers could claim it from their own domain and lock it out, until the operator removes the claim. They gain no access to its devices, as these need grants signed by the real key.
 
 Key rotation is a signed request by the current key adding a new key, which is also confirmed through the well-known document. Not built yet.
 
@@ -354,7 +354,7 @@ Every read filters by `installation_id`. `workspaceId` is never used alone, beca
 | Installations, keys, workspaces, subscriptions | Until the installation unregisters, or the operator erases it ([Erasure](#6-erasure)). A subscription also goes when its device or member is removed, or its workspace revoked |
 | Devices | Until APNs or FCM reports the token invalid, or 7 days after the device's last subscription went. A device left with none by an erasure goes at once |
 | Per-installation request and quota counters in `RelayGuard` | Request IDs and recipient quotas, 10 minutes after last use. Other counters, a day after last use. They hold request IDs, and recipient IDs in quota names |
-| Registration counters in `RelayGuard`, one per IP address | A day after last use. The object is named for a SHA-256 hash of the address, never the address |
+| Registration counters in `RelayGuard`, one per IP address (an IPv6 /64) | A day after last use. The object is named for a SHA-256 hash of the address, never the address |
 | Inactive installations | Kept until erased. Finding ones with no traffic is not built yet |
 
 The daily cron deletes notification records past 30 days and devices left with no subscription for 7 days.
@@ -373,13 +373,14 @@ Every limit is a Worker variable, so an operator sets them without a code change
 | Devices per installation, across its workspaces | `RELAY_DEVICES_PER_INSTALLATION` | 500 | D1, in the insert |
 | New installations from one IP address, per hour. Open mode only | `RELAY_NEW_INSTALLATIONS_PER_IP_PER_HOUR` | 3 | `RelayGuard`, one per hashed address |
 | New installations across the relay, in any 24 hours. Open mode only | `RELAY_NEW_INSTALLATIONS_PER_DAY` | 200 | D1, in the insert |
+| New installations under one registrable domain, in any 24 hours. Open mode only | `RELAY_NEW_INSTALLATIONS_PER_DOMAIN_PER_DAY` | 3 | D1, in the insert |
 | First check on registrations and device registrations, per IP | `REGISTRATION_LIMIT`, `DEVICE_LIMIT` bindings | 20 and 60 per minute | Rate limit binding, approximate and per location |
 
 `RELAY_LIMIT_OVERRIDES` raises or lowers limits for single installations. It is a JSON object keyed by installation ID, each holding limits by their names in `RelayLimits`, for example `{"inst_…": {"notificationsPerDay": 100000, "devicesPerInstallation": 5000}}`. Anything it does not name keeps the relay's value.
 
 - **Notifications.** A batch takes one per item, or nothing. The quota check comes after the replay check, so a replay costs nothing. An exceeded quota answers `429 rate_limited` with `Retry-After`; at the daily limit, that is the next UTC midnight. The installation's queue retries after that delay, and a push that has expired by then is dropped. Messaging is unaffected.
 - **Devices.** A device the installation already has is always let through, so phones that re-register are never cut off. A new one past the limit answers `403 device_limit_reached`.
-- **New installations.** The per-address count includes attempts whose domain check fails, so the check cannot be used to probe cheaply. Past the relay-wide limit, registration answers `429 registrations_paused`, retry after an hour. Both are skipped in private mode, where the allowlist decides.
+- **New installations.** The per-address count includes attempts whose domain check fails, so the check cannot be used to probe cheaply. Past the relay-wide limit, registration answers `429 registrations_paused`, retry after an hour. Past the per-domain limit, registration answers `429 domain_registrations_paused`, retry after an hour. The registrable domain is approximated without the Public Suffix List: the last two labels of the host, or three under a two-letter country code's common second level (such as `co.uk`), and on shared hosts such as `workers.dev`, `pages.dev`, `vercel.app` and `github.io`, the customer's own name (`<name>.workers.dev`). All of these are skipped in private mode, where the allowlist decides.
 
 ## Modes
 

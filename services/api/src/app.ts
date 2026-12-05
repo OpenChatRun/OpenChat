@@ -23,7 +23,7 @@ import { registerHelpPublicRoutes } from './routes/help-public';
 import { registerMessengerRoutes } from './routes/messenger';
 import { registerWhatsAppRoutes } from './routes/whatsapp';
 import { discoveryRelay } from './push/relay-client';
-import { HSTS } from './app-headers';
+import { HSTS, isLocalHost } from './app-headers';
 
 const OVERLOAD_RETRY_SECONDS = 2;
 
@@ -45,6 +45,18 @@ export function createApp() {
       }
       return undefined;
     },
+  });
+
+  // Passwords, tokens and messages never travel in the clear: a request over plain HTTP is sent to HTTPS before
+  // anything reads it. 308 keeps the method. The operator should also turn on "Always Use HTTPS" at Cloudflare,
+  // which covers the dashboard's static files too, since those never reach this Worker.
+  app.use('*', async (c, next) => {
+    const url = new URL(c.req.url);
+    if (url.protocol === 'http:' && !isLocalHost(url.hostname)) {
+      url.protocol = 'https:';
+      return c.redirect(url.toString(), 308);
+    }
+    return next();
   });
 
   app.use('*', async (c, next) => {

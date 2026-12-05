@@ -1,6 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
+import { emailRecipientHash } from '@openchat/core';
 import { EmailSendError, type EmailMessage } from '@openchat/email';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { handleQueue } from '../src/background';
@@ -203,6 +204,36 @@ describe('a quiet conversation', () => {
     expect(mail.html).toContain(link.replace(/&/g, '&amp;'));
     expect((await call('POST', link.slice(ORIGIN.length))).status).toBe(200);
     expect((await env.DB.prepare(`SELECT reason FROM email_suppressions`).first<{ reason: string }>())!.reason).toBe('unsubscribe');
+  });
+
+  it('stops at the daily limits for an address and for the workspace, which reply emails share', async () => {
+    await addRule();
+    const seed = async (count: number, recipient: string) => {
+      const recipientHash = await emailRecipientHash(recipient);
+      const now = Date.now();
+      await env.DB.batch(
+        Array.from({ length: count }, (_, i) =>
+          env.DB.prepare(`INSERT INTO email_deliveries (id, workspace_id, dedupe_key, template, recipient_hash, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'reply', ?4, 'sent', ?5, ?5)`).bind(
+            `ed_${crypto.randomUUID()}`, W, `reply:seed:${crypto.randomUUID()}`, recipientHash, now - i),
+        ),
+      );
+    };
+    await seed(50, 'vera@example.com');
+    const first = await visitor();
+    await goQuiet(first.id);
+    await runSweep();
+    expect(sent).toHaveLength(0);
+
+    // Someone else is still emailed, until the workspace has sent 2,000 in a day.
+    const second = await visitor({ email: 'other@example.com' });
+    await goQuiet(second.id);
+    await runSweep();
+    expect(sent).toHaveLength(1);
+    await seed(2000, 'many@example.com');
+    const third = await visitor({ email: 'third@example.com' });
+    await goQuiet(third.id);
+    await runSweep();
+    expect(sent).toHaveLength(1);
   });
 
   it('holds no address or text in a queue job', async () => {

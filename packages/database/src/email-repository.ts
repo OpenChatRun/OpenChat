@@ -402,16 +402,24 @@ export async function markRepliesEmailed(database: Database, input: { workspaceI
     .run();
 }
 
-/** Reply emails claimed in the last day, for this conversation and for this address across the workspace. */
-export async function replyEmailsToday(database: Database, input: { workspaceId: string; conversationId: string; recipientHash: string }): Promise<{ conversation: number; address: number }> {
+/**
+ * Emails sent to visitors in the last day: in this conversation, to this address, and from the whole workspace.
+ * Visitor addresses are typed into the widget and never proven, so these counts are what keep someone from turning a
+ * workspace into a way to email any address they like. Both kinds count towards the address and workspace limits.
+ */
+export async function replyEmailsToday(
+  database: Database,
+  input: { workspaceId: string; conversationId: string; recipientHash: string },
+): Promise<{ conversation: number; address: number; workspace: number }> {
   const row = await rawHandle(database)
     .prepare(
-      `SELECT COALESCE(SUM(substr(dedupe_key, 1, length(?2)) = ?2), 0) AS conversation, COALESCE(SUM(recipient_hash = ?3), 0) AS address
-         FROM email_deliveries WHERE workspace_id = ?1 AND template = 'reply' AND created_at > ${DB_NOW_MS} - 86400000`,
+      `SELECT COALESCE(SUM(template = 'reply' AND substr(dedupe_key, 1, length(?2)) = ?2), 0) AS conversation,
+              COALESCE(SUM(recipient_hash = ?3), 0) AS address, COUNT(*) AS workspace
+         FROM email_deliveries WHERE workspace_id = ?1 AND template IN ('reply', 'follow_up') AND created_at > ${DB_NOW_MS} - 86400000`,
     )
     .bind(input.workspaceId, `reply:${input.conversationId}:`, input.recipientHash)
-    .first<{ conversation: number; address: number }>();
-  return row ?? { conversation: 0, address: 0 };
+    .first<{ conversation: number; address: number; workspace: number }>();
+  return row ?? { conversation: 0, address: 0, workspace: 0 };
 }
 
 /** For the widget, which says under its email field that replies are emailed, only where they are. */

@@ -2,7 +2,7 @@
  * Following up when a conversation goes quiet. Only the time since the last public message counts: nothing here hears
  * about browsers or sockets, so closing a tab decides nothing. See docs/architecture/background-jobs.md.
  */
-import { followUpEmail, newUnsubscribeHeaders } from '@openchat/core';
+import { emailRecipientHash, followUpEmail, newUnsubscribeHeaders } from '@openchat/core';
 import {
   claimFollowUpRun,
   clearFollowUpDue,
@@ -12,13 +12,15 @@ import {
   followUpFactsForSend,
   getInstallation,
   openDatabase,
+  replyEmailsToday,
   scheduleFollowUpCheck,
   type Database,
 } from '@openchat/database';
 import type { EmailProvider } from '@openchat/email';
-import type { JobEnvelope } from '@openchat/shared';
+import { createLogger, type JobEnvelope } from '@openchat/shared';
 import type { Env } from '../env';
 import { deliverOnce, emailConfigured, envelope, systemFrom } from './delivery';
+import { MAX_PER_ADDRESS, MAX_PER_WORKSPACE } from './replies';
 
 export const EVALUATE_JOB = 'automation.evaluate';
 export const FOLLOW_UP_JOB = 'email.follow_up';
@@ -77,6 +79,12 @@ async function handleFollowUp(job: JobEnvelope, env: Env, email: EmailProvider):
   // The visitor already has this last message by email (ADR-0029). Two emails about one reply is one too many.
   if (facts.replyEmailedSeq >= facts.lastPublicSeq) return;
   const to = facts.email;
+  // The same daily limits as reply emails: the address was typed into the widget, and nothing proved it.
+  const today = await replyEmailsToday(db, { workspaceId, conversationId, recipientHash: await emailRecipientHash(to) });
+  if (today.address >= MAX_PER_ADDRESS || today.workspace >= MAX_PER_WORKSPACE) {
+    createLogger({ workspaceId }).warn('follow_up_limit_reached');
+    return;
+  }
   const origins = JSON.parse(facts.originsJson) as string[];
   await deliverOnce(db, email, {
     workspaceId,
