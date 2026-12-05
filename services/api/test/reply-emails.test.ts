@@ -374,6 +374,17 @@ describe('the email', () => {
     expect(mail.text).toContain('Answers to this email are not read.');
   });
 
+  it('says it may not be theirs, with a report link, in every language', () => {
+    const mail = replyEmail({ ...base, language: null, replies: [] });
+    expect(mail.text).toContain("Didn't start this chat? Someone may have typed your email address. Report it and stop these emails: https://chat.example.com/u?token=t&report=1");
+    expect(mail.html).toContain('href="https://chat.example.com/u?token=t&amp;report=1"');
+    for (const language of ['es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+      const translated = replyEmail({ ...base, language, replies: [] });
+      expect(translated.text).toContain('&report=1');
+      expect(translated.text).not.toContain("Didn't start this chat?");
+    }
+  });
+
   it("speaks the visitor's language when the widget has it, and English otherwise", () => {
     const subject = (language: string | null) => replyEmail({ ...base, language, replies: [] }).subject;
     expect(subject('fr-CA')).toBe('Nouvelle réponse de Acme');

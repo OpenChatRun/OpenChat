@@ -6628,6 +6628,19 @@
             "required": false,
             "name": "token",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ],
+              "description": "From \"Didn't start this chat?\" in an email: the address is listed as reported, not only unsubscribed."
+            },
+            "required": false,
+            "description": "From \"Didn't start this chat?\" in an email: the address is listed as reported, not only unsubscribed.",
+            "name": "report",
+            "in": "query"
           }
         ],
         "responses": {
@@ -6679,6 +6692,19 @@
             },
             "required": false,
             "name": "token",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ],
+              "description": "From \"Didn't start this chat?\" in an email: the address is listed as reported, not only unsubscribed."
+            },
+            "required": false,
+            "description": "From \"Didn't start this chat?\" in an email: the address is listed as reported, not only unsubscribed.",
+            "name": "report",
             "in": "query"
           }
         ],

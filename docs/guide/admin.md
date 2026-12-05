@@ -152,7 +152,7 @@ When a reply has gone by email, the follow-up email for that same reply is not s
 
 In each workspace, on its **Email** tab, a supervisor can add follow-up rules: send one email when an open conversation has had no messages for a set time, such as 60 minutes. It goes only to visitors who gave an email address and ticked the box to allow it. It has a fixed text, with no message content, and a link to unsubscribe.
 
-**Addresses not to email** lists who will get no more follow-ups or replies by email, and why: unsubscribed, bounced, marked as spam, or added by hand. You can add an address, and remove those added by hand.
+**Addresses not to email** lists who will get no more follow-ups or replies by email, and why: unsubscribed, bounced, reported as unwanted, or added by hand. Every email to a visitor ends with "Didn't start this chat?" and a link to report it, because the address in the chat is whatever the visitor typed. Someone who reports an email is listed as reported as unwanted, as is anyone whose mail provider says they marked it as spam. You can add an address, and remove those added by hand.
 
 Email has to be set up when OpenChat is deployed; see the [self-hosting guide](../operations/self-hosting.md#optional-email).
 

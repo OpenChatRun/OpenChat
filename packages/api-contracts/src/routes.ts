@@ -615,7 +615,10 @@ export const setNotificationPreferencesRoute = createRoute({
 
 // ---------- Email consent ----------
 
-const UnsubscribeQuery = z.object({ token: z.string().max(200).optional() });
+const UnsubscribeQuery = z.object({
+  token: z.string().max(200).optional(),
+  report: z.enum(['1']).optional().openapi({ description: 'From "Didn\'t start this chat?" in an email: the address is listed as reported, not only unsubscribed.' }),
+});
 const unsubscribePage = { content: { 'text/html': { schema: z.string() } } };
 
 export const showUnsubscribeRoute = createRoute({

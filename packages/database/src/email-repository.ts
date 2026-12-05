@@ -42,17 +42,20 @@ export async function unsubscribeLinkExists(database: Database, tokenHash: strin
   return row !== null;
 }
 
-/** The address goes on the list and loses its consent together. Pressing it twice changes nothing more. */
-export async function unsubscribeByLink(database: Database, tokenHash: string): Promise<void> {
+/**
+ * The address goes on the list and loses its consent together. Pressing it twice changes nothing more. A report
+ * ("I did not start this chat") is kept as `complaint`, and a later plain unsubscribe does not hide it.
+ */
+export async function unsubscribeByLink(database: Database, tokenHash: string, reason: 'unsubscribe' | 'complaint' = 'unsubscribe'): Promise<void> {
   const d1 = rawHandle(database);
   await d1.batch([
     d1
       .prepare(
         `INSERT INTO email_suppressions (workspace_id, email, reason, created_at)
-         SELECT workspace_id, email, 'unsubscribe', ${DB_NOW_MS} FROM email_unsubscribe_links WHERE token_hash = ?1
-         ON CONFLICT (workspace_id, email) DO UPDATE SET reason = 'unsubscribe'`,
+         SELECT workspace_id, email, ?2, ${DB_NOW_MS} FROM email_unsubscribe_links WHERE token_hash = ?1
+         ON CONFLICT (workspace_id, email) DO UPDATE SET reason = CASE WHEN email_suppressions.reason = 'complaint' THEN 'complaint' ELSE excluded.reason END`,
       )
-      .bind(tokenHash),
+      .bind(tokenHash, reason),
     d1
       .prepare(
         `UPDATE contacts SET follow_up_consent_at = NULL, follow_up_consent_source = NULL, updated_at = ${DB_NOW_MS}

@@ -281,7 +281,7 @@ export const en = {
   // Email
   reasonUnsubscribe: 'Unsubscribed',
   reasonBounce: 'Bounced',
-  reasonComplaint: 'Marked as spam',
+  reasonComplaint: 'Reported as unwanted',
   reasonManual: 'Added by hand',
   notToEmail: 'Addresses not to email',
   emailAddress: 'Email address',

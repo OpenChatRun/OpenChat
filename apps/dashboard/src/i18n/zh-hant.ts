@@ -271,7 +271,7 @@ export const zhHant: Messages = {
 
   reasonUnsubscribe: '已取消訂閱',
   reasonBounce: '退信',
-  reasonComplaint: '被標為垃圾郵件',
+  reasonComplaint: '被回報為不想收到',
   reasonManual: '手動加入',
   notToEmail: '不寄送郵件的位址',
   emailAddress: '電子郵件位址',

@@ -202,6 +202,9 @@ describe('a quiet conversation', () => {
     const link = /<(.+)>/.exec(mail.headers!['List-Unsubscribe']!)![1]!;
     expect(mail.text).toContain(link);
     expect(mail.html).toContain(link.replace(/&/g, '&amp;'));
+    // And says it may not be theirs, with a report link that uses the same token.
+    expect(mail.text).toContain("Didn't start this chat?");
+    expect(mail.text).toContain(`${link}&report=1`);
     expect((await call('POST', link.slice(ORIGIN.length))).status).toBe(200);
     expect((await env.DB.prepare(`SELECT reason FROM email_suppressions`).first<{ reason: string }>())!.reason).toBe('unsubscribe');
   });

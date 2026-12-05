@@ -271,7 +271,7 @@ export const pt: Messages = {
 
   reasonUnsubscribe: 'Cancelou a inscrição',
   reasonBounce: 'Devolvido',
-  reasonComplaint: 'Marcado como spam',
+  reasonComplaint: 'Denunciado como indesejado',
   reasonManual: 'Adicionado manualmente',
   notToEmail: 'Endereços que não recebem e-mail',
   emailAddress: 'Endereço de e-mail',

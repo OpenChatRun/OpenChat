@@ -271,7 +271,7 @@ export const ja: Messages = {
 
   reasonUnsubscribe: '配信停止',
   reasonBounce: '不達',
-  reasonComplaint: '迷惑メール報告',
+  reasonComplaint: '不要と報告',
   reasonManual: '手動で追加',
   notToEmail: 'メールを送らないアドレス',
   emailAddress: 'メールアドレス',

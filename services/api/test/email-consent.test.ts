@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
-import { newUnsubscribeHeaders } from '@openchat/core';
+import { newUnsubscribeHeaders, reportUrlOf } from '@openchat/core';
 import { openDatabase } from '@openchat/database';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import worker from '../src/index';
@@ -102,6 +102,29 @@ describe('an unsubscribe link', () => {
     expect((await call('POST', pathOf(url), { raw: 'List-Unsubscribe=One-Click' })).status).toBe(200);
     expect((await call('POST', pathOf(url), { raw: 'List-Unsubscribe=One-Click' })).status).toBe(200);
     expect(await suppressed()).toHaveLength(1);
+  });
+
+  it('takes a report from someone who never started the chat, which a later unsubscribe does not hide', async () => {
+    const { url } = await link();
+    const reportUrl = reportUrlOf(url);
+    const page = await call('GET', pathOf(reportUrl));
+    const html = await page.text();
+    expect(html).toContain("Didn't start this chat?");
+    expect(html).toContain('&amp;report=1');
+    expect(await suppressed()).toEqual([]);
+    expect((await call('POST', pathOf(reportUrl))).status).toBe(200);
+    expect(await suppressed()).toEqual([{ w: W, email: 'vera@example.com', reason: 'complaint' }]);
+    expect(await consent('c_a')).toEqual({ at: null, source: null });
+    // A plain unsubscribe afterwards, or a mail app's one-click press, keeps it reported.
+    expect((await call('POST', pathOf(url))).status).toBe(200);
+    expect(await suppressed()).toEqual([{ w: W, email: 'vera@example.com', reason: 'complaint' }]);
+  });
+
+  it('turns an unsubscribe into a report when the report comes later', async () => {
+    const { url } = await link();
+    await call('POST', pathOf(url));
+    await call('POST', pathOf(reportUrlOf(url)));
+    expect(await suppressed()).toEqual([{ w: W, email: 'vera@example.com', reason: 'complaint' }]);
   });
 
   it('finds the address whatever its capitals', async () => {
