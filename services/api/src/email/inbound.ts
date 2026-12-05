@@ -122,6 +122,7 @@ export async function runEmailInboundJob(job: JobEnvelope, env: Env, dispatch: (
     await Promise.all(files.map((file) => env.ATTACHMENTS.delete(file.storageKey)));
     return done('email_inbound_conversation_gone');
   }
-  if (result.outcome === 'created') await dispatch(target.workspaceId, [target.conversationId]);
+  // By the message's ID, which is what its outbox row is filed under, and on a second run too: that finishes a dispatch that died.
+  if (result.messageId) await dispatch(target.workspaceId, [result.messageId, target.conversationId]);
   await done(result.outcome === 'created' ? 'email_inbound_stored' : 'email_inbound_replayed', files.length);
 }
