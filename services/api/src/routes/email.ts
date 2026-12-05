@@ -1,6 +1,7 @@
-import { addEmailSuppressionRoute, confirmUnsubscribeRoute, createFollowUpRuleRoute, deleteFollowUpRuleRoute, listEmailSuppressionsRoute, listFollowUpRulesRoute, removeEmailSuppressionRoute, showUnsubscribeRoute, updateFollowUpRuleRoute } from '@openchat/api-contracts';
-import { addEmailSuppression, confirmUnsubscribe, createFollowUpRule, deleteFollowUpRule, listEmailSuppressions, listFollowUpRules, removeEmailSuppression, unsubscribeLinkIsValid, updateFollowUpRule, workspaceContext } from '@openchat/core';
+import { addEmailSuppressionRoute, confirmUnsubscribeRoute, createFollowUpRuleRoute, deleteFollowUpRuleRoute, getReplyEmailSettingsRoute, updateReplyEmailSettingsRoute, listEmailSuppressionsRoute, listFollowUpRulesRoute, removeEmailSuppressionRoute, showUnsubscribeRoute, updateFollowUpRuleRoute } from '@openchat/api-contracts';
+import { addEmailSuppression, confirmUnsubscribe, createFollowUpRule, deleteFollowUpRule, getReplyEmailSettings, saveReplyEmailSettings, listEmailSuppressions, listFollowUpRules, removeEmailSuppression, unsubscribeLinkIsValid, updateFollowUpRule, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
+import { sendsEmail } from '../background';
 import { authDeps, type App, type AppEnv } from '../context';
 
 const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'unknown';
@@ -23,12 +24,12 @@ export function registerEmailRoutes(app: App) {
     const { token } = c.req.valid('query');
     const valid = await unsubscribeLinkIsValid(await authDeps(c.env), { token, ip: clientIp(c) });
     if (!valid) return page(c, 404, GONE);
-    return page(c, 200, `<h1>Stop these emails?</h1><p>You will no longer get follow-up emails from this website.</p><form method="post" action="?token=${encodeURIComponent(token!)}"><button>Unsubscribe</button></form>`);
+    return page(c, 200, `<h1>Stop these emails?</h1><p>You will no longer get emails about your conversations with this website.</p><form method="post" action="?token=${encodeURIComponent(token!)}"><button>Unsubscribe</button></form>`);
   });
 
   app.openapi(confirmUnsubscribeRoute, async (c) => {
     const done = await confirmUnsubscribe(await authDeps(c.env), { token: c.req.valid('query').token, ip: clientIp(c) });
-    return done ? page(c, 200, '<h1>You are unsubscribed</h1><p>You will no longer get follow-up emails from this website.</p>') : page(c, 404, GONE);
+    return done ? page(c, 200, '<h1>You are unsubscribed</h1><p>You will no longer get emails about your conversations with this website.</p>') : page(c, 404, GONE);
   });
 
   const scoped = async (c: Context<AppEnv>, workspaceId: string) => {
@@ -51,6 +52,16 @@ export function registerEmailRoutes(app: App) {
     const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     await removeEmailSuppression(db, ctx, c.req.valid('json').email);
     return c.body(null, 204);
+  });
+
+  app.openapi(getReplyEmailSettingsRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await getReplyEmailSettings(db, ctx, sendsEmail(c.env)), 200);
+  });
+
+  app.openapi(updateReplyEmailSettingsRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await saveReplyEmailSettings(db, ctx, sendsEmail(c.env), c.req.valid('json')), 200);
   });
 
   app.openapi(listFollowUpRulesRoute, async (c) => {

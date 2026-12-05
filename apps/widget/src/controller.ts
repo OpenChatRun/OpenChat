@@ -43,6 +43,8 @@ export interface ChatState {
   messageMaxChars: number;
   /** Languages with help articles. Empty: no Help tab. */
   helpLanguages: string[];
+  /** Whether a reply the visitor has not read is emailed to them, which the email field then says. */
+  replyEmails: boolean;
   /** Chosen by the visitor. Null: Help while there is no conversation and there are articles, else Chat. */
   view: 'chat' | 'help' | null;
   /** The article the visitor left for the chat with "Still need help?", recorded on the conversation they start. */
@@ -84,6 +86,7 @@ export function createController(deps: ControllerDeps) {
     turnstileSiteKey: null,
     messageMaxChars: 4000,
     helpLanguages: [],
+    replyEmails: false,
     view: null,
     fromArticle: null,
     rating: null,
@@ -370,7 +373,7 @@ export function createController(deps: ControllerDeps) {
       try {
         const bootstrap = await deps.api.bootstrap();
         reportPage = bootstrap.reportPage === true;
-        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [] });
+        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true });
       } catch (error) {
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           update({ phase: 'hidden' });
@@ -394,7 +397,7 @@ export function createController(deps: ControllerDeps) {
           .bootstrap()
           .then((bootstrap) => {
             bootstrappedAt = now();
-            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [] });
+            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true });
             // Loading failed earlier, so nothing was restored either.
             return state.conversation ? undefined : resume();
           })

@@ -387,6 +387,7 @@ test('uses the website settings: colour with readable text, welcome, names, and 
 
   const consentBox = panel(page).getByRole('checkbox', { name: /Email me about this conversation/ });
   await expect(consentBox).not.toBeChecked();
+  await expect(panel(page).getByLabel('Email', { exact: true })).toHaveAccessibleDescription('If you leave before we reply, we will email our reply to you.');
   await panel(page).getByLabel('Email', { exact: true }).fill('visitor@example.com');
   await consentBox.check();
   const saved = page.waitForRequest((request) => request.url().endsWith('/api/v1/widget/me') && request.method() === 'PATCH');

@@ -32,7 +32,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 | Queue | Job types | `max_batch_size` | `max_batch_timeout` | `max_retries` | `max_concurrency` |
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
-| `oc-email` | `email.follow_up`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
+| `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
 | `oc-jobs` | `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
@@ -92,6 +92,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `notification.dispatch` | Relay dedupes on `notificationId` for 72 hours | None within the window |
 | `notification.unregister` | Removing nothing still succeeds at the relay | None |
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
+| `email.reply_check` | The same claim in `email_deliveries`, keyed by the conversation and the last reply the email carries. `conversations.reply_emailed_seq` then moves forward and never back | As `email.follow_up` |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
 | `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
 | `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
@@ -134,6 +135,7 @@ One schedule, `* * * * *`, with a dispatcher inside. Each sweep is bounded and m
 |---|---|---|---|
 | Outbox | Every minute | `dispatched_at IS NULL AND created_at < now - 60 s LIMIT 200` | Re-dispatch. If `attempts` exceeds 20, raise an alert |
 | Automation | Every minute | `next_automation_at <= now LIMIT 200` | Enqueue `automation.evaluate`; clear or advance the column |
+| Reply emails | Every minute | `next_reply_email_at <= now LIMIT 200` | Enqueue `email.reply_check`; clear the column |
 | Attachment orphans | Hourly | Unattached and older than 24 h, `LIMIT 200` | Delete from R2, then the row |
 | Outbox purge | Hourly | Dispatched more than 14 days ago, in chunks | Delete |
 | Retention | Hourly | Expired sessions and tokens, old receipts and failed jobs, and anonymous visitors, then each workspace's setting, in chunks | Delete. See [retention](data-model.md#retention) |
@@ -246,6 +248,18 @@ Queue delays cap at 24 hours and cannot be cancelled. A Durable Object alarm per
 4. It enqueues `email.follow_up`, which re-checks the rule, the conversation, the address, consent, and suppression immediately before sending.
 
 Nothing here knows about browsers or sockets, so a disconnect alone triggers nothing.
+
+## Replies by email
+
+[ADR-0029](decisions/0029-email-replies.md), step 1. The same pattern, with its own column:
+
+1. A public message from a member or the assistant, in a website conversation of a workspace with the switch on, sets `next_reply_email_at` to a minute from now, unless an earlier time is already there. A visitor's message and an internal note set nothing.
+2. The sweep queues `email.reply_check` on `oc-email` and clears the column.
+3. The job reads fresh state. It stops if the workspace turned the switch off, the conversation is archived or not a website one, the contact has no address, or the address is on the suppression list. It then takes the public messages from members and the assistant after both the visitor's read cursor and `reply_emailed_seq`, the newest 20. None means the visitor has read them, and it stops.
+4. **Timing.** If the oldest of them is older than the workspace's wait, it sends. Otherwise, if the newest is under a minute old, it sets the column for when that minute ends, so that quick replies share an email. Otherwise it asks the `ConversationRoom` for `connectionCount()`: with no socket it sends, and with one, or when the room cannot be asked, it sets the column for the end of the wait.
+5. It sends through the claim in `email_deliveries`, naming the conversation's earlier reply emails in `In-Reply-To` and `References` when the provider's message IDs are `Message-ID`s, then raises `reply_emailed_seq`. A conversation gets at most 20 reply emails in a day and an address 50, counted from that table.
+
+Here a socket does count, but only towards when. Whether an email is sent at all is decided by the read cursor, which is in D1. `email.follow_up` skips a conversation whose `reply_emailed_seq` has reached its last public message.
 
 Rule edits take effect at the next evaluation. A new rule, or a threshold that shrinks, reaches a conversation only after its next public message or its next scheduled check. That is acceptable, and the rule editor says so.
 

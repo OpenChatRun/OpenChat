@@ -120,11 +120,23 @@ Shortening it asks you to confirm, because older conversations start going withi
 
 Shows whether the installation is connected to a notification relay, and how many phones have registered. **Disconnect and erase** turns push off for everyone, and asks the relay to erase what it holds about the installation: its address, its workspace names, and an ID for each phone. **Reconnect** turns it back on.
 
+## Replies by email
+
+A visitor who closes your website does not see your reply until they come back. So a reply they have not read is emailed to them, if they gave an email address. This is on for every workspace. A supervisor turns it off, or changes the wait, on the workspace's **Email** tab under **Replies by email**.
+
+- **When.** A visitor who has left the chat gets the email a minute or two after the reply. One who still has the chat open in a browser, with the reply unread, gets it after the wait you set, 5 minutes unless you change it. A visitor who has read the reply gets no email.
+- **What is in it.** The unread replies from your team and from the AI assistant, each under its writer's name, or your workspace's name if the website does not show names. Replies sent close together go in one email. Files are listed by name and are not attached. It never has an internal note, and never what the visitor wrote, because their address was typed in and not proven.
+- **Who gets it.** Website visitors who gave an email address, whether or not they ticked the follow-up box. The widget tells them so under its email field. WhatsApp, Messenger and Instagram customers get their replies there, not by email.
+- **Stopping.** Every email has an unsubscribe link. An address on **Addresses not to email** gets none. A conversation gets at most 20 of these emails a day.
+- **Answering.** The visitor answers by going back to the chat on your website. An answer sent to the email itself is not read yet ([known issues](../known-issues.md#email)).
+
+When a reply has gone by email, the follow-up email for that same reply is not sent.
+
 ## Follow-up emails
 
 In each workspace, on its **Email** tab, a supervisor can add follow-up rules: send one email when an open conversation has had no messages for a set time, such as 60 minutes. It goes only to visitors who gave an email address and ticked the box to allow it. It has a fixed text, with no message content, and a link to unsubscribe.
 
-**Addresses not to email** lists who will get no more follow-ups, and why: unsubscribed, bounced, marked as spam, or added by hand. You can add an address, and remove those added by hand.
+**Addresses not to email** lists who will get no more follow-ups or replies by email, and why: unsubscribed, bounced, marked as spam, or added by hand. You can add an address, and remove those added by hand.
 
 Email has to be set up when OpenChat is deployed; see the [self-hosting guide](../operations/self-hosting.md#optional-email).
 

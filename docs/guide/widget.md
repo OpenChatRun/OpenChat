@@ -181,7 +181,7 @@ Your welcome message, and your team's replies, are shown as written. The transla
 - One conversation per visitor in that browser. They come back to it on their next visit, unless `data-consent="pending"` was never granted.
 - Your team's replies, as they are written, and whether someone is typing. Names only if the website shows them. Never internal notes.
 - If the [AI assistant](admin.md#the-ai-assistant) answers visitors, its answers under its name with an **AI** label, and a message when it passes them to your team: the standard one in the visitor's language, or [your own](admin.md#the-ai-assistant) as you wrote it.
-- If the website asks for an email, a field for it, and a box to allow follow-up emails, unticked.
+- If the website asks for an email, a field for it, and a box to allow follow-up emails, unticked. Where [replies are emailed](admin.md#replies-by-email), a line under the field says that a reply is emailed to a visitor who leaves before it comes.
 - Files they attach, up to 25 MB, of the types the [inbox](inbox.md#answering) accepts.
 
 A visitor's history is tied to their browser, not their email address. Someone who types a customer's address does not see that customer's conversations.

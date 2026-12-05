@@ -10,7 +10,7 @@ These leave your account:
 
 | To | What | When |
 |---|---|---|
-| Your email provider (Cloudflare Email Sending, or Resend) | A visitor's address and a fixed follow-up text, with no message content. Colleagues' addresses for account emails | Follow-up emails, new account emails, sign-in codes and password links |
+| Your email provider (Cloudflare Email Sending, or Resend) | A visitor's address and a fixed follow-up text. With [replies by email](admin.md#replies-by-email) on, as it is unless a supervisor turns it off, also your team's and the AI assistant's replies that the visitor has not read, and the names of files sent with them. Never internal notes or what the visitor wrote. Colleagues' addresses for account emails | Follow-up emails, replies by email, new account emails, sign-in codes and password links |
 | Google | Nothing from OpenChat. A colleague who chooses Continue with Google signs in at Google, which then learns they use this installation | Only if an administrator set up Google sign-in |
 | A notification relay, and Apple | The installation's address and workspace names, an ID for each phone, and encrypted notifications that the relay cannot read | Only if push is set up. The relay forwards each one to Apple for that phone |
 
@@ -51,6 +51,10 @@ An installation admin who is a member of the workspace sees, on the visitor's co
 - **Erase contact** deletes them, their conversations, messages and files, and their follow-up records, at once. It cannot be undone. If their address is on the list of addresses not to email, it stays there, so that they get no more email. The audit log records that an erasure happened, by ID only.
 
 A person may have written from several browsers, or to several workspaces, each of which is a separate contact. Search each one.
+
+## Replies by email
+
+A reply a website visitor has not read is emailed to the address they gave, without a tick box: it is the answer to their own question, and the widget says under its email field that this happens. The owner of OpenChat has not had this wording checked by a lawyer for your country, so check it against your own rules, and turn the switch off on the workspace's **Email** tab if you would rather ask first. The address is the one the visitor typed and is not proven, which is why the email holds only your side of the conversation. Each email has an unsubscribe link, which stops these and follow-ups for that workspace.
 
 ## Follow-up emails
 
