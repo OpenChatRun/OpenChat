@@ -13,7 +13,7 @@ export * from './health-repository';
 export * from './setup-repository';
 export * from './assistant-repository';
 export * from './assistant-learning';
-export { authorizeWorkspaceMember, type Role, type WorkspaceContext } from './context';
+export { authorizeWorkspaceMember, memberIsActive, type Role, type WorkspaceContext } from './context';
 export {
   claimJob,
   getInstallation,

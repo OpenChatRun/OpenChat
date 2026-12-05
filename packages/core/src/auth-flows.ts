@@ -77,6 +77,11 @@ export const LIMITS = {
   /** Codes asked for, silently past the limit, as for a reset: each one is an email to that address. */
   codeEmail: { limit: 5, windowSeconds: 60 * 60 },
   codeIp: { limit: 30, windowSeconds: 60 * 60 },
+  /**
+   * Code tries per account in a day, on top of the 15-minute login limit. Each new code allows 5 tries, so without this
+   * an account's code could be guessed at about 600 tries a day. Password and Google sign-in do not count towards it.
+   */
+  codeAccountDay: { limit: 15, windowSeconds: 24 * 60 * 60 },
   newPeoplePerAdmin: { limit: 30, windowSeconds: 60 * 60 },
   visitorSessionIp: { limit: 30, windowSeconds: 60 * 60 },
   /** High, because large mail providers press one-click links from few addresses, and tokens cannot be guessed. */
@@ -263,17 +268,25 @@ export async function sendLoginCodeEmail(
   });
 }
 
+/** Never a user's ID: IDs are generated with a prefix and random characters. */
+const NO_USER = 'usr_none';
+
 /** Counts against the same limits as a password, so a code cannot be guessed faster than a password can. */
 export async function loginWithCode(
   deps: AuthDeps,
   input: { email: string; code: string; clientType: ClientType; clientLabel: string | null; ip: string },
 ): Promise<IssuedTokens> {
   const accountKey = await limitKey('login-account', input.email);
+  const dayKey = await limitKey('code-account-day', input.email);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
   await enforce(deps.limiter, accountKey, LIMITS.loginAccount);
+  await enforce(deps.limiter, dayKey, LIMITS.codeAccountDay);
   const userId = await findActiveUserId(deps.db, input.email);
-  if (!userId || !/^\d{6}$/.test(input.code) || !(await consumeLoginCode(deps.db, userId, await hashLoginCode(userId, input.code)))) throw invalidCode();
-  await deps.limiter.reset(accountKey);
+  // The same work whether or not the account exists, so that the time taken does not tell.
+  const subject = userId ?? NO_USER;
+  const valid = /^\d{6}$/.test(input.code) && (await consumeLoginCode(deps.db, subject, await hashLoginCode(subject, input.code)));
+  if (!userId || !valid) throw invalidCode();
+  await Promise.all([deps.limiter.reset(accountKey), deps.limiter.reset(dayKey)]);
   return startSession(deps, userId, input.clientType, input.clientLabel);
 }
 

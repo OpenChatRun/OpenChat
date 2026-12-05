@@ -639,6 +639,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                       version = version + 1, last_mutation_id = ?5, updated_at = ${DB_NOW_MS}
                 WHERE workspace_id = ?6 AND id = ?7 AND version = ?8
                   AND (NOT ?1 OR ?2 IS NULL OR EXISTS (SELECT 1 FROM workspace_members t
+                        JOIN users tu ON tu.id = t.user_id AND tu.disabled_at IS NULL
                         WHERE t.workspace_id = conversations.workspace_id AND t.id = ?2 AND t.status = 'active'))`,
             )
             .bind(assigning ? 1 : 0, assignee, change.status ?? null, change.priority ?? null, mutation, w, conversationId, expectedVersion, change.visitorLanguage ?? null),

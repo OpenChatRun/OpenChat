@@ -48,6 +48,8 @@ export interface Env {
   OPENCHAT_VERSION?: string;
   /** 'off' stops installation admins being told of a newer release, and the request to the project's repository that finds it. */
   UPDATE_CHECK?: string;
+  /** More help-centre addresses nobody may take, comma-separated, on top of the built-in ones. For a shared installation. */
+  RESERVED_HELP_ADDRESSES?: string;
   /** Where users can get this installation's source, as the AGPL asks. Without it, the project's at OPENCHAT_VERSION. */
   SOURCE_URL?: string;
   /**

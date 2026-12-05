@@ -47,3 +47,12 @@ export const DEFAULT_ABUSE_LIMITS: AbuseLimits = readAbuseLimits({});
  */
 export const ASSISTANT_EMBEDDING_MODEL = '@cf/baai/bge-m3';
 export const ASSISTANT_EMBEDDING_DIMENSIONS = 1024;
+
+/**
+ * How long an agent's socket is authorised for, from the moment its ticket is issued. A ticket's `until` is that moment
+ * plus this, which gives its issue time to the millisecond, where the JWT's `iat` has only whole seconds.
+ */
+export const AGENT_SOCKET_MS = 15 * 60 * 1000;
+
+/** When a realtime ticket was issued, in milliseconds. */
+export const ticketIssuedAt = (claims: { kind: string; until: number; iat: number }) => (claims.kind === 'agent' ? claims.until - AGENT_SOCKET_MS : claims.iat * 1000);

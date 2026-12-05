@@ -3,8 +3,8 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
-import { AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
+import { adminRepository, memberIsActive, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { AGENT_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
@@ -275,7 +275,6 @@ export async function sendMessage(
   return { created: result.outcome === 'created', message: toMessage(result.message) };
 }
 
-const AGENT_SOCKET_MS = 15 * 60 * 1000;
 const VISITOR_SOCKET_MS = 60 * 60 * 1000;
 
 /** The first half of a connection. The member was just authorised, so the ticket proves it. */
@@ -291,10 +290,12 @@ export async function issueTicket(deps: Pick<AuthDeps, 'signingKey'>, claims: Om
 export const visitorSocketUntil = () => Date.now() + VISITOR_SOCKET_MS;
 
 /** The second half. A wrong page is refused here, because browsers send Origin on a WebSocket and any site can try. */
-export async function verifyConnection(deps: Pick<AuthDeps, 'verificationKeys' | 'installationId'>, ticket: string, origin: string | undefined): Promise<TicketClaims> {
+export async function verifyConnection(deps: Pick<AuthDeps, 'db' | 'verificationKeys' | 'installationId'>, ticket: string, origin: string | undefined): Promise<TicketClaims> {
   const verified = await verifyTicket(ticket, deps.verificationKeys, deps.installationId);
   if (!verified.ok) throw new AppError(401, 'invalid_ticket', 'Ask for a new ticket');
   if (origin !== verified.claims.org) throw new AppError(403, 'bad_origin', 'This ticket was issued to another page');
+  // A ticket can outlive the member's access by its 30 seconds, so the membership is read again here.
+  if (verified.claims.kind === 'agent' && !(await memberIsActive(deps.db, verified.claims.wid, verified.claims.sub))) throw new AppError(403, 'forbidden', 'Access revoked');
   return verified.claims;
 }
 

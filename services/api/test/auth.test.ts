@@ -686,6 +686,19 @@ describe('sign-in codes (ADR-0025)', () => {
     expect((await verify('123456')).status).toBe(429);
   });
 
+  it('allows an account only so many code tries a day, however many codes it asks for', async () => {
+    await createUser();
+    // As if 15 tries had already been spent today, across several codes and 15-minute windows.
+    const day = env.AUTH_GUARD.getByName(await limitKey('code-account-day', email));
+    for (let i = 0; i < LIMITS.codeAccountDay.limit; i++) await day.consume(LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds);
+    const { code } = await codeFor();
+    // Even the right code: past the limit, nothing is checked.
+    expect((await verify(code)).status).toBe(429);
+    // The next day, it works again.
+    await day.reset();
+    expect((await verify(code)).status).toBe(200);
+  });
+
   it('is refused where the installation sends no email', async () => {
     await createUser();
     const response = await askForCode(email, { ...env, EMAIL_PROVIDER: undefined } as unknown as Env);

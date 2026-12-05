@@ -143,6 +143,15 @@ describe('who may change the help centre', () => {
     expect((await call('PUT', api('/websites/site_a/help/settings'), { token: tokens.boss, body: { slug: 'Not OK!' } })).status).toBe(400);
   });
 
+  it('keeps addresses that would pass for the installation or another brand from anyone', async () => {
+    for (const slug of ['billing', 'shopify', 'openchat']) {
+      expect((await call('PUT', api('/websites/site_a/help/settings'), { token: tokens.boss, body: { slug } })).status).toBe(409);
+    }
+    // One that already has such an address keeps it, and can still change its other settings.
+    await env.DB.prepare(`UPDATE websites SET help_slug = 'support' WHERE id = 'site_a'`).run();
+    expect((await call('PUT', api('/websites/site_a/help/settings'), { token: tokens.boss, body: { slug: 'support', noindex: true } })).status).toBe(200);
+  });
+
   it('keeps articles when their collection is deleted, and only puts them in one of the same language', async () => {
     const created = await call('POST', api('/websites/site_a/help/collections'), { token: tokens.boss, body: { language: 'en', name: 'Orders' } });
     const collection = (await created.json()) as { id: string };
@@ -321,11 +330,11 @@ describe('the public help centre', () => {
   it('forgets the old address when it moves', async () => {
     await turnOn('shop');
     await publish(await write({ title: 'Returns' }));
-    await turnOn('help');
+    await turnOn('shop-help');
     expect((await page('/help/shop/en')).status).toBe(404);
-    expect((await page('/help/help/en')).status).toBe(200);
+    expect((await page('/help/shop-help/en')).status).toBe(200);
     await call('PUT', api('/websites/site_a/help/settings'), { token: tokens.boss, body: { slug: null } });
-    expect((await page('/help/help/en')).status).toBe(404);
+    expect((await page('/help/shop-help/en')).status).toBe(404);
   });
 });
 
