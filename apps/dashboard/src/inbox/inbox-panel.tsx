@@ -535,7 +535,6 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   );
 }
 
-/** What a WhatsApp message holds that is not shown here (ADR-0026): a file on its way or not kept, or something only WhatsApp shows. */
 /** A visitor's answer to a reply email (ADR-0029). The address is shown only when it is not the contact's own. */
 function EmailNote({ state }: { state: NonNullable<Message['email']> }) {
   return (
@@ -546,6 +545,7 @@ function EmailNote({ state }: { state: NonNullable<Message['email']> }) {
   );
 }
 
+/** What a WhatsApp message holds that is not shown here (ADR-0026): a file on its way or not kept, or something only WhatsApp shows. */
 function WhatsAppNote({ state }: { state: NonNullable<Message['whatsapp']> }) {
   const text =
     state.media === 'pending'
