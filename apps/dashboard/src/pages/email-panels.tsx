@@ -47,7 +47,8 @@ export function ReplyEmailsPanel({ workspaceId }: { workspaceId: string }) {
   const settings = useQuery({ queryKey: key, queryFn: () => api.getReplyEmailSettings(workspaceId) });
   const save = useMutation({
     mutationFn: (input: { enabled: boolean; waitMinutes: number }) => api.updateReplyEmailSettings(workspaceId, input),
-    onSuccess: (data: ReplyEmailSettings) => { client.setQueryData(key, data); setWait(null); },
+    // What is typed stays until it is what was saved: turning the switch saves too, and must not wipe a wait typed meanwhile.
+    onSuccess: (data: ReplyEmailSettings) => { client.setQueryData(key, data); setWait((typed) => (typed !== null && Number(typed) === data.waitMinutes ? null : typed)); },
   });
   const [wait, setWait] = useState<string | null>(null);
   const data = settings.data;
