@@ -24,6 +24,13 @@ describe('HTTP', () => {
     expect(await response.json()).toEqual({ status: 'ok' });
   });
 
+  it('sends plain HTTP to HTTPS before reading anything, except on the developer’s own machine', async () => {
+    const response = await self.fetch('http://example.com/api/v1/auth/login?x=1', { method: 'POST', body: '{}', redirect: 'manual' });
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe('https://example.com/api/v1/auth/login?x=1');
+    expect((await self.fetch('http://localhost:8787/health')).status).toBe(200);
+  });
+
   it('returns a request ID, and accepts only a well-formed one', async () => {
     expect((await get('/health', { headers: { 'x-request-id': 'abc-123' } })).headers.get('x-request-id')).toBe('abc-123');
     const injected = await get('/health', { headers: { 'x-request-id': 'bad id\twith spaces' } });

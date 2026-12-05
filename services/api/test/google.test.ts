@@ -146,4 +146,22 @@ describe('Continue with Google (ADR-0025)', () => {
       expect((await call(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(redirect)}&app_challenge=${challenge}`)).status).toBe(400);
     }
   });
+
+  it('keeps its cookie to this host, and never sends a code to a planted return address', async () => {
+    await createUser();
+    const { startCookie } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', (nonce) => good(nonce));
+    // `__Host-` cookies cannot be set from a sibling host or over plain HTTP.
+    expect(startCookie).toMatch(/^__Host-oc_google=/);
+    expect(startCookie).toMatch(/Path=\/(;|$)/);
+    expect(startCookie).not.toMatch(/Domain=/i);
+
+    // A cookie someone planted, with their own state and a return address on the web.
+    const google = fakeGoogle((nonce) => good(nonce));
+    google.setNonce('n'.repeat(43));
+    const planted = { state: 's'.repeat(43), verifier: 'v'.repeat(43), nonce: 'n'.repeat(43), client: 'mobile', appRedirect: 'https://evil.example/collect', appChallenge: await s256(VERIFIER) };
+    const back = await call(`/api/v1/auth/google/callback?code=google-code&state=${planted.state}`, { headers: { cookie: `__Host-oc_google=${JSON.stringify(planted)}` } });
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).not.toContain('evil.example');
+    expect(back.headers.get('location')).not.toContain('code=');
+  });
 });

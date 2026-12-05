@@ -631,6 +631,9 @@ describe('cross-origin requests', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe(SITE);
     expect(response.headers.get('access-control-allow-headers')).toContain('authorization');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
+    // Every method the widget sends: PUT is how it sets the current page and a rating.
+    const methods = response.headers.get('access-control-allow-methods')!.split(',').map((m) => m.trim());
+    expect(methods).toEqual(expect.arrayContaining(['GET', 'POST', 'PUT', 'PATCH']));
   });
 
   it('lets a page read errors, so that the widget can react to them', async () => {

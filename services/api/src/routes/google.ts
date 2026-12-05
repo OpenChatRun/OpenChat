@@ -8,8 +8,12 @@ import { authDeps, type App, type AppEnv } from '../context';
 import type { Env } from '../env';
 import { clientIp, tokenResponse } from './auth';
 
-const PENDING_COOKIE = 'oc_google';
-const PENDING_PATH = '/api/v1/auth/google';
+/**
+ * `__Host-` makes browsers refuse this cookie from any other host, such as a sibling subdomain, and over plain HTTP.
+ * Without it, someone who could set a cookie for the parent domain could plant their own state and return address.
+ */
+const PENDING_COOKIE = '__Host-oc_google';
+const PENDING_PATH = '/';
 
 /** Offered only when the operator has set up both halves of their own Google client. */
 export function googleClient(env: Env): GoogleClient | null {
@@ -29,7 +33,9 @@ function readPending(c: Context<AppEnv>): GooglePending | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as GooglePending;
-    return typeof value.state === 'string' && typeof value.verifier === 'string' && typeof value.nonce === 'string' ? value : null;
+    return typeof value.state === 'string' && typeof value.verifier === 'string' && typeof value.nonce === 'string' && (value.client === 'dashboard' || value.client === 'mobile')
+      ? value
+      : null;
   } catch {
     return null;
   }
@@ -38,7 +44,8 @@ function readPending(c: Context<AppEnv>): GooglePending | null {
 /** Back to where the sign-in started, saying what went wrong where it did. */
 function finish(c: Context<AppEnv>, pending: GooglePending | null, outcome: { error: string } | { code: string }) {
   deleteCookie(c, PENDING_COOKIE, { path: PENDING_PATH, secure: true });
-  if (pending?.client === 'mobile' && pending.appRedirect) {
+  // Checked again here, not only at the start: a code must never be sent to an address that is not the app's.
+  if (pending?.client === 'mobile' && pending.appRedirect && appRedirectAllowed(pending.appRedirect, appSchemes(c.env))) {
     const url = new URL(pending.appRedirect);
     if ('code' in outcome) url.searchParams.set('code', outcome.code);
     else url.searchParams.set('error', outcome.error);

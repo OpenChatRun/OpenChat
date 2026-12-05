@@ -18,7 +18,7 @@ Run `pnpm oc preflight` to check them. It only reads, and `oc deploy` runs the s
 | D1 and Queues access | Always | Included in Workers Paid. An API token needs the edit permissions | Lists each |
 | **`workers.dev` subdomain** | Unless every route is on your own domain, which `oc deploy` does not set up yet | Workers & Pages in the dashboard | **Confirm yourself.** The deploy stops with these instructions if it is missing, and running it again resumes |
 | Analytics Engine | With `--analytics` | Enable once in the dashboard | Confirm yourself |
-| Custom domain | With `--public-url` | A zone on Cloudflare, attached to the Worker. A domain is recommended, but `workers.dev` also works | Confirm yourself |
+| Custom domain | With `--public-url` | A zone on Cloudflare, attached to the Worker. A domain is recommended, but `workers.dev` also works. Turn on **SSL/TLS > Edge Certificates > Always Use HTTPS** for the zone: the Worker sends plain HTTP to HTTPS itself, but the dashboard's files never reach it | Confirm yourself |
 | Email | To deliver new account links and resets | Cloudflare Email Sending (a domain on Cloudflare DNS in this account, onboarded with `wrangler email sending enable <domain>`, and a login with `email_sending:write`). Without it, use `oc recover` | The domain is listed as onboarded |
 | Push | With `--relay-url`, `--relay-id`, and `--relay-bundle-ids`, all three together. The [managed relay](#push-notifications) is open to any installation that proves control of its domain | Nothing for the managed relay, or an Apple Developer account for independent mode | Not checked yet |
 

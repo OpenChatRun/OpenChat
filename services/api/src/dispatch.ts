@@ -44,6 +44,7 @@ import { queueTranslation } from './translation';
 import { deleteHelpDraftFiles, helpDraftJob } from './help/drafting';
 import { sendJob } from './whatsapp';
 import { messengerSendJob } from './messenger';
+import { isLocalHost } from './app-headers';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -238,5 +239,5 @@ export async function sweepOutbox(env: Env, scheduledTime: number): Promise<void
 
 export function socketUrl(c: Context<AppEnv>, ticket: string): string {
   const url = new URL(c.req.url);
-  return `${url.protocol === 'http:' ? 'ws:' : 'wss:'}//${url.host}/api/v1/realtime/connect?ticket=${encodeURIComponent(ticket)}`;
+  return `${url.protocol === 'http:' && isLocalHost(url.hostname) ? 'ws:' : 'wss:'}//${url.host}/api/v1/realtime/connect?ticket=${encodeURIComponent(ticket)}`;
 }

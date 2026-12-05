@@ -21,7 +21,14 @@ function Failure({ error }: { error: unknown }) {
 const refreshWebsites = (client: QueryClient, workspaceId: string) =>
   Promise.all([client.invalidateQueries({ queryKey: ['admin-websites', workspaceId] }), client.invalidateQueries({ queryKey: ['websites', workspaceId] })]);
 
-const snippetOf = (website: Website) => `<script src="${window.location.origin}/widget/widget.js" data-website-key="${website.websiteKey}" async></script>`;
+/** Always https, except on the developer's own machine: a snippet copied from a page opened over plain HTTP must not load the widget insecurely. */
+function widgetOrigin(): string {
+  const { hostname, host, protocol } = window.location;
+  const local = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '127.0.0.1' || hostname === '[::1]';
+  return local ? `${protocol}//${host}` : `https://${host}`;
+}
+
+const snippetOf = (website: Website) => `<script src="${widgetOrigin()}/widget/widget.js" data-website-key="${website.websiteKey}" async></script>`;
 
 export function CopyableSnippet({ website }: { website: Website }) {
   // It scrolls sideways, so it takes focus: a keyboard user can then scroll it with the arrow keys.

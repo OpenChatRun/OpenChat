@@ -70,7 +70,7 @@ const cors: MiddlewareHandler<AppEnv> = async (c, next) => {
       status: 204,
       headers: {
         ...(origin ? { 'access-control-allow-origin': origin } : {}),
-        'access-control-allow-methods': 'GET, POST, PATCH',
+        'access-control-allow-methods': 'GET, POST, PUT, PATCH',
         'access-control-allow-headers': 'authorization, content-type, x-request-id',
         'access-control-max-age': '600',
         vary: 'Origin',

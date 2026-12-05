@@ -34,7 +34,9 @@ const SETTLE_MS = 60_000;
 const MAX_REPLIES = 20;
 /** In a day. A mistake or an abuser cannot flood a mailbox. */
 const MAX_PER_CONVERSATION = 20;
-const MAX_PER_ADDRESS = 50;
+/** Shared with follow-ups, which count towards the same limits. */
+export const MAX_PER_ADDRESS = 50;
+export const MAX_PER_WORKSPACE = 2000;
 /** Earlier emails named in `References`. Mail apps need only the last few to keep a thread together. */
 const MAX_REFERENCES = 10;
 
@@ -82,7 +84,7 @@ async function handleReplyCheck(job: JobEnvelope, env: Env, email: EmailProvider
 
   const to = facts.email;
   const today = await replyEmailsToday(db, { workspaceId, conversationId, recipientHash: await emailRecipientHash(to) });
-  if (today.conversation >= MAX_PER_CONVERSATION || today.address >= MAX_PER_ADDRESS) {
+  if (today.conversation >= MAX_PER_CONVERSATION || today.address >= MAX_PER_ADDRESS || today.workspace >= MAX_PER_WORKSPACE) {
     createLogger({ workspaceId }).warn('reply_email_limit_reached');
     return;
   }
