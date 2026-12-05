@@ -359,6 +359,31 @@ describe('losing access', () => {
     expect(await peer.closed()).toBe(4403);
   });
 
+  const tryConnect = (ticketUrl: string) => {
+    const ticket = new URL(ticketUrl).searchParams.get('ticket')!;
+    return worker.fetch(new Request(`${ORIGIN}/api/v1/realtime/connect?ticket=${encodeURIComponent(ticket)}`, { headers: { upgrade: 'websocket' } }), testEnv, createExecutionContext());
+  };
+
+  it('a removed member cannot reconnect with a ticket taken just before', async () => {
+    const { accessToken } = await json<{ accessToken: string }>(await call('POST', '/api/v1/auth/login', { body: { email: 'peer@example.com', password: PASSWORD, clientType: 'mobile' } }));
+    const held = await json<{ url: string }>(await call('POST', `${W}/realtime/tickets`, { token: accessToken }));
+    const peer = await connect(held.url);
+    await peer.next('hello');
+    await env.DB.prepare(`UPDATE users SET is_installation_admin = 1 WHERE id = 'user_a'`).run();
+    expect((await call('DELETE', '/api/v1/admin/people/user_c/workspaces/work_1', { token: agent })).status).toBe(200);
+    expect(await peer.closed()).toBe(4403);
+    expect((await tryConnect(held.url)).status).toBe(403);
+  });
+
+  it('a revoked session cannot reconnect with a ticket taken just before, though the member is still one', async () => {
+    const { accessToken } = await json<{ accessToken: string }>(await call('POST', '/api/v1/auth/login', { body: { email: 'peer@example.com', password: PASSWORD, clientType: 'mobile' } }));
+    const held = await json<{ url: string }>(await call('POST', `${W}/realtime/tickets`, { token: accessToken }));
+    const memberId = await env.DB.prepare(`SELECT m.id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'peer@example.com' AND m.workspace_id = 'work_1'`).first<string>('id');
+    // What a password reset or a reused refresh token does, through the outbox.
+    await env.WORKSPACE_HUB.getByName('workspace:work_1').revokeMember(memberId!);
+    expect((await tryConnect(held.url)).status).toBe(403);
+  });
+
   it('a removed member gets no new ticket', async () => {
     await peerSocket();
     await env.DB.prepare(`UPDATE users SET is_installation_admin = 1 WHERE id = 'user_a'`).run();
@@ -425,8 +450,11 @@ describe('a ticket used more than once', () => {
     expect(refused.status).toBe(429);
   });
 
-  it('does not limit agents, who are signed in and may keep many tabs', async () => {
-    for (let i = 0; i < 11; i++) await agentSocket();
+  it('lets an agent keep many tabs, up to twenty', async () => {
+    for (let i = 0; i < 20; i++) await agentSocket();
+    const ticket = await json<{ url: string }>(await call('POST', `${W}/realtime/tickets`, { token: agent }));
+    const refused = await worker.fetch(new Request(ticket.url.replace(/^wss?:\/\/[^/]+/, ORIGIN), { headers: { upgrade: 'websocket' } }), testEnv, createExecutionContext());
+    expect(refused.status).toBe(429);
   });
 });
 

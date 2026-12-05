@@ -33,6 +33,22 @@ export const HELP_ADDRESS_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 
 export const HELP_ASSET_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 
+/**
+ * Help addresses nobody may take: words that would read as the installation's own pages or as someone else's brand.
+ * On an installation shared by many organisations, such as OpenChat Cloud, a help centre at /help/billing or
+ * /help/shopify would pass for an official one. The operator can add more with `RESERVED_HELP_ADDRESSES`.
+ */
+export const RESERVED_HELP_ADDRESSES: readonly string[] = [
+  'about', 'account', 'admin', 'api', 'app', 'apple', 'assets', 'billing', 'cloudflare', 'contact', 'dashboard', 'docs',
+  'facebook', 'google', 'help', 'instagram', 'legal', 'login', 'meta', 'official', 'openchat', 'operator', 'password',
+  'payment', 'payments', 'privacy', 'search', 'security', 'settings', 'shopify', 'signin', 'sign-in', 'signup', 'sitemap',
+  'status', 'stripe', 'support', 'terms', 'verify', 'whatsapp', 'www',
+];
+
+/** The built-in words plus the operator's own, comma-separated. */
+export const reservedHelpAddresses = (extra: string | undefined): ReadonlySet<string> =>
+  new Set([...RESERVED_HELP_ADDRESSES, ...(extra ?? '').split(',').map((word) => word.trim().toLowerCase()).filter(Boolean)]);
+
 const slugTaken = () => new AppError(409, 'slug_taken', 'Another one already uses that address');
 const isLanguage = (value: string) => (HELP_LANGUAGES as readonly string[]).includes(value);
 
@@ -158,11 +174,19 @@ export async function getHelpCentre(db: Database, ctx: WorkspaceContext, website
 }
 
 /** Turns the public help centre on (a slug), off (null), or moves it. */
-export async function saveHelpSettings(db: Database, ctx: WorkspaceContext, websiteId: string, input: { slug: string | null; noindex?: boolean | undefined }) {
+export async function saveHelpSettings(
+  db: Database,
+  ctx: WorkspaceContext,
+  websiteId: string,
+  input: { slug: string | null; noindex?: boolean | undefined },
+  reserved: ReadonlySet<string> = reservedHelpAddresses(undefined),
+) {
   requireCapability(ctx, 'help.manage');
   const current = await websiteOrNotFound(db, ctx, websiteId);
   const slug = input.slug === null ? null : input.slug.trim().toLowerCase();
   if (slug !== null && !HELP_ADDRESS_PATTERN.test(slug)) throw new AppError(400, 'slug_invalid', 'Use lower-case letters, digits and hyphens');
+  // Answered as taken, and only when it changes, so that a help centre already at such an address keeps working.
+  if (slug !== null && slug !== current.helpSlug && reserved.has(slug)) throw slugTaken();
   const row = await writing(() => helpRepository(db, ctx).saveSettings(websiteId, { helpSlug: slug, helpNoindex: input.noindex ?? current.helpNoindex === 1 }));
   if (!row) throw notFound();
   return { slug: row.helpSlug, noindex: row.helpNoindex === 1 };

@@ -101,6 +101,7 @@ These are not settings. They are in `LIMITS` in `packages/core/src/auth-flows.ts
 | Login attempts per account | 10 per 15 minutes |
 | Login attempts per address | 50 per 15 minutes |
 | Password reset requests per email | 3 per hour |
+| Sign-in code tries per account | 15 a day |
 | Password reset requests per address | 20 per hour |
 | Token confirmations per address | 20 per 15 minutes |
 | New accounts per installation admin | 30 per hour |

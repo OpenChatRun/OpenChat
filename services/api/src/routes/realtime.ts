@@ -1,7 +1,7 @@
 import { connectRealtimeRoute, REALTIME_PROTOCOL_VERSION } from '@openchat/api-contracts';
 import { verifyConnection } from '@openchat/core';
 import { CLAIMS_HEADER, hubName, roomName, type SocketAttachment } from '@openchat/realtime';
-import { AppError } from '@openchat/shared';
+import { AppError, ticketIssuedAt } from '@openchat/shared';
 import { authDeps, type App } from '../context';
 
 export function registerRealtimeRoutes(app: App) {
@@ -18,6 +18,7 @@ export function registerRealtimeRoutes(app: App) {
       protocolVersion: REALTIME_PROTOCOL_VERSION,
       workspaceId: claims.wid,
       issuer: claims.iss,
+      issuedAt: ticketIssuedAt(claims),
       ...(claims.conv ? { conversationId: claims.conv } : {}),
       ...(claims.org ? { origin: claims.org } : {}),
     };

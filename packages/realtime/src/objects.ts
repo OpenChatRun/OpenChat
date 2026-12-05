@@ -6,6 +6,7 @@
  */
 import { CLOSE_CODES, REALTIME_PROTOCOL_VERSION, type VisitorEvent } from '@openchat/api-contracts';
 import { importVerificationKeys, verifyTicket, type SerializedKey } from '@openchat/auth';
+import { ticketIssuedAt } from '@openchat/shared';
 import { DurableObject } from 'cloudflare:workers';
 import { hubName, roomName, toVisitorEvent, type DomainEvent } from './visitor-events';
 
@@ -22,6 +23,8 @@ export interface SocketAttachment {
   conversationId?: string;
   issuer?: string;
   origin?: string;
+  /** When the ticket was issued, in milliseconds, so a ticket from before a revocation is refused. Absent from older Workers. */
+  issuedAt?: number;
   connectionId?: string;
   windowStart?: number;
   windowCount?: number;
@@ -84,6 +87,10 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
   protected onAlarm(): Promise<void> {
     return Promise.resolve();
   }
+  /** Whether this principal's access was revoked at or after a ticket issued at this time. */
+  protected revokedSince(_principalId: string, _issuedAt: number | undefined): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
@@ -92,6 +99,9 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
     const raw = request.headers.get(CLAIMS_HEADER);
     if (!raw) return new Response('Missing verified claims', { status: 401 });
     const claims = { ...(JSON.parse(raw) as SocketAttachment), connectionId: crypto.randomUUID() };
+    // A ticket lasts 30 seconds and can be used more than once, so one taken just before access was revoked must not
+    // open a socket just after.
+    if (await this.revokedSince(claims.principalId, claims.issuedAt)) return new Response('Access revoked', { status: 403 });
 
     const theirs = this.openSockets(this.principalTag(claims)).length;
     if (theirs >= this.maxSocketsPerPrincipal) return new Response('Too many connections', { status: 429 });
@@ -210,6 +220,7 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
     if (!verified.ok) return refused();
     const c = verified.claims;
     if (c.kind !== attachment.kind || c.sub !== attachment.principalId || c.wid !== attachment.workspaceId || c.conv !== attachment.conversationId || c.org !== attachment.origin) return refused();
+    if (await this.revokedSince(attachment.principalId, ticketIssuedAt(c))) return refused();
     attachment.expiresAt = c.until;
     socket.serializeAttachment(attachment);
     socket.send(this.helloFrame(attachment));
@@ -277,8 +288,24 @@ function parseFrame(message: string | ArrayBuffer): { type: string; data: Record
   }
 }
 
+/** Longer than a ticket lasts (30 seconds), so a revocation is remembered for as long as a ticket could outlive it. */
+const REVOCATION_MEMORY_MS = 5 * 60 * 1000;
+
 export class WorkspaceHub extends RealtimeObject {
   protected readonly sweepMs = 60_000;
+  /** One member's tabs and phones. Enough for anyone, and a bound on what a script can open. */
+  protected override readonly maxSocketsPerPrincipal = 20;
+
+  protected override async revokedSince(principalId: string, issuedAt: number | undefined): Promise<boolean> {
+    const key = `revoked:${principalId}`;
+    const revokedAt = await this.ctx.storage.get<number>(key);
+    if (revokedAt === undefined) return false;
+    if (Date.now() - revokedAt > REVOCATION_MEMORY_MS) {
+      await this.ctx.storage.delete(key);
+      return false;
+    }
+    return issuedAt === undefined || issuedAt <= revokedAt;
+  }
 
   protected tagsFor(claims: SocketAttachment): string[] {
     return [`member:${claims.principalId}`, ...(claims.role ? [`role:${claims.role}`] : [])];
@@ -310,6 +337,7 @@ export class WorkspaceHub extends RealtimeObject {
   }
 
   async revokeMember(memberId: string): Promise<number> {
+    await this.ctx.storage.put(`revoked:${memberId}`, Date.now());
     const sockets = this.ctx.getWebSockets(`member:${memberId}`);
     for (const socket of sockets) socket.close(CLOSE_CODES.revoked, 'Access revoked');
     return sockets.length;

@@ -34,3 +34,18 @@ export async function authorizeWorkspaceMember(
   if (!row) return null;
   return { workspaceId, memberId: row.member_id, role: row.role } as WorkspaceContext;
 }
+
+/**
+ * Whether a member, by member ID, is still active in the workspace and their user still enabled. For a realtime ticket,
+ * which names the member and can outlive their removal by its 30 seconds.
+ */
+export async function memberIsActive(database: Database, workspaceId: string, memberId: string): Promise<boolean> {
+  const row = await rawHandle(database)
+    .prepare(
+      `SELECT 1 AS ok FROM workspace_members m JOIN users u ON u.id = m.user_id
+        WHERE m.workspace_id = ?1 AND m.id = ?2 AND m.status = 'active' AND u.disabled_at IS NULL`,
+    )
+    .bind(workspaceId, memberId)
+    .first<{ ok: number }>();
+  return row !== null;
+}

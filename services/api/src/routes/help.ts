@@ -37,6 +37,7 @@ import {
   getHelpCentre,
   helpAssetKey,
   recordHelpAsset,
+  reservedHelpAddresses,
   saveHelpSettings,
   setHelpArticleStatus,
   updateHelpArticle,
@@ -67,7 +68,7 @@ export function registerHelpRoutes(app: App) {
   app.openapi(saveHelpSettingsRoute, async (c) => {
     const { workspaceId, websiteId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    return c.json(await saveHelpSettings(db, ctx, websiteId, c.req.valid('json')), 200);
+    return c.json(await saveHelpSettings(db, ctx, websiteId, c.req.valid('json'), reservedHelpAddresses(c.env.RESERVED_HELP_ADDRESSES)), 200);
   });
 
   app.openapi(createHelpCollectionRoute, async (c) => {
