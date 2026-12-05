@@ -1,12 +1,12 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 5 December 2026: release 0.4.0. OpenChat is before 1.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 5 December 2026: release 1.0.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
 ## Before you rely on it
 
-- **No independent security review yet.** Two internal reviews were done ([M1a](architecture/security-review-m1a.md), [M1b](architecture/security-review-m1b.md)). An external one is planned before general release.
+- **The security reviews were not independent.** A review of the whole product was finished on 5 December 2026, before 1.0, and everything it found was fixed ([review](architecture/security-review-2026-12.md), with smaller items [still open](architecture/security-review-2026-12.md#still-open)). Like the earlier ones ([M1a](architecture/security-review-m1a.md), [M1b](architecture/security-review-m1b.md)), it was done by the project's AI agent, not an outside firm.
 - **The self-hosting guide has been followed only by its author.** Its Cloudflare steps were run from a fresh clone on real Cloudflare, but nobody else has followed it end to end ([M5 exit check](plan/milestones.md#m5-exit-check)).
 - **The legal texts were written without a lawyer.** Orango Labs Ltd adopted them as version 1 on 2026-11-17, and version 2 is in force from 20 November 2026 ([legal](legal/README.md)).
 

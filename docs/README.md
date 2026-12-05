@@ -36,6 +36,7 @@ Suggested reading order for a new contributor is top to bottom.
 | [architecture/security.md](architecture/security.md) | Authentication, tenant isolation, threat model |
 | [architecture/security-review-m1a.md](architecture/security-review-m1a.md) | Review of authentication and sessions, with accepted trade-offs and open decisions |
 | [architecture/security-review-m1b.md](architecture/security-review-m1b.md) | Review of tenant isolation, visitor tokens, attachments, and XSS |
+| [architecture/security-review-2026-12.md](architecture/security-review-2026-12.md) | Review of the whole product before 1.0, with what was fixed and what is still open |
 | [architecture/decisions/](architecture/decisions/) | Architecture decision records |
 
 ## Contracts
