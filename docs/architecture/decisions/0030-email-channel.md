@@ -1,6 +1,8 @@
 # ADR-0030: Email to a support address as a fifth channel
 
-**Status:** Proposed, 2026-12-05. Before it was written, the owner chose: a company **forwards** its support address
+**Status:** Accepted, 2026-12-05, by the owner, with the defaults it names: Cc'd people get nothing, members cannot
+start an email conversation, replies come from OpenChat's address, and it works on any installation that receives
+through Cloudflare, Cloud included. Whether Cloud's free plan includes it is decided with step 4. Before it was written, the owner chose: a company **forwards** its support address
 (such as `support@acme.com`) to an address OpenChat gives the website, rather than pointing its domain's mail at
 OpenChat; team replies go **from the workspace's name at the system address**, with a Reply-To that brings answers
 back, not from the company's own address; email from a new sender is **filtered**, with a **Spam** view a member can
