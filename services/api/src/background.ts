@@ -10,6 +10,7 @@ import { dispatchNow, sweepOutbox } from './dispatch';
 import { RETIRED_HANDLERS } from './email/delivery';
 import { FOLLOW_UP_HANDLERS } from './email/follow-ups';
 import { REPLY_EMAIL_HANDLERS } from './email/replies';
+import { EMAIL_CHANNEL_REPLY_HANDLERS, EMAIL_CHANNEL_REPLY_JOB, giveUpEmailChannelReply } from './email/channel-replies';
 import { EMAIL_CHANNEL_JOB, runChannelEmailJob } from './email/channel';
 import { EMAIL_INBOUND_JOB, runEmailInboundJob } from './email/inbound';
 import { DISPATCH_JOB, NOTIFICATION_HANDLERS } from './push/fanout';
@@ -104,6 +105,7 @@ const HANDLERS: Record<string, Handler> = {
   ...RETIRED_HANDLERS,
   ...FOLLOW_UP_HANDLERS,
   ...REPLY_EMAIL_HANDLERS,
+  ...EMAIL_CHANNEL_REPLY_HANDLERS,
   [ASSISTANT_INDEX_JOB]: (job, env) => runIndexJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [ASSISTANT_REPLY_JOB]: (job, env) => runReplyJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [ASSISTANT_LEARN_JOB]: (job, env) => runLearnJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
@@ -148,6 +150,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
         // A WhatsApp message would otherwise wait for ever: it says it failed, and can be tried again. Safe to repeat.
         if (job && (job.type === WHATSAPP_SEND_JOB || job.type === WHATSAPP_MEDIA_JOB)) await giveUpWhatsAppJob(job, env);
         if (job && (job.type === MESSENGER_SEND_JOB || job.type === MESSENGER_MEDIA_JOB)) await giveUpMessengerJob(job, env);
+        if (job?.type === EMAIL_CHANNEL_REPLY_JOB) await giveUpEmailChannelReply(job, env);
         await recordFailedJob(database, {
           queue: batch.queue,
           jobType: job?.type ?? 'unknown',

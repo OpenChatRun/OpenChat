@@ -253,7 +253,7 @@ Step 2. Email is a way into the inbox for anyone holding a reply email, and the 
 
 ### Email to a support address
 
-[ADR-0030](decisions/0030-email-channel.md) step 2. Anyone can email a support address, and the Worker's `email` handler has no signed-in user.
+[ADR-0030](decisions/0030-email-channel.md) steps 2 and 3. Anyone can email a support address, and the Worker's `email` handler has no signed-in user.
 
 - **The code names a website, and proves nothing more.** A website's address is `inbox+<code>@…`, 20 random bytes in lower-case base32, kept as it is, since the dashboard shows it. Knowing it lets someone write to the website's inbox, as a support address does. **New address** replaces it, and an unknown, replaced, removed or turned-off address is refused in the same words.
 - **The sender is a claim until Cloudflare proves it.** `isProvenSender` reads only the first `Authentication-Results` header, which must be Cloudflare's (`mx.cloudflare.net`), and counts a sender proven when DMARC passed for the `From` domain or a passing DKIM signature belongs to it. SPF does not count, since forwarding breaks it. Each message records `proven`, and the inbox marks those that are not. Gmail keeps a forwarded email's DKIM intact ([validation](cloudflare-validation.md#forwarded-email-from-gmail-2026-12-06)).
@@ -261,6 +261,8 @@ Step 2. Email is a way into the inbox for anyone holding a reply email, and the 
 - **Gmail's confirmation link** is stored only when Cloudflare proved the email came from `google.com`, and only a link to `mail.google.com/mail/vf-…` is taken. It is shown to installation admins for a day.
 - **Loops and floods.** Automatic email is dropped as for answers by email, and so is email from the installation's own sending and reply addresses. A website takes 500 emails a day and a sender 30 an hour.
 - **Limits, attachments and stored email** are as for answers by email above.
+- **Spam stays out of everyone's way** (step 3). An unproven sender's new conversation is spam unless a member trusted the contact by marking an email of theirs Not spam. Spam sends no push and wakes no assistant, so a forged email cannot make the assistant write to the address it names.
+- **Replies never carry words a stranger chose.** A reply quotes the customer only when their message was proven or they were trusted: otherwise anyone could forge `From` and have OpenChat send words of their choice to that address from its domain. A reply goes only to the contact's address, never to Cc'd addresses, and never to an address on the workspace's list not to email. Internal notes are never marked for sending (rule 4). The email's names and texts are escaped, and it has no links.
 
 ## Privacy
 

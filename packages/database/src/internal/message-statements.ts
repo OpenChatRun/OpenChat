@@ -82,6 +82,8 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                 CASE WHEN ?2 <> 'public' OR NOT (?4 = 'member' OR ?12 IS NOT NULL) THEN COALESCE(?13, '{}')
                      WHEN c.channel = 'whatsapp' THEN json_set(COALESCE(?13, '{}'), '$.whatsapp.delivery', 'sending')
                      WHEN c.channel_kind IN ('messenger', 'instagram') THEN json_set(COALESCE(?13, '{}'), '$.messenger.delivery', 'sending')
+                     -- And by email, in an email conversation (ADR-0030).
+                     WHEN c.channel_kind = 'email' THEN json_set(COALESCE(?13, '{}'), '$.email.delivery', 'sending')
                      ELSE COALESCE(?13, '{}') END, ?15
            FROM conversations c WHERE c.workspace_id = ?8 AND c.id = ?9 AND (?10 IS NULL OR c.contact_id = ?10)
             AND (SELECT COUNT(*) FROM attachments a WHERE ${claimable}) = json_array_length(?11)

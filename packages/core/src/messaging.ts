@@ -53,9 +53,13 @@ const toConversation = (row: ConversationRow) => ({
   visitorPage: row.visitorPageUrl === null || row.visitorPageAt === null ? null : { url: row.visitorPageUrl, at: toIso(row.visitorPageAt) },
   rating: toRating(row),
   channel: row.channel,
+  ...(row.channel === 'email' ? { spamAt: row.spamAt === null ? null : toIso(row.spamAt) } : {}),
   ...(row.channel === 'whatsapp' ? { whatsappWindowEndsAt: row.whatsappLastCustomerMessageAt === null ? null : toIso(row.whatsappLastCustomerMessageAt + WHATSAPP_WINDOW_MS) } : {}),
   ...(row.channel === 'messenger' || row.channel === 'instagram' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
 });
+
+/** The files of one email reply together (ADR-0030). */
+export const EMAIL_FILES_MAX_BYTES = 10 * 1024 * 1024;
 
 const invalidAttachments = () => new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
 
@@ -80,10 +84,16 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
 });
 
-/** Only the address, and only when it is not the contact's own. */
-function emailState(json: string): { from?: string; filesNotKept?: number; cc?: string[]; proven?: boolean } {
-  const { from, filesNotKept, cc, proven } = JSON.parse(json) as { from?: unknown; filesNotKept?: unknown; cc?: unknown; proven?: unknown };
+const EMAIL_DELIVERIES = ['sending', 'sent', 'failed'] as const;
+const EMAIL_SEND_ERRORS = ['suppressed', 'no_address', 'too_large', 'unavailable'] as const;
+
+/** Only the address, and only when it is not the contact's own. The email's Message-ID stays on the server. */
+function emailState(json: string): { from?: string; filesNotKept?: number; cc?: string[]; proven?: boolean; delivery?: (typeof EMAIL_DELIVERIES)[number]; error?: { reason: (typeof EMAIL_SEND_ERRORS)[number] } } {
+  const { from, filesNotKept, cc, proven, delivery, error } = JSON.parse(json) as { from?: unknown; filesNotKept?: unknown; cc?: unknown; proven?: unknown; delivery?: unknown; error?: unknown };
+  const sending = EMAIL_DELIVERIES.find((d) => d === delivery);
   return {
+    ...(sending ? { delivery: sending } : {}),
+    ...(sending === 'failed' ? { error: { reason: EMAIL_SEND_ERRORS.find((r) => r === error) ?? 'unavailable' } } : {}),
     ...(typeof from === 'string' ? { from } : {}),
     ...(typeof filesNotKept === 'number' ? { filesNotKept } : {}),
     ...(Array.isArray(cc) ? { cc: cc.filter((a): a is string => typeof a === 'string') } : {}),
@@ -166,7 +176,7 @@ function decodeCursor(value: string, filters: string): InboxCursor {
 export async function listConversations(
   db: Database,
   ctx: WorkspaceContext,
-  input: { status: ConversationStatus; assignee?: string | undefined; q?: string | undefined; cursor?: string | undefined; updatedAfter?: string | undefined; limit: number },
+  input: { status: ConversationStatus; assignee?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; updatedAfter?: string | undefined; limit: number },
 ) {
   const repo = repositories(db, ctx).conversations;
   const syncCursorAt = async () => encodeCursor({ v: 1, f: SYNC, at: (await repo.now()) - SYNC_OVERLAP_MS, id: '' });
@@ -181,12 +191,13 @@ export async function listConversations(
   const assignee = input.assignee === undefined ? undefined : input.assignee === 'none' ? null : input.assignee === 'me' ? ctx.memberId : input.assignee;
   const q = input.q?.toLowerCase() || undefined;
   // A search is in every status, for anyone's conversations, so its cursor is for the words alone.
-  const filters = q ? `q|${q}` : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}`;
+  const filters = q ? `q|${q}` : input.spam ? 'spam' : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}`;
   const cursor = input.cursor ? decodeCursor(input.cursor, filters) : undefined;
   const rows = await repo.list({
     status: input.status,
     assignee,
     q,
+    spam: input.spam === true && !q,
     before: cursor ? { lastMessageAt: cursor.at, id: cursor.id } : undefined,
     limit: input.limit + 1,
   });
@@ -227,6 +238,8 @@ export async function updateConversation(db: Database, ctx: WorkspaceContext, co
     change.visitorLanguage = canonicalLanguage(change.visitorLanguage) ?? undefined;
     if (change.visitorLanguage === undefined) throw new AppError(400, 'validation_failed', 'That is not a language tag');
   }
+
+  if (change.spam !== undefined && current.channel !== 'email') throw new AppError(400, 'not_email', 'Only an email conversation can be marked as spam');
 
   const result = await conversations.update(conversationId, change, expectedVersion);
   if (result.outcome === 'not_found') throw notFound();
@@ -270,6 +283,10 @@ export async function sendMessage(
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
     if (conversation.channel === 'instagram' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw instagramWindowClosed();
+    // An email reply carries its files, and the customer has no other way to get them (ADR-0030).
+    if (conversation.channel === 'email' && input.attachmentIds?.length && (await repos.attachments.totalSize([...new Set(input.attachmentIds)])) > EMAIL_FILES_MAX_BYTES) {
+      throw new AppError(413, 'email_files_too_large', 'Files on an email reply can be at most 10 MB together');
+    }
     if (input.translate && translation) {
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }

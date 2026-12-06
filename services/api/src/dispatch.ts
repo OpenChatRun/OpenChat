@@ -7,6 +7,7 @@ import { toMessage } from '@openchat/core';
 import {
   MESSENGER_SEND_TOPIC,
   WHATSAPP_SEND_TOPIC,
+  EMAIL_CHANNEL_SEND_TOPIC,
   conversationForDispatch,
   deleteUnclaimedAttachments,
   staleAttachments,
@@ -44,6 +45,7 @@ import { queueTranslation } from './translation';
 import { deleteHelpDraftFiles, helpDraftJob } from './help/drafting';
 import { sendJob } from './whatsapp';
 import { messengerSendJob } from './messenger';
+import { emailChannelReplyJob } from './email/channel-replies';
 import { isLocalHost } from './app-headers';
 
 const SWEEP_AGE_MS = 60_000;
@@ -53,7 +55,7 @@ const PURGE_LIMIT = 1000;
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 const ORPHAN_LIMIT = 200;
 
-async function conversationEvent(db: Database, row: OutboxRow, kind: 'conversation.created' | 'conversation.updated'): Promise<{ event: DomainEvent; learnDue: boolean; lastMessageSeq: number } | null> {
+async function conversationEvent(db: Database, row: OutboxRow, kind: 'conversation.created' | 'conversation.updated'): Promise<{ event: DomainEvent; learnDue: boolean; lastMessageSeq: number; spam: boolean } | null> {
   const c = await conversationForDispatch(db, row.workspaceId, row.aggregateId);
   if (!c) return null;
   const event: DomainEvent = {
@@ -73,7 +75,7 @@ async function conversationEvent(db: Database, row: OutboxRow, kind: 'conversati
       updatedAt: toIso(c.updatedAt),
     },
   };
-  return { event, learnDue: c.assistantLearnDue === 1, lastMessageSeq: c.lastMessageSeq };
+  return { event, learnDue: c.assistantLearnDue === 1, lastMessageSeq: c.lastMessageSeq, spam: c.spam === 1 };
 }
 
 async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void> {
@@ -92,13 +94,20 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       };
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
-      await pushJobsFor(env, row);
       const shown = toMessage(message);
+      // Spam (ADR-0030) is in the inbox's Spam view only: no push, no assistant, no translation. A member's reply there is still sent.
+      if (message.spam) {
+        if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
+        return;
+      }
+      await pushJobsFor(env, row);
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
       if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent') await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
+      // An email conversation's reply goes by email (ADR-0030), keyed by the message, so a repeat sends nothing twice.
+      if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);
       return;
     }
@@ -106,9 +115,10 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
     case 'conversation.updated': {
       const found = await conversationEvent(db, row, row.topic);
       if (!found) return;
-      const { event, learnDue, lastMessageSeq } = found;
+      const { event, learnDue, lastMessageSeq, spam } = found;
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, row.aggregateId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event)]);
+      if (spam) return;
       await pushJobsFor(env, row);
       // Resolved, on a website whose assistant learns (ADR-0022 step 3). The job checks again when it runs.
       if (learnDue) await queueAssistantLearning(env, row, lastMessageSeq);
@@ -131,6 +141,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       return;
     case MESSENGER_SEND_TOPIC:
       await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, row.aggregateId, row.id));
+      return;
+    case EMAIL_CHANNEL_SEND_TOPIC:
+      await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, row.aggregateId, row.id));
       return;
     case WHATSAPP_SEND_TOPIC:
       // Try again, committed: the outbox row's ID tells this round from others.

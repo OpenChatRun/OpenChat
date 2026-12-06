@@ -3,7 +3,7 @@
  * holding D1, which live traffic shares. Files are deleted by dispatch, from the outbox rows the sweep writes.
  * See docs/architecture/data-model.md#retention.
  */
-import { expireContacts, expireConversations, purgeHousekeeping, workspacesWithRetention, type Database } from '@openchat/database';
+import { expireContacts, expireConversations, expireSpam, purgeHousekeeping, workspacesWithOldSpam, workspacesWithRetention, type Database } from '@openchat/database';
 import { createLogger } from '@openchat/shared';
 
 const WORKSPACES_PER_RUN = 200;
@@ -19,6 +19,20 @@ export async function sweepRetention(db: Database): Promise<void> {
     if (anonymous > 0) log.info('retention_anonymous_contacts', { count: anonymous });
   } catch (error) {
     log.error('retention_housekeeping_failed', { errorName: (error as Error).name });
+  }
+  // Spam from email (ADR-0030), after 30 days, in every workspace.
+  for (const workspaceId of await workspacesWithOldSpam(db, WORKSPACES_PER_RUN)) {
+    try {
+      let count = 0;
+      for (let i = 0; i < CHUNKS_PER_WORKSPACE; i++) {
+        const chunk = await expireSpam(db, workspaceId, CHUNK);
+        count += chunk;
+        if (chunk < CHUNK) break;
+      }
+      if (count > 0) log.info('retention_spam_expired', { workspaceId, count });
+    } catch (error) {
+      log.error('retention_spam_failed', { workspaceId, errorName: (error as Error).name });
+    }
   }
   for (const workspace of await workspacesWithRetention(db, WORKSPACES_PER_RUN)) {
     try {

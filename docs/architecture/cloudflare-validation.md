@@ -265,6 +265,18 @@ The three things [ADR-0029](decisions/0029-email-replies.md) asked to be seen be
 - **The local part of an address is at most 64 characters,** and Email Sending refused a longer recipient with `E_VALIDATION_ERROR`.
 - **Not seen:** a subdomain, for sending or receiving, and a real mail app's reply.
 
+### Spam and replies by email on real Cloudflare, 2026-12-06
+
+[ADR-0030](decisions/0030-email-channel.md) step 3, on the same throwaway installation, `oc-preview-ec`, after migration 0047. For the reply, one conversation's contact was pointed at a Gmail account, so that what arrived could be read.
+
+| Checked | Result |
+|---|---|
+| A new email from `test.example`, with no DMARC record | In the **Spam** view only, not in the inbox |
+| The same sender, wording an email like an advert | Refused by Cloudflare before the Worker: `444 4.7.1 Email was likely unsolicited email`. Cloudflare's own filter sits in front of OpenChat's |
+| **Not spam** in the dashboard | Left Spam for the inbox, and the sender's next unproven email went to the inbox |
+| A member's reply with a 65-byte text file | Sent through Email Sending with its attachment: Gmail showed it in the inbox, from the workspace's name at `no-reply@openchat.run`, subject `Re:` and the customer's, the signature, a quote of the proven customer's message, and the file. Cloudflare gave back a `Message-ID` on `openchat.run`, kept for threading |
+| Gmail's **Reply** to it | Addressed to the website's `inbox-ec+…` address by the Reply-To, and joined the same conversation, proven, with Gmail's quote cut |
+
 ### Email to a support address on real Cloudflare, 2026-12-06
 
 [ADR-0030](decisions/0030-email-channel.md) step 2, on a throwaway installation, `oc-preview-ec`, made with `oc deploy --cloudflare-email --inbox-email`, receiving at a literal address on `openchat.run`, where subaddressing was already on. Emails came from a script speaking SMTP to Cloudflare's mail server, from `test.example`, a reserved name with no DMARC record, and from a throwaway Worker sending as `noreply@openchat.run` through Email Sending.

@@ -190,6 +190,7 @@ export interface ConversationRow {
   status: ConversationStatus;
   priority: ConversationPriority;
   subject: string | null;
+  spamAt: number | null;
   version: number;
   lastMessageSeq: number;
   lastPublicSeq: number;
@@ -238,6 +239,11 @@ export interface ConversationChange {
   priority?: ConversationPriority | undefined;
   /** A correction of the visitor's language (ADR-0024). */
   visitorLanguage?: string | undefined;
+  /**
+   * Only for an email conversation (ADR-0030). False is Not spam, which also trusts the contact, so that their unproven
+   * email goes to the inbox; true is Mark as spam, which takes that trust away.
+   */
+  spam?: boolean | undefined;
 }
 
 /** A member ID, or null for conversations nobody is assigned to. */
@@ -246,6 +252,8 @@ export interface ConversationFilter {
   assignee?: string | null | undefined;
   /** Part of the contact's name or email, or of a message, already in lower case. With it, status and assignee are not applied. */
   q?: string | undefined;
+  /** Only spam (ADR-0030), in every status and for every assignee. Without it, spam is left out. */
+  spam?: boolean | undefined;
   before?: { lastMessageAt: number; id: string } | undefined;
   limit: number;
 }
@@ -357,7 +365,7 @@ const SEARCH_MATCH = (q: string) => `(SELECT json_object('text', substr(sm.conte
 
 const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id AS websiteId, c.contact_id AS contactId, k.name AS contactName, k.email AS contactEmail,
     ${CONVERSATION_TAGS_JSON} AS tagsJson, c.assigned_member_id AS assignedMemberId,
-    c.status, c.priority, c.subject, c.version, c.last_message_seq AS lastMessageSeq, c.last_public_seq AS lastPublicSeq,
+    c.status, c.priority, c.subject, c.spam_at AS spamAt, c.version, c.last_message_seq AS lastMessageSeq, c.last_public_seq AS lastPublicSeq,
     c.last_message_at AS lastMessageAt, COALESCE(r.read_seq, 0) AS lastReadSeq, c.created_at AS createdAt, c.updated_at AS updatedAt,
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
     c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, ${CHANNEL} AS channel,
@@ -402,8 +410,8 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                     (SELECT COUNT(*) FROM conversations n WHERE n.workspace_id = c.workspace_id AND n.contact_id = c.contact_id) AS conversationCount
                FROM conversations c
                JOIN contacts k ON k.workspace_id = c.workspace_id AND k.id = c.contact_id
-              WHERE c.workspace_id = ?1 ${before} ${q}
-                AND NOT EXISTS (SELECT 1 FROM conversations o WHERE o.workspace_id = c.workspace_id AND o.contact_id = c.contact_id
+              WHERE c.workspace_id = ?1 AND c.spam_at IS NULL ${before} ${q}
+                AND NOT EXISTS (SELECT 1 FROM conversations o WHERE o.workspace_id = c.workspace_id AND o.contact_id = c.contact_id AND o.spam_at IS NULL
                                  AND (+o.updated_at > c.updated_at OR (+o.updated_at = c.updated_at AND o.id > c.id)))
               ORDER BY c.updated_at DESC, c.id DESC LIMIT ?2`,
           )
@@ -579,7 +587,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                     COALESCE(SUM(c.status = 'open' AND c.last_message_seq > COALESCE(r.read_seq, 0)), 0) AS unread
                FROM conversations c
                LEFT JOIN conversation_read_cursors r ON r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'member' AND r.reader_id = ?1
-              WHERE c.workspace_id = ?2 AND c.status IN ('open', 'pending')`,
+              WHERE c.workspace_id = ?2 AND c.status IN ('open', 'pending') AND c.spam_at IS NULL`,
           )
           .bind(ctx.memberId, w)
           .first<InboxSummaryRow>();
@@ -595,9 +603,12 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const where = filter.q
           ? `AND (instr(lower(COALESCE(k.name, '')), ?8) > 0 OR instr(lower(COALESCE(k.email, '')), ?8) > 0
                OR EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = c.workspace_id AND sm.conversation_id = c.id AND ${MESSAGE_HAS('?8')}))`
-          : `AND c.status = ?3 ${assignee}`;
+          : filter.spam
+            ? ''
+            : `AND c.status = ?3 ${assignee}`;
+        const spam = filter.spam ? 'AND c.spam_at IS NOT NULL' : 'AND c.spam_at IS NULL';
         const { results } = await d1
-          .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${before} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?7`)
+          .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${spam} ${before} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?7`)
           .bind(ctx.memberId, w, filter.status, filter.assignee ?? null, filter.before?.lastMessageAt ?? null, filter.before?.id ?? null, filter.limit, ...(filter.q ? [filter.q] : []))
           .all<ConversationRow>();
         return results;
@@ -606,7 +617,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       /** Everything changed since a position, oldest change first, for a client catching up. */
       async listChangedSince(after: { updatedAt: number; id: string }, limit: number): Promise<ConversationRow[]> {
         const { results } = await d1
-          .prepare(`${CONVERSATION_SELECT} WHERE c.workspace_id = ?2 AND (c.updated_at, c.id) > (?3, ?4) ORDER BY c.updated_at, c.id LIMIT ?5`)
+          .prepare(`${CONVERSATION_SELECT} WHERE c.workspace_id = ?2 AND (c.updated_at, c.id) > (?3, ?4) AND c.spam_at IS NULL ORDER BY c.updated_at, c.id LIMIT ?5`)
           .bind(ctx.memberId, w, after.updatedAt, after.id, limit)
           .all<ConversationRow>();
         return results;
@@ -637,17 +648,25 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                   SET assigned_member_id = CASE WHEN ?1 THEN ?2 ELSE assigned_member_id END,
                       assistant_state = CASE WHEN ?1 AND ?2 IS NOT NULL AND (assistant_state IS NULL OR assistant_state = 'answering') THEN 'stopped' ELSE assistant_state END,
                       status = COALESCE(?3, status), priority = COALESCE(?4, priority), visitor_language = COALESCE(?9, visitor_language),
+                      spam_at = CASE ?10 WHEN 1 THEN COALESCE(spam_at, ${DB_NOW_MS}) WHEN 0 THEN NULL ELSE spam_at END,
                       version = version + 1, last_mutation_id = ?5, updated_at = ${DB_NOW_MS}
-                WHERE workspace_id = ?6 AND id = ?7 AND version = ?8
+                WHERE workspace_id = ?6 AND id = ?7 AND version = ?8 AND (?10 IS NULL OR channel_kind = 'email')
                   AND (NOT ?1 OR ?2 IS NULL OR EXISTS (SELECT 1 FROM workspace_members t
                         JOIN users tu ON tu.id = t.user_id AND tu.disabled_at IS NULL
                         WHERE t.workspace_id = conversations.workspace_id AND t.id = ?2 AND t.status = 'active'))`,
             )
-            .bind(assigning ? 1 : 0, assignee, change.status ?? null, change.priority ?? null, mutation, w, conversationId, expectedVersion, change.visitorLanguage ?? null),
+            .bind(assigning ? 1 : 0, assignee, change.status ?? null, change.priority ?? null, mutation, w, conversationId, expectedVersion, change.visitorLanguage ?? null, change.spam === undefined ? null : change.spam ? 1 : 0),
           event('assigned', assigning, 'assignedMemberId', assignee),
           event('status_changed', change.status !== undefined, 'status', change.status ?? null),
           event('priority_changed', change.priority !== undefined, 'priority', change.priority ?? null),
           event('language_changed', change.visitorLanguage !== undefined, 'visitorLanguage', change.visitorLanguage ?? null),
+          event('spam_changed', change.spam !== undefined, 'spam', change.spam === undefined ? null : String(change.spam)),
+          d1
+            .prepare(
+              `UPDATE contacts SET email_trusted_at = CASE WHEN ?4 THEN NULL ELSE COALESCE(email_trusted_at, ${DB_NOW_MS}) END, updated_at = ${DB_NOW_MS}
+                WHERE workspace_id = ?1 AND id = (SELECT contact_id FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND last_mutation_id = ?3) AND ?5`,
+            )
+            .bind(w, conversationId, mutation, change.spam ? 1 : 0, change.spam === undefined ? 0 : 1),
           d1
             .prepare(
               `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
@@ -756,6 +775,12 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       /** Any file in this workspace, including those on notes. For agents only. */
       get(id: string): Promise<AttachmentRow | null> {
         return d1.prepare(`${ATTACHMENT_SELECT} WHERE workspace_id = ?1 AND id = ?2 AND status = 'ready'`).bind(w, id).first<AttachmentRow>();
+      },
+
+      /** The bytes of these files together, of those in this workspace. */
+      async totalSize(ids: string[]): Promise<number> {
+        const row = await d1.prepare(`SELECT COALESCE(SUM(size), 0) AS total FROM attachments WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(w, JSON.stringify(ids)).first<{ total: number }>();
+        return row?.total ?? 0;
       },
     },
 

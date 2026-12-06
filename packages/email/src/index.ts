@@ -7,8 +7,23 @@ export interface EmailMessage {
   html: string;
   text?: string;
   headers?: Record<string, string>;
+  /** Files sent with it, as a reply in an email conversation carries (ADR-0030). */
+  attachments?: EmailAttachment[];
   /** Passed to providers that support it, to narrow the duplicate window on retry. */
   idempotencyKey?: string;
+}
+
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
+/** Base64 without Node's Buffer, which Workers have only with a flag. */
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }
 
 export interface EmailProvider {
@@ -82,6 +97,7 @@ export class ResendEmailProvider implements EmailProvider {
           ...(input.text === undefined ? {} : { text: input.text }),
           ...(input.replyTo === undefined ? {} : { reply_to: input.replyTo }),
           ...(input.headers === undefined ? {} : { headers: input.headers }),
+          ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: toBase64(a.content), content_type: a.contentType })) } : {}),
         }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
@@ -105,6 +121,7 @@ export interface CloudflareEmailBinding {
     text?: string;
     replyTo?: string;
     headers?: Record<string, string>;
+    attachments?: { content: string; filename: string; type: string; disposition: 'attachment' }[];
   }): Promise<{ messageId: string }>;
 }
 
@@ -132,6 +149,7 @@ export class CloudflareEmailProvider implements EmailProvider {
         ...(input.text === undefined ? {} : { text: input.text }),
         ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
         ...(input.headers === undefined ? {} : { headers: input.headers }),
+        ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ content: toBase64(a.content), filename: a.filename, type: a.contentType, disposition: 'attachment' as const })) } : {}),
       });
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;

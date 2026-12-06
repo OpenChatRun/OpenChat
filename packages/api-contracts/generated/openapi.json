@@ -2857,6 +2857,13 @@
               "null"
             ]
           },
+          "spamAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only for an email conversation: when it was put in Spam, or null if it is not spam."
+          },
           "version": {
             "type": "integer"
           },
@@ -3224,9 +3231,36 @@
               "proven": {
                 "type": "boolean",
                 "description": "On an email conversation, whether the sender's mail server proved the address in `From`, by DKIM or DMARC. From API minor 14."
+              },
+              "delivery": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "failed"
+                ],
+                "description": "On a reply in an email conversation, by a member or the assistant: whether its email went. `failed` can be tried again. From API minor 15."
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "suppressed",
+                      "no_address",
+                      "too_large",
+                      "unavailable"
+                    ]
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "description": "Why a reply's email was not sent: the address asked for no more email, the contact has no address, its files were too large, or the email could not be sent."
               }
             },
-            "description": "Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, and on every customer message in an email conversation (ADR-0030)."
+            "description": "Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, on every customer message in an email conversation (ADR-0030), and on every reply there."
           },
           "whatsapp": {
             "type": "object",
@@ -9002,11 +9036,25 @@
           {
             "schema": {
               "type": "string",
-              "maxLength": 512,
-              "description": "A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Other filters are ignored."
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030)."
             },
             "required": false,
-            "description": "A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Other filters are ignored.",
+            "description": "Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030).",
+            "name": "spam",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "description": "A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored."
+            },
+            "required": false,
+            "description": "A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.",
             "name": "updatedAfter",
             "in": "query"
           }
@@ -9116,7 +9164,7 @@
           "conversations"
         ],
         "operationId": "updateConversation",
-        "summary": "Assign, transfer, resolve, reopen, archive, or reprioritise",
+        "summary": "Assign, transfer, resolve, reopen, archive, reprioritise, or mark as spam",
         "description": "Compare-and-set on `expectedVersion`. A stale version answers 409 with the current version.",
         "security": [
           {
@@ -9186,6 +9234,10 @@
                         "description": "Corrects the visitor's language. Supervisors only."
                       }
                     ]
+                  },
+                  "spam": {
+                    "type": "boolean",
+                    "description": "Email conversations only (ADR-0030). `false` is Not spam: it leaves Spam, and the sender is trusted, so their unproven email goes to the inbox. `true` is Mark as spam, which also takes that trust away."
                   }
                 },
                 "required": [
@@ -9700,6 +9752,70 @@
         "operationId": "retryMessengerMessage",
         "summary": "Send a failed Messenger reply again",
         "description": "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "messageId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sending again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/email-retry": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "retryEmailMessage",
+        "summary": "Send a failed reply's email again",
+        "description": "409 `not_failed` when the message is not a reply in an email conversation whose email failed. Needs the right to reply. From API minor 15.",
         "security": [
           {
             "bearerAuth": []

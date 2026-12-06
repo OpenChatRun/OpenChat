@@ -125,13 +125,16 @@ Anyone can email a support address, and the sender in `From` is not proof. The j
 rebuilding the table ([rule 8](../../../AGENTS.md#rules-that-are-easy-to-break)). The phone apps do not show spam.
 
 *As built (step 2):* each customer message records `proven` in its metadata, and the inbox marks those that are not
-**Sender not proven**. The Spam view comes with step 3.
+**Sender not proven**. *As built (step 3):* as above, except that **Not spam** sends no push and does not wake the
+assistant, since the member who chose it is reading the conversation, and that the phone apps' sync leaves spam out
+rather than telling them a conversation became spam. Spam senders' contacts are left off the Contacts page, and go
+with their last spam conversation unless something else holds them.
 
 Limits, so that a flood does not fill the inbox: a sender address at most 20 new conversations an hour, and a
 website at most 500 emails a day, beyond which email is refused with `setReject` and the owners get one email saying
 so. Both are counted before the job, by the limiter the handler already uses. *As built (step 2):* a sender gets 30 emails an hour,
 counting answers, not 20 new conversations, since the handler cannot tell them apart before the job reads the email;
-the owners' email about the daily limit is not sent yet.
+the owners' email about the daily limit is not sent yet, nor in step 3.
 
 ### Replying
 
@@ -159,6 +162,14 @@ The email:
   in a later decision;
 - has no unsubscribe link, since it answers an email the customer sent, and `X-Auto-Response-Suppress`, as ADR-0029's
   emails have. An address on the workspace's list not to email gets nothing, and the member sees **Not sent**.
+
+*As built (step 3):* the Reply-To is the website's own address, `inbox+<code>@…`, not a `reply+<token>` address. An
+answer then comes back through the same handler and checks as any email to the support address, proven or not, and
+finds the conversation by the `Message-ID` OpenChat's email had, which Cloudflare's sending gives back; the token
+path is ADR-0029's, for website chats only. A customer whose mail app drops `In-Reply-To` and `References` starts a
+new conversation instead. While email is turned off for the website, replies still go, with no Reply-To. The email is
+from the workspace's name, quotes as above in the conversation's language, and signs the reply with the member's name
+only where the website shows names.
 
 A message that could not be sent shows **Not sent** with **Try again**, as WhatsApp messages do. Replying is open as
 long as the conversation exists: email has no window.
@@ -201,7 +212,7 @@ receive, so the Email tab says the channel is not available there. Resend receiv
 2. **Receiving.** The Email tab, the address, the handler's second address, the job, threading, Gmail's confirmation,
    `oc deploy --inbox-email`, the guide.
 3. **Spam and replies.** The proven check, the Spam view, trust, limits, replies by email with quotes and
-   attachments, **Not sent** and **Try again**.
+   attachments, **Not sent** and **Try again**. *Built 2026-12-06*, except the owners' email at the daily limit.
 4. **Cloud and the apps.** The inbox address and the new legal versions on Cloud, the **Email** label, subject and
    **sender not proven** mark in the phone apps.
 

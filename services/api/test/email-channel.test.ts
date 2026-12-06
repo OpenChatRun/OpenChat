@@ -7,6 +7,9 @@ import { handleQueue } from '../src/background';
 import { sweepOutbox } from '../src/dispatch';
 import type { Env } from '../src/env';
 import { handleEmail, INBOUND_PREFIX } from '../src/email/inbound';
+import { sweepRetention } from '../src/retention';
+import { EmailSendError, type EmailMessage, type EmailProvider } from '@openchat/email';
+import { openDatabase } from '@openchat/database';
 import worker from '../src/index';
 
 const ORIGIN = 'https://chat.example.com';
@@ -52,9 +55,20 @@ async function runJobs() {
     otherJobs = [];
     if (!jobs.length) continue;
     const messages = jobs.map((body) => ({ id: crypto.randomUUID(), body, attempts: 1, ack: () => undefined, retry: () => undefined }));
-    await handleQueue({ queue: 'oc-local-jobs', messages } as unknown as MessageBatch, configured, { email: { send: async () => ({ messageId: 'x' }) } });
+    await handleQueue({ queue: 'oc-local-jobs', messages } as unknown as MessageBatch, configured, { email: provider });
   }
 }
+
+/** What the provider was asked to send, and how it answers. */
+let sentEmails: EmailMessage[] = [];
+let providerFails = false;
+const provider: EmailProvider = {
+  send: async (message) => {
+    if (providerFails) throw new EmailSendError(503);
+    sentEmails.push(message);
+    return { messageId: `<sent-${sentEmails.length}@mail.example.com>` };
+  },
+};
 
 let hash = '';
 beforeAll(async () => {
@@ -65,8 +79,10 @@ let admin = '';
 let agent = '';
 beforeEach(async () => {
   otherJobs = [];
+  sentEmails = [];
+  providerFails = false;
   callEnv = configured;
-  const tables = ['email_message_ids', 'website_email_channels', 'attachments', 'outbox', 'audit_log', 'conversation_events', 'messages', 'conversation_read_cursors', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'];
+  const tables = ['email_deliveries', 'email_suppressions', 'email_message_ids', 'website_email_channels', 'attachments', 'outbox', 'audit_log', 'conversation_events', 'messages', 'conversation_read_cursors', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'];
   await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', ?1, 1, 1)`).bind(ORIGIN),
@@ -126,7 +142,7 @@ async function receive(to: string, raw: string, options: { envelopeFrom?: string
 }
 
 const conversations = async () =>
-  (await env.DB.prepare(`SELECT id, channel, channel_kind AS kind, subject, contact_id AS contactId, status FROM conversations ORDER BY created_at, id`).all<{ id: string; channel: string; kind: string | null; subject: string | null; contactId: string; status: string }>()).results;
+  (await env.DB.prepare(`SELECT id, channel, channel_kind AS kind, subject, contact_id AS contactId, status, spam_at AS spamAt FROM conversations ORDER BY created_at, id`).all<{ id: string; channel: string; kind: string | null; subject: string | null; contactId: string; status: string; spamAt: number | null }>()).results;
 const messagesOf = async (id: string) =>
   (await env.DB.prepare(`SELECT content, sender_type AS senderType, sender_id AS senderId, metadata_json AS metadata FROM messages WHERE conversation_id = ?1 ORDER BY seq`).bind(id).all<{ content: string; senderType: string; senderId: string; metadata: string }>()).results;
 
@@ -226,7 +242,7 @@ describe('an email to the address', () => {
     // A first email keeps its quote: what it quotes was never in OpenChat.
     expect(message!.content).toBe('Hello, order 1234 has not arrived.\n\n> an old quote');
     expect(message!.senderType).toBe('visitor');
-    expect(JSON.parse(message!.metadata)).toEqual({ email: { proven: true, cc: ['boss@customer.example'] } });
+    expect(JSON.parse(message!.metadata)).toEqual({ email: { proven: true, messageId: expect.stringMatching(/@customer\.example$/), cc: ['boss@customer.example'] } });
     expect(await env.ATTACHMENTS.list({ prefix: INBOUND_PREFIX }).then((l) => l.objects.length)).toBe(0);
 
     const api = (await (await call('GET', `/api/v1/workspaces/${W}/conversations/${conversation!.id}`, { token: admin })).json()) as { channel: string; subject: string };
@@ -237,11 +253,12 @@ describe('an email to the address', () => {
     expect(setting.lastReceivedAt).not.toBeNull();
   });
 
-  it('marks an email whose sender nothing proved', async () => {
+  it('marks an email whose sender nothing proved, and puts it in Spam', async () => {
     const { address } = await setUp();
     await receive(address, mime({ auth: `${CF}; dmarc=none header.from=customer.example; spf=none` }));
     const [conversation] = await conversations();
     expect(JSON.parse((await messagesOf(conversation!.id))[0]!.metadata).email.proven).toBe(false);
+    expect(conversation!.spamAt).not.toBeNull();
   });
 
   it('joins the conversation whose email it answers, without the quote, and opens it again', async () => {
@@ -320,5 +337,187 @@ describe('an email to the address', () => {
   it('does not reach answers to reply emails, which keep their own address', async () => {
     await setUp();
     expect((await receive(`reply+${'a'.repeat(52)}@mail.example.com`, mime({}))).rejected).toBe('Address not in use');
+  });
+});
+
+const UNPROVEN = `${CF}; dmarc=none header.from=customer.example; spf=none`;
+const list = async (query: string, token = admin) => ((await (await call('GET', `/api/v1/workspaces/${W}/conversations?${query}`, { token })).json()) as { data: { id: string; spamAt?: string | null }[] }).data;
+async function patch(id: string, body: Record<string, unknown>, token = admin) {
+  const current = (await (await call('GET', `/api/v1/workspaces/${W}/conversations/${id}`, { token })).json()) as { version: number };
+  return call('PATCH', `/api/v1/workspaces/${W}/conversations/${id}`, { token, body: { expectedVersion: current.version, ...body } });
+}
+
+describe('spam', () => {
+  it('keeps unproven email out of the inbox, in a Spam view of its own', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ auth: UNPROVEN }));
+    await receive(address, mime({ subject: 'Proven' }));
+    const [spam, good] = await conversations();
+    expect((await list('status=open')).map((c) => c.id)).toEqual([good!.id]);
+    expect((await list('q=order')).map((c) => c.id)).toEqual([good!.id]);
+    const view = await list('spam=true', agent);
+    expect(view.map((c) => c.id)).toEqual([spam!.id]);
+    expect(view[0]!.spamAt).toEqual(expect.any(String));
+    const summary = (await (await call('GET', `/api/v1/workspaces/${W}/inbox-summary`, { token: admin })).json()) as { open?: number };
+    if (summary.open !== undefined) expect(summary.open).toBe(1);
+  });
+
+  it('trusts a sender marked Not spam, and stops trusting them when marked as spam again', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ auth: UNPROVEN }));
+    const [first] = await conversations();
+    expect((await patch(first!.id, { spam: false }, agent)).status).toBe(200);
+    expect((await conversations())[0]!.spamAt).toBeNull();
+    // Their next unproven email goes to the inbox, still marked.
+    await receive(address, mime({ auth: UNPROVEN, subject: 'Second' }));
+    const second = (await conversations())[1]!;
+    expect(second.spamAt).toBeNull();
+    expect(JSON.parse((await messagesOf(second.id))[0]!.metadata).email.proven).toBe(false);
+
+    expect((await patch(second.id, { spam: true })).status).toBe(200);
+    await receive(address, mime({ auth: UNPROVEN, subject: 'Third' }));
+    expect((await conversations())[2]!.spamAt).not.toBeNull();
+    const events = await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversation_events WHERE event_type = 'spam_changed'`).first<{ n: number }>();
+    expect(events!.n).toBe(2);
+  });
+
+  it('adds an unproven answer to a conversation that is not spam, and refuses spam on other channels', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ messageId: '<first@customer.example>' }));
+    await receive(address, mime({ auth: UNPROVEN, inReplyTo: '<first@customer.example>', text: 'Any news?' }));
+    const all = await conversations();
+    expect(all).toHaveLength(1);
+    expect(all[0]!.spamAt).toBeNull();
+    await env.DB.prepare(`UPDATE conversations SET channel_kind = NULL WHERE id = ?1`).bind(all[0]!.id).run();
+    const refused = await patch(all[0]!.id, { spam: true });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { code: string }).code).toBe('not_email');
+  });
+
+  it('deletes spam after 30 days, with a sender known no other way', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ auth: UNPROVEN }));
+    await receive(address, mime({ from: 'dora@other.example', subject: 'Recent spam', auth: `${CF}; dmarc=none header.from=other.example` }));
+    const [old] = await conversations();
+    const longAgo = Date.now() - 31 * 86_400_000;
+    await env.DB.prepare(`UPDATE conversations SET spam_at = ?2, last_message_at = ?2 WHERE id = ?1`).bind(old!.id, longAgo).run();
+    await sweepRetention(openDatabase(env.DB));
+    const left = await conversations();
+    expect(left.map((c) => c.subject)).toEqual(['Recent spam']);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM contacts WHERE id = ?1`).bind(old!.contactId).first<{ n: number }>()).toEqual({ n: 0 });
+  });
+});
+
+async function reply(conversationId: string, body: Record<string, unknown>) {
+  const response = await call('POST', `/api/v1/workspaces/${W}/conversations/${conversationId}/messages`, { token: admin, body: { clientMessageId: crypto.randomUUID(), type: 'text', ...body } });
+  return response;
+}
+const apiMessages = async (id: string) =>
+  ((await (await call('GET', `/api/v1/workspaces/${W}/conversations/${id}/messages`, { token: admin })).json()) as { data: { id: string; content: string; email?: { delivery?: string; error?: { reason: string } } }[] }).data;
+
+describe('replies by email', () => {
+  it('sends a reply at once, in the thread, quoting a proven customer, and joins their answer to it', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ messageId: '<first@customer.example>', text: 'Where is order 1234?' }));
+    const [conversation] = await conversations();
+    expect((await reply(conversation!.id, { content: 'It ships today.' })).status).toBe(201);
+    await runJobs();
+    expect(sentEmails).toHaveLength(1);
+    const email = sentEmails[0]!;
+    expect(email).toMatchObject({ to: 'carla@customer.example', from: { name: 'Acme', email: 'no-reply@mail.example.com' }, replyTo: address, subject: 'Re: My order has not arrived' });
+    expect(email.headers).toMatchObject({ 'In-Reply-To': '<first@customer.example>', References: '<first@customer.example>' });
+    expect(email.text).toContain('It ships today.');
+    expect(email.text).toContain('> Where is order 1234?');
+    expect(email.html).toContain('Where is order 1234?');
+    expect((await apiMessages(conversation!.id))[1]!.email).toEqual({ delivery: 'sent' });
+
+    // The customer answers the reply: its Message-ID finds the conversation.
+    await receive(address, mime({ subject: 'Re: My order has not arrived', inReplyTo: '<sent-1@mail.example.com>', text: 'Thanks!' }));
+    expect(await conversations()).toHaveLength(1);
+    // The next reply names both earlier emails, newest first in In-Reply-To.
+    await reply(conversation!.id, { content: 'You are welcome.' });
+    await runJobs();
+    expect(sentEmails[1]!.headers?.['In-Reply-To']).toMatch(/@customer\.example>$/);
+    expect(sentEmails[1]!.headers?.References).toContain('<sent-1@mail.example.com>');
+  });
+
+  it('never quotes an unproven customer, and never sends a note', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ auth: UNPROVEN, text: 'Click http://evil.example' }));
+    const [conversation] = await conversations();
+    await reply(conversation!.id, { type: 'internal_note', content: 'Looks like spam' });
+    await reply(conversation!.id, { content: 'Who is this?' });
+    await runJobs();
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0]!.text).toContain('Who is this?');
+    expect(sentEmails[0]!.text).not.toContain('evil');
+    expect(sentEmails[0]!.text).not.toContain('Looks like spam');
+  });
+
+  it('says Not sent when the address asked for no more email, and sends on Try again', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({}));
+    const [conversation] = await conversations();
+    await env.DB.prepare(`INSERT INTO email_suppressions (workspace_id, email, reason, created_at) VALUES (?1, 'carla@customer.example', 'unsubscribe', 1)`).bind(W).run();
+    await reply(conversation!.id, { content: 'Hello?' });
+    await runJobs();
+    const failed = (await apiMessages(conversation!.id))[1]!;
+    expect(failed.email).toEqual({ delivery: 'failed', error: { reason: 'suppressed' } });
+    expect(sentEmails).toHaveLength(0);
+
+    const retryPath = `/api/v1/workspaces/${W}/conversations/${conversation!.id}/messages/${failed.id}/email-retry`;
+    await env.DB.prepare(`DELETE FROM email_suppressions`).run();
+    expect((await call('POST', retryPath, { token: admin })).status).toBe(200);
+    expect((await call('POST', retryPath, { token: admin })).status).toBe(409);
+    await runJobs();
+    expect(sentEmails).toHaveLength(1);
+    expect((await apiMessages(conversation!.id))[1]!.email).toEqual({ delivery: 'sent' });
+  });
+
+  it('says Not sent when the queue gives up', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({}));
+    const [conversation] = await conversations();
+    providerFails = true;
+    await reply(conversation!.id, { content: 'Hello?' });
+    await sweepOutbox(configured, Date.now());
+    const job = otherJobs.find((j) => j.type === 'email.channel_reply')!;
+    otherJobs = [];
+    await handleQueue({ queue: 'oc-local-jobs', messages: [{ id: '1', body: job, attempts: 1, ack: () => undefined, retry: () => undefined }] } as unknown as MessageBatch, configured, { email: provider });
+    expect((await apiMessages(conversation!.id))[1]!.email).toEqual({ delivery: 'sending' });
+    await handleQueue({ queue: 'oc-local-jobs-dlq', messages: [{ id: '1', body: job, attempts: 5, ack: () => undefined, retry: () => undefined }] } as unknown as MessageBatch, configured, { email: provider });
+    expect((await apiMessages(conversation!.id))[1]!.email).toEqual({ delivery: 'failed', error: { reason: 'unavailable' } });
+  });
+
+  it('attaches the reply’s files, and refuses more than 10 MB of them', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({}));
+    const [conversation] = await conversations();
+    const file = async (id: string, size: number) => {
+      await env.ATTACHMENTS.put(`w/${W}/c/${conversation!.id}/${id}`, new Uint8Array([1, 2, 3]));
+      await env.DB.prepare(
+        `INSERT INTO attachments (id, workspace_id, conversation_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, 'label.pdf', 'application/pdf', ?5, 'ready', 'member', 'mem_boss', ?6)`,
+      ).bind(id, W, conversation!.id, `w/${W}/c/${conversation!.id}/${id}`, size, Date.now()).run();
+    };
+    await file('att_big', 11 * 1024 * 1024);
+    const refused = await reply(conversation!.id, { content: 'Too big', attachmentIds: ['att_big'] });
+    expect(refused.status).toBe(413);
+    expect(((await refused.json()) as { code: string }).code).toBe('email_files_too_large');
+    await file('att_ok', 3);
+    expect((await reply(conversation!.id, { content: 'Your label', attachmentIds: ['att_ok'] })).status).toBe(201);
+    await runJobs();
+    expect(sentEmails[0]!.attachments).toEqual([{ filename: 'label.pdf', contentType: 'application/pdf', content: new Uint8Array([1, 2, 3]) }]);
+  });
+
+  it('leaves website chats to reply emails, as before', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({}));
+    const [conversation] = await conversations();
+    await env.DB.prepare(`UPDATE conversations SET channel_kind = NULL WHERE id = ?1`).bind(conversation!.id).run();
+    await reply(conversation!.id, { content: 'Hello' });
+    await runJobs();
+    expect(sentEmails).toHaveLength(0);
+    expect((await apiMessages(conversation!.id))[1]!.email).toBeUndefined();
   });
 });

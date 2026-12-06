@@ -276,7 +276,10 @@ function Marked({ text, words }: { text: string; words: string }) {
 
 function ConversationList(props: { workspaceId: string; memberId: string; selected: string | null; onSelect: (id: string) => void; visitorsOnline: ReadonlySet<string>; hidden: boolean }) {
   const { workspaceId, memberId, selected, onSelect, visitorsOnline } = props;
-  const [status, setStatus] = useState<Conversation['status']>('open');
+  // 'spam' is the Spam view (ADR-0030): email whose sender was not proven, in every status.
+  const [view, setView] = useState<Conversation['status'] | 'spam'>('open');
+  const spam = view === 'spam';
+  const status: Conversation['status'] = spam ? 'open' : view;
   const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>('all');
   const filter: InboxFilter = { status, assignee: assignee === 'all' ? undefined : assignee === 'me' ? memberId : 'none' };
   // A search is in every status and for everyone. It has its own cache key, so that live updates, which keep a
@@ -288,9 +291,11 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
     return () => clearTimeout(timer);
   }, [words]);
   const list = useInfiniteQuery({
-    queryKey: q ? ['conversation-search', workspaceId, q] : [...listKey(workspaceId), filter],
-    queryFn: ({ pageParam }) => api.listConversations(workspaceId, q ? { status: filter.status, q, cursor: pageParam } : { status: filter.status, assignee: filter.assignee, cursor: pageParam }),
-    ...(q ? { staleTime: 0 } : {}),
+    // Spam has its own key too, so that live updates, which know nothing of spam, leave it alone.
+    queryKey: q ? ['conversation-search', workspaceId, q] : spam ? ['conversation-spam', workspaceId] : [...listKey(workspaceId), filter],
+    queryFn: ({ pageParam }) =>
+      api.listConversations(workspaceId, q ? { status: filter.status, q, cursor: pageParam } : spam ? { status: 'open', spam: true, cursor: pageParam } : { status: filter.status, assignee: filter.assignee, cursor: pageParam }),
+    ...(q || spam ? { staleTime: 0 } : {}),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -301,16 +306,18 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
         <input className="field w-full" type="search" aria-label={t('inboxSearch')} placeholder={t('inboxSearch')} maxLength={254} value={words} onChange={(e) => setWords(e.target.value)} />
       </div>
       <div className={`flex gap-2 border-b border-slate-200 p-3 dark:border-slate-800 ${q ? 'hidden' : ''}`}>
-        <select className="field" aria-label={t('status')} value={status} onChange={(e) => setStatus(e.target.value as Conversation['status'])}>
+        <select className="field" aria-label={t('status')} value={view} onChange={(e) => setView(e.target.value as typeof view)}>
           {STATUSES.map((option) => <option key={option} value={option}>{t(STATUS_LABEL[option])}</option>)}
+          <option value="spam">{t('spamView')}</option>
         </select>
-        <select className="field" aria-label={t('assignedTo')} value={assignee} onChange={(e) => setAssignee(e.target.value as typeof assignee)}>
+        <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('assignedTo')} value={assignee} onChange={(e) => setAssignee(e.target.value as typeof assignee)}>
           <option value="all">{t('everyone')}</option>
           <option value="me">{t('me')}</option>
           <option value="none">{t('unassigned')}</option>
         </select>
       </div>
       {list.error ? <p className="error m-3" role="alert">{errorMessage(list.error)}</p> : null}
+      {spam && !q && <p className="border-b border-slate-200 px-3 py-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">{t('spamHelp')}</p>}
       {list.isPending && <p className="p-4 text-sm" role="status">{t('loading')}</p>}
       {list.data && rows.length === 0 && (
         <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-slate-600 dark:text-slate-400">
@@ -526,7 +533,8 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
           message.content && <div className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
-        {message.email && <EmailNote state={message.email} />}
+        {message.email && !message.email.delivery && <EmailNote state={message.email} />}
+        {message.email?.delivery && <EmailDelivery workspaceId={workspaceId} message={message} />}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
         {message.messenger && (instagram ? <InstagramNote state={message.messenger} /> : <MessengerNote state={message.messenger} />)}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
@@ -647,6 +655,27 @@ function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { w
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('whatsappNotDelivered', { reason })}</p>
+      <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>
+      {retry.error ? <p role="alert">{errorMessage(retry.error)}</p> : null}
+    </div>
+  );
+}
+
+const EMAIL_FAILURE = { suppressed: 'emailErrorSuppressed', no_address: 'emailErrorNoAddress', too_large: 'emailErrorTooLarge', unavailable: 'emailErrorUnavailable' } as const;
+
+/** A reply in an email conversation (ADR-0030): whether its email went, or why not, with Try again. */
+function EmailDelivery({ workspaceId, message }: { workspaceId: string; message: Message }) {
+  const client = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => api.retryEmailMessage(workspaceId, message.conversationId, message.id),
+    onSuccess: (updated) => client.setQueryData<Message[]>(threadKey(workspaceId, message.conversationId), (known) => mergeMessages(known ?? [], [updated])),
+  });
+  const delivery = message.email?.delivery;
+  if (!delivery) return null;
+  if (delivery !== 'failed') return <p className="mt-1 text-right text-xs opacity-85">{t(delivery === 'sending' ? 'whatsappSending' : 'emailSent')}</p>;
+  return (
+    <div className="mt-1.5 text-xs" role="status">
+      <p className="font-semibold">{t('emailNotSent', { reason: t(EMAIL_FAILURE[message.email?.error?.reason ?? 'unavailable']) })}</p>
       <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>
       {retry.error ? <p role="alert">{errorMessage(retry.error)}</p> : null}
     </div>
@@ -854,7 +883,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
   );
 }
 
-function ContactCard({ workspaceId, contactId, onErased }: { workspaceId: string; contactId: string; onErased: () => void }) {
+function ContactCard({ workspaceId, contactId, byEmail = false, onErased }: { workspaceId: string; contactId: string; byEmail?: boolean; onErased: () => void }) {
   const client = useQueryClient();
   const contact = useQuery({ queryKey: ['contact', workspaceId, contactId], queryFn: () => api.getContact(workspaceId, contactId) });
   const [edits, setEdits] = useState<{ name?: string; phone?: string }>({});
@@ -896,7 +925,7 @@ function ContactCard({ workspaceId, contactId, onErased }: { workspaceId: string
           <dd className="mt-1 text-sm break-all select-all">{data.email ?? <span className={`${muted} select-none`}>{t('emailNotGiven')}</span>}</dd>
         </dl>
       )}
-      {data?.email && <p className={muted}>{t('emailNotVerified')}</p>}
+      {data?.email && <p className={muted}>{t(byEmail ? 'emailFromHeader' : 'emailNotVerified')}</p>}
       {field('phone', 'phone', 'tel')}
       {save.error ? <p className="error" role="alert">{errorMessage(save.error)}</p> : null}
       {Object.keys(edits).length > 0 && <button className="button-quiet" disabled={save.isPending}>{t('saveContact')}</button>}
@@ -1095,6 +1124,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
                 <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
                   {t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : data.channel === 'email' ? 'onEmail' : 'onMessenger')}
                   {data.channel === 'email' && data.subject ? ` · ${data.subject}` : ''}
+                  {data.channel === 'email' && data.spamAt ? <span className="ml-2 rounded-full border border-red-300 px-2 py-0.5 font-medium text-red-700 dark:border-red-800 dark:text-red-400">{t('inSpam')}</span> : null}
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
@@ -1120,6 +1150,11 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
           {data.helpArticleId && <FromArticle workspaceId={workspaceId} articleId={data.helpArticleId} />}
           <VisitorLanguage workspaceId={workspaceId} language={data.visitorLanguage} disabled={update.isPending} onChange={(visitorLanguage) => update.mutate({ visitorLanguage })} />
           <div className="flex flex-wrap gap-2">
+            {data.channel === 'email' && (
+              <button type="button" className="button-quiet" disabled={update.isPending} onClick={() => update.mutate({ spam: !data.spamAt }, { onSuccess: () => { void client.invalidateQueries({ queryKey: ['conversation-spam', workspaceId] }); void client.invalidateQueries({ queryKey: listKey(workspaceId) }); } })}>
+                {t(data.spamAt ? 'notSpam' : 'markSpam')}
+              </button>
+            )}
             <select className="field w-auto" aria-label={t('conversationStatus')} value={data.status} disabled={update.isPending} onChange={(e) => update.mutate({ status: e.target.value as Conversation['status'] })}>
               {STATUSES.map((option) => <option key={option} value={option}>{t(STATUS_LABEL[option])}</option>)}
             </select>
@@ -1163,7 +1198,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
     </section>
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/40">
-        <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} onErased={props.onBack} />
+        <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} onErased={props.onBack} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
       </aside>
     )}
