@@ -520,10 +520,10 @@ export const conversations = sqliteTable(
     channel: text('channel', { enum: ['web', 'whatsapp'] }).notNull().default('web'),
     /**
      * A channel `channel`'s CHECK cannot take, which SQLite cannot change without rebuilding this table (ADR-0027):
-     * 'messenger', or 'instagram' (ADR-0028), with `channel` left 'web'. Null otherwise. Validated in code, with no
-     * CHECK. Read the two together as COALESCE(channel_kind, channel).
+     * 'messenger', 'instagram' (ADR-0028) or 'email' (ADR-0030), with `channel` left 'web'. Null otherwise. Validated
+     * in code, with no CHECK. Read the two together as COALESCE(channel_kind, channel).
      */
-    channelKind: text('channel_kind', { enum: ['messenger', 'instagram'] }),
+    channelKind: text('channel_kind', { enum: ['messenger', 'instagram', 'email'] }),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -971,6 +971,55 @@ export const emailUnsubscribeLinks = sqliteTable(
     createdAt: ts('created_at'),
   },
   (t) => [index('email_unsubscribe_links_email_idx').on(t.workspaceId, t.email)],
+);
+
+/**
+ * A website's address for email forwarded from its support address (ADR-0030): `inbox+<code>@…`. The code proves no
+ * more than a support address does, so it is kept as it is, to be shown. A new one replaces it.
+ */
+export const websiteEmailChannels = sqliteTable(
+  'website_email_channels',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    websiteId: text('website_id').notNull(),
+    code: text('code').notNull().unique(),
+    /** The company's own address, which it forwards from. Shown, and named in emails; never verified or sent from. */
+    supportAddress: text('support_address'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    lastReceivedAt: integer('last_received_at'),
+    /** The link in Gmail's latest forwarding confirmation, shown for a day so the owner can confirm. */
+    gmailConfirmUrl: text('gmail_confirm_url'),
+    gmailConfirmAt: integer('gmail_confirm_at'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('website_email_channels_tenant_uq').on(t.workspaceId, t.id),
+    unique('website_email_channels_website_uq').on(t.workspaceId, t.websiteId),
+    foreignKey({ name: 'website_email_channels_website_fk', columns: [t.workspaceId, t.websiteId], foreignColumns: [websites.workspaceId, websites.id] }).onDelete('cascade'),
+  ],
+);
+
+/**
+ * The Message-IDs of an email conversation's emails, received and sent (ADR-0030), hashed, so that an answer that
+ * names one in In-Reply-To or References joins its conversation.
+ */
+export const emailMessageIds = sqliteTable(
+  'email_message_ids',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    messageIdHash: text('message_id_hash').notNull(),
+    direction: text('direction', { enum: ['in', 'out'] }).notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.conversationId, t.messageIdHash] }),
+    index('email_message_ids_hash_idx').on(t.workspaceId, t.messageIdHash),
+    foreignKey({ name: 'email_message_ids_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
+    check('email_message_ids_direction_ck', sql`${t.direction} IN ('in','out')`),
+  ],
 );
 
 /**

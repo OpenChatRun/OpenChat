@@ -2114,9 +2114,10 @@
           "web",
           "whatsapp",
           "messenger",
-          "instagram"
+          "instagram",
+          "email"
         ],
-        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), or `instagram`, Instagram direct messages (ADR-0028, from API minor 12)."
+        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), or `email`, email forwarded from a support address (ADR-0030, from API minor 14)."
       },
       "ConversationRating": {
         "type": [
@@ -3212,9 +3213,20 @@
               "filesNotKept": {
                 "type": "integer",
                 "description": "How many of its attachments were not kept: of a kind OpenChat does not store, or more than five."
+              },
+              "cc": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "On an email conversation, the addresses the email was copied to. They get nothing from OpenChat. From API minor 14."
+              },
+              "proven": {
+                "type": "boolean",
+                "description": "On an email conversation, whether the sender's mail server proved the address in `From`, by DKIM or DMARC. From API minor 14."
               }
             },
-            "description": "Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget."
+            "description": "Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, and on every customer message in an email conversation (ADR-0030)."
           },
           "whatsapp": {
             "type": "object",
@@ -4044,6 +4056,67 @@
           "updatedAt"
         ],
         "description": "A Facebook Page connected to a website for Messenger. The Page access token and the app secret are never returned."
+      },
+      "EmailChannel": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address to forward the support address to. Email to it becomes the website's conversations."
+          },
+          "supportAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The company's own address, which it forwards from. Shown to members. Never verified, and never sent from."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lastReceivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When an email last reached the address, so that a forward can be checked by sending one."
+          },
+          "gmailConfirmation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "at"
+            ],
+            "description": "The link in Gmail's latest forwarding confirmation to this address, for a day after it arrived. Opening it while signed in to that Gmail account confirms the forward."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "supportAddress",
+          "enabled",
+          "lastReceivedAt",
+          "gmailConfirmation",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "A website's address for email forwarded from its support address (ADR-0030)."
       },
       "RelayStatus": {
         "type": "object",
@@ -12226,6 +12299,238 @@
         "responses": {
           "204": {
             "description": "Disconnected"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getEmailChannel",
+        "summary": "A website's address for forwarded email. 404 when it has none",
+        "description": "400 `email_channel_unavailable` when this installation does not receive email. From API minor 14.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChannel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "saveEmailChannel",
+        "summary": "Turn on email for a website, or change it",
+        "description": "The first call makes the address. 400 `email_channel_unavailable` when this installation does not receive email. From API minor 14.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supportAddress": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 320
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChannel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "deleteEmailChannel",
+        "summary": "Remove a website's address for forwarded email",
+        "description": "Email to it is refused from now on. The conversations it brought stay. From API minor 14.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email/new-address": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "newEmailChannelAddress",
+        "summary": "Give a website a new address for forwarded email",
+        "description": "The old address stops at once: email to it is refused. The forward must be changed to the new one. From API minor 14.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChannel"
+                }
+              }
+            }
           },
           "default": {
             "description": "RFC 9457 problem details",

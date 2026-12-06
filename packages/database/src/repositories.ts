@@ -14,7 +14,7 @@ import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 
 
 /** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026), Messenger (ADR-0027) or Instagram (ADR-0028). */
-export type ConversationChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram';
+export type ConversationChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email';
 /** A conversation's channel. Messenger's and Instagram's are in `channel_kind`, since `channel`'s CHECK cannot take them (ADR-0027). */
 const CHANNEL = 'COALESCE(c.channel_kind, c.channel)';
 
@@ -281,7 +281,8 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
   LEFT JOIN users u ON u.id = sm.user_id
   LEFT JOIN visitors sv ON m.sender_type = 'visitor' AND sv.workspace_id = m.workspace_id AND sv.id = m.sender_id
   LEFT JOIN whatsapp_identities wi ON m.sender_type = 'visitor' AND wi.workspace_id = m.workspace_id AND wi.id = m.sender_id
-  LEFT JOIN contacts ct ON ct.workspace_id = m.workspace_id AND ct.id = COALESCE(sv.contact_id, wi.contact_id)
+  LEFT JOIN contacts ct ON ct.workspace_id = m.workspace_id
+    AND ct.id = COALESCE(sv.contact_id, wi.contact_id, CASE WHEN m.sender_type = 'visitor' AND substr(m.sender_id, 1, 5) = 'cont_' THEN m.sender_id END)
   LEFT JOIN assistant_settings asst ON m.assistant_id IS NOT NULL AND asst.workspace_id = m.workspace_id AND asst.id = m.assistant_id`;
 
 /** ?1 is the calling member, for their read position. */

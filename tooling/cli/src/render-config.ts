@@ -21,6 +21,8 @@ export interface DeploymentState {
   cloudflareEmailFrom?: string;
   /** Where visitors' answers to reply emails arrive (ADR-0029), such as reply@mail.example.com. Needs Cloudflare email. */
   replyEmailAddress?: string | undefined;
+  /** Where email forwarded from websites' support addresses arrives (ADR-0030), such as inbox@mail.example.com. Needs Cloudflare email. */
+  inboxEmailAddress?: string | undefined;
   /** Only what the operator chose. Anything left out takes its default in the Worker. */
   limits?: Partial<AbuseLimits> | undefined;
   /** For /.well-known/security.txt. Without it, that answers 404. */
@@ -165,6 +167,7 @@ export function renderConfig(templateSource: string, state: DeploymentState, rel
   if (release) t.vars = { ...(t.vars as object | undefined), OPENCHAT_VERSION: release };
   if (state.sourceUrl) t.vars = { ...(t.vars as object | undefined), SOURCE_URL: state.sourceUrl };
   if (state.replyEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), REPLY_EMAIL_ADDRESS: state.replyEmailAddress };
+  if (state.inboxEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), INBOX_EMAIL_ADDRESS: state.inboxEmailAddress };
   if (state.updateCheck === false) t.vars = { ...(t.vars as object | undefined), UPDATE_CHECK: 'off' };
   if (state.assistant) {
     t.ai = { binding: 'AI' };

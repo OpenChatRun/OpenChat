@@ -110,6 +110,27 @@ Replies from OpenChat use the Page's token, so it needs no more permissions than
 
 An Instagram account can be connected to one website at a time. **Turn off Instagram** stops its messages without forgetting the account. Messenger cannot be turned off while Instagram is on.
 
+### Email to your support address
+
+A website can take the email your customers send to your support address, such as `support@company.com`. Each email becomes a conversation in the inbox, marked **Email**, with its subject, and gets the website's assistant, translation and opening hours. You keep your mail host: you forward the support address to an address OpenChat gives the website. Replying by email from the inbox is [not built yet](../known-issues.md).
+
+An installation admin turns it on in the website's **Email** tab, which shows the address to forward to, `inbox+…@`. On your own installation it needs Cloudflare Email Sending and one more option at deploy, in the same way as [answers by email](#answers-by-email):
+
+```sh
+pnpm oc deploy --env production --cloudflare-email --email-from no-reply@mail.company.com --inbox-email inbox@mail.company.com
+```
+
+The deploy adds one Email Routing rule for that address, and **Subaddressing** must be on for its domain. The name before the `@` can be at most 31 characters. `--inbox-email none` turns it off again. OpenChat Cloud's address is on `openchat.run`.
+
+- **Forwarding from Gmail or Google Workspace.** In Gmail's **Settings**, **Forwarding and POP/IMAP**, enter the address, choose to forward a copy, and save. Gmail emails a confirmation link to the address, and the **Email** tab shows it for a day: open it while signed in to that Gmail account. Gmail may show that it is forwarding all mail before you confirm. To forward only some mail, turn forwarding of all mail off after confirming and use a filter with **Forward it to**. Seen working with a personal Gmail account. Google Workspace has not been tried.
+- **Forwarding from Microsoft 365 or Outlook.** In **Settings**, **Mail**, **Forwarding**, enter the address. Microsoft 365 blocks forwarding outside the organisation unless an administrator allows it. Not yet tried.
+- **Checking it.** The tab shows when the last email arrived. Send one to your support address.
+- **Threads.** An email that answers one already in a conversation, by its `In-Reply-To` or `References`, joins that conversation and opens it again, without what the mail app quoted. A new email from the same person starts a new conversation. A first email keeps its whole text, since what it quotes was never in OpenChat.
+- **Who sent it.** Each sender gets a contact of their own, by address. It is never joined to a contact made by a widget visitor who typed the same address, because nothing proved that address. Messages show who was copied (Cc). Copied people get nothing from OpenChat.
+- **Unproven senders.** An email's `From` can be forged. When the sender's mail server did not prove it, by DKIM or DMARC, the message says **Sender not proven**. Email forwarded by Gmail keeps its proof.
+- **What is not taken.** Automatic email, such as out-of-office replies and mailing lists. Email from the installation's own addresses. Email over 10 MiB. More than 500 emails a day to one website, or 30 an hour from one sender. Email to an address that was replaced or removed.
+- **New address.** If spam finds the address, **New address** makes another, and the old one stops at once. Change your forward to the new one. **Turn off email** stops it for good. The conversations it brought stay either way.
+
 ### Retention
 
 **Keep closed conversations** decides how long resolved and archived conversations stay: **Forever**, the default, or 30 days to two years after their last message. Once one is older, it is deleted with its messages and files, within the hour, and cannot be recovered from OpenChat. Contacts left with no conversations go too. Open and pending conversations are never deleted this way. Each run is in the audit log.

@@ -61,7 +61,9 @@ The tab shows the address with a copy button, and short steps for Gmail and Goog
 Outlook, and "any other host". It also asks for the **support address** the company forwards from. That address is
 used for three things: it is shown to members, it is named in reply emails ("You wrote to support@acme.com"), and an
 email whose `To` or `Cc` names it is taken as sent to the company rather than to one person who forwarded it by hand.
-It is not verified and is not used as a sender.
+It is not verified and is not used as a sender. *As built (step 2):* it is shown to the admin and nothing else. Every
+email to a website's address goes to that website, so whether `To` names the support address decides nothing, and
+naming it in reply emails comes with step 3.
 
 - **Gmail's confirmation.** An email from `forwarding-noreply@google.com` to a website's address does not become a
   conversation. The tab shows its confirmation link for 24 hours, so the owner can confirm the forward
@@ -90,7 +92,11 @@ The job reads the email with `postal-mime` and decides where it goes:
    `support@acme.com` instead of the Reply-To lands in the same thread.
 2. **Otherwise, a new conversation.** The customer is the `From` header's address. A contact with that email address
    in the workspace is reused; otherwise a contact is made with the address and the `From` name. The subject becomes
-   the conversation's subject, shown in the inbox above the preview.
+   the conversation's subject, shown in the inbox above the preview. *As built (step 2):* a contact with that
+   address is **not** reused. A widget visitor can type any address, so joining their contact would let them see in
+   the widget what the address's owner emails. An email sender gets a contact of their own, whose ID comes from the
+   address, and is never joined to a widget contact. An answer in a thread is written as the conversation's contact,
+   with a different sender's address shown, as in ADR-0029.
 
 The message is written as ADR-0029 writes an answer: the text above the quoted part, attachments under the widget's
 limits, five at most, the count of those not kept, a message ID from the email's `Message-ID` so that a redelivered
@@ -118,9 +124,14 @@ Anyone can email a support address, and the sender in `From` is not proof. The j
 `spam_at` is a new nullable column, not a status, since `conversations.status` has a CHECK that cannot change without
 rebuilding the table ([rule 8](../../../AGENTS.md#rules-that-are-easy-to-break)). The phone apps do not show spam.
 
+*As built (step 2):* each customer message records `proven` in its metadata, and the inbox marks those that are not
+**Sender not proven**. The Spam view comes with step 3.
+
 Limits, so that a flood does not fill the inbox: a sender address at most 20 new conversations an hour, and a
 website at most 500 emails a day, beyond which email is refused with `setReject` and the owners get one email saying
-so. Both are counted before the job, by the limiter the handler already uses.
+so. Both are counted before the job, by the limiter the handler already uses. *As built (step 2):* a sender gets 30 emails an hour,
+counting answers, not 20 new conversations, since the handler cannot tell them apart before the job reads the email;
+the owners' email about the daily limit is not sent yet.
 
 ### Replying
 

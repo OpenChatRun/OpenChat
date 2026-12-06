@@ -48,6 +48,8 @@ import type {
   getWhatsAppRoute,
   saveWhatsAppRoute,
   getMessengerRoute,
+  getEmailChannelRoute,
+  saveEmailChannelRoute,
   saveMessengerRoute,
   updateWorkspaceRoute,
   getAssistantRoute,
@@ -92,6 +94,8 @@ export type WhatsAppConnection = Json200<typeof getWhatsAppRoute>;
 export type WhatsAppInput = BodyOf<typeof saveWhatsAppRoute>;
 export type MessengerConnection = Json200<typeof getMessengerRoute>;
 export type MessengerInput = BodyOf<typeof saveMessengerRoute>;
+export type EmailChannel = Json200<typeof getEmailChannelRoute>;
+export type EmailChannelInput = BodyOf<typeof saveEmailChannelRoute>;
 export type Person = Json201<typeof createPersonRoute>;
 export type PersonInput = BodyOf<typeof createPersonRoute>;
 export type PersonAssignment = BodyOf<typeof assignPersonRoute>;
@@ -262,6 +266,18 @@ export function createClient(options: ClientOptions) {
     },
     saveMessenger: (workspaceId: string, websiteId: string, input: MessengerInput) => request<MessengerConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`, input),
     deleteMessenger: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`),
+    /** Null when the website has no address for forwarded email (ADR-0030). */
+    getEmailChannel: async (workspaceId: string, websiteId: string) => {
+      try {
+        return await get<EmailChannel>(`${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/email`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    saveEmailChannel: (workspaceId: string, websiteId: string, input: EmailChannelInput) => request<EmailChannel>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/email`, input),
+    newEmailChannelAddress: (workspaceId: string, websiteId: string) => request<EmailChannel>('POST', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/email/new-address`),
+    deleteEmailChannel: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/email`),
     getRelayStatus: () => get<RelayStatus>('/api/v1/admin/push'),
     getSoftwareUpdate: () => get<SoftwareUpdate>('/api/v1/admin/software-update'),
     disconnectRelay: () => request<RelayStatus>('POST', '/api/v1/admin/push/disconnect'),

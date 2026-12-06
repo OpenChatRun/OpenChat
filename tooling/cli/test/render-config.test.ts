@@ -31,6 +31,8 @@ describe('renderConfig', () => {
   it('names the reply address only with Cloudflare email, which is what receives', () => {
     expect((renderConfig(source, { ...state, replyEmailAddress: 'reply@example.com' }, '../../services/api').vars as Record<string, string> | undefined)?.REPLY_EMAIL_ADDRESS).toBeUndefined();
     expect((renderConfig(source, { ...state, cloudflareEmailFrom: 'no-reply@example.com', replyEmailAddress: 'reply@example.com' }, '../../services/api').vars as Record<string, string>).REPLY_EMAIL_ADDRESS).toBe('reply@example.com');
+    expect((renderConfig(source, { ...state, inboxEmailAddress: 'inbox@example.com' }, '../../services/api').vars as Record<string, string> | undefined)?.INBOX_EMAIL_ADDRESS).toBeUndefined();
+    expect((renderConfig(source, { ...state, cloudflareEmailFrom: 'no-reply@example.com', inboxEmailAddress: 'inbox@example.com' }, '../../services/api').vars as Record<string, string>).INBOX_EMAIL_ADDRESS).toBe('inbox@example.com');
   });
 
   const rendered = renderConfig(source, state, '../../services/api');

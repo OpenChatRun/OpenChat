@@ -3,7 +3,7 @@
  * install; an installation admin also adds websites and changes them, here for their own workspace and on the
  * Workspaces page for any workspace.
  */
-import type { MessengerConnection, Website, WhatsAppConnection } from '@openchat/api-client';
+import { ApiError, type EmailChannel, type MessengerConnection, type Website, type WhatsAppConnection } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -353,6 +353,93 @@ function MessengerForm({ website, workspaceId, connection, onChange }: { website
 }
 
 /**
+ * The website's address for email forwarded from its support address (ADR-0030). It has no keys: turning it on makes an
+ * address, which the company forwards its support address to.
+ */
+function EmailSettings({ website, workspaceId }: { website: Website; workspaceId: string }) {
+  const client = useQueryClient();
+  const key = ['email-channel', workspaceId, website.id];
+  const current = useQuery({ queryKey: key, queryFn: () => api.getEmailChannel(workspaceId, website.id), retry: false });
+  if (current.error instanceof ApiError && current.error.code === 'email_channel_unavailable') return <p className="notice">{t('emailUnavailable')}</p>;
+  if (current.isPending) return <p className={quiet}>{t('loading')}</p>;
+  if (current.error) return <Failure error={current.error} />;
+  return <EmailForm key={current.data?.address ?? 'new'} website={website} workspaceId={workspaceId} channel={current.data} onChange={(next) => client.setQueryData(key, next)} />;
+}
+
+function EmailForm({ website, workspaceId, channel, onChange }: { website: Website; workspaceId: string; channel: EmailChannel | null; onChange: (next: EmailChannel | null) => void }) {
+  const [supportAddress, setSupportAddress] = useState(channel?.supportAddress ?? '');
+  const [enabled, setEnabled] = useState(channel?.enabled ?? true);
+  const save = useMutation({
+    mutationFn: () => api.saveEmailChannel(workspaceId, website.id, { supportAddress: supportAddress.trim() || null, ...(channel ? { enabled } : {}) }),
+    onSuccess: onChange,
+  });
+  const renew = useMutation({ mutationFn: () => api.newEmailChannelAddress(workspaceId, website.id), onSuccess: onChange });
+  const remove = useMutation({ mutationFn: () => api.deleteEmailChannel(workspaceId, website.id), onSuccess: () => onChange(null) });
+  const when = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">{t('emailIntro')}</p>
+      <p className="notice">{t('emailPreview')}</p>
+      {channel && (
+        <div className="space-y-3">
+          <CopyField label={t('emailAddressLabel')} value={channel.address} />
+          <p className={quiet} role="status">{channel.lastReceivedAt ? t('emailLastReceived', { time: when(channel.lastReceivedAt) }) : t('emailNoneYet')}</p>
+          {channel.gmailConfirmation && (
+            <div className="notice space-y-2">
+              <p>{t('emailGmailConfirm')}</p>
+              <a className="button inline-block" href={channel.gmailConfirmation.url} target="_blank" rel="noopener noreferrer">{t('emailGmailConfirmOpen')}</a>
+            </div>
+          )}
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium">{t('emailStepsTitle')}</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>{t('emailStepsGmail')}</li>
+              <li>{t('emailStepsOutlook')}</li>
+              <li>{t('emailStepsOther')}</li>
+            </ul>
+          </details>
+        </div>
+      )}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <label className="block text-sm font-medium">
+          {t('emailSupportAddress')}
+          <input className="field mt-1 font-normal" type="email" autoComplete="off" placeholder="support@example.com" value={supportAddress} onChange={(e) => setSupportAddress(e.target.value)} />
+          <span className={`mt-1 block font-normal ${quiet}`}>{t('emailSupportHelp')}</span>
+        </label>
+        {channel && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {t('emailEnabled')}
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="button" disabled={save.isPending}>{t(channel ? 'saveChanges' : 'emailTurnOn')}</button>
+          {save.isSuccess && <p className={quiet} role="status">{t('widgetSaved')}</p>}
+          <Failure error={save.error} />
+        </div>
+      </form>
+      {channel && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <button type="button" className="button-quiet" disabled={renew.isPending} onClick={() => window.confirm(t('emailNewAddressConfirm')) && renew.mutate()}>
+            {t('emailNewAddress')}
+          </button>
+          <button type="button" className="button-quiet" disabled={remove.isPending} onClick={() => window.confirm(t('emailRemoveConfirm')) && remove.mutate()}>
+            {t('emailRemove')}
+          </button>
+          <Failure error={renew.error ?? remove.error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Instagram direct messages through the account linked to the Page (ADR-0028). Turning it on asks Meta for the account,
  * with the Page's saved token; the webhook is the Page's own.
  */
@@ -388,7 +475,7 @@ function InstagramSettings({ website, workspaceId, connection, onChange }: { web
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'messenger' | 'details';
+type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'messenger' | 'email' | 'details';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
@@ -396,6 +483,7 @@ const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'hours', label: 'openingHours' },
   { tab: 'whatsapp', label: 'whatsappTab' },
   { tab: 'messenger', label: 'messengerTab' },
+  { tab: 'email', label: 'emailTab' },
   { tab: 'details', label: 'websiteTabDetails' },
 ];
 
@@ -530,7 +618,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
           </div>
         )}
-        {tab !== 'install' && tab !== 'whatsapp' && tab !== 'messenger' && (
+        {tab !== 'install' && tab !== 'whatsapp' && tab !== 'messenger' && tab !== 'email' && (
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <button className="button" disabled={save.isPending}>{t('saveChanges')}</button>
             {save.isSuccess && <p className="text-sm text-slate-600 dark:text-slate-400" role="status">{t('widgetSaved')}</p>}
@@ -540,6 +628,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
       </form>
       {tab === 'whatsapp' && <WhatsAppSettings website={website} workspaceId={workspaceId} />}
       {tab === 'messenger' && <MessengerSettings website={website} workspaceId={workspaceId} />}
+      {tab === 'email' && <EmailSettings website={website} workspaceId={workspaceId} />}
     </section>
   );
 }
