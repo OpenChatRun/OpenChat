@@ -37,6 +37,7 @@ A brand-new account has not been tried yet, so this list comes from Cloudflare's
 | Secrets | `AUTH_SIGNING_KEY`, `TICKET_SIGNING_KEY`, `RELAY_SIGNING_KEY`, `DATA_ENCRYPTION_KEY`, `TURNSTILE_SECRET_KEY`, with the public `TURNSTILE_SITE_KEY` set the same way |
 | Email binding | `EMAIL`, only with `--cloudflare-email`, and able to send only from `--email-from` |
 | Reply address | With `--reply-email`: the variable `REPLY_EMAIL_ADDRESS`, one Email Routing rule from that address to the Worker, and a lifecycle rule on the bucket that deletes `email-in/` after 7 days ([ADR-0029](../architecture/decisions/0029-email-replies.md)) |
+| Inbox address | With `--inbox-email`: the variable `INBOX_EMAIL_ADDRESS`, one Email Routing rule from that address to the Worker, and the same lifecycle rule ([ADR-0030](../architecture/decisions/0030-email-channel.md)) |
 | Workers AI and Vectorize | `AI` and `VECTORIZE`, index `oc-<name>-assistant`, only with `--assistant`. See [the AI assistant](#the-ai-assistant) |
 | Assistant queue | `ASSISTANT_QUEUE`, queues `oc-<name>-assistant` and `oc-<name>-assistant-dlq`, only with `--assistant` |
 
@@ -79,6 +80,7 @@ This needs Workers Paid ([ADR-0009](../architecture/decisions/0009-paid-plan-and
 ```bash
 pnpm oc deploy --env acme --cloudflare-email --email-from no-reply@mail.example.com
 pnpm oc deploy --env acme --reply-email reply@mail.example.com   # visitors can answer reply emails: see the admin guide, Answers by email
+pnpm oc deploy --env acme --inbox-email inbox@mail.example.com   # websites can take email forwarded from a support address: see the admin guide
 TURNSTILE_SECRET_KEY=... pnpm oc deploy --env acme --turnstile-site-key <site key>
 GOOGLE_CLIENT_SECRET=... pnpm oc deploy --env acme --google-client-id <id>.apps.googleusercontent.com
 ```

@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `email.channel`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -94,6 +94,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
 | `email.reply_check` | The same claim in `email_deliveries`, keyed by the conversation and the last reply the email carries. `conversations.reply_emailed_seq` then moves forward and never back | As `email.follow_up` |
 | `email.inbound` | Unique `messages (workspace_id, conversation_id, client_message_id)`, from the reply token and the email's `Message-ID`. Attachment IDs are made from the same, so a repeat overwrites the same objects | None |
+| `email.channel` | The same, from the website's address and the email's `Message-ID`. A new conversation's ID comes from the same, so a repeat finds it | None |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
 | `whatsapp.media` | The file's attachment ID and storage key come from the message, and only a message whose file is still `pending` takes it. A second run finds it attached and stops | None |
 | `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
@@ -270,6 +271,15 @@ Step 2, on an installation with `REPLY_EMAIL_ADDRESS`. Sending makes a token for
 2. It writes the raw email to R2 under `email-in/` and queues `email.inbound` on `oc-jobs`, with the key and the token's hash. It returns only after both, so that a failure of either is a temporary failure to the sending server, which tries again.
 3. The job parses the email with `postal-mime`, stores its attachments under IDs made from the token, the email's `Message-ID` and each one's place, and writes the visitor's message in one batch, with a client message ID made from the token and the `Message-ID`. A redelivered email and a retried job therefore find the message and write nothing ([rule 7](../../AGENTS.md#rules-that-are-easy-to-break)).
 4. It dispatches the conversation's outbox, as a webhook does, so the inbox, push, the assistant and translation follow as for any visitor message. Then it deletes the stored email. A job that keeps failing leaves the email for a replay from the failed-jobs page, until the lifecycle rule removes it after 7 days. A replay after that finds nothing and does nothing.
+
+### Email to a support address
+
+[ADR-0030](decisions/0030-email-channel.md) step 2, on an installation with `INBOX_EMAIL_ADDRESS`. A website's address is `inbox+<code>@…`, and the same `email` handler takes it: an address that starts with the inbox's name goes to `handleChannelEmail`.
+
+1. It finds the website by the code. It refuses with `setReject` an unknown, replaced, removed or turned-off address, an email over 10 MiB, a website's 501st email in a day and a sender's 31st in an hour. It drops automatic email, and email from the installation's own sending and reply addresses, without an answer, except Gmail's forwarding confirmation.
+2. It writes the raw email to R2 under `email-in/` and queues `email.channel` on `oc-jobs`, with the key and the address's row ID, before returning.
+3. The job parses the email. Gmail's confirmation, when Cloudflare proved it came from Google, only stores its link on the website's address. Anything else: the job looks up the `Message-ID`s in `In-Reply-To` and `References` in `email_message_ids` for an email conversation on the website, and writes the message there as its contact's, or starts a conversation with the sender's own contact. Message, files, the conversation, its `conversation.created` outbox row and the email's own `Message-ID` go in one batch, with IDs made from the address and the `Message-ID`.
+4. It dispatches the outbox at once and deletes the stored email, as for answers by email.
 
 Rule edits take effect at the next evaluation. A new rule, or a threshold that shrinks, reaches a conversation only after its next public message or its next scheduled check. That is acceptable, and the rule editor says so.
 

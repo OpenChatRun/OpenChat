@@ -352,6 +352,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                 {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
                 {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
                 {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
+                {row.channel === 'email' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('channelEmail')}</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
@@ -535,11 +536,16 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   );
 }
 
-/** A visitor's answer to a reply email (ADR-0029). The address is shown only when it is not the contact's own. */
+/**
+ * A visitor's answer to a reply email (ADR-0029), or a customer's email in an email conversation (ADR-0030). The
+ * address is shown only when it is not the contact's own.
+ */
 function EmailNote({ state }: { state: NonNullable<Message['email']> }) {
   return (
     <p className="mt-1 text-xs italic opacity-85">
       {state.from ? t('byEmailFrom', { address: state.from }) : t('byEmail')}
+      {state.proven === false ? ` · ${t('emailNotProven')}` : ''}
+      {state.cc?.length ? ` · ${t('emailCc', { addresses: state.cc.join(', ') })}` : ''}
       {state.filesNotKept ? ` · ${t('emailFilesNotKept', { count: state.filesNotKept })}` : ''}
     </p>
   );
@@ -1085,8 +1091,11 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             <span className="avatar size-10 text-sm" aria-hidden="true"><Initials name={data.contactName ?? data.contactEmail} /></span>
             <h2 className="min-w-0 font-semibold">
               <span className="block truncate">{label(data)}</span>
-              {data.channel === 'whatsapp' || data.channel === 'messenger' || data.channel === 'instagram' ? (
-                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">{t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : 'onMessenger')}</span>
+              {data.channel === 'whatsapp' || data.channel === 'messenger' || data.channel === 'instagram' || data.channel === 'email' ? (
+                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                  {t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : data.channel === 'email' ? 'onEmail' : 'onMessenger')}
+                  {data.channel === 'email' && data.subject ? ` · ${data.subject}` : ''}
+                </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
                   <span className={`size-2 rounded-full ${props.visitorOnline ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />

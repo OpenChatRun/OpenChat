@@ -10,6 +10,7 @@ import { dispatchNow, sweepOutbox } from './dispatch';
 import { RETIRED_HANDLERS } from './email/delivery';
 import { FOLLOW_UP_HANDLERS } from './email/follow-ups';
 import { REPLY_EMAIL_HANDLERS } from './email/replies';
+import { EMAIL_CHANNEL_JOB, runChannelEmailJob } from './email/channel';
 import { EMAIL_INBOUND_JOB, runEmailInboundJob } from './email/inbound';
 import { DISPATCH_JOB, NOTIFICATION_HANDLERS } from './push/fanout';
 import { ASSISTANT_INDEX_JOB, runIndexJob } from './assistant/jobs';
@@ -111,6 +112,7 @@ const HANDLERS: Record<string, Handler> = {
   [HELP_DRAFT_ARTICLE_JOB]: (job, env) => runHelpDraftArticleJob(job, env, openDatabase(env.DB)),
   [HELP_INDEX_ARTICLE_JOB]: (job, env) => runIndexHelpArticleJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [EMAIL_INBOUND_JOB]: (job, env) => runEmailInboundJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
+  [EMAIL_CHANNEL_JOB]: (job, env) => runChannelEmailJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   [TRANSLATE_MESSAGE_JOB]: (job, env) => runTranslationJob(job, env),
   [WHATSAPP_MEDIA_JOB]: (job, env) => runWhatsAppMediaJob(job, env),
   [WHATSAPP_SEND_JOB]: (job, env) => runWhatsAppSendJob(job, env),

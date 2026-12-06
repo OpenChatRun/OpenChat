@@ -6,9 +6,10 @@
 import { answerText, ATTACHMENT_HEAD_BYTES, emailAnswerFile, fitMessage, htmlToText, isAutomaticEmail, parseReplyBase, replyTokenFrom, replyTokenHash } from '@openchat/core';
 import { attachmentKey, emailAnswerContext, openDatabase, receiveEmailAnswer, replyAddressTarget, type EmailAnswerFile } from '@openchat/database';
 import { createLogger, deterministicId, newId, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
-import PostalMime from 'postal-mime';
+import PostalMime, { type Email } from 'postal-mime';
 import { limiterFor } from '../context';
 import type { Env } from '../env';
+import { handleChannelEmail, isInboxAddress } from './channel';
 
 export const EMAIL_INBOUND_JOB = 'email.inbound';
 
@@ -45,6 +46,8 @@ export interface IncomingEmail {
  * either throws, the sending server is told to try again.
  */
 export async function handleEmail(message: IncomingEmail, env: Env): Promise<void> {
+  // Email forwarded from a website's support address (ADR-0030) has a handler of its own.
+  if (isInboxAddress(env, message.to)) return handleChannelEmail(message, env);
   const log = createLogger({});
   const base = replyBase(env);
   const token = base ? replyTokenFrom(message.to, base) : null;
@@ -67,6 +70,30 @@ export async function handleEmail(message: IncomingEmail, env: Env): Promise<voi
   const job: JobEnvelope<InboundPayload> = { v: 1, type: EMAIL_INBOUND_JOB, id: newId('job'), idempotencyKey: `${EMAIL_INBOUND_JOB}:${key}`, workspaceId: target.workspaceId, occurredAt: new Date().toISOString(), payload: { key, tokenHash } };
   await env.JOBS_QUEUE.send(job);
   log.info('email_inbound_accepted', { workspaceId: target.workspaceId });
+}
+
+/**
+ * An email's attachments, stored in R2 under the conversation, as the widget's files are: its kinds and sizes, five
+ * at most. A small picture inside the email is taken for a signature's logo and dropped. Each file's ID comes from the
+ * message's client ID and its place, so a job that runs twice stores each once.
+ */
+export async function keepEmailFiles(env: Env, email: Email, at: { workspaceId: string; conversationId: string; clientMessageId: string }): Promise<{ files: EmailAnswerFile[]; filesNotKept: number }> {
+  const files: EmailAnswerFile[] = [];
+  let filesNotKept = 0;
+  for (const [index, part] of email.attachments.entries()) {
+    const bytes = typeof part.content === 'string' ? new TextEncoder().encode(part.content) : new Uint8Array(part.content);
+    if (part.disposition !== 'attachment' && bytes.byteLength < INLINE_MIN_BYTES) continue;
+    const file = bytes.byteLength > 0 && files.length < MAX_FILES ? emailAnswerFile(part.mimeType, part.filename ?? 'file', bytes.subarray(0, ATTACHMENT_HEAD_BYTES)) : null;
+    if (!file) {
+      filesNotKept += 1;
+      continue;
+    }
+    const id = await deterministicId('attachment', `email|${at.clientMessageId}|${index}`);
+    const storageKey = attachmentKey(at.workspaceId, at.conversationId, id);
+    await env.ATTACHMENTS.put(storageKey, bytes, { httpMetadata: { contentType: file.contentType } });
+    files.push({ id, storageKey, ...file, size: bytes.byteLength });
+  }
+  return { files, filesNotKept };
 }
 
 const hex = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -95,21 +122,7 @@ export async function runEmailInboundJob(job: JobEnvelope, env: Env, dispatch: (
   const email = await PostalMime.parse(await stored.arrayBuffer());
   const clientMessageId = `email:${(await hex(`${tokenHash}|${email.messageId ?? key}`)).slice(0, 40)}`;
 
-  const files: EmailAnswerFile[] = [];
-  let filesNotKept = 0;
-  for (const [index, part] of email.attachments.entries()) {
-    const bytes = typeof part.content === 'string' ? new TextEncoder().encode(part.content) : new Uint8Array(part.content);
-    if (part.disposition !== 'attachment' && bytes.byteLength < INLINE_MIN_BYTES) continue;
-    const file = bytes.byteLength > 0 && files.length < MAX_FILES ? emailAnswerFile(part.mimeType, part.filename ?? 'file', bytes.subarray(0, ATTACHMENT_HEAD_BYTES)) : null;
-    if (!file) {
-      filesNotKept += 1;
-      continue;
-    }
-    const id = await deterministicId('attachment', `email|${clientMessageId}|${index}`);
-    const storageKey = attachmentKey(target.workspaceId, target.conversationId, id);
-    await env.ATTACHMENTS.put(storageKey, bytes, { httpMetadata: { contentType: file.contentType } });
-    files.push({ id, storageKey, ...file, size: bytes.byteLength });
-  }
+  const { files, filesNotKept } = await keepEmailFiles(env, email, { workspaceId: target.workspaceId, conversationId: target.conversationId, clientMessageId });
 
   const content = fitMessage(answerText(email.text?.trim() ? email.text : htmlToText(email.html ?? '')), readAbuseLimits(env).messageMaxChars);
   if (!content && files.length === 0 && filesNotKept === 0) return done('email_inbound_empty_dropped');

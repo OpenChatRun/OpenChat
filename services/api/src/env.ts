@@ -23,6 +23,12 @@ export interface Env {
    * address that leads to this Worker, on a domain with subaddressing on. Without it, reply emails cannot be answered.
    */
   REPLY_EMAIL_ADDRESS?: string;
+  /**
+   * Where email forwarded from websites' support addresses arrives (ADR-0030), such as `inbox@mail.example.com`: an
+   * Email Routing address that leads to this Worker, on a domain with subaddressing on. Without it, no website can
+   * turn email on.
+   */
+  INBOX_EMAIL_ADDRESS?: string;
   NOTIFICATIONS_QUEUE: Queue;
   /** Optional, all four together: with any missing, this installation has no push and messaging is unaffected. */
   RELAY_URL?: string;

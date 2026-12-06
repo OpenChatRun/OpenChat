@@ -81,9 +81,14 @@ export const toMessage = (row: StoredMessage) => ({
 });
 
 /** Only the address, and only when it is not the contact's own. */
-function emailState(json: string): { from?: string; filesNotKept?: number } {
-  const { from, filesNotKept } = JSON.parse(json) as { from?: unknown; filesNotKept?: unknown };
-  return { ...(typeof from === 'string' ? { from } : {}), ...(typeof filesNotKept === 'number' ? { filesNotKept } : {}) };
+function emailState(json: string): { from?: string; filesNotKept?: number; cc?: string[]; proven?: boolean } {
+  const { from, filesNotKept, cc, proven } = JSON.parse(json) as { from?: unknown; filesNotKept?: unknown; cc?: unknown; proven?: unknown };
+  return {
+    ...(typeof from === 'string' ? { from } : {}),
+    ...(typeof filesNotKept === 'number' ? { filesNotKept } : {}),
+    ...(Array.isArray(cc) ? { cc: cc.filter((a): a is string => typeof a === 'string') } : {}),
+    ...(typeof proven === 'boolean' ? { proven } : {}),
+  };
 }
 
 /** Only the fields the API names: the stored metadata also holds Meta's media ID, which stays on the server. */

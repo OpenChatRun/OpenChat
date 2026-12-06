@@ -103,8 +103,10 @@ export const getSecurityTxtRoute = createRoute({
  *   (ADR-0028 step 2).
  * - 13: replies on Instagram: `messengerWindowEndsAt` and `messenger.delivery` on Instagram conversations, 409
  *   `instagram_window_closed`, and retryMessengerMessage for them (ADR-0028 step 3).
+ * - 14: email channels on websites, `email` as a conversation's `channel`, and `cc` and `proven` on a message's
+ *   `email` (ADR-0030 step 2).
  */
-export const API_MINOR_VERSION = 13;
+export const API_MINOR_VERSION = 14;
 
 // ---------- Authentication ----------
 
@@ -853,10 +855,10 @@ export const ConversationRatingSchema = z
   .openapi('ConversationRating');
 
 export const ConversationChannelSchema = z
-  .enum(['web', 'whatsapp', 'messenger', 'instagram'])
+  .enum(['web', 'whatsapp', 'messenger', 'instagram', 'email'])
   .openapi('ConversationChannel', {
     description:
-      'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), or `instagram`, Instagram direct messages (ADR-0028, from API minor 12).',
+      'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), or `email`, email forwarded from a support address (ADR-0030, from API minor 14).',
   });
 
 export const ConversationSchema = z
@@ -939,9 +941,11 @@ export const MessageSchema = z
       .object({
         from: z.string().optional().openapi({ description: "The address it was sent from, when that is not the contact's own. The address is whatever the email claimed: it is not proven." }),
         filesNotKept: z.number().int().optional().openapi({ description: 'How many of its attachments were not kept: of a kind OpenChat does not store, or more than five.' }),
+        cc: z.array(z.string()).optional().openapi({ description: 'On an email conversation, the addresses the email was copied to. They get nothing from OpenChat. From API minor 14.' }),
+        proven: z.boolean().optional().openapi({ description: "On an email conversation, whether the sender's mail server proved the address in `From`, by DKIM or DMARC. From API minor 14." }),
       })
       .optional()
-      .openapi({ description: 'Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget.' }),
+      .openapi({ description: 'Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, and on every customer message in an email conversation (ADR-0030).' }),
     whatsapp: z
       .object({
         media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from WhatsApp, and `failed` when it could not be kept, as for a file too large or of a type OpenChat does not store. Absent once the file is among `attachments`.' }),
@@ -1955,6 +1959,72 @@ export const receiveWhatsAppWebhookRoute = createRoute({
     404: { description: 'No such connection, or it is turned off' },
     413: { description: 'Over 1 MB' },
   },
+});
+
+// ---------- Email (ADR-0030) ----------
+
+export const EmailChannelSchema = z
+  .object({
+    address: z.string().openapi({ description: "The address to forward the support address to. Email to it becomes the website's conversations." }),
+    supportAddress: z.string().nullable().openapi({ description: "The company's own address, which it forwards from. Shown to members. Never verified, and never sent from." }),
+    enabled: z.boolean(),
+    lastReceivedAt: z.string().nullable().openapi({ description: 'When an email last reached the address, so that a forward can be checked by sending one.' }),
+    gmailConfirmation: z
+      .object({ url: z.string(), at: z.string() })
+      .nullable()
+      .openapi({ description: "The link in Gmail's latest forwarding confirmation to this address, for a day after it arrived. Opening it while signed in to that Gmail account confirms the forward." }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('EmailChannel', { description: "A website's address for email forwarded from its support address (ADR-0030)." });
+
+const EmailChannelInputSchema = z.strictObject({
+  supportAddress: Email.nullable().optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const getEmailChannelRoute = createRoute({
+  ...adminRoute,
+  method: 'get',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email',
+  operationId: 'getEmailChannel',
+  summary: "A website's address for forwarded email. 404 when it has none",
+  description: '400 `email_channel_unavailable` when this installation does not receive email. From API minor 14.',
+  request: { params: websiteParams },
+  responses: { 200: { description: 'Set up', ...json(EmailChannelSchema) }, default: problemResponse },
+});
+
+export const saveEmailChannelRoute = createRoute({
+  ...adminRoute,
+  method: 'put',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email',
+  operationId: 'saveEmailChannel',
+  summary: 'Turn on email for a website, or change it',
+  description: 'The first call makes the address. 400 `email_channel_unavailable` when this installation does not receive email. From API minor 14.',
+  request: { params: websiteParams, body: { required: true, ...json(EmailChannelInputSchema) } },
+  responses: { 200: { description: 'Saved', ...json(EmailChannelSchema) }, default: problemResponse },
+});
+
+export const newEmailChannelAddressRoute = createRoute({
+  ...adminRoute,
+  method: 'post',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email/new-address',
+  operationId: 'newEmailChannelAddress',
+  summary: 'Give a website a new address for forwarded email',
+  description: 'The old address stops at once: email to it is refused. The forward must be changed to the new one. From API minor 14.',
+  request: { params: websiteParams },
+  responses: { 200: { description: 'Changed', ...json(EmailChannelSchema) }, default: problemResponse },
+});
+
+export const deleteEmailChannelRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/email',
+  operationId: 'deleteEmailChannel',
+  summary: "Remove a website's address for forwarded email",
+  description: 'Email to it is refused from now on. The conversations it brought stay. From API minor 14.',
+  request: { params: websiteParams },
+  responses: { 204: { description: 'Removed' }, default: problemResponse },
 });
 
 // ---------- Messenger (ADR-0027) ----------

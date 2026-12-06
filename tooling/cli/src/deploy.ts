@@ -20,6 +20,7 @@ export interface State extends Omit<DeploymentState, 'd1DatabaseId'> {
   r2Created?: boolean;
   /** Answers by email (ADR-0029): the address its Email Routing rule was made for, and whether stored emails expire. */
   replyRoutingFor?: string | undefined;
+  inboxRoutingFor?: string | undefined;
   replyLifecycleSet?: boolean;
   queuesCreated?: string[];
   /** The assistant's Vectorize index, and its metadata index on websiteId, which must exist before any vector. */
@@ -69,6 +70,7 @@ export interface DeployOptions {
   cloudflareEmail?: boolean;
   /** Where visitors' answers to reply emails arrive (ADR-0029). Remembered; `none` removes it. */
   replyEmail?: string | undefined;
+  inboxEmail?: string | undefined;
   limitFlag?: (name: string) => string | undefined;
   relayUrl?: string | undefined;
   relayId?: string | undefined;
@@ -271,7 +273,8 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
    */
   function receiveReplies(state: State) {
     const address = state.replyEmailAddress;
-    if (!address) return;
+    const inbox = state.inboxEmailAddress;
+    if (!address && !inbox) return;
     const prefix = `oc-${state.name}`;
     if (!state.replyLifecycleSet) {
       try {
@@ -282,7 +285,18 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
         log(`Could not set the rule that deletes stored emails after 7 days. Add it by hand: bucket ${prefix}-attachments, prefix email-in/, expire after 7 days.`);
       }
     }
-    if (state.replyRoutingFor !== address) {
+    // Email forwarded from websites' support addresses (ADR-0030), to an address of its own, in the same way.
+    if (inbox && state.inboxRoutingFor !== inbox) {
+      try {
+        wrangler(['email', 'routing', 'rules', 'create', inbox.split('@')[1]!, '--name', `OpenChat inbox (${state.name})`, '--match-type', 'literal', '--match-field', 'to', '--match-value', inbox, '--action-type', 'worker', '--action-value', prefix]);
+        state.inboxRoutingFor = inbox;
+        save(state);
+        log(`Email to ${inbox} now goes to this installation.`);
+      } catch {
+        log(`\nCould not add the Email Routing rule for ${inbox}. In the Cloudflare dashboard, under Email Routing for its domain, add a custom address ${inbox} with the action "Send to a Worker", ${prefix}.`);
+      }
+    }
+    if (address && state.replyRoutingFor !== address) {
       const domain = address.split('@')[1]!;
       try {
         wrangler(['email', 'routing', 'rules', 'create', domain, '--name', `OpenChat answers (${state.name})`, '--match-type', 'literal', '--match-field', 'to', '--match-value', address, '--action-type', 'worker', '--action-value', prefix]);
@@ -293,7 +307,7 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
         log(`\nCould not add the Email Routing rule for ${address}. In the Cloudflare dashboard, under Email Routing for its domain, add a custom address ${address} with the action "Send to a Worker", ${prefix}.`);
       }
     }
-    log(`Answers by email also need subaddressing: in the Cloudflare dashboard, Email Routing for the domain of ${address}, Settings, turn on "Subaddressing". Without it every answer is refused. See docs/guide/admin.md.`);
+    log(`Email to ${[address, inbox].filter(Boolean).join(' and ')} also needs subaddressing: in the Cloudflare dashboard, Email Routing for its domain, Settings, turn on "Subaddressing". Without it every email is refused. See docs/guide/admin.md.`);
   }
 
   async function initialize(state: State, options: DeployOptions): Promise<string | null> {
@@ -501,6 +515,19 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
         state.replyEmailAddress = address;
       }
       if (state.replyEmailAddress && !state.cloudflareEmailFrom) throw new Error('--reply-email needs --cloudflare-email: answers arrive through Cloudflare Email Routing');
+      if (options.inboxEmail === 'none') {
+        if (state.inboxEmailAddress) log(`Email to support addresses is off from this deploy. The Email Routing rule for ${state.inboxEmailAddress} is kept: delete it in the Cloudflare dashboard if you no longer want it.`);
+        delete state.inboxEmailAddress;
+        delete state.inboxRoutingFor;
+      } else if (options.inboxEmail) {
+        const address = options.inboxEmail.trim().toLowerCase();
+        assertEmail(address);
+        // A local part is at most 64 characters, and the code after the plus takes 33 of them.
+        if (address.split('@')[0]!.length > 31 || address.includes('+')) throw new Error('--inbox-email needs a name of at most 31 characters before the @, without a plus, such as inbox@mail.example.com');
+        if (address === state.replyEmailAddress) throw new Error('--inbox-email must not be the same address as --reply-email');
+        state.inboxEmailAddress = address;
+      }
+      if (state.inboxEmailAddress && !state.cloudflareEmailFrom) throw new Error('--inbox-email needs --cloudflare-email: email arrives through Cloudflare Email Routing');
       await createResources(state, options.location);
       buildAndDeploy(state);
       receiveReplies(state);

@@ -35,6 +35,7 @@ export * from './email-consent';
 export * from './follow-ups';
 export * from './reply-emails';
 export * from './email-answers';
+export * from './email-channel';
 export * from './saved-replies';
 export * from './analytics';
 export * from './admin';

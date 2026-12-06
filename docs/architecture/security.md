@@ -251,6 +251,17 @@ Step 2. Email is a way into the inbox for anyone holding a reply email, and the 
 - **Attachments** pass the widget's own check of type, name and first bytes ([attachments](#attachments)), and anything else is counted and not stored. HTML is never stored or shown: an email without a plain part is reduced to text.
 - **Stored email.** The raw email waits in R2 under `email-in/` for its job, which deletes it. A lifecycle rule removes any left after 7 days. The job's payload holds the object's key and the token's hash, never content, and nothing of the email is logged.
 
+### Email to a support address
+
+[ADR-0030](decisions/0030-email-channel.md) step 2. Anyone can email a support address, and the Worker's `email` handler has no signed-in user.
+
+- **The code names a website, and proves nothing more.** A website's address is `inbox+<code>@…`, 20 random bytes in lower-case base32, kept as it is, since the dashboard shows it. Knowing it lets someone write to the website's inbox, as a support address does. **New address** replaces it, and an unknown, replaced, removed or turned-off address is refused in the same words.
+- **The sender is a claim until Cloudflare proves it.** `isProvenSender` reads only the first `Authentication-Results` header, which must be Cloudflare's (`mx.cloudflare.net`), and counts a sender proven when DMARC passed for the `From` domain or a passing DKIM signature belongs to it. SPF does not count, since forwarding breaks it. Each message records `proven`, and the inbox marks those that are not. Gmail keeps a forwarded email's DKIM intact ([validation](cloudflare-validation.md#forwarded-email-from-gmail-2026-12-06)).
+- **Contacts are never joined by a typed address.** A widget visitor can type any address. If an email's sender joined that contact, the visitor would see what the address's owner emails. So email senders get contacts of their own, by address, and an answer in a thread is written as the conversation's contact, with a different sender only shown.
+- **Gmail's confirmation link** is stored only when Cloudflare proved the email came from `google.com`, and only a link to `mail.google.com/mail/vf-…` is taken. It is shown to installation admins for a day.
+- **Loops and floods.** Automatic email is dropped as for answers by email, and so is email from the installation's own sending and reply addresses. A website takes 500 emails a day and a sender 30 an hour.
+- **Limits, attachments and stored email** are as for answers by email above.
+
 ## Privacy
 
 Customers are the controllers of visitor data. For GDPR and similar laws, the product needs:
