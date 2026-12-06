@@ -347,6 +347,30 @@ async function patch(id: string, body: Record<string, unknown>, token = admin) {
   return call('PATCH', `/api/v1/workspaces/${W}/conversations/${id}`, { token, body: { expectedVersion: current.version, ...body } });
 }
 
+describe('the daily limit', () => {
+  it('refuses email past 500 a day, and tells the supervisors once', async () => {
+    const { address } = await setUp();
+    const { id } = (await env.DB.prepare(`SELECT id FROM website_email_channels`).first<{ id: string }>())!;
+    const guard = (key: string) => (env as unknown as Env).AUTH_GUARD.getByName(key);
+    for (let i = 0; i < 500; i++) await guard(`email-channel:${id}`).consume(500, 86_400);
+    try {
+      const first = await receive(address, mime({}), { run: false });
+      expect(first).toEqual({ rejected: 'Too many messages. Try again later', queued: 0 });
+      expect(otherJobs.map((j) => j.type)).toEqual(['email.channel_limit']);
+      await runJobs();
+      // The supervisor, not the agent, and only once a day however many are refused.
+      expect(sentEmails.map((e) => [e.to, e.subject])).toEqual([['boss@example.com', 'Email to Site is paused until tomorrow']]);
+      expect(sentEmails[0]!.text).toContain('received 500 emails today');
+      expect((await receive(address, mime({}))).rejected).toBe('Too many messages. Try again later');
+      expect(sentEmails).toHaveLength(1);
+      expect(await conversations()).toEqual([]);
+    } finally {
+      await guard(`email-channel:${id}`).reset();
+      await guard(`email-channel-notice:${id}`).reset();
+    }
+  });
+});
+
 describe('spam', () => {
   it('keeps unproven email out of the inbox, in a Spam view of its own', async () => {
     const { address } = await setUp();

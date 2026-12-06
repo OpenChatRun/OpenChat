@@ -313,3 +313,36 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
   if (again) return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
   return { outcome: 'refused' };
 }
+
+// ---------- The daily limit ----------
+
+export interface EmailChannelLimitNotice {
+  workspaceId: string;
+  workspaceName: string;
+  websiteName: string;
+  /** The workspace's active supervisors whose accounts are not disabled. */
+  recipients: { userId: string; email: string; name: string }[];
+}
+
+/** Who to tell that a website's address reached its daily limit, or null if the address is gone. */
+export async function emailChannelLimitNotice(database: Database, channelId: string): Promise<EmailChannelLimitNotice | null> {
+  const db = rawHandle(database);
+  const site = await db
+    .prepare(
+      `SELECT c.workspace_id AS workspaceId, w.name AS workspaceName, s.name AS websiteName
+         FROM website_email_channels c JOIN websites s ON s.id = c.website_id JOIN workspaces w ON w.id = c.workspace_id
+        WHERE c.id = ?1`,
+    )
+    .bind(channelId)
+    .first<{ workspaceId: string; workspaceName: string; websiteName: string }>();
+  if (!site) return null;
+  const { results } = await db
+    .prepare(
+      `SELECT u.id AS userId, u.email, u.name FROM workspace_members m JOIN users u ON u.id = m.user_id
+        WHERE m.workspace_id = ?1 AND m.role = 'supervisor' AND m.status = 'active' AND u.disabled_at IS NULL
+        ORDER BY u.id LIMIT 50`,
+    )
+    .bind(site.workspaceId)
+    .all<{ userId: string; email: string; name: string }>();
+  return { ...site, recipients: results };
+}

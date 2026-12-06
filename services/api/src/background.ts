@@ -11,7 +11,7 @@ import { RETIRED_HANDLERS } from './email/delivery';
 import { FOLLOW_UP_HANDLERS } from './email/follow-ups';
 import { REPLY_EMAIL_HANDLERS } from './email/replies';
 import { EMAIL_CHANNEL_REPLY_HANDLERS, EMAIL_CHANNEL_REPLY_JOB, giveUpEmailChannelReply } from './email/channel-replies';
-import { EMAIL_CHANNEL_JOB, runChannelEmailJob } from './email/channel';
+import { EMAIL_CHANNEL_JOB, EMAIL_CHANNEL_LIMIT_JOB, runChannelEmailJob, sendChannelLimitNotice } from './email/channel';
 import { EMAIL_INBOUND_JOB, runEmailInboundJob } from './email/inbound';
 import { DISPATCH_JOB, NOTIFICATION_HANDLERS } from './push/fanout';
 import { ASSISTANT_INDEX_JOB, runIndexJob } from './assistant/jobs';
@@ -97,6 +97,9 @@ const HANDLERS: Record<string, Handler> = {
   },
   [LOGIN_CODE_JOB]: async (job, env, deps) => {
     await sendLoginCodeEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
+  },
+  [EMAIL_CHANNEL_LIMIT_JOB]: async (job, env, deps) => {
+    await sendChannelLimitNotice(await systemEmailDeps(env, deps), job.payload as { channelId: string; day: string });
   },
   [NEW_ACCOUNT_EMAIL_JOB]: async (job, env, deps) => {
     await sendNewAccountEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);

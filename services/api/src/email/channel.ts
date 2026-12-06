@@ -23,6 +23,7 @@ import {
   emailChannelById,
   emailConversationContact,
   emailConversationId,
+  emailChannelLimitNotice,
   emailCustomer,
   emailThreadConversation,
   findEmailChannel,
@@ -31,13 +32,15 @@ import {
   receiveChannelEmail,
   saveGmailConfirmation,
 } from '@openchat/database';
-import { createLogger, newId, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
+import type { EmailProvider } from '@openchat/email';
+import { createLogger, escapeHtml, newId, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
 import PostalMime, { type Email } from 'postal-mime';
 import { limiterFor } from '../context';
 import type { Env } from '../env';
 import { INBOUND_PREFIX, keepEmailFiles, MAX_INBOUND_BYTES, type IncomingEmail } from './inbound';
 
 export const EMAIL_CHANNEL_JOB = 'email.channel';
+export const EMAIL_CHANNEL_LIMIT_JOB = 'email.channel_limit';
 
 /** A website takes this many emails a day, and one sender this many an hour, so that a flood cannot fill the inbox. */
 const WEBSITE_LIMIT = { limit: 500, windowSeconds: 24 * 60 * 60 };
@@ -90,6 +93,12 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
   const limiter = limiterFor(env);
   if (!(await limiter.consume(`email-channel:${channel.id}`, WEBSITE_LIMIT.limit, WEBSITE_LIMIT.windowSeconds)).allowed) {
     log.warn('email_channel_rate_limited', { workspaceId: channel.workspaceId });
+    // The supervisors are told once a day, not for each email refused.
+    if ((await limiter.consume(`email-channel-notice:${channel.id}`, 1, WEBSITE_LIMIT.windowSeconds)).allowed) {
+      const day = new Date().toISOString().slice(0, 10);
+      const notice: JobEnvelope<{ channelId: string; day: string }> = { v: 1, type: EMAIL_CHANNEL_LIMIT_JOB, id: newId('job'), idempotencyKey: `${EMAIL_CHANNEL_LIMIT_JOB}:${channel.id}:${day}`, workspaceId: channel.workspaceId, occurredAt: new Date().toISOString(), payload: { channelId: channel.id, day } };
+      await env.JOBS_QUEUE.send(notice);
+    }
     return message.setReject('Too many messages. Try again later');
   }
   if (!(await limiter.consume(`email-sender:${channel.id}:${await messageIdHash(from)}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) {
@@ -101,6 +110,38 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
   const job: JobEnvelope<ChannelPayload> = { v: 1, type: EMAIL_CHANNEL_JOB, id: newId('job'), idempotencyKey: `${EMAIL_CHANNEL_JOB}:${key}`, workspaceId: channel.workspaceId, occurredAt: new Date().toISOString(), payload: { key, channelId: channel.id } };
   await env.JOBS_QUEUE.send(job);
   log.info('email_channel_accepted', { workspaceId: channel.workspaceId });
+}
+
+export interface LimitNoticeDeps {
+  db: ReturnType<typeof openDatabase>;
+  email: EmailProvider;
+  publicBaseUrl: string;
+  installationName: string;
+  fromEmail: string;
+}
+
+/**
+ * Tells the workspace's supervisors that a website's address took its 500 emails for the day, and that more are
+ * refused until the next day. One email each, once a day: the provider's idempotency key holds that on a retry.
+ */
+export async function sendChannelLimitNotice(deps: LimitNoticeDeps, payload: { channelId: string; day: string }): Promise<void> {
+  const notice = await emailChannelLimitNotice(deps.db, payload.channelId);
+  if (!notice) return;
+  const dashboard = `${deps.publicBaseUrl.replace(/\/+$/, '')}/`;
+  const what = `The email address for ${notice.websiteName}, in ${notice.workspaceName}, received ${WEBSITE_LIMIT.limit} emails today, the most it takes in a day.`;
+  const after = `Until tomorrow, email sent to it is refused, and the sender's mail server tells them it was not delivered. Nothing that arrived before is lost.`;
+  const why = `If this was not a flood of spam, your customers may need another way to reach you today, such as the chat on your website.`;
+  for (const to of notice.recipients) {
+    await deps.email.send({
+      to: to.email,
+      from: { name: deps.installationName, email: deps.fromEmail },
+      subject: `Email to ${notice.websiteName} is paused until tomorrow`,
+      text: `${what}\n\n${after}\n\n${why}\n\n${dashboard}`,
+      html: `<p>Hello ${escapeHtml(to.name)},</p><p>${escapeHtml(what)}</p><p>${escapeHtml(after)}</p><p>${escapeHtml(why)}</p><p><a href="${escapeHtml(dashboard)}">${escapeHtml(dashboard)}</a></p>`,
+      idempotencyKey: `email-channel-limit:${payload.channelId}:${payload.day}:${to.userId}`,
+    });
+  }
+  createLogger({ workspaceId: notice.workspaceId }).info('email_channel_limit_notice_sent', { count: notice.recipients.length });
 }
 
 /** The first `Authentication-Results` header, the one Cloudflare's server added on top. */

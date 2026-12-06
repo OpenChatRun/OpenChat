@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `email.channel`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -277,7 +277,7 @@ Step 2, on an installation with `REPLY_EMAIL_ADDRESS`. Sending makes a token for
 [ADR-0030](decisions/0030-email-channel.md) step 2, on an installation with `INBOX_EMAIL_ADDRESS`. A website's address is `inbox+<code>@…`, and the same `email` handler takes it: an address that starts with the inbox's name goes to `handleChannelEmail`.
 
 1. It finds the website by the code. It refuses with `setReject` an unknown, replaced, removed or turned-off address, an email over 10 MiB, a website's 501st email in a day and a sender's 31st in an hour. It drops automatic email, and email from the installation's own sending and reply addresses, without an answer, except Gmail's forwarding confirmation.
-2. It writes the raw email to R2 under `email-in/` and queues `email.channel` on `oc-jobs`, with the key and the address's row ID, before returning.
+2. It writes the raw email to R2 under `email-in/` and queues `email.channel` on `oc-jobs`, with the key and the address's row ID, before returning. Past the website's 500 emails a day it refuses instead, and the first refusal of the day also queues `email.channel_limit`, keyed by the address and the day, which emails each of the workspace's active supervisors once, keyed by the address, the day and the person.
 3. The job parses the email. Gmail's confirmation, when Cloudflare proved it came from Google, only stores its link on the website's address. Anything else: the job looks up the `Message-ID`s in `In-Reply-To` and `References` in `email_message_ids` for an email conversation on the website, and writes the message there as its contact's, or starts a conversation with the sender's own contact. Message, files, the conversation, its `conversation.created` outbox row and the email's own `Message-ID` go in one batch, with IDs made from the address and the `Message-ID`.
 4. It dispatches the outbox at once and deletes the stored email, as for answers by email.
 
