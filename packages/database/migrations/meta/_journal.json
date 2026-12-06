@@ -330,6 +330,13 @@
       "when": 1796555572215,
       "tag": "0046_email_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796558118259,
+      "tag": "0047_email_spam",
+      "breakpoints": true
     }
   ]
 }

@@ -21,20 +21,23 @@ export function envelope<T>(type: string, idempotencyKey: string, workspaceId: s
  * the claim, and nothing sends again, because a missed email is better than a duplicate. A row marked `failed` can be
  * claimed by a retry.
  */
-export async function deliverOnce(db: Database, email: EmailProvider, input: { workspaceId: string; dedupeKey: string; template: string; to: string; message: () => EmailMessage | Promise<EmailMessage> }): Promise<void> {
+export type DeliveryOutcome = { outcome: 'sent'; messageId: string } | { outcome: 'claimed' } | { outcome: 'suppressed' };
+
+export async function deliverOnce(db: Database, email: EmailProvider, input: { workspaceId: string; dedupeKey: string; template: string; to: string; message: () => EmailMessage | Promise<EmailMessage> }): Promise<DeliveryOutcome> {
   const { workspaceId, dedupeKey, template } = input;
   if (!(await claimEmailDelivery(db, { workspaceId, dedupeKey, template, recipientHash: await emailRecipientHash(input.to) }))) {
     createLogger({ workspaceId }).info('email_already_claimed');
-    return;
+    return { outcome: 'claimed' };
   }
   try {
     const sent = await email.send({ ...(await input.message()), idempotencyKey: dedupeKey });
     await finishEmailDelivery(db, { workspaceId, dedupeKey, status: 'sent', providerMessageId: sent.messageId });
+    return { outcome: 'sent', messageId: sent.messageId };
   } catch (error) {
     // Cloudflare keeps a list of its own, from bounces and complaints. Retrying could not change its answer.
     if (error instanceof EmailSendError && error.code === 'E_RECIPIENT_SUPPRESSED') {
       await finishEmailDelivery(db, { workspaceId, dedupeKey, status: 'suppressed' });
-      return;
+      return { outcome: 'suppressed' };
     }
     await finishEmailDelivery(db, { workspaceId, dedupeKey, status: 'failed' }).catch(() => undefined);
     throw error;

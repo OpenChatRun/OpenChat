@@ -105,8 +105,10 @@ export const getSecurityTxtRoute = createRoute({
  *   `instagram_window_closed`, and retryMessengerMessage for them (ADR-0028 step 3).
  * - 14: email channels on websites, `email` as a conversation's `channel`, and `cc` and `proven` on a message's
  *   `email` (ADR-0030 step 2).
+ * - 15: spam and replies by email (ADR-0030 step 3): `spamAt` on email conversations, `spam` in listConversations and
+ *   updateConversation, `delivery` and `error` on a message's `email`, and retryEmailMessage.
  */
-export const API_MINOR_VERSION = 14;
+export const API_MINOR_VERSION = 15;
 
 // ---------- Authentication ----------
 
@@ -873,6 +875,7 @@ export const ConversationSchema = z
     status: ConversationStatusSchema,
     priority: ConversationPrioritySchema,
     subject: z.string().nullable(),
+    spamAt: z.string().nullable().optional().openapi({ description: 'Only for an email conversation: when it was put in Spam, or null if it is not spam.' }),
     version: z.number().int(),
     lastMessageSeq: z.number().int(),
     lastMessageAt: z.string().nullable(),
@@ -943,9 +946,14 @@ export const MessageSchema = z
         filesNotKept: z.number().int().optional().openapi({ description: 'How many of its attachments were not kept: of a kind OpenChat does not store, or more than five.' }),
         cc: z.array(z.string()).optional().openapi({ description: 'On an email conversation, the addresses the email was copied to. They get nothing from OpenChat. From API minor 14.' }),
         proven: z.boolean().optional().openapi({ description: "On an email conversation, whether the sender's mail server proved the address in `From`, by DKIM or DMARC. From API minor 14." }),
+        delivery: z.enum(['sending', 'sent', 'failed']).optional().openapi({ description: 'On a reply in an email conversation, by a member or the assistant: whether its email went. `failed` can be tried again. From API minor 15.' }),
+        error: z
+          .object({ reason: z.enum(['suppressed', 'no_address', 'too_large', 'unavailable']) })
+          .optional()
+          .openapi({ description: "Why a reply's email was not sent: the address asked for no more email, the contact has no address, its files were too large, or the email could not be sent." }),
       })
       .optional()
-      .openapi({ description: 'Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, and on every customer message in an email conversation (ADR-0030).' }),
+      .openapi({ description: 'Present when the visitor sent this by answering a reply email (ADR-0029), not in the widget, on every customer message in an email conversation (ADR-0030), and on every reply there.' }),
     whatsapp: z
       .object({
         media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from WhatsApp, and `failed` when it could not be kept, as for a file too large or of a type OpenChat does not store. Absent once the file is among `attachments`.' }),
@@ -1006,7 +1014,8 @@ export const listConversationsRoute = createRoute({
       status: ConversationStatusSchema.default('open'),
       assignee: z.string().max(64).optional().openapi({ description: 'A member ID, `me`, or `none`.' }),
       q: z.string().trim().min(1).max(254).optional().openapi({ description: "Only conversations whose contact's name or email, or one of whose messages or internal notes, contains this, ignoring case for the letters A to Z. A search looks in every status and for every assignee: `status` and `assignee` are ignored. A row whose message matched carries `searchMatch`." }),
-      updatedAfter: z.string().max(512).optional().openapi({ description: 'A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Other filters are ignored.' }),
+      spam: z.enum(['true', 'false']).optional().transform((v) => v === 'true').openapi({ description: 'Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030).' }),
+      updatedAfter: z.string().max(512).optional().openapi({ description: 'A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.' }),
     }),
   },
   responses: { 200: { description: 'Conversations', ...json(page(ConversationSchema).extend({ syncCursor: z.string().openapi({ description: 'Pass as `updatedAfter` to catch up later.' }) })) }, default: problemResponse },
@@ -1028,7 +1037,7 @@ export const updateConversationRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}',
   tags: ['conversations'],
   operationId: 'updateConversation',
-  summary: 'Assign, transfer, resolve, reopen, archive, or reprioritise',
+  summary: 'Assign, transfer, resolve, reopen, archive, reprioritise, or mark as spam',
   description: 'Compare-and-set on `expectedVersion`. A stale version answers 409 with the current version.',
   security: bearer,
   request: {
@@ -1043,8 +1052,9 @@ export const updateConversationRoute = createRoute({
             status: ConversationStatusSchema.optional(),
             priority: ConversationPrioritySchema.optional(),
             visitorLanguage: LanguageTagSchema.optional().openapi({ description: "Corrects the visitor's language. Supervisors only." }),
+            spam: z.boolean().optional().openapi({ description: 'Email conversations only (ADR-0030). `false` is Not spam: it leaves Spam, and the sender is trusted, so their unproven email goes to the inbox. `true` is Mark as spam, which also takes that trust away.' }),
           })
-          .refine((b) => b.assignedMemberId !== undefined || b.status !== undefined || b.priority !== undefined || b.visitorLanguage !== undefined, 'Nothing to change'),
+          .refine((b) => b.assignedMemberId !== undefined || b.status !== undefined || b.priority !== undefined || b.visitorLanguage !== undefined || b.spam !== undefined, 'Nothing to change'),
       ),
     },
   },
@@ -1171,6 +1181,18 @@ export const retryMessengerMessageRoute = createRoute({
   summary: 'Send a failed Messenger reply again',
   description:
     "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
+  security: bearer,
+  request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
+  responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },
+});
+
+export const retryEmailMessageRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/email-retry',
+  tags: ['conversations'],
+  operationId: 'retryEmailMessage',
+  summary: "Send a failed reply's email again",
+  description: '409 `not_failed` when the message is not a reply in an email conversation whose email failed. Needs the right to reply. From API minor 15.',
   security: bearer,
   request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
   responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },

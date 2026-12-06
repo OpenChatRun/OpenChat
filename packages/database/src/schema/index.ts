@@ -343,6 +343,8 @@ export const contacts = sqliteTable(
     /** NULL means no consent recorded. */
     followUpConsentAt: integer('follow_up_consent_at'),
     followUpConsentSource: text('follow_up_consent_source'),
+    /** A member marked an email of theirs Not spam (ADR-0030): their unproven email goes to the inbox, still marked. */
+    emailTrustedAt: integer('email_trusted_at'),
     mergedIntoContactId: text('merged_into_contact_id'),
     firstSeenAt: ts('first_seen_at'),
     lastSeenAt: ts('last_seen_at'),
@@ -472,6 +474,8 @@ export const conversations = sqliteTable(
     status: text('status', { enum: ['open', 'pending', 'resolved', 'archived'] }).notNull().default('open'),
     priority: text('priority', { enum: ['low', 'normal', 'high', 'urgent'] }).notNull().default('normal'),
     subject: text('subject'),
+    /** Spam, for an email conversation (ADR-0030): left out of the inbox, counts, push, the assistant and analytics. */
+    spamAt: integer('spam_at'),
     lastMessageSeq: integer('last_message_seq').notNull().default(0),
     /** The gapless sequence shown to visitors. */
     lastPublicSeq: integer('last_public_seq').notNull().default(0),
@@ -560,6 +564,8 @@ export const conversations = sqliteTable(
     index('conversations_website_idx').on(t.workspaceId, t.websiteId),
     // For the Analytics page, which reads the conversations started in a period.
     index('conversations_created_idx').on(t.workspaceId, t.createdAt),
+    // The Spam view, and the retention job's 30 days.
+    index('conversations_spam_idx').on(t.workspaceId, sql`${t.spamAt} DESC`).where(sql`${t.spamAt} IS NOT NULL`),
     check('conversations_status_ck', sql`${t.status} IN ('open','pending','resolved','archived')`),
     check('conversations_priority_ck', sql`${t.priority} IN ('low','normal','high','urgent')`),
   ],

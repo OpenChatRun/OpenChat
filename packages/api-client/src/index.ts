@@ -290,8 +290,9 @@ export function createClient(options: ClientOptions) {
     dismissFailedJob: (id: string) => request<void>('DELETE', `/api/v1/admin/failed-jobs/${encodeURIComponent(id)}`),
     listWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${workspace(workspaceId)}/websites`),
 
-    listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; q?: string | undefined; cursor?: string | undefined }) =>
-      get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, limit: 50 })}`),
+    /** `spam` lists only email conversations in Spam (ADR-0030), whatever the status and assignee. */
+    listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
+      get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
@@ -312,6 +313,7 @@ export function createClient(options: ClientOptions) {
     /** Sends a failed WhatsApp reply again (ADR-0026). */
     retryWhatsAppMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/whatsapp-retry`),
     retryMessengerMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/messenger-retry`),
+    retryEmailMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/email-retry`),
     markConversationRead: (workspaceId: string, id: string, seq: number) => request<void>('POST', `${conversation(workspaceId, id)}/read`, { deliveredSeq: seq, readSeq: seq }),
     getContact: (workspaceId: string, id: string) => get<Contact>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
     updateContact: (workspaceId: string, id: string, input: ContactUpdate) => request<Contact>('PATCH', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`, input),

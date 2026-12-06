@@ -36,40 +36,96 @@ export async function workspacesWithRetention(database: Database, limit: number)
 const settingHolds = `(SELECT retention_days FROM workspaces WHERE id = ?1) = ?2`;
 const cutoff = `(${DB_NOW_MS} - ?2 * ${DAY_MS})`;
 
+/** Resolved or archived conversations whose last message is older than the workspace's retention. */
+export function expireConversations(database: Database, workspace: RetentionWorkspace, limit: number): Promise<number> {
+  return expireChosen(database, {
+    workspaceId: workspace.id,
+    choose: `status IN ('resolved', 'archived') AND last_message_at < ${cutoff}`,
+    holds: settingHolds,
+    value: workspace.retentionDays,
+    action: 'conversations.expired',
+    metadata: `'retentionDays', CAST(?2 AS INTEGER)`,
+    limit,
+  });
+}
+
+/** Spam is kept this long after it arrived and after its last message, whatever the workspace's retention (ADR-0030). */
+export const SPAM_DAYS = 30;
+
+/** Workspaces with spam older than SPAM_DAYS. */
+export async function workspacesWithOldSpam(database: Database, limit: number): Promise<string[]> {
+  const { results } = await rawHandle(database)
+    .prepare(`SELECT DISTINCT workspace_id AS id FROM conversations WHERE spam_at IS NOT NULL AND spam_at < ${DB_NOW_MS} - ?1 * ${DAY_MS} ORDER BY workspace_id LIMIT ?2`)
+    .bind(SPAM_DAYS, limit)
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
+/** As expireConversations, for a workspace's spam that is SPAM_DAYS old and was not written in since. Still spam at commit. */
+export function expireSpam(database: Database, workspaceId: string, limit: number): Promise<number> {
+  return expireChosen(database, {
+    workspaceId,
+    choose: `spam_at IS NOT NULL AND spam_at < ${cutoff} AND last_message_at < ${cutoff}`,
+    holds: '1',
+    value: SPAM_DAYS,
+    action: 'conversations.spam_expired',
+    metadata: `'days', CAST(?2 AS INTEGER)`,
+    limit,
+    // A spam sender's contact goes with their last conversation, unless they are known some other way.
+    contactsLeft: true,
+  });
+}
+
 /**
- * Deletes up to `limit` resolved or archived conversations whose last message is older than the workspace's
- * retention, with their messages, events, tags, read positions, files, and failed jobs. The outbox row fixes which
- * conversations go, and tells dispatch to delete their files from storage, as erasure does. Returns how many went.
+ * Deletes up to `limit` conversations that `choose` picks, with their messages, events, tags, read positions, files,
+ * and failed jobs. The outbox row fixes which conversations go, and tells dispatch to delete their files from storage,
+ * as erasure does. Returns how many went. `choose` and `holds` may use ?1, the workspace, and ?2, `value`.
  */
-export async function expireConversations(database: Database, workspace: RetentionWorkspace, limit: number): Promise<number> {
+async function expireChosen(
+  database: Database,
+  input: { workspaceId: string; choose: string; holds: string; value: number; action: string; metadata: string; limit: number; contactsLeft?: boolean },
+): Promise<number> {
   const d1 = rawHandle(database);
   const outboxId = newId('outbox');
   const expired = `(SELECT value FROM json_each((SELECT payload_json FROM outbox WHERE id = ?3), '$.conversationIds'))`;
+  const binds = [input.workspaceId, input.value, outboxId] as const;
   const [queued] = await d1.batch([
     d1
       .prepare(
         `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
-         SELECT ?3, ?1, 'conversations.expired', ?1, json_object('conversationIds', json_group_array(id)), ${DB_NOW_MS}
-           FROM (SELECT id FROM conversations WHERE workspace_id = ?1 AND status IN ('resolved', 'archived') AND last_message_at < ${cutoff}
-                  ORDER BY last_message_at LIMIT ?4)
-         HAVING count(*) > 0 AND ${settingHolds}`,
+         SELECT ?3, ?1, 'conversations.expired', ?1, json_object('conversationIds', json_group_array(id), 'contactIds', json_group_array(DISTINCT contact_id)), ${DB_NOW_MS}
+           FROM (SELECT id, contact_id FROM conversations WHERE workspace_id = ?1 AND ${input.choose} ORDER BY last_message_at LIMIT ?4)
+         HAVING count(*) > 0 AND ${input.holds}`,
       )
-      .bind(workspace.id, workspace.retentionDays, outboxId, limit),
+      .bind(...binds, input.limit),
     d1
       .prepare(
         `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
-         SELECT ?4, ?1, 'system', NULL, 'conversations.expired', 'workspace', ?1,
-                json_object('conversations', json_array_length(payload_json, '$.conversationIds'), 'retentionDays', CAST(?2 AS INTEGER)), ${DB_NOW_MS}
+         SELECT ?4, ?1, 'system', NULL, '${input.action}', 'workspace', ?1,
+                json_object('conversations', json_array_length(payload_json, '$.conversationIds'), ${input.metadata}), ${DB_NOW_MS}
            FROM outbox WHERE id = ?3`,
       )
-      .bind(workspace.id, workspace.retentionDays, outboxId, newId('audit')),
+      .bind(...binds, newId('audit')),
     // A failed job's envelope names the conversation it was about.
-    d1.prepare(`DELETE FROM failed_jobs WHERE workspace_id = ?1 AND EXISTS (SELECT 1 FROM ${expired} e WHERE instr(failed_jobs.envelope_json, e.value) > 0)`).bind(workspace.id, workspace.retentionDays, outboxId),
+    d1.prepare(`DELETE FROM failed_jobs WHERE workspace_id = ?1 AND EXISTS (SELECT 1 FROM ${expired} e WHERE instr(failed_jobs.envelope_json, e.value) > 0)`).bind(...binds),
     // What the assistant learned from them goes by cascade; its vectors, through the outbox.
-    d1.prepare(learnedVectorRemovalSql('?1', expired, '?1')).bind(workspace.id, workspace.retentionDays, outboxId),
+    d1.prepare(learnedVectorRemovalSql('?1', expired, '?1')).bind(...binds),
     // Messages and files both cascade from a conversation, but a file also refers to its message without a cascade.
-    d1.prepare(`DELETE FROM attachments WHERE workspace_id = ?1 AND conversation_id IN ${expired}`).bind(workspace.id, workspace.retentionDays, outboxId),
-    d1.prepare(`DELETE FROM conversations WHERE workspace_id = ?1 AND id IN ${expired}`).bind(workspace.id, workspace.retentionDays, outboxId),
+    d1.prepare(`DELETE FROM attachments WHERE workspace_id = ?1 AND conversation_id IN ${expired}`).bind(...binds),
+    d1.prepare(`DELETE FROM conversations WHERE workspace_id = ?1 AND id IN ${expired}`).bind(...binds),
+    ...(input.contactsLeft
+      ? [
+          d1
+            .prepare(
+              `DELETE FROM contacts WHERE workspace_id = ?1 AND email_trusted_at IS NULL
+                  AND id IN (SELECT value FROM json_each((SELECT payload_json FROM outbox WHERE id = ?3), '$.contactIds'))
+                  AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.workspace_id = contacts.workspace_id AND v.contact_id = contacts.id)
+                  AND NOT EXISTS (SELECT 1 FROM visitors v WHERE v.workspace_id = contacts.workspace_id AND v.contact_id = contacts.id)
+                  AND NOT EXISTS (SELECT 1 FROM contacts m WHERE m.workspace_id = contacts.workspace_id AND m.merged_into_contact_id = contacts.id)`,
+            )
+            .bind(...binds),
+        ]
+      : []),
   ]);
   if (queued?.meta.changes !== 1) return 0;
   const row = await d1.prepare(`SELECT json_array_length(payload_json, '$.conversationIds') AS count FROM outbox WHERE id = ?1`).bind(outboxId).first<{ count: number }>();

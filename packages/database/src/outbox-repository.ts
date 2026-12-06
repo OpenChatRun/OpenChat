@@ -51,16 +51,16 @@ export async function recordOutboxFailure(database: Database, id: string): Promi
   await rawHandle(database).prepare(`UPDATE outbox SET attempts = attempts + 1 WHERE id = ?1`).bind(id).run();
 }
 
-export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: ConversationChannel }) | null> {
+export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: ConversationChannel; spam: boolean }) | null> {
   const d1 = rawHandle(database);
   const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.id = ?2`).bind(workspaceId, messageId).first<StoredMessage>();
   if (!message) return null;
   const site = await d1
-    .prepare(`SELECT s.settings_json AS settings, c.version, COALESCE(c.channel_kind, c.channel) AS channel FROM conversations c JOIN websites s ON s.workspace_id = c.workspace_id AND s.id = c.website_id WHERE c.workspace_id = ?1 AND c.id = ?2`)
+    .prepare(`SELECT s.settings_json AS settings, c.version, COALESCE(c.channel_kind, c.channel) AS channel, c.spam_at IS NOT NULL AS spam FROM conversations c JOIN websites s ON s.workspace_id = c.workspace_id AND s.id = c.website_id WHERE c.workspace_id = ?1 AND c.id = ?2`)
     .bind(workspaceId, message.conversationId)
-    .first<{ settings: string | null; version: number; channel: ConversationChannel }>();
+    .first<{ settings: string | null; version: number; channel: ConversationChannel; spam: number }>();
   const settings = site?.settings ? (JSON.parse(site.settings) as { showAgentNames?: boolean }) : {};
-  return { ...message, showAgentNames: settings.showAgentNames === true, conversationVersion: site?.version ?? null, channel: site?.channel ?? 'web' };
+  return { ...message, showAgentNames: settings.showAgentNames === true, conversationVersion: site?.version ?? null, channel: site?.channel ?? 'web', spam: site?.spam === 1 };
 }
 
 export function conversationForDispatch(database: Database, workspaceId: string, conversationId: string) {
@@ -71,7 +71,8 @@ export function conversationForDispatch(database: Database, workspaceId: string,
               (c.status = 'resolved'
                 AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.website_id = c.website_id AND s.learn = 1)
                 AND NOT EXISTS (SELECT 1 FROM assistant_learned l WHERE l.workspace_id = c.workspace_id AND l.conversation_id = c.id
-                                   AND (l.learned_seq >= c.last_message_seq OR l.status IN ('approved', 'rejected')))) AS assistantLearnDue
+                                   AND (l.learned_seq >= c.last_message_seq OR l.status IN ('approved', 'rejected')))) AS assistantLearnDue,
+              spam_at IS NOT NULL AS spam
          FROM conversations c WHERE workspace_id = ?1 AND id = ?2`,
     )
     .bind(workspaceId, conversationId)
@@ -88,6 +89,7 @@ export function conversationForDispatch(database: Database, workspaceId: string,
       assistantState: AssistantState | null;
       /** Resolved, on a website whose assistant learns, with something new to learn from (ADR-0022 step 3). */
       assistantLearnDue: number;
+      spam: number;
     }>();
 }
 

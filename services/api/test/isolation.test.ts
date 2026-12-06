@@ -160,6 +160,7 @@ const CASES: Record<string, Case> = {
   // The owner's message is on the website, not WhatsApp or Messenger, so there is nothing to send again.
   retryWhatsAppMessage: { kind: 'workspace', ownerStatus: 409 },
   retryMessengerMessage: { kind: 'workspace', ownerStatus: 409 },
+  retryEmailMessage: { kind: 'workspace', ownerStatus: 409 },
   sendMessage: { kind: 'workspace', body: { clientMessageId: 'isolation-1', type: 'text', content: 'Taken over' }, ownerStatus: 201 },
   markConversationRead: { kind: 'workspace', body: { deliveredSeq: 0, readSeq: 0 }, ownerStatus: 204 },
   uploadAttachment: { kind: 'workspace', body: UPLOAD, ownerStatus: 201 },

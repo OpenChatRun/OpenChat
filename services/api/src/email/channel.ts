@@ -168,9 +168,11 @@ export async function runChannelEmailJob(job: JobEnvelope, env: Env, dispatch: (
     clientMessageId,
     subject: emailSubject(email.subject),
     content,
-    metadata: { proven, ...(otherSender ? { from: otherSender } : {}), ...(cc.length ? { cc } : {}), ...(filesNotKept > 0 ? { filesNotKept } : {}) },
+    // The Message-ID is kept whole, for the References of replies. The API never shows it.
+    metadata: { proven, ...(ownId ? { messageId: ownId } : {}), ...(otherSender ? { from: otherSender } : {}), ...(cc.length ? { cc } : {}), ...(filesNotKept > 0 ? { filesNotKept } : {}) },
     files,
     messageIdHash: ownId ? await messageIdHash(ownId) : null,
+    proven,
   });
   if (result.outcome === 'refused') {
     await Promise.all(files.map((file) => env.ATTACHMENTS.delete(file.storageKey)));

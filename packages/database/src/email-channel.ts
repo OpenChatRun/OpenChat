@@ -223,6 +223,8 @@ export interface ChannelEmailInput {
   files: ChannelEmailFile[];
   /** This email's own Message-ID, hashed, so that answers to it find the conversation. */
   messageIdHash: string | null;
+  /** Whether Cloudflare proved the sender. A new conversation from an unproven sender is spam, unless a member trusted them. */
+  proven: boolean;
 }
 
 export type ChannelEmailResult =
@@ -258,10 +260,13 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
       ? [
           d1
             .prepare(
-              `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, subject, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, 'email', ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+              `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, subject, spam_at, last_message_at, created_at, updated_at)
+               SELECT ?1, ?2, ?3, ?4, 'email', ?5,
+                      CASE WHEN ?6 = 0 AND NOT EXISTS (SELECT 1 FROM contacts k WHERE k.workspace_id = ?2 AND k.id = ?4 AND k.email_trusted_at IS NOT NULL) THEN ${DB_NOW_MS} END,
+                      ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+               ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(conversationId, w, input.websiteId, input.contactId, input.subject),
+            .bind(conversationId, w, input.websiteId, input.contactId, input.subject, input.proven ? 1 : 0),
         ]
       : []),
     ...input.files.map((f) => file.bind(f.id, w, conversationId, f.storageKey, f.filename, f.contentType, f.size, input.contactId)),

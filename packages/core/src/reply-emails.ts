@@ -219,6 +219,9 @@ function stringsFor(language: string | null): ReplyEmailStrings {
   return STRINGS[lower.split('-')[0]!] ?? en;
 }
 
+/** "AI assistant" in the language, for email to a support address (ADR-0030) too. */
+export const assistantLabel = (language: string | null) => stringsFor(language).assistant;
+
 const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
 /** The unsubscribe link with `report=1`: the same token, so nothing new can be guessed, and the page says it was reported. */
 export const reportUrlOf = (unsubscribeUrl: string) => `${unsubscribeUrl}&report=1`;
