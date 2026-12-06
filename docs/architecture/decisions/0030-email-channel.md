@@ -33,11 +33,13 @@ What is new, and what the platform says about it:
   it is refused before the Worker ([seen 2026-12-04](../cloudflare-validation.md#receiving-email-in-a-worker-2026-12-04)).
   A forwarder that breaks DKIM therefore loses that customer's email, and the bounce goes to the forwarder. Whether
   Cloudflare uses ARC to let it through is not documented.
-- **Gmail asks to confirm a forwarding address.** It sends a code and a link to the new address, from
-  `forwarding-noreply@google.com`, and forwards nothing until one is used. Microsoft 365 and most hosts ask nothing.
+- **Gmail asks to confirm a forwarding address.** It sends a link to the new address, from
+  `forwarding-noreply@google.com`, and forwards nothing until it is used. Microsoft 365 and most hosts ask nothing.
+  *Seen 2026-12-06:* the email has a link and no code, and Gmail sends it only when the address is saved with
+  forwarding on ([validation](../cloudflare-validation.md#forwarded-email-from-gmail-2026-12-06)).
 - **The headers keep the original.** A forwarded email keeps its `From`, `To`, `Subject`, `Message-ID` and
   `References`. `message.to` in the handler is OpenChat's address, and the support address is in the `To` or `Cc`
-  header.
+  header. Gmail also adds `X-Forwarded-For`, which names the forwarding mailbox.
 - **Catch-all addresses work only on a domain's apex.** One rule with subaddressing on serves any number of
   `name+code@` addresses, as `reply+` does.
 
@@ -62,8 +64,9 @@ email whose `To` or `Cc` names it is taken as sent to the company rather than to
 It is not verified and is not used as a sender.
 
 - **Gmail's confirmation.** An email from `forwarding-noreply@google.com` to a website's address does not become a
-  conversation. The tab shows its confirmation code and link for 24 hours, so the owner can confirm the forward
-  without access to an inbox they cannot see.
+  conversation. The tab shows its confirmation link for 24 hours, so the owner can confirm the forward
+  without access to an inbox they cannot see. The Gmail steps say to save the address with forwarding on, which is
+  what sends the email, then to confirm, then to turn forwarding of all mail off if only a filter should forward.
 - **The last email.** The tab shows when the last email arrived, so a forward can be checked by sending one.
 
 An installation receives at `INBOX_EMAIL_ADDRESS`, such as `inbox@mail.company.com`, set by a new `oc deploy` option
@@ -180,7 +183,10 @@ receive, so the Email tab says the channel is not available there. Resend receiv
 1. **Check forwarding on real Cloudflare first.** Forward to a test address from Gmail, Google Workspace and
    Microsoft 365, from senders with `reject`, `quarantine` and no DMARC policy, and record what reaches the handler and
    what `Authentication-Results` says. If Cloudflare refuses forwarded email from a common host, this step stops and
-   the ADR is amended before more is built.
+   the ADR is amended before more is built. *Done 2026-12-06 for Gmail only*
+   ([validation](../cloudflare-validation.md#forwarded-email-from-gmail-2026-12-06)): an email from a `reject`
+   domain, forwarded by Gmail, reached the Worker with DKIM, DMARC and ARC passing. Google Workspace and Microsoft 365
+   were not tested, for want of a mailbox, and the guide says so.
 2. **Receiving.** The Email tab, the address, the handler's second address, the job, threading, Gmail's confirmation,
    `oc deploy --inbox-email`, the guide.
 3. **Spam and replies.** The proven check, the Spam view, trust, limits, replies by email with quotes and

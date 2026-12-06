@@ -265,6 +265,24 @@ The three things [ADR-0029](decisions/0029-email-replies.md) asked to be seen be
 - **The local part of an address is at most 64 characters,** and Email Sending refused a longer recipient with `E_VALIDATION_ERROR`.
 - **Not seen:** a subdomain, for sending or receiving, and a real mail app's reply.
 
+### Forwarded email from Gmail, 2026-12-06
+
+[ADR-0030](decisions/0030-email-channel.md) step 1. A throwaway Worker on a literal address on `openchat.run`, which
+recorded only domains and authentication headers, and a consumer Gmail account forwarding to it, first by a filter on
+the subject. Google Workspace and Microsoft 365 were not tested: no such mailbox was at hand.
+
+| Checked | Result |
+|---|---|
+| Adding a forwarding address in Gmail | The settings page had **no "Add a forwarding address" button**, only a text field beside "Forward a copy of incoming mail to". Saving it with forwarding off sent nothing. Saving it with forwarding on sent the confirmation, and Gmail at once showed a banner saying it was forwarding all mail, though the address was unconfirmed; a later save was refused with "Invalid forwarding address" until it was confirmed |
+| Gmail's confirmation | From `forwarding-noreply@google.com`, subject "Gmail Forwarding Confirmation - Receive Mail from <account>", with **a link and no code** in the body. It reached the Worker with `dkim=pass` and `dmarc=pass` for `google.com` |
+| A forwarded email whose sender's domain has `p=reject` (`openchat.run`, sent through Email Sending) | **Reached the Worker.** `dkim=pass` for the sender's domain, `dmarc=pass`, `arc=pass`. SPF passed only for Gmail's rewritten envelope sender, `<account>+caf_=<address with = for @>@gmail.com` |
+| Headers on the forwarded email | `From`, `Subject` and `To` as the sender wrote them, so `To` names the Gmail address, not OpenChat's. Gmail adds `X-Forwarded-For: <gmail account> <forwarding address>` and `X-Forwarded-To`, and an ARC set |
+| A direct email from Gmail | `dkim=pass`, `dmarc=pass` (`policy.dmarc=none`), `arc=pass` |
+
+- **Gmail keeps the signed parts as they were,** so DKIM survives its forwarding, and Cloudflare's own `Authentication-Results` says so. Cloudflare also reports `arc=`, so ARC can be read as a further sign.
+- **`X-Forwarded-For` names the forwarding mailbox,** which is the support address when a company forwards it from Gmail.
+- **Not seen:** an unsigned email forwarded by Gmail. Gmail files much unsigned email as spam, and does not forward what it files there. A forwarder that breaks DKIM was not found to test.
+
 ### Answers by email on real Cloudflare, 2026-12-04
 
 [ADR-0029](decisions/0029-email-replies.md) step 2, on a throwaway installation made with `oc deploy --cloudflare-email --reply-email`, receiving at a test address on `openchat.run`, where subaddressing was already on. The emails in were sent by a script speaking SMTP to Cloudflare's mail server, from a domain with no DMARC record, to a token put in the installation's database for the test.
