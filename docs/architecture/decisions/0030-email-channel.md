@@ -134,7 +134,7 @@ Limits, so that a flood does not fill the inbox: a sender address at most 20 new
 website at most 500 emails a day, beyond which email is refused with `setReject` and the owners get one email saying
 so. Both are counted before the job, by the limiter the handler already uses. *As built (step 2):* a sender gets 30 emails an hour,
 counting answers, not 20 new conversations, since the handler cannot tell them apart before the job reads the email;
-the owners' email about the daily limit is not sent yet, nor in step 3.
+the owners' email about the daily limit was added on 6 December 2026, after step 4: the workspace's active supervisors get it, once a day, from the handler's second limiter key `email-channel-notice:<address>`, through the job `email.channel_limit`.
 
 ### Replying
 
@@ -212,7 +212,7 @@ receive, so the Email tab says the channel is not available there. Resend receiv
 2. **Receiving.** The Email tab, the address, the handler's second address, the job, threading, Gmail's confirmation,
    `oc deploy --inbox-email`, the guide.
 3. **Spam and replies.** The proven check, the Spam view, trust, limits, replies by email with quotes and
-   attachments, **Not sent** and **Try again**. *Built 2026-12-06*, except the owners' email at the daily limit.
+   attachments, **Not sent** and **Try again**. *Built 2026-12-06*; the owners' email at the daily limit followed the same day.
 4. **Cloud and the apps.** The inbox address and the new legal versions on Cloud, the **Email** label, subject and
    **sender not proven** mark in the phone apps.
 
