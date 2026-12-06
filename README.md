@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0-0a57f5" alt="Version 1.0">
+  <img src="https://img.shields.io/badge/version-1.1-0a57f5" alt="Version 1.1">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -32,11 +32,12 @@
   <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's question and the team's answer">
 </p>
 
-A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
+A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
 - **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
 - **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment and tags, across several workspaces.
 - **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
+- **Email to a support address.** Forward your support address to the address OpenChat gives a website, and each email becomes a conversation; your team's replies go back by email, with the customer's last message quoted. Email whose sender was not proven waits in a Spam view ([ADR-0030](docs/architecture/decisions/0030-email-channel.md)).
 - **The OpenChat app** for [iPhone](https://apps.apple.com/app/id6833420293) and [Android](https://play.google.com/store/apps/details?id=com.orangolabs.openchat), with notifications end-to-end encrypted to each phone, so the relay that carries them cannot read them. The app and the relay are not open source, but your installation works with them.
 - **Replies by email.** A reply a website visitor has not read is emailed to them, so leaving the page does not lose the answer, and with a reply address set up they can answer from their mail app, back into the same conversation. A supervisor can turn it off.
 - **Follow-up emails**, only with the visitor's consent, with an unsubscribe link.
@@ -90,20 +91,20 @@ A summary, checked in November 2026 and updated for OpenChat 1.0 on 5 December 2
 | **AI that answers first** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Website chat** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **WhatsApp, Messenger and Instagram** | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Email to a support address** | ❌ | ✅ | ✅ | ✅ | ✅ |
+| **Email to a support address** | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition. OpenChat reached 1.0 in December 2026, while the others have been in use for years.
 
 **Choose OpenChat** if you want your conversations in an account you own, a bill that does not grow with your team, and nothing to maintain.
 
-**Choose something else** if you need email to a support address or Telegram in the same inbox today (they are on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with a long track record or security certifications.
+**Choose something else** if you need Telegram in the same inbox today (it is on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with a long track record or security certifications.
 
 ## Roadmap
 
 **Planned.** These have no dates yet, and each gets a design before it is built.
 
 - **More languages**, including right-to-left ones such as Arabic and Hebrew.
-- **More channels in the same inbox:** email to a support address, and Telegram. WhatsApp, Messenger and Instagram are already there.
+- **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
 - **Starting a WhatsApp conversation,** or writing after 24 hours, with message templates Meta has approved.
 - **Routing:** teams, and rules that assign new conversations automatically, such as by website, language or turn.
 - **Webhooks and integrations**, so that other tools, such as Slack or a CRM, hear about new conversations and messages.
