@@ -265,6 +265,24 @@ The three things [ADR-0029](decisions/0029-email-replies.md) asked to be seen be
 - **The local part of an address is at most 64 characters,** and Email Sending refused a longer recipient with `E_VALIDATION_ERROR`.
 - **Not seen:** a subdomain, for sending or receiving, and a real mail app's reply.
 
+### Email to a support address on real Cloudflare, 2026-12-06
+
+[ADR-0030](decisions/0030-email-channel.md) step 2, on a throwaway installation, `oc-preview-ec`, made with `oc deploy --cloudflare-email --inbox-email`, receiving at a literal address on `openchat.run`, where subaddressing was already on. Emails came from a script speaking SMTP to Cloudflare's mail server, from `test.example`, a reserved name with no DMARC record, and from a throwaway Worker sending as `noreply@openchat.run` through Email Sending.
+
+| Checked | Result |
+|---|---|
+| `oc deploy --inbox-email` | Added one Email Routing rule to the Worker, beside the domain's other rules, which were unchanged |
+| Turning email on for a website | An address `inbox-ec+<32 characters>@openchat.run`, shown on the Email tab with the steps for each host |
+| A first email from `test.example` | An `email` conversation with the email's subject, from a contact named as the `From` header named them, marked **Sender not proven**, about 15 seconds later |
+| An answer naming it in `In-Reply-To` and `References`, with a quote beneath | Joined that conversation, with the quote cut |
+| A new subject from the same sender, in capitals | A second conversation, with the same contact |
+| An email from `noreply@openchat.run` through Email Sending | Its own conversation, marked proven |
+| An email from the installation's own sending address, and one with `Auto-Submitted: auto-replied` | Accepted by the server, and no conversation |
+| The old address after **New address** | `555 5.7.1 Address not in use` at the end of `DATA` |
+
+- **The Email tab and the inbox** showed the address, when the last email arrived, the **Email** label, the subject, and **Sent by email · Sender not proven**, in Chromium.
+- **Not seen here:** Gmail's confirmation reaching this installation; the probe saw its form the day before ([above](#forwarded-email-from-gmail-2026-12-06)). Email from Google Workspace or Microsoft 365.
+
 ### Forwarded email from Gmail, 2026-12-06
 
 [ADR-0030](decisions/0030-email-channel.md) step 1. A throwaway Worker on a literal address on `openchat.run`, which
