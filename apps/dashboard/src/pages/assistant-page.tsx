@@ -66,6 +66,9 @@ function OverviewCard({ workspaceId, websiteId, assistant, onOpen }: { workspace
   const number = new Intl.NumberFormat(intlLocale());
   const ready = assistant.sources.filter((source) => source.status === 'ready').length;
   const empty = assistant.sources.length === 0 && assistant.helpArticles.published === 0 && assistant.learning.approved === 0;
+  const failed = assistant.sources.some((source) => source.status === 'failed');
+  // Nothing it could read: every visitor goes to the team, which the owner should hear about here, not find out later.
+  const nothingRead = failed && ready === 0 && assistant.helpArticles.published === 0 && assistant.learning.approved === 0;
   return (
     <div className="space-y-6">
       <section className="card space-y-3" aria-label={t('assistantTabOverview')}>
@@ -81,6 +84,12 @@ function OverviewCard({ workspaceId, websiteId, assistant, onOpen }: { workspace
         </div>
         <Failure error={toggle.error} />
         <p className={quiet}>{assistant.canReply || enabled ? t('assistantEnabledHelp', { count: String(assistant.limits.turnsPerConversation) }) : t('assistantCannotReply')}</p>
+        {failed && (
+          <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-amber-700 dark:text-amber-400" role="alert">
+            <span className="min-w-48 flex-1">{t(nothingRead ? 'assistantSourcesFailedNothing' : 'assistantSourcesFailedSome')}</span>
+            <button type="button" className="button-quiet" onClick={() => onOpen('knowledge')}>{t('assistantTabKnowledge')}</button>
+          </p>
+        )}
         {empty && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
             <span className="min-w-48 flex-1">{t('assistantNeedsKnowledge')}</span>
@@ -167,12 +176,19 @@ function SettingsCard({ workspaceId, websiteId, assistant }: { workspaceId: stri
   );
 }
 
-function SourceStatus({ source }: { source: AssistantSource }) {
+function SourceStatus({ source, onAddPage }: { source: AssistantSource; onAddPage: (() => void) | undefined }) {
   if (source.status === 'pending') return <span className={quiet}>{t('sourcePending')}</span>;
   if (source.status === 'indexing') return <span className={quiet}>{t('sourceIndexing')}</span>;
   if (source.status === 'failed') {
     const reason = t(READ_ERRORS[source.errorCode ?? ''] ?? 'readUnreachable');
-    return <span className="text-xs font-medium text-amber-700 dark:text-amber-400">{t('sourceFailed', { reason })}</span>;
+    // What to do next, beside why: a password page says it in its own reason.
+    return (
+      <div className="mt-1 space-y-1" role="alert">
+        <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{t('sourceFailed', { reason })}</p>
+        {source.errorCode !== 'password_protected' && <p className={quiet}>{t('sourceFailedHelp')}</p>}
+        {source.kind === 'page' && onAddPage && <button type="button" className="button-quiet" onClick={onAddPage}>{t('addAnotherPage')}</button>}
+      </div>
+    );
   }
   return (
     <span className={quiet}>
@@ -207,7 +223,7 @@ function SourcesCard({ workspaceId, websiteId, assistant }: { workspaceId: strin
             <div className="min-w-48 flex-1">
               <div className="font-medium break-words">{source.title}</div>
               {source.url && <div className={`${quiet} break-all`}>{source.url}</div>}
-              <SourceStatus source={source} />
+              <SourceStatus source={source} onAddPage={full ? undefined : () => { setUrl(source.url ? new URL(source.url).origin + '/' : ''); setAdding('page'); }} />
             </div>
             <button className="button-quiet" disabled={reread.isPending || source.status === 'pending' || source.status === 'indexing'} onClick={() => reread.mutate(source)}>{t('readAgain')}</button>
             <button className="button-quiet" disabled={remove.isPending} onClick={() => { if (window.confirm(t('deleteSourceConfirm', { title: source.title }))) remove.mutate(source); }}>{t('delete')}</button>
