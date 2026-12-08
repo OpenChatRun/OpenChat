@@ -177,3 +177,35 @@ test('a supervisor tries the assistant in a conversation, which ends where it wo
   await expect(log).toContainText('Answer 4');
   expect(asked[3]).toEqual({ question: 'Can I return an item?' });
 });
+
+test('a source that could not be read says why and what to do, on the overview too', async ({ page }) => {
+  await withAssistant(page);
+  // Registered last, so it is the one answered: one page, unreachable, and nothing else to answer from.
+  await page.route('**/api/v1/workspaces/*/websites/*/assistant', (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        canReply: true,
+        models: [{ id: 'm', label: 'Model' }],
+        defaultModel: 'm',
+        settings: { name: 'Robin', model: null, enabled: true, learn: false },
+        sources: [{ ...source('shop', 'My shop', 'failed'), errorCode: 'unreachable', chunkCount: 0, pageCount: 0 }],
+        helpArticles: { published: 0, inUse: 0 },
+        learning: { autoApprove: false, pending: 0, approved: 0, rejected: 0 },
+        unanswered: 0,
+        limits: { sourcesPerWebsite: 20, pagesPerSource: 50, textSourceChars: 20000, turnsPerConversation: 5, instructionsChars: 500, handoverMessageChars: 300 },
+      },
+    }),
+  );
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Assistant', exact: true }).click();
+  const panel = page.locator('#assistant-panel');
+  await expect(panel.getByRole('alert')).toContainText('None of its sources could be read, so it passes every visitor to your team.');
+  await panel.getByRole('alert').getByRole('button', { name: 'Knowledge' }).click();
+
+  const failed = panel.getByRole('alert').filter({ hasText: 'Could not be read' });
+  await expect(failed).toContainText('Could not be read: the page could not be reached');
+  await expect(failed).toContainText('Check that the address opens in a browser without signing in, then press Read again.');
+  await failed.getByRole('button', { name: 'Add another page' }).click();
+  await expect(panel.getByLabel('Web page address')).toHaveValue('https://shop.example/');
+});
