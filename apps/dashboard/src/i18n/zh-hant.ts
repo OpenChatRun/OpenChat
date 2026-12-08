@@ -410,6 +410,7 @@ export const zhHant: Messages = {
   sourceFailed: '無法讀取：{reason}',
   readUnreachable: '無法連上該頁面',
   readBlocked: '網站的 robots.txt 不允許',
+  readPasswordProtected: '這間商店設有密碼，只能讀取其密碼頁面。請在 Shopify（線上商店 › 偏好設定）移除密碼後重新讀取，或以文字形式加入你的答案',
   readNotHtml: '這不是網頁',
   readEmpty: '其中沒有文字',
   readTooLarge: '頁面太大',

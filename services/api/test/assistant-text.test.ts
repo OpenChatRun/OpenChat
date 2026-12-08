@@ -1,7 +1,7 @@
 /** The assistant's text handling: chunks, answers, robots.txt and HTML. See ADR-0022. */
 import { asksForPerson, smallTalkReply, chunkText, findPersonalData, parseLearned, triesToSteer, cleanAnswer, checkSourceUrl } from '@openchat/core';
 import { describe, expect, it } from 'vitest';
-import { decodeEntities, parseHtml, robotsAllows, robotsRules, sameSite, scopeOf } from '../src/assistant/crawl';
+import { decodeEntities, pageReader, parseHtml, robotsAllows, robotsRules, sameSite, scopeOf } from '../src/assistant/crawl';
 import { generatedText } from '../src/assistant/runtime';
 
 describe('chunkText', () => {
@@ -209,5 +209,42 @@ describe('reading what the model learned', () => {
   });
   it('reads NONE, and anything not in the form, as nothing', () => {
     for (const raw of ['NONE', ' none. ', 'Sure! Here is a FAQ entry about returns.', 'QUESTION: \nANSWER: NONE', '<think>hmm</think>NONE']) expect(parseLearned(raw, ''), raw).toBeNull();
+  });
+});
+
+describe('reading a site that is busy or locked', () => {
+  const page = (body: string, init: ResponseInit & { url?: string } = {}) => {
+    const response = new Response(body, { status: init.status ?? 200, headers: { 'content-type': 'text/html', ...(init.headers as Record<string, string>) } });
+    if (init.url) Object.defineProperty(response, 'url', { value: init.url });
+    return response;
+  };
+
+  it('asks robots.txt and the start page again when the site is busy, and then reads it', async () => {
+    const asked: string[] = [];
+    const waits: number[] = [];
+    let busy = 2;
+    const fetcher = (async (url: string) => {
+      asked.push(new URL(url).pathname);
+      if (new URL(url).pathname === '/robots.txt') return new Response('', { status: 404 });
+      if (busy-- > 0) return page('', { status: busy === 1 ? 503 : 429 });
+      return page('<html><head><title>Shop</title></head><body><p>We ship in two days.</p></body></html>', { url });
+    }) as unknown as typeof fetch;
+    const pages = await pageReader(fetcher, async (ms) => void waits.push(ms))('https://shop.example/', 5);
+    expect(pages.map((p) => p.text)).toEqual(['We ship in two days.']);
+    expect(asked).toEqual(['/robots.txt', '/', '/', '/']);
+    expect(waits).toEqual([1000, 3000]);
+  });
+
+  it('gives up as unreachable when the start page never answers', async () => {
+    const fetcher = (async (url: string) => (new URL(url).pathname === '/robots.txt' ? new Response('', { status: 404 }) : Promise.reject(new TypeError('network')))) as unknown as typeof fetch;
+    await expect(pageReader(fetcher, async () => undefined)('https://shop.example/', 5)).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
+  it("says a Shopify store's password page is not the store", async () => {
+    const fetcher = (async (url: string) =>
+      new URL(url).pathname === '/robots.txt'
+        ? new Response('', { status: 404 })
+        : page('<html><body><p>Opening soon</p></body></html>', { url: 'https://shop.example/password', headers: { 'powered-by': 'Shopify' } })) as unknown as typeof fetch;
+    await expect(pageReader(fetcher, async () => undefined)('https://shop.example/', 5)).rejects.toMatchObject({ code: 'password_protected' });
   });
 });

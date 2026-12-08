@@ -21,6 +21,7 @@ const PAGE_TABS: { tab: Tab; label: MessageKey }[] = [
 const READ_ERRORS: Record<string, MessageKey> = {
   unreachable: 'readUnreachable',
   blocked_by_robots: 'readBlocked',
+  password_protected: 'readPasswordProtected',
   not_html: 'readNotHtml',
   empty: 'readEmpty',
   too_large: 'readTooLarge',

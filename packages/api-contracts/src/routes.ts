@@ -2417,7 +2417,7 @@ export const AssistantSourceSchema = z
     title: z.string(),
     url: z.string().nullable(),
     status: z.enum(['pending', 'indexing', 'ready', 'failed']),
-    errorCode: z.string().nullable().openapi({ description: 'Why the last reading failed: unreachable, blocked_by_robots, not_html, empty, or too_large.' }),
+    errorCode: z.string().nullable().openapi({ description: 'Why the last reading failed: unreachable, blocked_by_robots, not_html, empty, too_large, or password_protected (a Shopify store’s password page).' }),
     chunkCount: z.number().int(),
     pageCount: z.number().int(),
     indexedAt: z.string().nullable(),

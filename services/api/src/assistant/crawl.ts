@@ -175,13 +175,33 @@ export function sameSite(a: URL, b: URL): boolean {
   return a.protocol === 'https:' && b.protocol === 'https:' && !a.port && !b.port && bare(a.hostname) === bare(b.hostname);
 }
 
-export function pageReader(fetcher: typeof fetch = fetch): PageReader {
-  const get = (url: string) => fetcher(url, { headers: { 'user-agent': ASSISTANT_USER_AGENT, accept: 'text/html, text/plain;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+/** How often robots.txt and the start page are asked for when the site does not answer, and the waits between. */
+const RETRY_WAITS_MS = [1_000, 3_000];
+
+export function pageReader(fetcher: typeof fetch = fetch, wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): PageReader {
+  const once = (url: string) => fetcher(url, { headers: { 'user-agent': ASSISTANT_USER_AGENT, accept: 'text/html, text/plain;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+  /**
+   * For robots.txt and the start page, which decide whether anything is read: asked again after a network error, a
+   * 429 or a server error, since a site that is busy for a moment should not leave the source failed for good. Other
+   * pages are asked once.
+   */
+  const get = async (url: string, retry = false): Promise<Response> => {
+    for (let attempt = 0; ; attempt++) {
+      const last = !retry || attempt >= RETRY_WAITS_MS.length;
+      try {
+        const response = await once(url);
+        if (last || (response.status !== 429 && response.status < 500)) return response;
+      } catch (error) {
+        if (last) throw error;
+      }
+      await wait(RETRY_WAITS_MS[attempt]!);
+    }
+  };
 
   async function rulesFor(origin: string): Promise<RobotsRule[]> {
     let response: Response;
     try {
-      response = await get(`${origin}/robots.txt`);
+      response = await get(`${origin}/robots.txt`, true);
     } catch {
       throw new AssistantReadError('unreachable');
     }
@@ -210,12 +230,15 @@ export function pageReader(fetcher: typeof fetch = fetch): PageReader {
       first = false;
       let response: Response;
       try {
-        response = await get(href);
+        response = await get(href, isStart);
       } catch {
         if (isStart) throw new AssistantReadError('unreachable');
         continue;
       }
       const final = new URL(response.url || href);
+      // A Shopify store with a password, as a development store has, sends every page to /password. Reading that
+      // page would fill the knowledge with "Opening soon", so the team is told why instead.
+      if (isStart && final.pathname === '/password' && startUrl.pathname !== '/password' && /shopify/i.test(response.headers.get('powered-by') ?? '')) throw new AssistantReadError('password_protected');
       // A website often sends its bare domain to www, or the other way. The start page may move so, and then the
       // site is read from where it went, under that host's robots.txt.
       if (isStart && response.ok && final.origin !== startUrl.origin && sameSite(final, startUrl)) {

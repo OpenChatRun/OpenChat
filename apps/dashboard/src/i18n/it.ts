@@ -410,6 +410,7 @@ export const it: Messages = {
   sourceFailed: 'Impossibile leggere: {reason}',
   readUnreachable: 'la pagina non è raggiungibile',
   readBlocked: 'il robots.txt del sito non lo consente',
+  readPasswordProtected: 'il negozio ha una password, quindi si può leggere solo la pagina della password. Rimuovi la password in Shopify (Negozio online › Preferenze) e rileggilo, oppure aggiungi le risposte come testo',
   readNotHtml: 'non è una pagina web',
   readEmpty: 'non conteneva testo',
   readTooLarge: 'la pagina è troppo grande',

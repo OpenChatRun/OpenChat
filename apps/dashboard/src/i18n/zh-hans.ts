@@ -410,6 +410,7 @@ export const zhHans: Messages = {
   sourceFailed: '无法读取：{reason}',
   readUnreachable: '无法访问该页面',
   readBlocked: '网站的 robots.txt 不允许',
+  readPasswordProtected: '该商店设置了密码，只能读取其密码页面。请在 Shopify（在线商店 › 偏好设置）中移除密码后重新读取，或以文本形式添加你的答案',
   readNotHtml: '这不是网页',
   readEmpty: '其中没有文字',
   readTooLarge: '页面太大',

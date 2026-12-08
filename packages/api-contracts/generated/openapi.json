@@ -4793,7 +4793,7 @@
               "string",
               "null"
             ],
-            "description": "Why the last reading failed: unreachable, blocked_by_robots, not_html, empty, or too_large."
+            "description": "Why the last reading failed: unreachable, blocked_by_robots, not_html, empty, too_large, or password_protected (a Shopify store’s password page)."
           },
           "chunkCount": {
             "type": "integer"

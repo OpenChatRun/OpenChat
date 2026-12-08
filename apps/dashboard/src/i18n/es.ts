@@ -410,6 +410,7 @@ export const es: Messages = {
   sourceFailed: 'No se pudo leer: {reason}',
   readUnreachable: 'no se pudo acceder a la página',
   readBlocked: 'el robots.txt del sitio no lo permite',
+  readPasswordProtected: 'la tienda tiene contraseña, así que solo se puede leer su página de contraseña. Quita la contraseña en Shopify (Tienda online › Preferencias) y vuelve a leerla, o añade tus respuestas como texto',
   readNotHtml: 'no es una página web',
   readEmpty: 'no tenía texto',
   readTooLarge: 'la página es demasiado grande',
