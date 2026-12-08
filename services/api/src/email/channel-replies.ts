@@ -67,9 +67,11 @@ async function sendReply(job: JobEnvelope, env: Env, email: EmailProvider): Prom
     attachments.push({ filename: file.filename, contentType: file.contentType, content: new Uint8Array(await stored.arrayBuffer()) });
   }
 
-  // Quoted only when its sender was proven, or a member trusted them (ADR-0030).
-  const last = reply.lastCustomerJson ? (JSON.parse(reply.lastCustomerJson) as { content: string; at: number; proven: number | boolean | null }) : null;
-  const quotable = last && last.content.trim() && (last.proven === true || last.proven === 1 || reply.trusted === 1);
+  // Quoted only when its sender was proven and is the contact (ADR-0030). A member's trust does not count: it moves an
+  // unproven email out of Spam, but a forged one must never be quoted to the real customer under their name. Nor does
+  // someone else in the thread, who could otherwise put words above the customer's name.
+  const last = reply.lastCustomerJson ? (JSON.parse(reply.lastCustomerJson) as { content: string; at: number; proven: number | boolean | null; from?: string | null }) : null;
+  const quotable = last && last.content.trim() && (last.proven === true || last.proven === 1) && !last.from;
   const showAgentNames = (reply.websiteSettingsJson ? (JSON.parse(reply.websiteSettingsJson) as { showAgentNames?: boolean }) : {}).showAgentNames === true;
   const thread = (JSON.parse(reply.threadJson) as string[]).flatMap((id) => (normalMessageId(id) ? [bracketed(normalMessageId(id)!)] : []));
   const base = inboxBase(env);

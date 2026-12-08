@@ -4,7 +4,7 @@
  * job. The job reads the email and writes the message. See docs/architecture/background-jobs.md.
  */
 import { answerText, ATTACHMENT_HEAD_BYTES, emailAnswerFile, fitMessage, htmlToText, isAutomaticEmail, parseReplyBase, replyTokenFrom, replyTokenHash } from '@openchat/core';
-import { attachmentKey, emailAnswerContext, openDatabase, receiveEmailAnswer, replyAddressTarget, type EmailAnswerFile } from '@openchat/database';
+import { attachmentKey, emailAnswerContext, emailMessageExists, openDatabase, receiveEmailAnswer, replyAddressTarget, type EmailAnswerFile } from '@openchat/database';
 import { createLogger, deterministicId, newId, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
 import PostalMime, { type Email } from 'postal-mime';
 import { limiterFor } from '../context';
@@ -75,7 +75,7 @@ export async function handleEmail(message: IncomingEmail, env: Env): Promise<voi
 /**
  * An email's attachments, stored in R2 under the conversation, as the widget's files are: its kinds and sizes, five
  * at most. A small picture inside the email is taken for a signature's logo and dropped. Each file's ID comes from the
- * message's client ID and its place, so a job that runs twice stores each once.
+ * message's client ID, its place and its bytes, so a job that runs twice stores each once.
  */
 export async function keepEmailFiles(env: Env, email: Email, at: { workspaceId: string; conversationId: string; clientMessageId: string }): Promise<{ files: EmailAnswerFile[]; filesNotKept: number }> {
   const files: EmailAnswerFile[] = [];
@@ -88,7 +88,10 @@ export async function keepEmailFiles(env: Env, email: Email, at: { workspaceId: 
       filesNotKept += 1;
       continue;
     }
-    const id = await deterministicId('attachment', `email|${at.clientMessageId}|${index}`);
+    // The file's bytes are part of its ID, so a key only ever holds those bytes: two emails with one Message-ID, run at
+    // once, cannot leave one email's row naming the other's file.
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = await deterministicId('attachment', `email|${at.clientMessageId}|${index}|${digest}`);
     const storageKey = attachmentKey(at.workspaceId, at.conversationId, id);
     await env.ATTACHMENTS.put(storageKey, bytes, { httpMetadata: { contentType: file.contentType } });
     files.push({ id, storageKey, ...file, size: bytes.byteLength });
@@ -121,6 +124,9 @@ export async function runEmailInboundJob(job: JobEnvelope, env: Env, dispatch: (
 
   const email = await PostalMime.parse(await stored.arrayBuffer());
   const clientMessageId = `email:${(await hex(`${tokenHash}|${email.messageId ?? key}`)).slice(0, 40)}`;
+
+  // Sent again with the same Message-ID: nothing is stored, so its files cannot replace the first email's.
+  if (await emailMessageExists(db, target.workspaceId, target.conversationId, clientMessageId)) return done('email_inbound_replayed');
 
   const { files, filesNotKept } = await keepEmailFiles(env, email, { workspaceId: target.workspaceId, conversationId: target.conversationId, clientMessageId });
 

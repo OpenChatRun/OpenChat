@@ -74,6 +74,16 @@ describe('the answer in an email', () => {
     expect(htmlToText('<script>alert(1)</script><p>Hi</p>')).toBe('Hi');
   });
 
+  it('reads hostile HTML in time that grows with its length, not its square', () => {
+    for (const unit of ['<head ', '<!--', '<div ', '<', '<div class="x', '<style']) {
+      const started = performance.now();
+      htmlToText(unit.repeat(Math.ceil((10 * 1024 * 1024) / unit.length)));
+      expect(performance.now() - started).toBeLessThan(1000);
+    }
+    expect(htmlToText('<p>Hi</p><style>p{}')).toBe('Hi');
+    expect(htmlToText('<p>Hi</p><!-- unclosed <p>secret</p>')).toBe('Hi');
+  });
+
   it('cuts a message that is too long, and takes control characters out', () => {
     expect(fitMessage('abc\u0000def', 100)).toBe('abcdef');
     expect(fitMessage('a'.repeat(50), 10)).toBe(`${'a'.repeat(9)}…`);

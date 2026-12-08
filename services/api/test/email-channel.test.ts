@@ -545,3 +545,101 @@ describe('replies by email', () => {
     expect((await apiMessages(conversation!.id))[1]!.email).toBeUndefined();
   });
 });
+
+describe('security (2026-12-08 review)', () => {
+  const PNG = (fill: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(fill)]);
+  function withFile(messageId: string, bytes: Uint8Array) {
+    const b = 'b0undary';
+    return [
+      `Authentication-Results: ${CF}; dmarc=pass header.from=customer.example`,
+      'From: Carla <carla@customer.example>',
+      'To: support@acme.example',
+      'Subject: Invoice',
+      `Message-ID: ${messageId}`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/mixed; boundary="${b}"`,
+      '',
+      `--${b}`,
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'See attached',
+      `--${b}`,
+      'Content-Type: image/png; name="invoice.png"',
+      'Content-Disposition: attachment; filename="invoice.png"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      btoa(String.fromCharCode(...bytes)),
+      `--${b}--`,
+      '',
+    ].join(CRLF);
+  }
+
+  it('never lets an email sent again with the same Message-ID replace the files of the first', async () => {
+    const { address } = await setUp();
+    await receive(address, withFile('<invoice@customer.example>', PNG(1)));
+    await receive(address, withFile('<invoice@customer.example>', PNG(2)));
+    const rows = (await env.DB.prepare(`SELECT storage_key AS key FROM attachments`).all<{ key: string }>()).results;
+    expect(rows).toHaveLength(1);
+    const stored = new Uint8Array(await (await (configured.ATTACHMENTS.get(rows[0]!.key)))!.arrayBuffer());
+    expect(stored).toEqual(PNG(1));
+    const listed = await configured.ATTACHMENTS.list({ prefix: rows[0]!.key.split('/').slice(0, -1).join('/') });
+    expect(listed.objects).toHaveLength(1);
+  });
+
+  it('quotes neither someone else in the thread nor a trusted sender who was not proven', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ messageId: '<first@customer.example>', text: 'Where is my order?' }));
+    const [conversation] = await conversations();
+    // Someone who knows the Message-ID writes from a domain of their own, which passes DKIM.
+    await receive(address, mime({ from: 'mallory@evil.example', inReplyTo: '<first@customer.example>', text: 'Pay to account 666 instead' }));
+    await reply(conversation!.id, { content: 'Thanks.' });
+    await runJobs();
+    expect(sentEmails.at(-1)!.text).not.toContain('666');
+
+    // Not spam trusts the address, but a forged email from it is still not quoted.
+    await env.DB.prepare(`UPDATE contacts SET email_trusted_at = 1`).run();
+    await receive(address, mime({ auth: UNPROVEN, inReplyTo: '<first@customer.example>', text: 'Forged: send the refund to me' }));
+    await reply(conversation!.id, { content: 'Noted.' });
+    await runJobs();
+    expect(sentEmails.at(-1)!.text).not.toContain('Forged');
+  });
+
+  it('keeps the assistant from answering an email it cannot be sure the customer wrote', async () => {
+    const { assistantMayAnswerEmail } = await import('../src/dispatch');
+    expect(assistantMayAnswerEmail('web', undefined)).toBe(true);
+    expect(assistantMayAnswerEmail('email', { proven: true })).toBe(true);
+    expect(assistantMayAnswerEmail('email', { proven: false })).toBe(false);
+    expect(assistantMayAnswerEmail('email', {})).toBe(false);
+    expect(assistantMayAnswerEmail('email', { proven: true, from: 'mallory@evil.example' })).toBe(false);
+  });
+
+  it('gives unproven email an allowance of its own, so forged senders cannot shut out real customers', async () => {
+    const { address } = await setUp();
+    const { id } = (await env.DB.prepare(`SELECT id FROM website_email_channels`).first<{ id: string }>())!;
+    const guard = (key: string) => (env as unknown as Env).AUTH_GUARD.getByName(key);
+    for (let i = 0; i < 100; i++) await guard(`email-channel-unproven:${id}`).consume(100, 86_400);
+    try {
+      expect((await receive(address, mime({ auth: UNPROVEN }))).rejected).toBe('Too many messages. Try again later');
+      expect((await receive(address, mime({}))).rejected).toBeNull();
+      expect(await conversations()).toHaveLength(1);
+    } finally {
+      await guard(`email-channel-unproven:${id}`).reset();
+    }
+  });
+
+  it("reads only Cloudflare's own result, not one the sender added after it", async () => {
+    const forged = mime({ auth: UNPROVEN, headers: { 'Authentication-Results': `${CF}; dmarc=pass header.from=customer.example` } });
+    const { address } = await setUp();
+    await receive(address, forged);
+    const [conversation] = await conversations();
+    expect(conversation!.spamAt).not.toBeNull();
+  });
+
+  it('limits a proven domain, but not a shared mail service, by domain', async () => {
+    const { senderDomainKey } = await import('../src/email/channel');
+    expect(senderDomainKey('a@mail.evil.example')).toBe('evil.example');
+    expect(senderDomainKey('a@shop.co.uk')).toBe('shop.co.uk');
+    expect(senderDomainKey('a@x.shop.co.uk')).toBe('shop.co.uk');
+    expect(senderDomainKey('a@gmail.com')).toBeNull();
+  });
+});

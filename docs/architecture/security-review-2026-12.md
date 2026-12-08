@@ -50,3 +50,29 @@ None of these was found to be exploitable now. They are listed for later hardeni
 - **Phone app.** Tokens are kept in the Keychain or Keystore, and the app uses HTTPS only.
 - **Secrets and dependencies.** No secrets were found anywhere in git history. Known advisories affect only development and build tools.
 - **From outside.** Security headers, TLS and DMARC on the live hosts are as intended.
+
+## Second pass, 2026-12-08
+
+A second review, by the same agent and with the same caveat, three days later. It covered [email to a support address](decisions/0030-email-channel.md), which shipped after the first, and took a fresh, attacker's look at sign-in, authorization, what visitors reach, the private repository and the live hosts. It found no critical or high issue outside email.
+
+### Fixed
+
+| Severity | Finding | Fix |
+|---|---|---|
+| High | **An email sent again with the same `Message-ID` replaced the first one's files** in R2, because a file's ID came from the `Message-ID` and files were stored before the job saw the message was already there. A customer could swap an attachment after an agent had checked it, and anyone Cc'd could do it to someone else's conversation | An email whose message is already in the conversation stores nothing, and a file's ID includes a hash of its bytes. The same holds for answers to reply emails |
+| Medium | **Someone else in the thread could put words under the customer's name.** Anyone who knew a `Message-ID` in the thread could answer from a domain of their own that passes DKIM, and the next reply quoted it to the customer as theirs. The assistant also answered it | A reply quotes only a message that was proven and came from the contact's own address |
+| Medium | **A trusted address could be forged.** After **Not spam**, a forged email from that address was quoted to the real customer and answered by the assistant | Trust moves email out of Spam and nothing more. The assistant answers only proven email from the contact |
+| Medium | **Forged senders could shut a website's email for a day.** The 500-a-day limit counted email before its sender was proven, and the sender limit was keyed on a `From` the attacker writes | Unproven email has an allowance of its own (100 a day), and a proven domain is limited to 100 a day, shared mail services excepted. The handler reads Cloudflare's own `Authentication-Results` header from the raw email, since `Headers.get` joins a sender's own after it |
+| Medium | **One email could use up the job's CPU.** Reducing HTML to text took time growing with the square of its length on unclosed tags: 1.3 s for 240 KB | One pass over at most 512 KiB |
+
+### Still open
+
+- **The public help centre** reads D1 before its per-address limit, and a cached article still writes a view, so a script can make D1 work without limit.
+- **Signing in to the phone app with Google** takes the PKCE challenge from the start link, so a link someone else wrote, opened on a phone where another app claims the app's scheme, can give that app the session. Claimed HTTPS return addresses, or a challenge the app registers first, would close it.
+- **Signing out** does not close the session's open sockets (already listed above).
+- **Fifteen wrong sign-in codes** turn off code sign-in for an address for a day, even when no code was asked for.
+- **One visitor** can use up a workspace's daily assistant and translation allowance.
+- **With auto-approval on,** a visitor message laid out as a team line can become a learned answer.
+- **Fetching** (as above): the crawler and Meta media read some bodies whole before checking their size.
+- **Gmail's forwarding confirmation** shown on the Email tab can be any Gmail account's, not only the support address's.
+- **Private repository:** a Shopify development store's test subscription may count as a paid plan, which matters once Shopify billing is on; Cloud's free conversation limit is counted after the request; and CI hands the preview deploy's Cloudflare token to `pnpm install`.

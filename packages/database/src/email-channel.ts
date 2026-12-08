@@ -171,6 +171,18 @@ export async function emailThreadConversation(database: Database, workspaceId: s
 }
 
 /** Who an email conversation is with, for an answer in it, which is written as theirs. */
+/**
+ * Whether an email's message is already in the conversation. Asked before its files are stored, so that an email sent
+ * again with the same Message-ID cannot replace the files of the one received first.
+ */
+export async function emailMessageExists(database: Database, workspaceId: string, conversationId: string, clientMessageId: string): Promise<boolean> {
+  const row = await rawHandle(database)
+    .prepare(`SELECT 1 AS found FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`)
+    .bind(workspaceId, conversationId, clientMessageId)
+    .first();
+  return row !== null;
+}
+
 export function emailConversationContact(database: Database, workspaceId: string, conversationId: string): Promise<{ contactId: string; email: string | null } | null> {
   return rawHandle(database)
     .prepare(

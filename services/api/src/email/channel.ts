@@ -5,7 +5,9 @@
  */
 import {
   answerText,
+  emailDomain,
   emailSubject,
+  firstAuthenticationResults,
   fitMessage,
   gmailConfirmLink,
   htmlToText,
@@ -25,6 +27,7 @@ import {
   emailConversationId,
   emailChannelLimitNotice,
   emailCustomer,
+  emailMessageExists,
   emailThreadConversation,
   findEmailChannel,
   markEmailReceived,
@@ -42,9 +45,30 @@ import { INBOUND_PREFIX, keepEmailFiles, MAX_INBOUND_BYTES, type IncomingEmail }
 export const EMAIL_CHANNEL_JOB = 'email.channel';
 export const EMAIL_CHANNEL_LIMIT_JOB = 'email.channel_limit';
 
-/** A website takes this many emails a day, and one sender this many an hour, so that a flood cannot fill the inbox. */
+/**
+ * A website takes this many emails a day, and one sender this many an hour, so that a flood cannot fill the inbox.
+ * Email whose sender Cloudflare did not prove has an allowance of its own, so that forged senders cannot use up the
+ * one real customers need. One proven domain also has a daily limit, since a domain's owner can send from any
+ * number of addresses; shared mail services such as Gmail are limited by address only.
+ */
 const WEBSITE_LIMIT = { limit: 500, windowSeconds: 24 * 60 * 60 };
+const UNPROVEN_LIMIT = { limit: 100, windowSeconds: 24 * 60 * 60 };
 const SENDER_LIMIT = { limit: 30, windowSeconds: 60 * 60 };
+const DOMAIN_LIMIT = { limit: 100, windowSeconds: 24 * 60 * 60 };
+
+/** Mail services that many people share: their customers are limited by address only, not by domain. */
+const SHARED_MAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.de', 'gmx.net', 'web.de', 'mail.com', 'zoho.com', 'yandex.ru', 'mail.ru', 'qq.com', '163.com', '126.com', 'naver.com']);
+
+/**
+ * The domain a proven sender's limit is counted under: about its registrable domain, without the public suffix list,
+ * so that one owner's subdomains count as one. Null for a shared mail service.
+ */
+export function senderDomainKey(address: string): string | null {
+  const labels = emailDomain(address).split('.').filter(Boolean);
+  const short = labels.length >= 3 && /^(co|com|org|net|ac|gov|edu|ne|or|go)$/.test(labels[labels.length - 2]!);
+  const key = labels.slice(short ? -3 : -2).join('.');
+  return key && !SHARED_MAIL_DOMAINS.has(key) ? key : null;
+}
 const MAX_CC = 20;
 
 /** Where this installation receives forwarded email, or null: then no website can turn email on. */
@@ -90,8 +114,15 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
     }
   }
   if (message.rawSize > MAX_INBOUND_BYTES) return message.setReject('Message too large');
+  const raw = await new Response(message.raw).arrayBuffer();
+  const proven = isProvenSender(firstAuthenticationResults(new Uint8Array(raw)), from);
   const limiter = limiterFor(env);
-  if (!(await limiter.consume(`email-channel:${channel.id}`, WEBSITE_LIMIT.limit, WEBSITE_LIMIT.windowSeconds)).allowed) {
+  if (!proven) {
+    if (!(await limiter.consume(`email-channel-unproven:${channel.id}`, UNPROVEN_LIMIT.limit, UNPROVEN_LIMIT.windowSeconds)).allowed) {
+      log.warn('email_channel_unproven_limited', { workspaceId: channel.workspaceId });
+      return message.setReject('Too many messages. Try again later');
+    }
+  } else if (!(await limiter.consume(`email-channel:${channel.id}`, WEBSITE_LIMIT.limit, WEBSITE_LIMIT.windowSeconds)).allowed) {
     log.warn('email_channel_rate_limited', { workspaceId: channel.workspaceId });
     // The supervisors are told once a day, not for each email refused.
     if ((await limiter.consume(`email-channel-notice:${channel.id}`, 1, WEBSITE_LIMIT.windowSeconds)).allowed) {
@@ -101,12 +132,14 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
     }
     return message.setReject('Too many messages. Try again later');
   }
-  if (!(await limiter.consume(`email-sender:${channel.id}:${await messageIdHash(from)}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) {
+  const domain = proven ? senderDomainKey(from) : null;
+  const domainLimited = domain !== null && !(await limiter.consume(`email-domain:${channel.id}:${await messageIdHash(domain)}`, DOMAIN_LIMIT.limit, DOMAIN_LIMIT.windowSeconds)).allowed;
+  if (domainLimited || !(await limiter.consume(`email-sender:${channel.id}:${await messageIdHash(from)}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) {
     log.warn('email_channel_sender_limited', { workspaceId: channel.workspaceId });
     return message.setReject('Too many messages. Try again later');
   }
   const key = `${INBOUND_PREFIX}${newId('job')}`;
-  await env.ATTACHMENTS.put(key, await new Response(message.raw).arrayBuffer());
+  await env.ATTACHMENTS.put(key, raw);
   const job: JobEnvelope<ChannelPayload> = { v: 1, type: EMAIL_CHANNEL_JOB, id: newId('job'), idempotencyKey: `${EMAIL_CHANNEL_JOB}:${key}`, workspaceId: channel.workspaceId, occurredAt: new Date().toISOString(), payload: { key, channelId: channel.id } };
   await env.JOBS_QUEUE.send(job);
   log.info('email_channel_accepted', { workspaceId: channel.workspaceId });
@@ -189,6 +222,8 @@ export async function runChannelEmailJob(job: JobEnvelope, env: Env, dispatch: (
   const contact = thread ? await emailConversationContact(db, w, thread) : null;
   const contactId = contact?.contactId ?? (await emailCustomer(db, w, sender, email.from?.name?.trim().slice(0, 100) || null));
   const conversationId = thread ?? (await emailConversationId(w, channel.websiteId, clientMessageId));
+  // Sent again with the same Message-ID: nothing is stored, so its files cannot replace the first email's.
+  if (await emailMessageExists(db, w, conversationId, clientMessageId)) return done('email_channel_replayed');
 
   const { files, filesNotKept } = await keepEmailFiles(env, email, { workspaceId: w, conversationId, clientMessageId });
   const raw = email.text?.trim() ? email.text : htmlToText(email.html ?? '');

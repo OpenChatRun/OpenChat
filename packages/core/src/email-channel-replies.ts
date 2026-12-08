@@ -1,8 +1,8 @@
 /**
  * A reply in an email conversation, as the email the customer gets (ADR-0030). One email per message, from the team's
- * name at OpenChat's address. It quotes the customer's last message only when Cloudflare proved who sent it, or a
- * member trusted them: an unproven address was never shown to be the sender's, and a quote would let anyone send words
- * of their choice to it from our domain, as ADR-0029 says.
+ * name at OpenChat's address. It quotes the customer's last message only when Cloudflare proved who sent it and it was
+ * the customer: an unproven address was never shown to be the sender's, and a quote would let anyone send words of
+ * their choice to it from our domain, as ADR-0029 says.
  */
 import { repositories, retryEmailChannelSend, type Database, type WorkspaceContext } from '@openchat/database';
 import { AppError, notFound } from '@openchat/shared';
