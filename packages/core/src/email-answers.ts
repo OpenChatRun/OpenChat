@@ -126,18 +126,43 @@ const tidy = (text: string) => text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
+/** An email's HTML is read this far at most: far more than any message keeps, and quick to read even when hostile. */
+const MAX_HTML_CHARS = 512 * 1024;
+
+/**
+ * Takes out comments and the elements whose text is never shown, in one pass. An element or comment left open hides
+ * everything after it, as in a browser. Patterns that search on to a closing tag would take time growing with the
+ * square of the length on an email full of opening tags, so each opening is matched to its closing once.
+ */
+function dropHidden(html: string): string {
+  const lower = html.toLowerCase();
+  const open = /<!--|<(script|style|head|title)\b/gi;
+  let out = '';
+  let at = 0;
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    out += html.slice(at, match.index);
+    const close = match[1] ? lower.indexOf(`</${match[1].toLowerCase()}`, open.lastIndex) : html.indexOf('-->', open.lastIndex);
+    if (close < 0) return out;
+    const end = match[1] ? html.indexOf('>', close) : close + 2;
+    if (end < 0) return out;
+    at = end + 1;
+    open.lastIndex = at;
+  }
+  return out + html.slice(at);
+}
+
 /**
  * For an email with no plain part. The mail app's quote is an element of its own, so it is cut here, before the tags
  * go. The result is only ever shown as text.
  */
 export function htmlToText(html: string): string {
-  let body = html.replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
-  const quote = body.search(/<blockquote\b|<div[^>]+class\s*=\s*["'][^"']*(gmail_quote|yahoo_quoted|moz-cite-prefix)|<div[^>]+id\s*=\s*["'](divRplyFwdMsg|appendonsend)["']/i);
+  let body = dropHidden(html.length > MAX_HTML_CHARS ? html.slice(0, MAX_HTML_CHARS) : html);
+  const quote = body.search(/<blockquote\b|<div[^<>]+class\s*=\s*["'][^"'<>]*(gmail_quote|yahoo_quoted|moz-cite-prefix)|<div[^<>]+id\s*=\s*["'](divRplyFwdMsg|appendonsend)["']/i);
   if (quote >= 0) body = body.slice(0, quote);
   return body
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<[^<>]*>/g, '')
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name: string) => {
       const lower = name.toLowerCase();
       if (lower[0] !== '#') return ENTITIES[lower] ?? whole;

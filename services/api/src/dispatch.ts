@@ -102,7 +102,7 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       }
       await pushJobsFor(env, row);
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
-      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent') await queueAssistantReply(env, row, message.senderType);
+      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent' && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
@@ -196,6 +196,15 @@ export function dispatchSoon(c: Context<AppEnv>, workspaceId: string, aggregateI
 }
 
 /** For a job that wrote outbox rows: dispatches them now, rather than at the next sweep. */
+/**
+ * Whether the assistant may answer a message, as far as email goes (ADR-0030). It does not answer an email it cannot
+ * be sure the customer wrote: one whose sender was not proven, or someone else in the thread. Its answer goes to the
+ * customer, steered by whoever wrote it. The team answers those.
+ */
+export function assistantMayAnswerEmail(channel: string, email: { proven?: boolean; from?: string } | undefined): boolean {
+  return channel !== 'email' || (email?.proven === true && email.from === undefined);
+}
+
 export async function dispatchNow(env: Env, workspaceId: string, aggregateIds: string[]): Promise<void> {
   const db = openDatabase(env.DB);
   await dispatchRows(env, db, await pendingOutboxFor(db, workspaceId, aggregateIds));

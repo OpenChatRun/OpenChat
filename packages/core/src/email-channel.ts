@@ -81,6 +81,28 @@ export function isProvenSender(authResults: string | null, fromAddress: string):
   return false;
 }
 
+/**
+ * The first `Authentication-Results` header of a raw email, unfolded, or null. For the email handler, which has only
+ * `Headers`, whose `get` joins every header of a name with commas: a sender's own header after Cloudflare's would then
+ * read as part of it. Only the header section is read, and at most 64 KiB of it.
+ */
+export function firstAuthenticationResults(raw: Uint8Array): string | null {
+  const head = new TextDecoder('latin1').decode(raw.subarray(0, 64 * 1024));
+  const end = head.search(/\r?\n\r?\n/);
+  const lines = (end >= 0 ? head.slice(0, end) : head).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^authentication-results:(.*)$/i.exec(lines[i]!);
+    if (!match) continue;
+    let value = match[1]!;
+    for (let j = i + 1; j < lines.length && /^[ \t]/.test(lines[j]!); j++) value += ` ${lines[j]!.trim()}`;
+    return value.trim();
+  }
+  return null;
+}
+
+/** The domain of an address, lower case, or ''. */
+export const emailDomain = domainOf;
+
 // ---------- Threads ----------
 
 /** A Message-ID without its angle brackets, or null if it is not one. */

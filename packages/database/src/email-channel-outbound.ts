@@ -34,7 +34,6 @@ export interface EmailChannelReply {
   language: string | null;
   contactEmail: string | null;
   contactName: string | null;
-  trusted: number;
   suppressed: number;
   /** The customer's last message before the reply, with whether its sender was proven. */
   lastCustomerJson: string | null;
@@ -56,10 +55,10 @@ export async function emailChannelReplyToSend(database: Database, workspaceId: s
       .prepare(
         `SELECT m.conversation_id AS conversationId, m.content, m.assistant_id IS NOT NULL AS fromAssistant, COALESCE(u.name, asst.name) AS senderName,
                 site.settings_json AS websiteSettingsJson, w.name AS workspaceName, c.subject, c.visitor_language AS language,
-                k.email AS contactEmail, k.name AS contactName, k.email_trusted_at IS NOT NULL AS trusted,
+                k.email AS contactEmail, k.name AS contactName,
                 EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = c.workspace_id AND s.email = k.email) AS suppressed,
                 (SELECT e.code FROM website_email_channels e WHERE e.workspace_id = c.workspace_id AND e.website_id = c.website_id AND e.enabled = 1) AS inboxCode,
-                (SELECT json_object('content', v.content, 'at', v.created_at, 'proven', json_extract(v.metadata_json, '$.email.proven'))
+                (SELECT json_object('content', v.content, 'at', v.created_at, 'proven', json_extract(v.metadata_json, '$.email.proven'), 'from', json_extract(v.metadata_json, '$.email.from'))
                    FROM messages v WHERE v.workspace_id = m.workspace_id AND v.conversation_id = m.conversation_id AND v.sender_type = 'visitor'
                     AND v.visibility = 'public' AND v.seq < m.seq ORDER BY v.seq DESC LIMIT 1) AS lastCustomerJson,
                 (SELECT COALESCE(json_group_array(t.id), '[]') FROM (SELECT json_extract(o.metadata_json, '$.email.messageId') AS id FROM messages o
