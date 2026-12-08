@@ -410,6 +410,7 @@ export const nl: Messages = {
   sourceFailed: 'Kon niet worden gelezen: {reason}',
   readUnreachable: 'de pagina was niet bereikbaar',
   readBlocked: 'de robots.txt van de website staat het niet toe',
+  readPasswordProtected: 'de winkel heeft een wachtwoord, dus alleen de wachtwoordpagina is leesbaar. Verwijder het wachtwoord in Shopify (Webwinkel › Voorkeuren) en lees opnieuw, of voeg je antwoorden toe als tekst',
   readNotHtml: 'het is geen webpagina',
   readEmpty: 'er stond geen tekst in',
   readTooLarge: 'de pagina is te groot',

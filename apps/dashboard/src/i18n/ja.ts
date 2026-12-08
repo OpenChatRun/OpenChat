@@ -410,6 +410,7 @@ export const ja: Messages = {
   sourceFailed: '読み込めませんでした: {reason}',
   readUnreachable: 'ページに接続できませんでした',
   readBlocked: 'ウェブサイトの robots.txt で許可されていません',
+  readPasswordProtected: 'ストアにパスワードが設定されているため、パスワードページしか読み取れません。Shopify（オンラインストア › 各種設定）でパスワードを外してから読み直すか、回答をテキストで追加してください',
   readNotHtml: 'ウェブページではありません',
   readEmpty: 'テキストがありませんでした',
   readTooLarge: 'ページが大きすぎます',

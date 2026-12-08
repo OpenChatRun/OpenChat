@@ -665,7 +665,7 @@ export type PageReader = (start: string, maxPages: number) => Promise<ReadPage[]
 
 /** A reason a source could not be read, as a code the dashboard can explain. */
 export class AssistantReadError extends Error {
-  constructor(readonly code: 'unreachable' | 'blocked_by_robots' | 'not_html' | 'empty' | 'too_large') {
+  constructor(readonly code: 'unreachable' | 'blocked_by_robots' | 'not_html' | 'empty' | 'too_large' | 'password_protected') {
     super(code);
     this.name = 'AssistantReadError';
   }

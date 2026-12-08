@@ -410,6 +410,7 @@ export const ko: Messages = {
   sourceFailed: '읽을 수 없음: {reason}',
   readUnreachable: '페이지에 연결할 수 없습니다',
   readBlocked: '웹사이트의 robots.txt가 허용하지 않습니다',
+  readPasswordProtected: '스토어에 비밀번호가 있어 비밀번호 페이지만 읽을 수 있습니다. Shopify(온라인 스토어 › 환경설정)에서 비밀번호를 해제한 뒤 다시 읽거나, 답변을 텍스트로 추가하세요',
   readNotHtml: '웹 페이지가 아닙니다',
   readEmpty: '텍스트가 없었습니다',
   readTooLarge: '페이지가 너무 큽니다',

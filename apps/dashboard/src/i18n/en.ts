@@ -422,6 +422,7 @@ export const en = {
   sourceFailed: 'Could not be read: {reason}',
   readUnreachable: 'the page could not be reached',
   readBlocked: 'the website’s robots.txt does not allow it',
+  readPasswordProtected: 'the store has a password, so only its password page can be read. Remove the password in Shopify (Online Store › Preferences), then read it again, or add your answers as text',
   readNotHtml: 'it is not a web page',
   readEmpty: 'there was no text in it',
   readTooLarge: 'the page is too large',
