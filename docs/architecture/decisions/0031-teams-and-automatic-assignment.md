@@ -124,7 +124,9 @@ the whole team would be woken a moment before one of them is picked.
    And the audit log records turning automatic assignment on or off and changing the limit, not each assignment,
    which is in the conversation's history, as assignments by members are.
 4. **Cloud and the apps.** Cloud updated with the migration, the conversation's team shown in the phone apps and a
-   team filter there; a new store build only if the owner asks.
+   team filter there; a new store build only if the owner asks. *Built 2026-12-09*: Cloud took each step's migration
+   as it merged (0048 to 0050). The app has a My teams chip, the team in a conversation's header, and Team… in its
+   menu, from API minor 16; it does not edit teams or rules, or filter by other teams. No store build was made.
 
 ## Consequences
 
