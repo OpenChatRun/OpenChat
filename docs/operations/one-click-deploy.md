@@ -66,7 +66,7 @@ Your copy of the repository does not follow this one by itself. To upgrade, brin
 ```sh
 git remote add upstream https://github.com/OpenChatRun/OpenChat.git
 git fetch upstream --tags
-git merge v1.1.1        # the release you want
+git merge v1.2.0        # the release you want
 git push
 ```
 

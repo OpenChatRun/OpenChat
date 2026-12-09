@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1-0a57f5" alt="Version 1.1">
+  <img src="https://img.shields.io/badge/version-1.2-0a57f5" alt="Version 1.2">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -80,7 +80,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.0 on 5 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.2 on 9 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -92,6 +92,7 @@ A summary, checked in November 2026 and updated for OpenChat 1.0 on 5 December 2
 | **Website chat** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **WhatsApp, Messenger and Instagram** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Email to a support address** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Teams and automatic assignment** | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition. OpenChat reached 1.0 in December 2026, while the others have been in use for years.
 
