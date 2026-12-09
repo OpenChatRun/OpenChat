@@ -42,7 +42,7 @@ const W1 = '/api/v1/workspaces/work_1';
 const W2 = '/api/v1/workspaces/work_2';
 
 beforeEach(async () => {
-  await env.DB.batch(['audit_log', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['team_members', 'teams', 'audit_log', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   const users = ['supervisor', 'agent', 'teammate', 'outsider'];
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', '${ORIGIN}', 1, 1)`),
@@ -166,3 +166,74 @@ describe('saved replies', () => {
     expect(((await full.json()) as { code: string }).code).toBe('too_many_saved_replies');
   });
 });
+
+describe('teams (ADR-0031)', () => {
+  const path = `${W1}/teams`;
+  type Team = { id: string; name: string; memberIds: string[] };
+  const list = async (token = tokens.agent) => ((await (await call('GET', path, token)).json()) as { data: Team[] }).data;
+  const code = async (response: Response) => ((await response.json()) as { code: string }).code;
+
+  it('are read by every member and written by supervisors', async () => {
+    expect((await call('POST', path, tokens.agent, { name: 'Sales' })).status).toBe(403);
+    const created = await call('POST', path, tokens.supervisor, { name: '  Sales ', memberIds: ['mem_teammate', 'mem_agent', 'mem_agent'] });
+    expect(created.status).toBe(201);
+    const team = (await created.json()) as Team;
+    expect(team).toMatchObject({ name: 'Sales', memberIds: ['mem_agent', 'mem_teammate'] });
+    expect(await list()).toMatchObject([{ id: team.id, name: 'Sales', memberIds: ['mem_agent', 'mem_teammate'] }]);
+    expect((await call('PATCH', `${path}/${team.id}`, tokens.agent, { name: 'x' })).status).toBe(403);
+    expect((await call('DELETE', `${path}/${team.id}`, tokens.agent)).status).toBe(403);
+    expect(await (await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { memberIds: ['mem_teammate', 'mem_supervisor'] })).json()).toMatchObject({ name: 'Sales', memberIds: ['mem_supervisor', 'mem_teammate'] });
+    expect(await (await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { name: 'Sales EU' })).json()).toMatchObject({ name: 'Sales EU', memberIds: ['mem_supervisor', 'mem_teammate'] });
+    expect(await (await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { memberIds: [] })).json()).toMatchObject({ memberIds: [] });
+    expect((await call('DELETE', `${path}/${team.id}`, tokens.supervisor)).status).toBe(204);
+    expect((await call('DELETE', `${path}/${team.id}`, tokens.supervisor)).status).toBe(404);
+    expect((await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { name: 'Gone' })).status).toBe(404);
+    expect(await list()).toEqual([]);
+  });
+
+  it('keep names apart whatever their case, in order, and refuse an empty one', async () => {
+    for (const name of ['Support', 'Billing']) expect((await call('POST', path, tokens.supervisor, { name })).status).toBe(201);
+    const again = await call('POST', path, tokens.supervisor, { name: 'support' });
+    expect(again.status).toBe(409);
+    expect(await code(again)).toBe('team_exists');
+    const rows = await list();
+    expect(rows.map((r) => r.name)).toEqual(['Billing', 'Support']);
+    expect((await call('PATCH', `${path}/${rows[0]!.id}`, tokens.supervisor, { name: 'SUPPORT' })).status).toBe(409);
+    expect((await call('POST', path, tokens.supervisor, { name: '   ' })).status).toBe(400);
+    expect((await call('PATCH', `${path}/${rows[0]!.id}`, tokens.supervisor, {})).status).toBe(400);
+  });
+
+  it('take only members of the same workspace who were not removed, and change nothing otherwise', async () => {
+    await env.DB.prepare(`UPDATE workspace_members SET status = 'suspended', removed_at = 5 WHERE id = 'mem_teammate'`).run();
+    for (const memberIds of [['mem_outsider'], ['mem_teammate'], ['mem_agent', 'mem_nobody']]) {
+      const refused = await call('POST', path, tokens.supervisor, { name: 'Sales', memberIds });
+      expect(refused.status).toBe(400);
+      expect(await code(refused)).toBe('invalid_member');
+    }
+    expect(await list()).toEqual([]);
+    const team = (await (await call('POST', path, tokens.supervisor, { name: 'Sales', memberIds: ['mem_agent'] })).json()) as Team;
+    expect((await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { memberIds: ['mem_outsider'] })).status).toBe(400);
+    expect(await list()).toMatchObject([{ memberIds: ['mem_agent'] }]);
+    // Suspended, but not removed, a member stays in a team.
+    await env.DB.prepare(`UPDATE workspace_members SET status = 'suspended' WHERE id = 'mem_agent'`).run();
+    expect((await call('PATCH', `${path}/${team.id}`, tokens.supervisor, { name: 'Sales EU', memberIds: ['mem_agent'] })).status).toBe(200);
+  });
+
+  it('are not seen or changed from another workspace', async () => {
+    const team = (await (await call('POST', path, tokens.supervisor, { name: 'Sales' })).json()) as Team;
+    expect(((await (await call('GET', `${W2}/teams`, tokens.outsider)).json()) as { data: Team[] }).data).toEqual([]);
+    expect((await call('PATCH', `${W2}/teams/${team.id}`, tokens.outsider, { name: 'Mine' })).status).toBe(404);
+    expect((await call('DELETE', `${W2}/teams/${team.id}`, tokens.outsider)).status).toBe(404);
+    expect((await call('GET', path, tokens.outsider)).status).toBe(404);
+    expect(await list()).toMatchObject([{ name: 'Sales' }]);
+  });
+
+  it('stop at 50 for a workspace', async () => {
+    await env.DB.batch(Array.from({ length: 50 }, (_, i) => env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES (?1, 'work_1', ?2, 1, 1)`).bind(`team_${i}`, `Team ${i}`)));
+    const full = await call('POST', path, tokens.supervisor, { name: 'One more', memberIds: ['mem_agent'] });
+    expect(full.status).toBe(409);
+    expect(await code(full)).toBe('too_many_teams');
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM team_members`).first<{ n: number }>())!.n).toBe(0);
+  });
+});
+

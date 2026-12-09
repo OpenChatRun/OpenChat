@@ -110,7 +110,8 @@ the whole team would be woken a moment before one of them is picked.
 ### Steps
 
 1. **Teams.** The tables, the Teams tab, a conversation's team set by hand, the Team and My teams filters in the
-   dashboard. Real-Cloudflare check of the migration.
+   dashboard. Real-Cloudflare check of the migration. *Built 2026-12-09*: migration 0048, API minor 16. A suspended
+   member may stay in a team; only a removed one may not.
 2. **Routing rules.** The rule list and its editor, applied in the four places a conversation starts.
 3. **Automatic assignment.** The switch and limit, the choice in `WorkspaceHub`, sharing out waiting conversations,
    the delayed new-conversation push, the history and audit entries, analytics by team. Tested on real Cloudflare with

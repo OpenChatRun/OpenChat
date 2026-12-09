@@ -2,7 +2,7 @@
  * Conversations and messages, for agents. Visitor-facing code does not use this file: it has its own
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
-import { canAssignConversation, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
+import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
 import { adminRepository, memberIsActive, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
@@ -35,6 +35,7 @@ const toConversation = (row: ConversationRow) => ({
   contactEmail: row.contactEmail,
   tags: JSON.parse(row.tagsJson) as { id: string; name: string }[],
   assignedMemberId: row.assignedMemberId,
+  teamId: row.teamId,
   status: row.status,
   priority: row.priority,
   subject: row.subject,
@@ -176,7 +177,7 @@ function decodeCursor(value: string, filters: string): InboxCursor {
 export async function listConversations(
   db: Database,
   ctx: WorkspaceContext,
-  input: { status: ConversationStatus; assignee?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; updatedAfter?: string | undefined; limit: number },
+  input: { status: ConversationStatus; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; updatedAfter?: string | undefined; limit: number },
 ) {
   const repo = repositories(db, ctx).conversations;
   const syncCursorAt = async () => encodeCursor({ v: 1, f: SYNC, at: (await repo.now()) - SYNC_OVERLAP_MS, id: '' });
@@ -191,11 +192,12 @@ export async function listConversations(
   const assignee = input.assignee === undefined ? undefined : input.assignee === 'none' ? null : input.assignee === 'me' ? ctx.memberId : input.assignee;
   const q = input.q?.toLowerCase() || undefined;
   // A search is in every status, for anyone's conversations, so its cursor is for the words alone.
-  const filters = q ? `q|${q}` : input.spam ? 'spam' : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}`;
+  const filters = q ? `q|${q}` : input.spam ? 'spam' : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}${input.team === undefined ? '' : `|team:${input.team}`}`;
   const cursor = input.cursor ? decodeCursor(input.cursor, filters) : undefined;
   const rows = await repo.list({
     status: input.status,
     assignee,
+    team: input.team,
     q,
     spam: input.spam === true && !q,
     before: cursor ? { lastMessageAt: cursor.at, id: cursor.id } : undefined,
@@ -233,6 +235,9 @@ export async function updateConversation(db: Database, ctx: WorkspaceContext, co
     const allowed = canAssignConversation(ctx.role, { actorMemberId: ctx.memberId, currentAssigneeId: current.assignedMemberId, newAssigneeId: change.assignedMemberId });
     if (!allowed) throw new AppError(403, 'forbidden', 'Your role does not allow this');
   }
+  if (change.teamId !== undefined && !canChangeConversationTeam(ctx.role, { actorMemberId: ctx.memberId, currentAssigneeId: current.assignedMemberId })) {
+    throw new AppError(403, 'forbidden', 'Your role does not allow this');
+  }
   if (change.visitorLanguage !== undefined) {
     requireCapability(ctx, 'conversation.language');
     change.visitorLanguage = canonicalLanguage(change.visitorLanguage) ?? undefined;
@@ -244,6 +249,7 @@ export async function updateConversation(db: Database, ctx: WorkspaceContext, co
   const result = await conversations.update(conversationId, change, expectedVersion);
   if (result.outcome === 'not_found') throw notFound();
   if (result.outcome === 'conflict') throw conflict(result.currentVersion);
+  if (result.outcome === 'invalid_team') throw new AppError(400, 'invalid_team', 'That team is not in this workspace');
   if (result.outcome === 'invalid_assignee') throw new AppError(400, 'invalid_assignee', 'That person is not an active member of this workspace');
   const updated = await conversations.get(conversationId);
   if (!updated) throw notFound();

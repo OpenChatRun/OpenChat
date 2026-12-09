@@ -517,6 +517,12 @@
                           "null"
                         ]
                       },
+                      "teamId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "lastMessageSeq": {
                         "type": "integer"
                       },
@@ -625,6 +631,12 @@
                         ]
                       },
                       "assignedMemberId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "teamId": {
                         "type": [
                           "string",
                           "null"
@@ -2384,6 +2396,36 @@
           "updatedAt"
         ]
       },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "memberIds",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "WidgetBootstrap": {
         "type": "object",
         "properties": {
@@ -2833,6 +2875,13 @@
               "null"
             ]
           },
+          "teamId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its team (ADR-0031), or null. From API minor 16."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -3053,6 +3102,7 @@
           "contactEmail",
           "tags",
           "assignedMemberId",
+          "teamId",
           "status",
           "priority",
           "subject",
@@ -7680,6 +7730,266 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/teams": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listTeams",
+        "summary": "The workspace's teams, by name, with their members. For every member. From API minor 16.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Teams",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Team"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "createTeam",
+        "summary": "Add a team. For supervisors.",
+        "description": "A name is unique in its workspace, whatever its case: `team_exists`. A workspace holds 50: `too_many_teams`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "memberIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 500,
+                    "description": "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/teams/{teamId}": {
+      "patch": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "updateTeam",
+        "summary": "Rename a team, or replace its members. For supervisors.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "memberIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 500,
+                    "description": "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "deleteTeam",
+        "summary": "Delete a team. Its conversations are left with no team, and keep their assignee. For supervisors.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/bootstrap": {
       "get": {
         "tags": [
@@ -9024,6 +9334,17 @@
           {
             "schema": {
               "type": "string",
+              "maxLength": 64,
+              "description": "A team's ID, or `mine` for the teams the caller is in. Ignored with `q` or `spam`. From API minor 16."
+            },
+            "required": false,
+            "description": "A team's ID, or `mine` for the teams the caller is in. Ignored with `q` or `spam`. From API minor 16.",
+            "name": "team",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "minLength": 1,
               "maxLength": 254,
               "description": "Only conversations whose contact's name or email, or one of whose messages or internal notes, contains this, ignoring case for the letters A to Z. A search looks in every status and for every assignee: `status` and `assignee` are ignored. A row whose message matched carries `searchMatch`."
@@ -9164,7 +9485,7 @@
           "conversations"
         ],
         "operationId": "updateConversation",
-        "summary": "Assign, transfer, resolve, reopen, archive, reprioritise, or mark as spam",
+        "summary": "Assign, transfer, change team, resolve, reopen, archive, reprioritise, or mark as spam",
         "description": "Compare-and-set on `expectedVersion`. A stale version answers 409 with the current version.",
         "security": [
           {
@@ -9206,6 +9527,14 @@
                       "null"
                     ],
                     "maxLength": 64
+                  },
+                  "teamId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64,
+                    "description": "Puts it in a team, or none with null (ADR-0031). For a supervisor, or an agent while it is theirs or nobody's. An unknown team: `invalid_team`. From API minor 16."
                   },
                   "status": {
                     "type": "string",

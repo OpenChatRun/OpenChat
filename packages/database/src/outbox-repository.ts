@@ -66,7 +66,7 @@ export async function messageForDispatch(database: Database, workspaceId: string
 export function conversationForDispatch(database: Database, workspaceId: string, conversationId: string) {
   return rawHandle(database)
     .prepare(
-      `SELECT id, version, status, priority, assigned_member_id AS assignedMemberId, last_message_seq AS lastMessageSeq,
+      `SELECT id, version, status, priority, assigned_member_id AS assignedMemberId, team_id AS teamId, last_message_seq AS lastMessageSeq,
               last_message_at AS lastMessageAt, updated_at AS updatedAt, ${CONVERSATION_TAGS_JSON} AS tagsJson, assistant_state AS assistantState,
               (c.status = 'resolved'
                 AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.website_id = c.website_id AND s.learn = 1)
@@ -82,6 +82,7 @@ export function conversationForDispatch(database: Database, workspaceId: string,
       status: ConversationStatus;
       priority: ConversationPriority;
       assignedMemberId: string | null;
+      teamId: string | null;
       lastMessageSeq: number;
       lastMessageAt: number | null;
       updatedAt: number;

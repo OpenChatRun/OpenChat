@@ -471,6 +471,11 @@ export const conversations = sqliteTable(
     websiteId: text('website_id').notNull(),
     contactId: text('contact_id').notNull(),
     assignedMemberId: text('assigned_member_id'),
+    /**
+     * The team it belongs to (ADR-0031), or none. No foreign key: one cannot be added to this table without
+     * rebuilding it. Deleting a team clears it in the same batch, and setting it checks the team is this workspace's.
+     */
+    teamId: text('team_id'),
     status: text('status', { enum: ['open', 'pending', 'resolved', 'archived'] }).notNull().default('open'),
     priority: text('priority', { enum: ['low', 'normal', 'high', 'urgent'] }).notNull().default('normal'),
     subject: text('subject'),
@@ -557,6 +562,10 @@ export const conversations = sqliteTable(
       sql`${t.id} DESC`,
     ),
     index('conversations_contact_idx').on(t.workspaceId, t.contactId, sql`${t.lastMessageAt} DESC`),
+    // The inbox's Team and My teams filters (ADR-0031). Partial, so conversations with no team cost nothing.
+    index('conversations_team_idx')
+      .on(t.workspaceId, t.teamId, t.status, sql`${t.lastMessageAt} DESC`, sql`${t.id} DESC`)
+      .where(sql`${t.teamId} IS NOT NULL`),
     index('conversations_automation_idx').on(t.nextAutomationAt).where(sql`${t.nextAutomationAt} IS NOT NULL`),
     index('conversations_reply_email_idx').on(t.nextReplyEmailAt).where(sql`${t.nextReplyEmailAt} IS NOT NULL`),
     index('conversations_unanswered_idx').on(t.nextUnansweredAlertAt).where(sql`${t.nextUnansweredAlertAt} IS NOT NULL`),
@@ -831,6 +840,46 @@ export const tags = sqliteTable(
     createdAt: ts('created_at'),
   },
   (t) => [unique('tags_tenant_uq').on(t.workspaceId, t.id), unique('tags_name_uq').on(t.workspaceId, t.name)],
+);
+
+/** Teams of a workspace's members (ADR-0031). A member can be in any number of them. */
+export const teams = sqliteTable(
+  'teams',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: nocase('name').notNull(),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [unique('teams_tenant_uq').on(t.workspaceId, t.id), unique('teams_name_uq').on(t.workspaceId, t.name)],
+);
+
+export const teamMembers = sqliteTable(
+  'team_members',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    memberId: text('member_id').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.teamId, t.memberId] }),
+    // My teams, and taking a removed member out of every team.
+    index('team_members_member_idx').on(t.workspaceId, t.memberId),
+    foreignKey({
+      name: 'team_members_team_fk',
+      columns: [t.workspaceId, t.teamId],
+      foreignColumns: [teams.workspaceId, teams.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'team_members_member_fk',
+      columns: [t.workspaceId, t.memberId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.id],
+    }).onDelete('cascade'),
+  ],
 );
 
 /** Replies a team writes once and sends often. The title is what a member searches for; the content is what is put in the reply box. */

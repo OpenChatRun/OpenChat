@@ -15,6 +15,7 @@ import { registerAdminRoutes } from './routes/admin';
 import { registerHealthRoutes } from './routes/health';
 import { registerEmailRoutes } from './routes/email';
 import { registerSavedReplyRoutes } from './routes/saved-replies';
+import { registerTeamRoutes } from './routes/teams';
 import { registerPushRoutes } from './routes/push';
 import { registerWorkspaceRoutes } from './routes/workspaces';
 import { registerAssistantRoutes } from './routes/assistant';
@@ -136,6 +137,7 @@ export function createApp() {
   registerPushRoutes(app);
   registerEmailRoutes(app);
   registerSavedReplyRoutes(app);
+  registerTeamRoutes(app);
   registerAdminRoutes(app);
   registerWhatsAppRoutes(app);
   registerMessengerRoutes(app);

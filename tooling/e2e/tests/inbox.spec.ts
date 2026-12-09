@@ -586,3 +586,36 @@ test('the mark opens the dashboard, and the member’s initials their settings',
   await page.reload();
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
 });
+
+test('a supervisor makes a team, puts a conversation in it, and finds it with the Team filter (ADR-0031)', async ({ page }) => {
+  const visitor = await startVisitor('Please send me to sales');
+  await signIn(page, OWNER);
+  await page.getByRole('button', { name: 'Members' }).click();
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  const name = `Sales ${Date.now()}`;
+  await page.getByRole('button', { name: 'New team' }).click();
+  await page.getByLabel('Team name').fill(name);
+  await page.getByRole('checkbox', { name: AGENT.name }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(name)).toBeVisible();
+  await expect(page.getByText(`1 member: ${AGENT.name}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  const list = page.getByRole('region', { name: 'Conversations' });
+  await row(page, visitor).click();
+  await page.getByRole('combobox', { name: 'Conversation team' }).selectOption({ label: name });
+  await expect(page.getByRole('combobox', { name: 'Conversation team' })).toHaveValue(/^team_/);
+
+  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await expect(row(page, visitor)).toBeVisible();
+  // The owner is not in the team, so My teams leaves it out.
+  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: 'My teams' });
+  await expect(row(page, visitor)).toHaveCount(0);
+
+  // Deleting the team leaves the conversation with no team.
+  await page.getByRole('button', { name: 'Members' }).click();
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(page.getByText(name)).toHaveCount(0);
+});

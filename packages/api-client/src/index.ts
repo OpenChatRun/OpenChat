@@ -28,6 +28,7 @@ import type {
   listFollowUpRulesRoute,
   getReplyEmailSettingsRoute,
   listSavedRepliesRoute,
+  listTeamsRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
   loginRoute,
@@ -84,6 +85,7 @@ export type PushGrant = Json201<typeof createPushGrantRoute>;
 export type PushSubscription = Json200<typeof listPushSubscriptionsRoute>['data'][number];
 export type PushSubscriptionInput = BodyOf<typeof recordPushSubscriptionRoute>;
 export type SavedReply = Json200<typeof listSavedRepliesRoute>['data'][number];
+export type Team = Json200<typeof listTeamsRoute>['data'][number];
 export type FollowUpRule = Json200<typeof listFollowUpRulesRoute>['data'][number];
 export type ReplyEmailSettings = Json200<typeof getReplyEmailSettingsRoute>;
 export type EmailSuppressionPage = Json200<typeof listEmailSuppressionsRoute>;
@@ -291,7 +293,7 @@ export function createClient(options: ClientOptions) {
     listWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${workspace(workspaceId)}/websites`),
 
     /** `spam` lists only email conversations in Spam (ADR-0030), whatever the status and assignee. */
-    listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
+    listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
       get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
@@ -335,6 +337,10 @@ export function createClient(options: ClientOptions) {
     createSavedReply: (workspaceId: string, input: { title: string; content: string }) => request<SavedReply>('POST', `${workspace(workspaceId)}/saved-replies`, input),
     updateSavedReply: (workspaceId: string, savedReplyId: string, change: { title?: string; content?: string }) => request<SavedReply>('PATCH', `${workspace(workspaceId)}/saved-replies/${savedReplyId}`, change),
     deleteSavedReply: (workspaceId: string, savedReplyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/saved-replies/${savedReplyId}`),
+    listTeams: (workspaceId: string) => get<{ data: Team[] }>(`${workspace(workspaceId)}/teams`),
+    createTeam: (workspaceId: string, input: { name: string; memberIds?: string[] }) => request<Team>('POST', `${workspace(workspaceId)}/teams`, input),
+    updateTeam: (workspaceId: string, teamId: string, change: { name?: string; memberIds?: string[] }) => request<Team>('PATCH', `${workspace(workspaceId)}/teams/${encodeURIComponent(teamId)}`, change),
+    deleteTeam: (workspaceId: string, teamId: string) => request<void>('DELETE', `${workspace(workspaceId)}/teams/${encodeURIComponent(teamId)}`),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),
     updateReplyEmailSettings: (workspaceId: string, input: { enabled: boolean; waitMinutes: number }) => request<ReplyEmailSettings>('PUT', `${workspace(workspaceId)}/reply-emails`, input),
     listFollowUpRules: (workspaceId: string) => get<{ data: FollowUpRule[] }>(`${workspace(workspaceId)}/follow-up-rules`),

@@ -1,0 +1,133 @@
+/** Teams of a workspace's members (ADR-0031). Every member reads them; supervisors write them. */
+import { newId } from '@openchat/shared';
+import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
+import type { WorkspaceContext } from './context';
+
+export interface TeamRow {
+  id: string;
+  name: string;
+  /** A JSON array of member IDs, in no particular order. */
+  memberIdsJson: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const MAX_TEAMS = 50;
+const COLUMNS = `t.id, t.name, t.created_at AS createdAt, t.updated_at AS updatedAt,
+  (SELECT COALESCE(json_group_array(tm.member_id), '[]') FROM team_members tm WHERE tm.workspace_id = t.workspace_id AND tm.team_id = t.id) AS memberIdsJson`;
+
+/** A name is unique in its workspace, whatever its case. */
+const isDuplicate = (error: unknown) => error instanceof Error && /UNIQUE constraint failed/i.test(error.message);
+
+/**
+ * Members that can be in a team: this workspace's, and not removed. A suspended member may stay in one, so that
+ * saving a team does not fail while an admin has someone suspended; nothing is ever assigned to them.
+ */
+const ACTIVE_MEMBERS = (workspace: string, ids: string) =>
+  `SELECT m.id FROM workspace_members m WHERE m.workspace_id = ${workspace} AND m.removed_at IS NULL AND m.id IN (SELECT value FROM json_each(${ids}))`;
+
+export function teamRepository(database: Database, ctx: WorkspaceContext) {
+  const d1 = rawHandle(database);
+  const w = ctx.workspaceId;
+
+  /** False when any of them is not a member of this workspace, or was removed. */
+  const allActive = async (memberIds: string[]): Promise<boolean> => {
+    if (memberIds.length === 0) return true;
+    const row = await d1.prepare(`SELECT COUNT(*) AS n FROM (${ACTIVE_MEMBERS('?1', '?2')})`).bind(w, JSON.stringify(memberIds)).first<{ n: number }>();
+    return row?.n === memberIds.length;
+  };
+
+  const get = (id: string) => d1.prepare(`SELECT ${COLUMNS} FROM teams t WHERE t.workspace_id = ?1 AND t.id = ?2`).bind(w, id).first<TeamRow>();
+
+  return {
+    get,
+
+    async list(): Promise<TeamRow[]> {
+      const { results } = await d1.prepare(`SELECT ${COLUMNS} FROM teams t WHERE t.workspace_id = ?1 ORDER BY t.name LIMIT ${MAX_TEAMS}`).bind(w).all<TeamRow>();
+      return results;
+    },
+
+    /** The IDs of the teams the calling member is in. */
+    async mine(): Promise<string[]> {
+      const { results } = await d1.prepare(`SELECT team_id AS id FROM team_members WHERE workspace_id = ?1 AND member_id = ?2`).bind(w, ctx.memberId).all<{ id: string }>();
+      return results.map((r) => r.id);
+    },
+
+    /**
+     * 'full' at the limit, 'duplicate' when the name is taken, 'unknown_member' when a member is not this
+     * workspace's. The limit is checked in the statement that inserts, and members are added only with the team.
+     */
+    async create(input: { name: string; memberIds: string[] }): Promise<TeamRow | 'full' | 'duplicate' | 'unknown_member'> {
+      const memberIds = [...new Set(input.memberIds)];
+      if (!(await allActive(memberIds))) return 'unknown_member';
+      const id = newId('team');
+      try {
+        const [insert] = await d1.batch([
+          d1
+            .prepare(
+              `INSERT INTO teams (id, workspace_id, name, created_at, updated_at)
+               SELECT ?1, ?2, ?3, ${DB_NOW_MS}, ${DB_NOW_MS} WHERE (SELECT COUNT(*) FROM teams WHERE workspace_id = ?2) < ${MAX_TEAMS}`,
+            )
+            .bind(id, w, input.name),
+          d1
+            .prepare(
+              `INSERT INTO team_members (workspace_id, team_id, member_id, created_at)
+               SELECT ?1, ?2, a.id, ${DB_NOW_MS} FROM (${ACTIVE_MEMBERS('?1', '?3')}) a WHERE EXISTS (SELECT 1 FROM teams WHERE workspace_id = ?1 AND id = ?2)`,
+            )
+            .bind(w, id, JSON.stringify(memberIds)),
+        ]);
+        if (insert?.meta.changes !== 1) return 'full';
+      } catch (error) {
+        if (isDuplicate(error)) return 'duplicate';
+        throw error;
+      }
+      const row = await get(id);
+      if (!row) throw new Error('A team just created was not found');
+      return row;
+    },
+
+    /** Members given replace the team's members. Null when there is no such team. */
+    async update(id: string, change: { name?: string | undefined; memberIds?: string[] | undefined }): Promise<TeamRow | 'duplicate' | 'unknown_member' | null> {
+      const memberIds = change.memberIds === undefined ? undefined : [...new Set(change.memberIds)];
+      // Another workspace's team is not found, whatever else is wrong with the request.
+      if (!(await get(id))) return null;
+      if (memberIds && !(await allActive(memberIds))) return 'unknown_member';
+      const ids = JSON.stringify(memberIds ?? []);
+      const replacing = memberIds === undefined ? 0 : 1;
+      try {
+        const [update] = await d1.batch([
+          d1.prepare(`UPDATE teams SET name = COALESCE(?3, name), updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND id = ?2`).bind(w, id, change.name ?? null),
+          d1
+            .prepare(`DELETE FROM team_members WHERE workspace_id = ?1 AND team_id = ?2 AND ?4 AND member_id NOT IN (SELECT value FROM json_each(?3))`)
+            .bind(w, id, ids, replacing),
+          d1
+            .prepare(
+              `INSERT INTO team_members (workspace_id, team_id, member_id, created_at)
+               SELECT ?1, ?2, a.id, ${DB_NOW_MS} FROM (${ACTIVE_MEMBERS('?1', '?3')}) a
+                WHERE ?4 AND EXISTS (SELECT 1 FROM teams WHERE workspace_id = ?1 AND id = ?2)
+               ON CONFLICT DO NOTHING`,
+            )
+            .bind(w, id, ids, replacing),
+        ]);
+        if (update?.meta.changes !== 1) return null;
+      } catch (error) {
+        if (isDuplicate(error)) return 'duplicate';
+        throw error;
+      }
+      return get(id);
+    },
+
+    /**
+     * Its conversations are left with no team, as a new version, so that clients catching up see the change. Its
+     * members cascade. Assignments are not changed.
+     */
+    async remove(id: string): Promise<boolean> {
+      const [, remove] = await d1.batch([
+        d1.prepare(`UPDATE conversations SET team_id = NULL, version = version + 1, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND team_id = ?2`).bind(w, id),
+        d1.prepare(`DELETE FROM teams WHERE workspace_id = ?1 AND id = ?2`).bind(w, id),
+      ]);
+      // D1 counts cascaded rows here too, so this cannot compare with 1.
+      return (remove?.meta.changes ?? 0) > 0;
+    },
+  };
+}

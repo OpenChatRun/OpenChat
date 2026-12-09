@@ -187,6 +187,8 @@ export interface ConversationRow {
   /** A JSON array of TagRow. */
   tagsJson: string;
   assignedMemberId: string | null;
+  /** Its team (ADR-0031), or null. */
+  teamId: string | null;
   status: ConversationStatus;
   priority: ConversationPriority;
   subject: string | null;
@@ -235,6 +237,8 @@ export const PREVIEW_CHARS = 140;
 export interface ConversationChange {
   /** Null unassigns. Undefined leaves the assignee alone. */
   assignedMemberId?: string | null | undefined;
+  /** Null takes it out of its team (ADR-0031). Undefined leaves it alone. */
+  teamId?: string | null | undefined;
   status?: ConversationStatus | undefined;
   priority?: ConversationPriority | undefined;
   /** A correction of the visitor's language (ADR-0024). */
@@ -250,6 +254,8 @@ export interface ConversationChange {
 export interface ConversationFilter {
   status: ConversationStatus;
   assignee?: string | null | undefined;
+  /** A team's ID, or 'mine' for the teams the calling member is in (ADR-0031). Not applied with q or spam. */
+  team?: string | undefined;
   /** Part of the contact's name or email, or of a message, already in lower case. With it, status and assignee are not applied. */
   q?: string | undefined;
   /** Only spam (ADR-0030), in every status and for every assignee. Without it, spam is left out. */
@@ -268,6 +274,7 @@ export type AssignResult =
   | { outcome: 'updated'; version: number }
   | { outcome: 'conflict'; currentVersion: number }
   | { outcome: 'invalid_assignee' }
+  | { outcome: 'invalid_team' }
   | { outcome: 'not_found' };
 
 /** Names come by primary key, so that this stays cheap on the hot path. Agents only: it includes internal notes. */
@@ -364,7 +371,7 @@ const SEARCH_MATCH = (q: string) => `(SELECT json_object('text', substr(sm.conte
        FROM messages sm WHERE sm.workspace_id = c.workspace_id AND sm.conversation_id = c.id AND ${MESSAGE_HAS(q)} ORDER BY sm.seq DESC LIMIT 1) AS searchMatchJson,`;
 
 const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id AS websiteId, c.contact_id AS contactId, k.name AS contactName, k.email AS contactEmail,
-    ${CONVERSATION_TAGS_JSON} AS tagsJson, c.assigned_member_id AS assignedMemberId,
+    ${CONVERSATION_TAGS_JSON} AS tagsJson, c.assigned_member_id AS assignedMemberId, c.team_id AS teamId,
     c.status, c.priority, c.subject, c.spam_at AS spamAt, c.version, c.last_message_seq AS lastMessageSeq, c.last_public_seq AS lastPublicSeq,
     c.last_message_at AS lastMessageAt, COALESCE(r.read_seq, 0) AS lastReadSeq, c.created_at AS createdAt, c.updated_at AS updatedAt,
     c.assistant_state AS assistantState, c.help_article_id AS helpArticleId, c.visitor_language AS visitorLanguage, c.visitor_page_url AS visitorPageUrl, c.visitor_page_at AS visitorPageAt,
@@ -600,16 +607,29 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         // the contact first, then that conversation's messages, notes included, up to the first with the words. The
         // piece of text it shows is worked out only for the rows of the page.
         const assignee = filter.assignee === undefined ? '' : filter.assignee === null ? 'AND c.assigned_member_id IS NULL' : 'AND c.assigned_member_id = ?4';
+        // A search and the Spam view ignore the team, so only a status view binds one.
+        const teamId = !filter.q && !filter.spam && filter.team !== undefined && filter.team !== 'mine' ? filter.team : undefined;
+        const team =
+          filter.team === undefined
+            ? ''
+            : filter.team === 'mine'
+              ? 'AND c.team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.workspace_id = ?2 AND tm.member_id = ?1)'
+              : 'AND c.team_id = ?9';
         const where = filter.q
           ? `AND (instr(lower(COALESCE(k.name, '')), ?8) > 0 OR instr(lower(COALESCE(k.email, '')), ?8) > 0
                OR EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = c.workspace_id AND sm.conversation_id = c.id AND ${MESSAGE_HAS('?8')}))`
           : filter.spam
             ? ''
-            : `AND c.status = ?3 ${assignee}`;
+            : `AND c.status = ?3 ${assignee} ${team}`;
         const spam = filter.spam ? 'AND c.spam_at IS NOT NULL' : 'AND c.spam_at IS NULL';
         const { results } = await d1
           .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${spam} ${before} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?7`)
-          .bind(ctx.memberId, w, filter.status, filter.assignee ?? null, filter.before?.lastMessageAt ?? null, filter.before?.id ?? null, filter.limit, ...(filter.q ? [filter.q] : []))
+          .bind(
+            ctx.memberId, w, filter.status, filter.assignee ?? null, filter.before?.lastMessageAt ?? null, filter.before?.id ?? null, filter.limit,
+            // Bound only when used, since D1 refuses more values than the statement has places for.
+            ...(filter.q || teamId ? [filter.q ?? null] : []),
+            ...(teamId ? [teamId] : []),
+          )
           .all<ConversationRow>();
         return results;
       },
@@ -633,6 +653,8 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const mutation = newId('mutation');
         const assigning = change.assignedMemberId !== undefined;
         const assignee = change.assignedMemberId ?? null;
+        const teaming = change.teamId !== undefined;
+        const team = change.teamId ?? null;
         const event = (type: string, applies: boolean, field: string, value: string | null) =>
           d1
             .prepare(
@@ -647,16 +669,19 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
               `UPDATE conversations
                   SET assigned_member_id = CASE WHEN ?1 THEN ?2 ELSE assigned_member_id END,
                       assistant_state = CASE WHEN ?1 AND ?2 IS NOT NULL AND (assistant_state IS NULL OR assistant_state = 'answering') THEN 'stopped' ELSE assistant_state END,
+                      team_id = CASE WHEN ?11 THEN ?12 ELSE team_id END,
                       status = COALESCE(?3, status), priority = COALESCE(?4, priority), visitor_language = COALESCE(?9, visitor_language),
                       spam_at = CASE ?10 WHEN 1 THEN COALESCE(spam_at, ${DB_NOW_MS}) WHEN 0 THEN NULL ELSE spam_at END,
                       version = version + 1, last_mutation_id = ?5, updated_at = ${DB_NOW_MS}
                 WHERE workspace_id = ?6 AND id = ?7 AND version = ?8 AND (?10 IS NULL OR channel_kind = 'email')
                   AND (NOT ?1 OR ?2 IS NULL OR EXISTS (SELECT 1 FROM workspace_members t
                         JOIN users tu ON tu.id = t.user_id AND tu.disabled_at IS NULL
-                        WHERE t.workspace_id = conversations.workspace_id AND t.id = ?2 AND t.status = 'active'))`,
+                        WHERE t.workspace_id = conversations.workspace_id AND t.id = ?2 AND t.status = 'active'))
+                  AND (NOT ?11 OR ?12 IS NULL OR EXISTS (SELECT 1 FROM teams tt WHERE tt.workspace_id = conversations.workspace_id AND tt.id = ?12))`,
             )
-            .bind(assigning ? 1 : 0, assignee, change.status ?? null, change.priority ?? null, mutation, w, conversationId, expectedVersion, change.visitorLanguage ?? null, change.spam === undefined ? null : change.spam ? 1 : 0),
+            .bind(assigning ? 1 : 0, assignee, change.status ?? null, change.priority ?? null, mutation, w, conversationId, expectedVersion, change.visitorLanguage ?? null, change.spam === undefined ? null : change.spam ? 1 : 0, teaming ? 1 : 0, team),
           event('assigned', assigning, 'assignedMemberId', assignee),
+          event('team_changed', teaming, 'teamId', team),
           event('status_changed', change.status !== undefined, 'status', change.status ?? null),
           event('priority_changed', change.priority !== undefined, 'priority', change.priority ?? null),
           event('language_changed', change.visitorLanguage !== undefined, 'visitorLanguage', change.visitorLanguage ?? null),
@@ -678,7 +703,9 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         if (update?.meta.changes === 1) return { outcome: 'updated', version: expectedVersion + 1 };
         const current = await this.get(conversationId);
         if (!current) return { outcome: 'not_found' };
-        return current.version === expectedVersion ? { outcome: 'invalid_assignee' } : { outcome: 'conflict', currentVersion: current.version };
+        if (current.version !== expectedVersion) return { outcome: 'conflict', currentVersion: current.version };
+        if (team !== null && !(await d1.prepare(`SELECT 1 FROM teams WHERE workspace_id = ?1 AND id = ?2`).bind(w, team).first())) return { outcome: 'invalid_team' };
+        return { outcome: 'invalid_assignee' };
       },
 
       assign(conversationId: string, memberId: string | null, expectedVersion: number): Promise<AssignResult> {

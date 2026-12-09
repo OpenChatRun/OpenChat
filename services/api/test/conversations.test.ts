@@ -38,7 +38,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['team_members', 'teams', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', '${ORIGIN}', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1)`),
@@ -240,6 +240,85 @@ describe('the inbox', () => {
     // With no search, and when only the contact matched, there is nothing to show.
     expect((await list('')).data.every((row) => !('searchMatch' in row))).toBe(true);
     expect((await list('?q=ver')).data.every((row) => !('searchMatch' in row))).toBe(true);
+  });
+});
+
+describe('teams (ADR-0031)', () => {
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_a', 'work_1', 'Sales', 1, 1), ('team_b', 'work_1', 'Support', 1, 1)`),
+      env.DB.prepare(`INSERT INTO team_members (workspace_id, team_id, member_id, created_at) VALUES ('work_1', 'team_a', 'mem_agent', 1)`),
+      ...[2, 3, 4].map((n) =>
+        env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, team_id, assigned_member_id, last_message_at, created_at, updated_at) VALUES (?1, 'work_1', 'site_1', 'cont_1', ?2, ?3, ?4, 1, 1)`).bind(
+          `conv_${n}`,
+          n === 4 ? 'team_b' : 'team_a',
+          n === 3 ? 'mem_agent' : null,
+          n * 100,
+        ),
+      ),
+    ]);
+  });
+  const patch = (body: Record<string, unknown>, token = tokens.agent, path = C) => call('PATCH', path, token, { expectedVersion: 1, ...body });
+  type Page = { data: { id: string; teamId: string | null }[]; nextCursor: string | null };
+  const list = async (query = '') => json<Page>(await call('GET', `${W}/conversations${query}`, tokens.agent));
+  const ids = (page: Page) => page.data.map((c) => c.id);
+
+  it('puts a conversation in a team, and takes it out, with an event each time', async () => {
+    expect(await json(await patch({ teamId: 'team_b' }))).toMatchObject({ teamId: 'team_b', version: 2 });
+    expect(await json(await patch({ expectedVersion: 2, teamId: null }))).toMatchObject({ teamId: null, version: 3 });
+    const events = (await env.DB.prepare(`SELECT event_type, metadata_json FROM conversation_events ORDER BY created_at, metadata_json DESC`).all()).results;
+    expect(events).toEqual([
+      { event_type: 'team_changed', metadata_json: '{"teamId":"team_b"}' },
+      { event_type: 'team_changed', metadata_json: '{"teamId":null}' },
+    ]);
+  });
+
+  it('refuses a team that is not this workspace’s, and changes nothing', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_2', 'Two', 'two', 1, 1)`),
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_x', 'work_2', 'Theirs', 1, 1)`),
+    ]);
+    for (const teamId of ['team_x', 'team_none']) {
+      const refused = await patch({ teamId }, tokens.owner);
+      expect(refused.status).toBe(400);
+      expect(await json(refused)).toMatchObject({ code: 'invalid_team' });
+    }
+    expect(await json(await call('GET', C, tokens.owner))).toMatchObject({ teamId: null, version: 1 });
+  });
+
+  it('lets an agent change the team of a conversation that is theirs or nobody’s, and a supervisor any', async () => {
+    const theirs = `${W}/conversations/conv_3`;
+    expect((await patch({ teamId: 'team_b' }, tokens.other, theirs)).status).toBe(403);
+    expect((await patch({ teamId: 'team_b' }, tokens.agent, theirs)).status).toBe(200);
+    expect((await patch({ expectedVersion: 2, teamId: null }, tokens.owner, theirs)).status).toBe(200);
+    expect((await patch({ teamId: 'team_a' }, tokens.other)).status).toBe(200);
+  });
+
+  it('filters the inbox by a team, or by the caller’s teams, with its own cursors', async () => {
+    expect(ids(await list('?team=team_a'))).toEqual(['conv_3', 'conv_2']);
+    expect(ids(await list('?team=team_b'))).toEqual(['conv_4']);
+    expect(ids(await list('?team=mine'))).toEqual(['conv_3', 'conv_2']);
+    expect(ids(await list('?team=mine&assignee=none'))).toEqual(['conv_2']);
+    expect(ids(await json<Page>(await call('GET', `${W}/conversations?team=mine`, tokens.other)))).toEqual([]);
+    expect(ids(await list('?team=team_none'))).toEqual([]);
+    expect((await list('?team=team_a')).data[0]).toMatchObject({ teamId: 'team_a' });
+    // A search ignores the team.
+    expect(ids(await list('?team=team_b&q=vera'))).toEqual(['conv_4', 'conv_3', 'conv_2', 'conv_1']);
+    const first = await list('?team=team_a&limit=1');
+    expect(ids(await list(`?team=team_a&limit=1&cursor=${first.nextCursor}`))).toEqual(['conv_2']);
+    expect((await call('GET', `${W}/conversations?team=team_b&limit=1&cursor=${first.nextCursor}`, tokens.agent)).status).toBe(400);
+    expect((await call('GET', `${W}/conversations?limit=1&cursor=${first.nextCursor}`, tokens.agent)).status).toBe(400);
+  });
+
+  it('leaves conversations with no team, as a new version, when their team is deleted', async () => {
+    expect((await call('DELETE', `${W}/teams/team_a`, tokens.owner)).status).toBe(204);
+    const rows = (await env.DB.prepare(`SELECT id, team_id AS teamId, version, assigned_member_id AS assignee FROM conversations WHERE id IN ('conv_2', 'conv_3', 'conv_4') ORDER BY id`).all()).results;
+    expect(rows).toEqual([
+      { id: 'conv_2', teamId: null, version: 2, assignee: null },
+      { id: 'conv_3', teamId: null, version: 2, assignee: 'mem_agent' },
+      { id: 'conv_4', teamId: 'team_b', version: 1, assignee: null },
+    ]);
+    expect(await count('team_members')).toBe(0);
   });
 });
 
