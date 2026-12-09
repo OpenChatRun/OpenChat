@@ -8,12 +8,16 @@ export interface TeamRow {
   name: string;
   /** A JSON array of member IDs, in no particular order. */
   memberIdsJson: string;
+  /** 1 when the team's conversations are given to its connected members (ADR-0031 step 3). */
+  autoAssign: number;
+  assignLimit: number;
   createdAt: number;
   updatedAt: number;
 }
 
 export const MAX_TEAMS = 50;
-const COLUMNS = `t.id, t.name, t.created_at AS createdAt, t.updated_at AS updatedAt,
+export const DEFAULT_ASSIGN_LIMIT = 10;
+const COLUMNS = `t.id, t.name, t.auto_assign AS autoAssign, t.assign_limit AS assignLimit, t.created_at AS createdAt, t.updated_at AS updatedAt,
   (SELECT COALESCE(json_group_array(tm.member_id), '[]') FROM team_members tm WHERE tm.workspace_id = t.workspace_id AND tm.team_id = t.id) AS memberIdsJson`;
 
 /** A name is unique in its workspace, whatever its case. */
@@ -37,6 +41,16 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
     return row?.n === memberIds.length;
   };
 
+  /** Turning automatic assignment on or off, or changing its limit, goes in the audit log. Who has which conversation does not. */
+  const assignmentAudit = (teamId: string, changed: boolean, on: boolean, limit: number) =>
+    d1
+      .prepare(
+        `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+         SELECT ?1, ?2, 'member', ?3, 'team.auto_assign_changed', 'team', ?4, json_object('autoAssign', json(?5), 'assignLimit', ?6), ${DB_NOW_MS}
+          WHERE ?7 AND EXISTS (SELECT 1 FROM teams WHERE workspace_id = ?2 AND id = ?4)`,
+      )
+      .bind(newId('audit'), w, ctx.memberId, teamId, on ? 'true' : 'false', limit, changed ? 1 : 0);
+
   const get = (id: string) => d1.prepare(`SELECT ${COLUMNS} FROM teams t WHERE t.workspace_id = ?1 AND t.id = ?2`).bind(w, id).first<TeamRow>();
 
   return {
@@ -57,7 +71,7 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
      * 'full' at the limit, 'duplicate' when the name is taken, 'unknown_member' when a member is not this
      * workspace's. The limit is checked in the statement that inserts, and members are added only with the team.
      */
-    async create(input: { name: string; memberIds: string[] }): Promise<TeamRow | 'full' | 'duplicate' | 'unknown_member'> {
+    async create(input: { name: string; memberIds: string[]; autoAssign?: boolean | undefined; assignLimit?: number | undefined }): Promise<TeamRow | 'full' | 'duplicate' | 'unknown_member'> {
       const memberIds = [...new Set(input.memberIds)];
       if (!(await allActive(memberIds))) return 'unknown_member';
       const id = newId('team');
@@ -65,10 +79,11 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
         const [insert] = await d1.batch([
           d1
             .prepare(
-              `INSERT INTO teams (id, workspace_id, name, created_at, updated_at)
-               SELECT ?1, ?2, ?3, ${DB_NOW_MS}, ${DB_NOW_MS} WHERE (SELECT COUNT(*) FROM teams WHERE workspace_id = ?2) < ${MAX_TEAMS}`,
+              `INSERT INTO teams (id, workspace_id, name, auto_assign, assign_limit, created_at, updated_at)
+               SELECT ?1, ?2, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS} WHERE (SELECT COUNT(*) FROM teams WHERE workspace_id = ?2) < ${MAX_TEAMS}`,
             )
-            .bind(id, w, input.name),
+            .bind(id, w, input.name, input.autoAssign ? 1 : 0, input.assignLimit ?? DEFAULT_ASSIGN_LIMIT),
+          assignmentAudit(id, input.autoAssign === true || input.assignLimit !== undefined, input.autoAssign ?? false, input.assignLimit ?? DEFAULT_ASSIGN_LIMIT),
           d1
             .prepare(
               `INSERT INTO team_members (workspace_id, team_id, member_id, created_at)
@@ -87,16 +102,28 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
     },
 
     /** Members given replace the team's members. Null when there is no such team. */
-    async update(id: string, change: { name?: string | undefined; memberIds?: string[] | undefined }): Promise<TeamRow | 'duplicate' | 'unknown_member' | null> {
+    async update(
+      id: string,
+      change: { name?: string | undefined; memberIds?: string[] | undefined; autoAssign?: boolean | undefined; assignLimit?: number | undefined },
+    ): Promise<TeamRow | 'duplicate' | 'unknown_member' | null> {
       const memberIds = change.memberIds === undefined ? undefined : [...new Set(change.memberIds)];
       // Another workspace's team is not found, whatever else is wrong with the request.
-      if (!(await get(id))) return null;
+      const before = await get(id);
+      if (!before) return null;
       if (memberIds && !(await allActive(memberIds))) return 'unknown_member';
       const ids = JSON.stringify(memberIds ?? []);
       const replacing = memberIds === undefined ? 0 : 1;
       try {
         const [update] = await d1.batch([
-          d1.prepare(`UPDATE teams SET name = COALESCE(?3, name), updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND id = ?2`).bind(w, id, change.name ?? null),
+          d1
+            .prepare(`UPDATE teams SET name = COALESCE(?3, name), auto_assign = COALESCE(?4, auto_assign), assign_limit = COALESCE(?5, assign_limit), updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND id = ?2`)
+            .bind(w, id, change.name ?? null, change.autoAssign === undefined ? null : change.autoAssign ? 1 : 0, change.assignLimit ?? null),
+          assignmentAudit(
+            id,
+            (change.autoAssign !== undefined && (change.autoAssign ? 1 : 0) !== before.autoAssign) || (change.assignLimit !== undefined && change.assignLimit !== before.assignLimit),
+            change.autoAssign ?? before.autoAssign === 1,
+            change.assignLimit ?? before.assignLimit,
+          ),
           d1
             .prepare(`DELETE FROM team_members WHERE workspace_id = ?1 AND team_id = ?2 AND ?4 AND member_id NOT IN (SELECT value FROM json_each(?3))`)
             .bind(w, id, ids, replacing),
