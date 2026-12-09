@@ -2,6 +2,8 @@ import { createTeamRoute, deleteTeamRoute, listRoutingRulesRoute, listTeamsRoute
 import { createTeam, deleteTeam, listRoutingRules, listTeams, replaceRoutingRules, updateTeam, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
+import { shareOutWaiting } from '../auto-assign';
+import { dispatchOutboxRows } from '../dispatch';
 
 /** Teams (ADR-0031). */
 export function registerTeamRoutes(app: App) {
@@ -23,7 +25,13 @@ export function registerTeamRoutes(app: App) {
   app.openapi(updateTeamRoute, async (c) => {
     const { workspaceId, teamId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    return c.json(await updateTeam(db, ctx, teamId, c.req.valid('json')), 200);
+    const change = c.req.valid('json');
+    const team = await updateTeam(db, ctx, teamId, change);
+    // Turned on, a higher limit, or new members: there may be room for conversations that waited (ADR-0031).
+    if (team.autoAssign && (change.autoAssign !== undefined || change.assignLimit !== undefined || change.memberIds !== undefined)) {
+      c.executionCtx.waitUntil(shareOutWaiting(c.env, workspaceId, team.memberIds, (rows) => dispatchOutboxRows(c.env, rows)));
+    }
+    return c.json(team, 200);
   });
 
   app.openapi(deleteTeamRoute, async (c) => {
