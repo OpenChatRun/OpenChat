@@ -972,6 +972,12 @@ So D1 accepts a statement that binds `?9` without using `?8`, as local SQLite do
 
 Not tried there: the limit of 50, an agent's rights, and a team from another workspace, which the Worker tests cover, and the dashboard, which the browser test covers against local Workers.
 
+## Automatic assignment on real Cloudflare (2026-12-09)
+
+On a throwaway installation, `oc-preview-assign`, since deleted, with migration 0050 applied by the deploy ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md) step 3): three agents in a team that assigns automatically, up to 2 each, with a rule sending every conversation to it. Two connected over real WebSockets; the third turned Away on and then connected. Four website chats went Ana, Bo, Ana, Bo, taking turns, and none to the member who was Away. A fifth waited unassigned, both being at the limit, and Ana's socket had a `conversation.updated` frame naming her. When the third member turned Away off, the waiting conversation went to them. With the limit raised to 10, six chats started at the same moment were spread so that the three ended with 4, 4 and 3 of the 11, so D1 running the choosing `UPDATE` one at a time held under concurrent requests. With the switch off, a new chat waited unassigned. D1 held 11 history rows by `system` marked automatic, and 3 audit rows for the switch and limit. Analytics for the team counted its 12. The check script compared the spread with 4 each, which 11 conversations cannot give; the spread itself was the most even possible.
+
+Not tried there: the assistant's handover and a phone push, which the Worker tests cover.
+
 ## Routing rules on real Cloudflare (2026-12-09)
 
 On a throwaway installation, `oc-preview-routing`, since deleted, with migration 0049 applied by the deploy ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md) step 2): four rules were saved in one `PUT`, with `DE` stored as `de`, and listed in order; a list naming an unknown team was refused with `invalid_rule` and left the four as they were, so D1 rolls back the whole batch when an insert fails its foreign key. Widget conversations were routed in the batch that created them: `de-AT` on the shop to the German team, French to the web team, and German on the blog to the blog's team, whose rule came first. Taken out of its team, a conversation stayed out when the visitor wrote again. Deleting the German team deleted its rule by cascade, and the next German visitor went to the web team. With no rules, a new conversation had no team. Discovery gave API minor 17.
