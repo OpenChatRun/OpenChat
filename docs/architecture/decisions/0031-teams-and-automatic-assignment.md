@@ -1,9 +1,9 @@
 # ADR-0031: Teams, routing rules and automatic assignment
 
-**Status:** Proposed, 2026-12-09. It names defaults the owner can change before accepting: teams do not hide
-conversations, a supervisor manages teams, automatic assignment is off until a team turns it on, it picks the
-available member with the fewest open conversations, a member can take at most 10 open conversations from it, and
-conversations that waited while nobody was available are shared out when someone becomes available.
+**Status:** Accepted, 2026-12-09, by the owner, with the defaults it names: teams do not hide conversations, a
+supervisor manages teams, automatic assignment is off until a team turns it on, it picks the available member with
+the fewest open conversations, a member can take at most 10 open conversations from it, and conversations that
+waited while nobody was available are shared out when someone becomes available.
 
 ## Context
 
