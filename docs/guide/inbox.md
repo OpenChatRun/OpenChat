@@ -71,7 +71,9 @@ A team is a named group of the workspace's members, such as Sales or Support. On
 
 At the top of a conversation, **Conversation team** puts it in a team, or in none. A supervisor can change any conversation's team; an agent can change it while the conversation is assigned to them or to nobody. In the list, **Team** shows one team's conversations, or **My teams** for all the teams you are in.
 
-Teams sort and filter; they hide nothing. Every member still sees every conversation in the workspace. Deleting a team leaves its conversations as they are, with no team, and does not change who they are assigned to. Conversations are put in a team by hand for now: rules that do it, and automatic assignment to a team's members, are being built ([known issues](../known-issues.md#the-inbox-and-dashboard)).
+Teams sort and filter; they hide nothing. Every member still sees every conversation in the workspace. Deleting a team leaves its conversations as they are, with no team, and does not change who they are assigned to. Automatic assignment to a team's members is being built ([known issues](../known-issues.md#the-inbox-and-dashboard)).
+
+**Routing rules**, under the teams on the same tab, put each new conversation in a team. A rule names a **website**, a **channel** (website chat, WhatsApp, Messenger, Instagram or email) and a **visitor's language**, each of which can be **Any**, and the team it goes to. When a conversation starts, the first rule it matches decides its team, so put the narrowest rules first, and a rule with every choice on **Any** last, as a default. A conversation that matches none starts with no team. A language rule matches the language's regional forms too, so English matches a visitor in British English. Rules apply once, when a conversation starts, and do not move conversations that already exist. Every member sees the rules; a supervisor adds, orders and removes them, then chooses **Save rules**. Deleting a team or a website deletes its rules.
 
 ### WhatsApp
 

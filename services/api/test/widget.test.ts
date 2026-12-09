@@ -75,7 +75,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['routing_rules', 'team_members', 'teams', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', '${ORIGIN}', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1)`),
@@ -182,6 +182,65 @@ describe('starting a conversation', () => {
     await call('PATCH', '/api/v1/widget/me', { token: accessToken, body: { name: 'Vera' } });
     const messages = await json<{ data: { sender: unknown }[] }>(await agentCall('GET', `/conversations/${id}/messages`));
     expect(messages.data[0]?.sender).toMatchObject({ type: 'visitor', displayName: 'Vera' });
+  });
+});
+
+describe('routing rules (ADR-0031 step 2)', () => {
+  const rule = (position: number, team: string, where: { website?: string; channel?: string; language?: string }) =>
+    env.DB.prepare(`INSERT INTO routing_rules (id, workspace_id, position, website_id, channel, language, team_id, created_at) VALUES (?1, 'work_1', ?2, ?3, ?4, ?5, ?6, 1)`).bind(
+      `rrul_${position}`,
+      position,
+      where.website ?? null,
+      where.channel ?? null,
+      where.language ?? null,
+      team,
+    );
+  beforeEach(async () => {
+    await env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_blog', 'work_1', 'Blog', 1, 1), ('team_de', 'work_1', 'German', 1, 1), ('team_web', 'work_1', 'Web', 1, 1), ('team_mail', 'work_1', 'Mail', 1, 1)`).run();
+  });
+  const startIn = async (websiteKey: string, origin: string, language: string, clientMessageId = 'first-message') => {
+    const { accessToken } = await session(websiteKey, {}, origin);
+    const response = await call('POST', '/api/v1/widget/conversations', { token: accessToken, origin, body: { clientMessageId, content: 'Hello', language } });
+    expect(response.status).toBe(201);
+    return { token: accessToken, id: (await json<{ id: string }>(response)).id };
+  };
+  const teamOf = async (id: string) => (await json<{ teamId: string | null; version: number }>(await agentCall('GET', `/conversations/${id}`))).teamId;
+
+  it('puts a new conversation in the team of the first rule it matches', async () => {
+    await env.DB.batch([rule(0, 'team_mail', { channel: 'email' }), rule(1, 'team_blog', { website: 'site_2' }), rule(2, 'team_de', { language: 'de' }), rule(3, 'team_web', { channel: 'web' })]);
+    // A regional form matches its language, in any case.
+    expect(await teamOf((await startIn('key_shop', SITE, 'de-AT')).id)).toBe('team_de');
+    expect(await teamOf((await startIn('key_shop', SITE, 'fr')).id)).toBe('team_web');
+    // The website's rule comes first, so a German visitor on the blog goes to the blog's team.
+    expect(await teamOf((await startIn('key_blog', 'https://blog.example', 'de')).id)).toBe('team_blog');
+    // de does not match a language that only starts with the same letters.
+    await env.DB.batch([env.DB.prepare(`DELETE FROM routing_rules WHERE id IN ('rrul_1', 'rrul_3')`)]);
+    expect(await teamOf((await startIn('key_shop', SITE, 'del')).id)).toBeNull();
+  });
+
+  it('leaves a conversation with no team when no rule matches, or there are none', async () => {
+    expect(await teamOf((await startIn('key_shop', SITE, 'en')).id)).toBeNull();
+    await rule(0, 'team_mail', { channel: 'email' }).run();
+    const { id } = await startIn('key_shop', SITE, 'en');
+    expect(await teamOf(id)).toBeNull();
+  });
+
+  it('applies once, when the conversation starts', async () => {
+    await rule(0, 'team_web', {}).run();
+    const { token, id } = await startIn('key_shop', SITE, 'en');
+    expect(await teamOf(id)).toBe('team_web');
+    // Taken out of its team, it stays out when the visitor writes again, or the first message is sent again.
+    const current = await json<{ version: number }>(await agentCall('GET', `/conversations/${id}`));
+    expect((await agentCall('PATCH', `/conversations/${id}`, { expectedVersion: current.version, teamId: null })).status).toBe(200);
+    expect((await call('POST', `/api/v1/widget/conversations/${id}/messages`, { token, body: { clientMessageId: 'second-message', content: 'Still there?' } })).status).toBe(201);
+    expect((await call('POST', '/api/v1/widget/conversations', { token, body: { clientMessageId: 'first-message', content: 'Hello', language: 'en' } })).status).toBe(200);
+    expect(await teamOf(id)).toBeNull();
+  });
+
+  it('carries the team in the conversation.created event', async () => {
+    await rule(0, 'team_web', {}).run();
+    await startIn('key_shop', SITE, 'en');
+    expect(await rows(`SELECT c.team_id AS team FROM outbox o JOIN conversations c ON c.id = o.aggregate_id WHERE o.topic = 'conversation.created'`)).toEqual([{ team: 'team_web' }]);
   });
 });
 

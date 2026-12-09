@@ -22,6 +22,7 @@ export const ID_PREFIXES = {
   tag: 'tag',
   savedReply: 'srep',
   team: 'team',
+  routingRule: 'rrul',
   pushSubscription: 'psub',
   emailDelivery: 'mail',
   automationRule: 'rule',

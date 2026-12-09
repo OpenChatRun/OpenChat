@@ -150,6 +150,8 @@ const CASES: Record<string, Case> = {
   createTeam: { kind: 'workspace', body: { name: 'Taken over', memberIds: ['mem_a_agent'] }, ownerStatus: 201 },
   updateTeam: { kind: 'workspace', body: { name: 'Taken over', memberIds: ['mem_a_owner'] }, ownerStatus: 200 },
   deleteTeam: { kind: 'workspace', ownerStatus: 204 },
+  listRoutingRules: { kind: 'workspace', ownerStatus: 200 },
+  replaceRoutingRules: { kind: 'workspace', body: { rules: [{ teamId: 'team_a' }] }, ownerStatus: 200 },
   addEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },
   removeEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },
   setNotificationPreferences: { kind: 'workspace', body: { preferences: [] }, ownerStatus: 204 },
@@ -315,7 +317,7 @@ const request = async (method: string, path: string, token: string | null, body?
   return response;
 };
 
-const TABLES = ['automation_rules', 'saved_replies', 'teams', 'team_members', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
+const TABLES = ['automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
 
 /** Every row belonging to workspace A. A refused request must leave this exactly as it was. */
 async function snapshotOfA(): Promise<string> {
@@ -349,6 +351,7 @@ async function seed() {
       env.DB.prepare(`INSERT INTO saved_replies (id, workspace_id, title, content, created_at, updated_at) VALUES (?1, ?2, 'Greeting', 'Hi there', 1, 1)`).bind(`srep_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES (?1, ?2, 'Sales', 1, 1)`).bind(`team_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO team_members (workspace_id, team_id, member_id, created_at) VALUES (?1, ?2, ?3, 1)`).bind(`work_${w}`, `team_${w}`, `mem_${w}_agent`),
+      env.DB.prepare(`INSERT INTO routing_rules (id, workspace_id, position, team_id, created_at) VALUES (?1, ?2, 0, ?3, 1)`).bind(`rrul_${w}`, `work_${w}`, `team_${w}`),
       env.DB.prepare(`INSERT INTO failed_jobs (id, workspace_id, queue, job_type, idempotency_key, attempts, envelope_json, failed_at) VALUES (?1, ?2, 'oc-local-jobs', 'automation.evaluate', ?1, 5, ?3, 1)`)
         .bind(`fjob_${w}`, `work_${w}`, JSON.stringify({ v: 1, type: 'automation.evaluate', id: `job_${w}`, idempotencyKey: `fjob_${w}`, workspaceId: `work_${w}`, occurredAt: '2026-01-01T00:00:00.000Z', payload: { conversationId: `conv_${w}` } })),
       env.DB.prepare(`INSERT INTO assistant_sources (id, workspace_id, website_id, kind, title, content, created_at, updated_at) VALUES (?1, ?2, ?3, 'text', 'Hours', 'Open 9 to 5', 1, 1)`).bind(`asrc_${w}`, `work_${w}`, `site_${w}`),

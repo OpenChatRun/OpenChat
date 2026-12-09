@@ -109,8 +109,10 @@ export const getSecurityTxtRoute = createRoute({
  *   updateConversation, `delivery` and `error` on a message's `email`, and retryEmailMessage.
  * - 16: teams (ADR-0031 step 1): the team routes, `teamId` on a conversation and in updateConversation, and `team`
  *   in listConversations.
+ * - 17: routing rules (ADR-0031 step 2): listRoutingRules and replaceRoutingRules. New conversations may start with a
+ *   `teamId`.
  */
-export const API_MINOR_VERSION = 16;
+export const API_MINOR_VERSION = 17;
 
 // ---------- Authentication ----------
 
@@ -858,6 +860,47 @@ export const deleteTeamRoute = createRoute({
   security: bearer,
   request: { params: teamParams },
   responses: { 204: { description: 'Deleted' }, default: problemResponse },
+});
+
+export const RoutingRuleSchema = z
+  .object({
+    id: z.string(),
+    websiteId: z.string().nullable().openapi({ description: 'Only conversations of this website. Null for any.' }),
+    channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email']).nullable().openapi({ description: 'Only conversations from this channel. Null for any.' }),
+    language: z.string().nullable().openapi({ description: "Only conversations whose visitor's language is this one or a regional form of it, so `en` matches `en-GB`. Null for any. A conversation whose language is not known when it starts matches only rules without one." }),
+    teamId: z.string(),
+  })
+  .openapi('RoutingRule');
+
+const RoutingRuleInput = z.strictObject({
+  websiteId: z.string().max(64).nullable().optional(),
+  channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email']).nullable().optional(),
+  language: LanguageTagSchema.nullable().optional(),
+  teamId: z.string().max(64),
+});
+
+export const listRoutingRulesRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/routing-rules',
+  tags: ['conversations'],
+  operationId: 'listRoutingRules',
+  summary: "The workspace's routing rules, in order. For every member. From API minor 17.",
+  description: 'When a conversation starts, the first rule it matches puts it in that rule\'s team (ADR-0031). A rule matches when each condition it has matches. They apply once, when the conversation starts.',
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Routing rules', ...json(z.object({ data: z.array(RoutingRuleSchema) })) }, default: problemResponse },
+});
+
+export const replaceRoutingRulesRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/routing-rules',
+  tags: ['conversations'],
+  operationId: 'replaceRoutingRules',
+  summary: 'Replace the routing rules, in order. For supervisors. From API minor 17.',
+  description: 'At most 50. A website or team that is not in this workspace: `invalid_rule`. Deleting a team or website deletes its rules.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ rules: z.array(RoutingRuleInput).max(50) })) } },
+  responses: { 200: { description: 'Routing rules', ...json(z.object({ data: z.array(RoutingRuleSchema) })) }, default: problemResponse },
 });
 
 export const EmailSuppressionSchema = z

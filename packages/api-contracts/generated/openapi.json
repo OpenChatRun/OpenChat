@@ -2426,6 +2426,62 @@
           "updatedAt"
         ]
       },
+      "RoutingRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "websiteId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only conversations of this website. Null for any."
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "web",
+              "whatsapp",
+              "messenger",
+              "instagram",
+              "email",
+              null
+            ],
+            "description": "Only conversations from this channel. Null for any."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only conversations whose visitor's language is this one or a regional form of it, so `en` matches `en-GB`. Null for any. A conversation whose language is not known when it starts matches only rules without one."
+          },
+          "teamId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "websiteId",
+          "channel",
+          "language",
+          "teamId"
+        ]
+      },
+      "LanguageTag": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 35,
+        "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
+        "example": "pt-BR"
+      },
       "WidgetBootstrap": {
         "type": "object",
         "properties": {
@@ -2795,13 +2851,6 @@
         ],
         "description": "The conversation, and the message that started it, so that a client knows it is committed without asking again."
       },
-      "LanguageTag": {
-        "type": "string",
-        "maxLength": 35,
-        "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
-        "example": "pt-BR",
-        "description": "The visitor's language: the widget's, or the browser's when the widget does not speak it."
-      },
       "Attachment": {
         "type": "object",
         "properties": {
@@ -2961,10 +3010,6 @@
                 "$ref": "#/components/schemas/LanguageTag"
               },
               {
-                "type": [
-                  "string",
-                  "null"
-                ],
                 "description": "The visitor's language, as their widget or browser gave it. Null for conversations started before it was recorded, until the visitor writes again."
               }
             ]
@@ -7990,6 +8035,177 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/routing-rules": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listRoutingRules",
+        "summary": "The workspace's routing rules, in order. For every member. From API minor 17.",
+        "description": "When a conversation starts, the first rule it matches puts it in that rule's team (ADR-0031). A rule matches when each condition it has matches. They apply once, when the conversation starts.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Routing rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoutingRule"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "replaceRoutingRules",
+        "summary": "Replace the routing rules, in order. For supervisors. From API minor 17.",
+        "description": "At most 50. A website or team that is not in this workspace: `invalid_rule`. Deleting a team or website deletes its rules.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "websiteId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 64
+                        },
+                        "channel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "web",
+                            "whatsapp",
+                            "messenger",
+                            "instagram",
+                            "email",
+                            null
+                          ]
+                        },
+                        "language": {
+                          "$ref": "#/components/schemas/LanguageTag"
+                        },
+                        "teamId": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": [
+                        "teamId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "rules"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Routing rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoutingRule"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/bootstrap": {
       "get": {
         "tags": [
@@ -8242,7 +8458,14 @@
                     "description": "The help article the visitor came from. Kept only if it is a published article of this website."
                   },
                   "language": {
-                    "$ref": "#/components/schemas/LanguageTag"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/LanguageTag"
+                      },
+                      {
+                        "description": "The visitor's language: the widget's, or the browser's when the widget does not speak it."
+                      }
+                    ]
                   }
                 },
                 "required": [

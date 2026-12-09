@@ -587,7 +587,7 @@ test('the mark opens the dashboard, and the member’s initials their settings',
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
 });
 
-test('a supervisor makes a team, puts a conversation in it, and finds it with the Team filter (ADR-0031)', async ({ page }) => {
+test('a supervisor makes a team, puts a conversation in it, finds it with the Team filter, and routes new ones to it (ADR-0031)', async ({ page }) => {
   const visitor = await startVisitor('Please send me to sales');
   await signIn(page, OWNER);
   await page.getByRole('button', { name: 'Members' }).click();
@@ -612,10 +612,27 @@ test('a supervisor makes a team, puts a conversation in it, and finds it with th
   await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: 'My teams' });
   await expect(row(page, visitor)).toHaveCount(0);
 
-  // Deleting the team leaves the conversation with no team.
+  // A routing rule puts the next new conversation in the team (step 2).
+  await page.getByRole('button', { name: 'Members' }).click();
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  const rules = page.getByRole('region', { name: 'Routing rules' });
+  await expect(rules.getByText('No rules. New conversations start with no team.')).toBeVisible();
+  await rules.getByRole('button', { name: 'Add rule' }).click();
+  await rules.getByRole('combobox', { name: 'Channel' }).selectOption({ label: 'Website chat' });
+  await rules.getByRole('combobox', { name: 'Team' }).selectOption({ label: name });
+  await rules.getByRole('button', { name: 'Save rules' }).click();
+  await expect(rules.getByRole('status')).toHaveText('Saved');
+  const routed = await startVisitor('Routed by a rule');
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await row(page, routed).click();
+  await expect(page.getByRole('combobox', { name: 'Conversation team' })).toHaveValue(/^team_/);
+
+  // Deleting the team leaves the conversation with no team, and deletes its rule.
   await page.getByRole('button', { name: 'Members' }).click();
   await page.getByRole('tab', { name: 'Teams' }).click();
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(page.getByText(name)).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Routing rules' }).getByText('No rules. New conversations start with no team.')).toBeVisible();
 });

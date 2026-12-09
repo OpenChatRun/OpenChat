@@ -1,8 +1,9 @@
-import type { Member, Team } from '@openchat/api-client';
+import type { Member, RoutingRuleInput, Team } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { t, tn } from '../i18n';
+import { LANGUAGES } from '../i18n/locales';
 import { teamsKey } from '../inbox/inbox-panel';
 
 interface Draft {
@@ -25,8 +26,14 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteTeam(workspaceId, id),
-    // Its conversations have no team now.
-    onSettled: () => Promise.all([done(), client.invalidateQueries({ queryKey: ['conversations', workspaceId] }), client.invalidateQueries({ queryKey: ['conversation', workspaceId] })]),
+    // Its conversations have no team now, and its rules are gone.
+    onSettled: () =>
+      Promise.all([
+        done(),
+        client.invalidateQueries({ queryKey: ['conversations', workspaceId] }),
+        client.invalidateQueries({ queryKey: ['conversation', workspaceId] }),
+        client.invalidateQueries({ queryKey: ['routing-rules', workspaceId] }),
+      ]),
   });
   const nameOf = new Map(members.map((m) => [m.id, m.name]));
   // Removed members cannot be in a team.
@@ -99,6 +106,119 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
         </form>
       )}
       {!isSupervisor && <p className="text-xs text-slate-600 dark:text-slate-400">{t('teamsSupervisorOnly')}</p>}
+      {teams.data && <RoutingRulesPanel workspaceId={workspaceId} teams={teams.data.data} isSupervisor={isSupervisor} />}
     </div>
+  );
+}
+
+const CHANNELS = ['web', 'whatsapp', 'messenger', 'instagram', 'email'] as const;
+type Channel = (typeof CHANNELS)[number];
+const channelName = (channel: Channel) =>
+  channel === 'web' ? t('channelWeb') : channel === 'email' ? t('sectionEmail') : channel === 'whatsapp' ? 'WhatsApp' : channel === 'messenger' ? 'Messenger' : 'Instagram';
+
+interface RuleDraft {
+  key: string;
+  websiteId: string;
+  channel: Channel | '';
+  language: string;
+  teamId: string;
+}
+
+/**
+ * Routing rules (ADR-0031 step 2): in order, the first a new conversation matches puts it in a team. Edited as a
+ * whole list and saved at once. Every member sees them; supervisors change them.
+ */
+export function RoutingRulesPanel({ workspaceId, teams, isSupervisor }: { workspaceId: string; teams: Team[]; isSupervisor: boolean }) {
+  const client = useQueryClient();
+  const key = ['routing-rules', workspaceId];
+  const rules = useQuery({ queryKey: key, queryFn: () => api.listRoutingRules(workspaceId) });
+  const websites = useQuery({ queryKey: ['websites', workspaceId], queryFn: () => api.listWebsites(workspaceId) });
+  const [draft, setDraft] = useState<RuleDraft[] | null>(null);
+  const [saved, setSaved] = useState(false);
+  const shown: RuleDraft[] = draft ?? (rules.data?.data ?? []).map((rule) => ({ key: rule.id, websiteId: rule.websiteId ?? '', channel: (rule.channel ?? '') as Channel | '', language: rule.language ?? '', teamId: rule.teamId }));
+  const save = useMutation({
+    mutationFn: (list: RuleDraft[]) =>
+      api.replaceRoutingRules(
+        workspaceId,
+        list.map((rule): RoutingRuleInput => ({ websiteId: rule.websiteId || null, channel: rule.channel || null, language: rule.language || null, teamId: rule.teamId })),
+      ),
+    onSuccess: (data) => {
+      client.setQueryData(key, data);
+      setDraft(null);
+      setSaved(true);
+    },
+  });
+  const change = (next: RuleDraft[]) => {
+    setSaved(false);
+    setDraft(next);
+  };
+  const update = (index: number, patch: Partial<RuleDraft>) => change(shown.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...shown];
+    const [rule] = next.splice(index, 1);
+    next.splice(index + by, 0, rule!);
+    change(next);
+  };
+  const disabled = !isSupervisor || save.isPending;
+
+  return (
+    <section className="space-y-3" aria-label={t('routingTitle')}>
+      <h2 className="text-base font-semibold">{t('routingTitle')}</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-400">{t('routingIntro')}</p>
+      {rules.error ? <p className="error" role="alert">{errorMessage(rules.error)}</p> : null}
+      {rules.data && shown.length === 0 && <p className="card text-sm text-slate-600 dark:text-slate-400">{t('routingNone')}</p>}
+      {shown.length > 0 && (
+        <ol className="card divide-y divide-slate-200 dark:divide-slate-800">
+          {shown.map((rule, index) => (
+            <li key={rule.key} className="flex flex-wrap items-center gap-2 py-3" aria-label={t('routingRuleNumber', { n: index + 1 })}>
+              <span className="w-6 text-sm font-medium text-slate-600 dark:text-slate-400">{index + 1}.</span>
+              <select className="field w-auto" aria-label={t('routingWebsite')} value={rule.websiteId} disabled={disabled} onChange={(e) => update(index, { websiteId: e.target.value })}>
+                <option value="">{t('routingAnyWebsite')}</option>
+                {websites.data?.data.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+              </select>
+              <select className="field w-auto" aria-label={t('routingChannel')} value={rule.channel} disabled={disabled} onChange={(e) => update(index, { channel: e.target.value as Channel | '' })}>
+                <option value="">{t('routingAnyChannel')}</option>
+                {CHANNELS.map((channel) => <option key={channel} value={channel}>{channelName(channel)}</option>)}
+              </select>
+              <select className="field w-auto" aria-label={t('routingLanguage')} value={rule.language} disabled={disabled} onChange={(e) => update(index, { language: e.target.value })}>
+                <option value="">{t('routingAnyLanguage')}</option>
+                {rule.language && !LANGUAGES.some(([code]) => code === rule.language) && <option value={rule.language}>{rule.language}</option>}
+                {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+              </select>
+              <span className="text-sm" aria-hidden="true">→</span>
+              <select className="field w-auto" aria-label={t('routingTeam')} value={rule.teamId} disabled={disabled} onChange={(e) => update(index, { teamId: e.target.value })}>
+                {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+              </select>
+              {isSupervisor && (
+                <span className="ml-auto flex gap-1">
+                  <button type="button" className="button-quiet" aria-label={t('routingMoveUp', { n: index + 1 })} disabled={disabled || index === 0} onClick={() => move(index, -1)}>↑</button>
+                  <button type="button" className="button-quiet" aria-label={t('routingMoveDown', { n: index + 1 })} disabled={disabled || index === shown.length - 1} onClick={() => move(index, 1)}>↓</button>
+                  <button type="button" className="button-quiet" aria-label={t('routingRemove', { n: index + 1 })} disabled={disabled} onClick={() => change(shown.filter((_, i) => i !== index))}>{t('remove')}</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {isSupervisor && (
+        <div className="flex flex-wrap items-center gap-2">
+          {teams.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400">{t('routingNeedsTeam')}</p>
+          ) : (
+            <button type="button" className="button-quiet" disabled={disabled || shown.length >= 50} onClick={() => change([...shown, { key: crypto.randomUUID(), websiteId: '', channel: '', language: '', teamId: teams[0]!.id }])}>
+              {t('routingAdd')}
+            </button>
+          )}
+          {draft && (
+            <>
+              <button type="button" className="button" disabled={disabled} onClick={() => save.mutate(draft)}>{t('routingSave')}</button>
+              <button type="button" className="button-quiet" disabled={save.isPending} onClick={() => { setDraft(null); save.reset(); }}>{t('cancel')}</button>
+            </>
+          )}
+          {saved && !draft && <span className="text-sm" role="status">{t('routingSaved')}</span>}
+        </div>
+      )}
+      {save.error ? <p className="error" role="alert">{errorMessage(save.error)}</p> : null}
+    </section>
   );
 }

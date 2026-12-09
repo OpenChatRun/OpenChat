@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['audit_log', 'outbox', 'attachments', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['routing_rules', 'team_members', 'teams', 'audit_log', 'outbox', 'attachments', 'whatsapp_connections', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', 'https://chat.example.com/', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1), ('work_2', 'Two', 'two', 1, 1)`),
@@ -290,6 +290,21 @@ describe('receiving WhatsApp messages (ADR-0026 step 2)', () => {
 
     await deliver(id, inbound([textMessage('wamid.2', 'Thanks')]));
     expect((await thread(conversation!.id)).map((m) => m.content)).toEqual(['Do you ship to Spain?', 'Thanks']);
+  });
+
+  it('puts a new conversation in a team by its channel, once (ADR-0031 step 2)', async () => {
+    const { id } = await connect();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_web', 'work_1', 'Web', 1, 1), ('team_wa', 'work_1', 'WhatsApp', 1, 1)`),
+      env.DB.prepare(`INSERT INTO routing_rules (id, workspace_id, position, channel, team_id, created_at) VALUES ('rrul_0', 'work_1', 0, 'web', 'team_web', 1), ('rrul_1', 'work_1', 1, 'whatsapp', 'team_wa', 1)`),
+    ]);
+    await deliver(id, inbound([textMessage('wamid.1', 'Hello')]));
+    expect(await env.DB.prepare(`SELECT team_id FROM conversations`).first('team_id')).toBe('team_wa');
+    // The next message neither routes it again nor counts as a new conversation.
+    await env.DB.prepare(`UPDATE conversations SET team_id = NULL`).run();
+    await deliver(id, inbound([textMessage('wamid.2', 'Still there?')]));
+    expect(await env.DB.prepare(`SELECT team_id FROM conversations`).first('team_id')).toBeNull();
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM outbox WHERE topic = 'conversation.created'`).first('n')).toBe(1);
   });
 
   it('starts a new conversation once the last is resolved, and does not reopen it for a repeat', async () => {

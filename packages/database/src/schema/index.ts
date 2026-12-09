@@ -882,6 +882,44 @@ export const teamMembers = sqliteTable(
   ],
 );
 
+/**
+ * Routing rules (ADR-0031 step 2): in order, the first that matches a new conversation puts it in its team. A null
+ * condition matches anything. Deleting the team, or the website, deletes the rule.
+ */
+export const routingRules = sqliteTable(
+  'routing_rules',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    websiteId: text('website_id'),
+    /** web, whatsapp, messenger, instagram or email, as a conversation's channel. */
+    channel: text('channel'),
+    /** A language tag. It matches that language and its regional forms, so en matches en-GB. */
+    language: text('language'),
+    teamId: text('team_id').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    index('routing_rules_order_idx').on(t.workspaceId, t.position),
+    index('routing_rules_team_idx').on(t.workspaceId, t.teamId),
+    index('routing_rules_website_idx').on(t.workspaceId, t.websiteId),
+    foreignKey({
+      name: 'routing_rules_team_fk',
+      columns: [t.workspaceId, t.teamId],
+      foreignColumns: [teams.workspaceId, teams.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'routing_rules_website_fk',
+      columns: [t.workspaceId, t.websiteId],
+      foreignColumns: [websites.workspaceId, websites.id],
+    }).onDelete('cascade'),
+    check('routing_rules_channel_ck', sql`${t.channel} IS NULL OR ${t.channel} IN ('web','whatsapp','messenger','instagram','email')`),
+  ],
+);
+
 /** Replies a team writes once and sends often. The title is what a member searches for; the content is what is put in the reply box. */
 export const savedReplies = sqliteTable(
   'saved_replies',
