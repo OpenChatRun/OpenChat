@@ -107,8 +107,10 @@ export const getSecurityTxtRoute = createRoute({
  *   `email` (ADR-0030 step 2).
  * - 15: spam and replies by email (ADR-0030 step 3): `spamAt` on email conversations, `spam` in listConversations and
  *   updateConversation, `delivery` and `error` on a message's `email`, and retryEmailMessage.
+ * - 16: teams (ADR-0031 step 1): the team routes, `teamId` on a conversation and in updateConversation, and `team`
+ *   in listConversations.
  */
-export const API_MINOR_VERSION = 15;
+export const API_MINOR_VERSION = 16;
 
 // ---------- Authentication ----------
 
@@ -801,6 +803,63 @@ export const deleteSavedReplyRoute = createRoute({
   responses: { 204: { description: 'Deleted' }, default: problemResponse },
 });
 
+// ---------- Teams (ADR-0031) ----------
+
+export const TeamSchema = z
+  .object({ id: z.string(), name: z.string(), memberIds: z.array(z.string()), createdAt: z.string(), updatedAt: z.string() })
+  .openapi('Team');
+
+const TeamMemberIds = z.array(z.string().max(64)).max(500).openapi({ description: "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`." });
+const teamParams = workspaceParams.extend({ teamId: z.string() });
+
+export const listTeamsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/teams',
+  tags: ['conversations'],
+  operationId: 'listTeams',
+  summary: "The workspace's teams, by name, with their members. For every member. From API minor 16.",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Teams', ...json(z.object({ data: z.array(TeamSchema) })) }, default: problemResponse },
+});
+
+export const createTeamRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/teams',
+  tags: ['conversations'],
+  operationId: 'createTeam',
+  summary: 'Add a team. For supervisors.',
+  description: 'A name is unique in its workspace, whatever its case: `team_exists`. A workspace holds 50: `too_many_teams`.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ name: SafeName, memberIds: TeamMemberIds.optional() })) } },
+  responses: { 201: { description: 'Team', ...json(TeamSchema) }, default: problemResponse },
+});
+
+export const updateTeamRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/workspaces/{workspaceId}/teams/{teamId}',
+  tags: ['conversations'],
+  operationId: 'updateTeam',
+  summary: 'Rename a team, or replace its members. For supervisors.',
+  security: bearer,
+  request: {
+    params: teamParams,
+    body: { required: true, ...json(z.strictObject({ name: SafeName.optional(), memberIds: TeamMemberIds.optional() }).refine((b) => b.name !== undefined || b.memberIds !== undefined, 'Nothing to change')) },
+  },
+  responses: { 200: { description: 'Team', ...json(TeamSchema) }, default: problemResponse },
+});
+
+export const deleteTeamRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/teams/{teamId}',
+  tags: ['conversations'],
+  operationId: 'deleteTeam',
+  summary: 'Delete a team. Its conversations are left with no team, and keep their assignee. For supervisors.',
+  security: bearer,
+  request: { params: teamParams },
+  responses: { 204: { description: 'Deleted' }, default: problemResponse },
+});
+
 export const EmailSuppressionSchema = z
   .object({ email: z.string(), reason: z.enum(['unsubscribe', 'bounce', 'complaint', 'manual']), createdAt: z.number() })
   .openapi('EmailSuppression');
@@ -872,6 +931,7 @@ export const ConversationSchema = z
     contactEmail: z.string().nullable().openapi({ description: 'Given by the visitor. Never verified.' }),
     tags: z.array(TagSchema),
     assignedMemberId: z.string().nullable(),
+    teamId: z.string().nullable().openapi({ description: 'Its team (ADR-0031), or null. From API minor 16.' }),
     status: ConversationStatusSchema,
     priority: ConversationPrioritySchema,
     subject: z.string().nullable(),
@@ -1013,6 +1073,7 @@ export const listConversationsRoute = createRoute({
     query: PaginationQuery.extend({
       status: ConversationStatusSchema.default('open'),
       assignee: z.string().max(64).optional().openapi({ description: 'A member ID, `me`, or `none`.' }),
+      team: z.string().max(64).optional().openapi({ description: "A team's ID, or `mine` for the teams the caller is in. Ignored with `q` or `spam`. From API minor 16." }),
       q: z.string().trim().min(1).max(254).optional().openapi({ description: "Only conversations whose contact's name or email, or one of whose messages or internal notes, contains this, ignoring case for the letters A to Z. A search looks in every status and for every assignee: `status` and `assignee` are ignored. A row whose message matched carries `searchMatch`." }),
       spam: z.enum(['true', 'false']).optional().transform((v) => v === 'true').openapi({ description: 'Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030).' }),
       updatedAfter: z.string().max(512).optional().openapi({ description: 'A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.' }),
@@ -1037,7 +1098,7 @@ export const updateConversationRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}',
   tags: ['conversations'],
   operationId: 'updateConversation',
-  summary: 'Assign, transfer, resolve, reopen, archive, reprioritise, or mark as spam',
+  summary: 'Assign, transfer, change team, resolve, reopen, archive, reprioritise, or mark as spam',
   description: 'Compare-and-set on `expectedVersion`. A stale version answers 409 with the current version.',
   security: bearer,
   request: {
@@ -1049,12 +1110,13 @@ export const updateConversationRoute = createRoute({
           .strictObject({
             expectedVersion: z.number().int().min(1),
             assignedMemberId: z.string().max(64).nullable().optional(),
+            teamId: z.string().max(64).nullable().optional().openapi({ description: 'Puts it in a team, or none with null (ADR-0031). For a supervisor, or an agent while it is theirs or nobody\'s. An unknown team: `invalid_team`. From API minor 16.' }),
             status: ConversationStatusSchema.optional(),
             priority: ConversationPrioritySchema.optional(),
             visitorLanguage: LanguageTagSchema.optional().openapi({ description: "Corrects the visitor's language. Supervisors only." }),
             spam: z.boolean().optional().openapi({ description: 'Email conversations only (ADR-0030). `false` is Not spam: it leaves Spam, and the sender is trusted, so their unproven email goes to the inbox. `true` is Mark as spam, which also takes that trust away.' }),
           })
-          .refine((b) => b.assignedMemberId !== undefined || b.status !== undefined || b.priority !== undefined || b.visitorLanguage !== undefined || b.spam !== undefined, 'Nothing to change'),
+          .refine((b) => b.assignedMemberId !== undefined || b.teamId !== undefined || b.status !== undefined || b.priority !== undefined || b.visitorLanguage !== undefined || b.spam !== undefined, 'Nothing to change'),
       ),
     },
   },

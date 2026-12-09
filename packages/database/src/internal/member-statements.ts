@@ -16,6 +16,8 @@ export function removeMembershipStatements(d1: D1Database, workspaceId: string, 
       .bind(workspaceId, memberId, auditId),
     // A removed member must get no more notifications. These cascaded when the row was deleted.
     d1.prepare(`DELETE FROM push_subscriptions WHERE workspace_id = ?1 AND member_id = ?2 AND ${guard}`).bind(workspaceId, memberId, auditId),
+    // A removed member leaves their teams (ADR-0031), which would cascade only if the row were deleted.
+    d1.prepare(`DELETE FROM team_members WHERE workspace_id = ?1 AND member_id = ?2 AND ${guard}`).bind(workspaceId, memberId, auditId),
     d1
       .prepare(
         `UPDATE workspace_members SET status = 'suspended', removed_at = COALESCE(removed_at, ${DB_NOW_MS}), updated_at = ${DB_NOW_MS}

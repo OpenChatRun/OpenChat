@@ -68,6 +68,7 @@ async function conversationEvent(db: Database, row: OutboxRow, kind: 'conversati
       status: c.status,
       priority: c.priority,
       assignedMemberId: c.assignedMemberId,
+      teamId: c.teamId,
       lastMessageSeq: c.lastMessageSeq,
       ...(c.lastMessageAt === null ? {} : { lastMessageAt: toIso(c.lastMessageAt) }),
       tags: JSON.parse(c.tagsJson) as { id: string; name: string }[],

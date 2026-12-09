@@ -13,6 +13,7 @@ import { SettingsPage } from './settings-page';
 import { AuditLogPage } from './audit-log-page';
 import { FailedJobsPage } from './failed-jobs-page';
 import { PeoplePage } from './people-page';
+import { TeamsPanel } from './teams-panel';
 import { WebsitesManager } from './websites';
 import { WorkspacesAdminPage } from './workspaces-admin-page';
 import { SoftwareFooter } from '../software-footer';
@@ -57,8 +58,27 @@ function MembersPanel({ membership }: { membership: Membership }) {
   });
   // What was just chosen, shown at once, until the list has been asked for again.
   const [wanted, setWanted] = useState<boolean | null>(null);
+  const [tab, setTab] = useState<'members' | 'teams'>('members');
   return (
     <section className="space-y-4" aria-label={t('sectionMembers')}>
+      <div role="tablist" aria-label={t('sectionMembers')} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+        {(['members', 'teams'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={tab === item}
+            className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${tab === item ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
+            onClick={() => setTab(item)}
+          >
+            {t(item === 'members' ? 'sectionMembers' : 'teamsTab')}
+          </button>
+        ))}
+      </div>
+      {tab === 'teams' ? (
+        <TeamsPanel workspaceId={membership.workspace.id} members={members.data?.data ?? []} isSupervisor={membership.role === 'supervisor'} />
+      ) : (
+      <>
       <p className="text-sm text-slate-600 dark:text-slate-400">{t('membersIntro')}</p>
       <Failure error={members.error ?? setAway.error} />
       <ul className="card divide-y divide-slate-200 dark:divide-slate-800">
@@ -85,6 +105,8 @@ function MembersPanel({ membership }: { membership: Membership }) {
       </ul>
       <p className="text-xs text-slate-600 dark:text-slate-400">{t('awayHelp')}</p>
       <p className="text-xs text-slate-600 dark:text-slate-400">{t('membersManagedBy')}</p>
+      </>
+      )}
     </section>
   );
 }

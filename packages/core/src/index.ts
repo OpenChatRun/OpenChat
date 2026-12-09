@@ -38,6 +38,7 @@ export * from './email-answers';
 export * from './email-channel';
 export * from './email-channel-replies';
 export * from './saved-replies';
+export * from './teams';
 export * from './analytics';
 export * from './admin';
 export * from './messaging';

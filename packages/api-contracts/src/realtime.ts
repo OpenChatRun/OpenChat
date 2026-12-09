@@ -84,6 +84,8 @@ export const ConversationPatchSchema = z.object({
   status: ConversationStatusSchema.optional(),
   priority: ConversationPrioritySchema.optional(),
   assignedMemberId: z.string().nullable().optional(),
+  /** From API minor 16 (ADR-0031). */
+  teamId: z.string().nullable().optional(),
   lastMessageSeq: z.number().int().optional(),
   lastMessageAt: Iso.optional(),
   tags: z.array(z.object({ id: z.string(), name: z.string() })).optional(),

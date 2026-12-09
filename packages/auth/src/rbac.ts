@@ -21,6 +21,7 @@ const CAPABILITIES = {
   'suppression.manage': SUPERVISORS,
   'automation.manage': SUPERVISORS,
   'savedReply.manage': SUPERVISORS,
+  'team.manage': SUPERVISORS,
   'analytics.view': SUPERVISORS,
   'assistant.manage': SUPERVISORS,
   'help.manage': SUPERVISORS,
@@ -38,4 +39,9 @@ export function canAssignConversation(role: Role, input: { actorMemberId: string
   if (can(role, 'conversation.assign.others')) return true;
   if (input.currentAssigneeId === input.actorMemberId) return true;
   return input.newAssigneeId === input.actorMemberId && input.currentAssigneeId === null;
+}
+
+/** A conversation's team (ADR-0031) is changed by whoever could assign it: a supervisor, or an agent while it is theirs or nobody's. */
+export function canChangeConversationTeam(role: Role, input: { actorMemberId: string; currentAssigneeId: string | null }): boolean {
+  return can(role, 'conversation.assign.others') || input.currentAssigneeId === null || input.currentAssigneeId === input.actorMemberId;
 }

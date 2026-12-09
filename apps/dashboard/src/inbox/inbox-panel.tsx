@@ -53,6 +53,12 @@ const listKey = (workspaceId: string) => ['conversations', workspaceId];
 const threadKey = (workspaceId: string, id: string) => ['messages', workspaceId, id];
 const TRANSLATION_WAIT_MS = 20_000;
 const detailKey = (workspaceId: string, id: string) => ['conversation', workspaceId, id];
+/** The workspace's teams (ADR-0031), which change rarely. The Members page changes them, and drops this cache. */
+export const teamsKey = (workspaceId: string) => ['teams', workspaceId];
+function useTeams(workspaceId: string) {
+  return useQuery({ queryKey: teamsKey(workspaceId), queryFn: () => api.listTeams(workspaceId), staleTime: 60_000 }).data?.data ?? [];
+}
+
 const label = (conversation: Pick<Conversation, 'id' | 'contactName' | 'contactEmail'>) => conversation.contactName ?? conversation.contactEmail ?? t('visitorNumber', { id: conversation.id.slice(-6) });
 
 function eachList(client: QueryClient, workspaceId: string, change: (data: ConversationPages, filter: InboxFilter) => ConversationPages) {
@@ -159,7 +165,7 @@ function useInboxSocket(workspaceId: string, selectedRef: { current: string | nu
           eachList(client, workspaceId, (pages, filter) => {
             const result = recordNewMessage(pages, message);
             // A row beyond what is loaded should come to the top. Other views would refetch for no gain.
-            if (!result.found && filter.status === 'open' && filter.assignee === undefined) missing = true;
+            if (!result.found && filter.status === 'open' && filter.assignee === undefined && filter.team === undefined && filter.teams === undefined) missing = true;
             return result.data;
           });
           if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
@@ -281,7 +287,15 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
   const spam = view === 'spam';
   const status: Conversation['status'] = spam ? 'open' : view;
   const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>('all');
-  const filter: InboxFilter = { status, assignee: assignee === 'all' ? undefined : assignee === 'me' ? memberId : 'none' };
+  // '' is every team, 'mine' the member's own teams, otherwise a team's ID (ADR-0031).
+  const [team, setTeam] = useState('');
+  const teams = useTeams(workspaceId);
+  const myTeams = teams.filter((row) => row.memberIds.includes(memberId)).map((row) => row.id);
+  const filter: InboxFilter = {
+    status,
+    assignee: assignee === 'all' ? undefined : assignee === 'me' ? memberId : 'none',
+    ...(team === 'mine' ? { teams: myTeams } : team ? { team } : {}),
+  };
   // A search is in every status and for everyone. It has its own cache key, so that live updates, which keep a
   // list to its filter, leave what was found alone. The words are sent once typing has paused.
   const [words, setWords] = useState('');
@@ -294,7 +308,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
     // Spam has its own key too, so that live updates, which know nothing of spam, leave it alone.
     queryKey: q ? ['conversation-search', workspaceId, q] : spam ? ['conversation-spam', workspaceId] : [...listKey(workspaceId), filter],
     queryFn: ({ pageParam }) =>
-      api.listConversations(workspaceId, q ? { status: filter.status, q, cursor: pageParam } : spam ? { status: 'open', spam: true, cursor: pageParam } : { status: filter.status, assignee: filter.assignee, cursor: pageParam }),
+      api.listConversations(workspaceId, q ? { status: filter.status, q, cursor: pageParam } : spam ? { status: 'open', spam: true, cursor: pageParam } : { status: filter.status, assignee: filter.assignee, team: team || undefined, cursor: pageParam }),
     ...(q || spam ? { staleTime: 0 } : {}),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -315,6 +329,13 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
           <option value="me">{t('me')}</option>
           <option value="none">{t('unassigned')}</option>
         </select>
+        {(teams.length > 0 || team) && (
+          <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('teamFilter')} value={team} onChange={(e) => setTeam(e.target.value)}>
+            <option value="">{t('allTeams')}</option>
+            <option value="mine">{t('myTeams')}</option>
+            {teams.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        )}
       </div>
       {list.error ? <p className="error m-3" role="alert">{errorMessage(list.error)}</p> : null}
       {spam && !q && <p className="border-b border-slate-200 px-3 py-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">{t('spamHelp')}</p>}
@@ -1041,6 +1062,7 @@ function TagPicker({ workspaceId, conversation }: { workspaceId: string; convers
 function Thread(props: { workspaceId: string; conversationId: string; members: Member[]; typing: TypingEntry[]; visitorOnline: boolean; drafts: Map<string, string>; realtime: { current: Realtime | null }; onBack: () => void }) {
   const { workspaceId, conversationId, members, typing, drafts, realtime } = props;
   const client = useQueryClient();
+  const teams = useTeams(workspaceId);
   const key = threadKey(workspaceId, conversationId);
   // No event says that the visitor moved to another page, so while they are online the conversation is read again.
   const conversation = useQuery({ queryKey: detailKey(workspaceId, conversationId), queryFn: () => api.getConversation(workspaceId, conversationId), refetchInterval: props.visitorOnline ? 20_000 : false });
@@ -1165,6 +1187,13 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
               <option value="">{t('unassigned')}</option>
               {members.filter((m) => m.status === 'active' || m.id === data.assignedMemberId).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
+            {(teams.length > 0 || data.teamId) && (
+              <select className="field w-auto" aria-label={t('conversationTeam')} value={data.teamId ?? ''} disabled={update.isPending} onChange={(e) => update.mutate({ teamId: e.target.value || null })}>
+                <option value="">{t('noTeam')}</option>
+                {data.teamId && !teams.some((row) => row.id === data.teamId) && <option value={data.teamId}>{t('teamGone')}</option>}
+                {teams.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+            )}
           </div>
           {update.error ? <p className="error" role="alert">{conflict ? t('changeConflict') : errorMessage(update.error)}</p> : null}
         </header>

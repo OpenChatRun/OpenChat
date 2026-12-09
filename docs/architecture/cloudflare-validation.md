@@ -964,6 +964,14 @@ On a throwaway installation, `oc-helpstats`, since deleted, with one published a
 
 `INSERT … SELECT … ON CONFLICT (workspace_id, article_id) DO UPDATE` works on D1 as written, with a `WHERE` in the `SELECT`. The answer by the public form and the answer in the widget are told apart by the limiter, by slug and by ID, so one address can be counted once on each.
 
+## Teams on real Cloudflare (2026-12-09)
+
+On a throwaway installation, `oc-preview-teams`, since deleted, with migration 0048 applied by the deploy ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md) step 1): a team was created with a member, listed by name, renamed, given other members and emptied. A name differing only in case was refused with `team_exists`, an unknown member with `invalid_member`, and no token with 401. Three visitors wrote; their conversations had no team, and were put in two teams, each change a new version. An unknown team was refused with `invalid_team` and a stale version with 409. `?team=` listed one team's conversations newest first and paged within it, `?team=mine` listed those of the owner's team, alone and with `assignee=none`, a search ignored the team, and a cursor from another team answered 400. Deleting a team left its two conversations with no team, each as a new version, and the other team's conversation as it was; a second delete answered 404. Discovery gave API minor 16.
+
+So D1 accepts a statement that binds `?9` without using `?8`, as local SQLite does, and the partial index `conversations_team_idx` is created by `ADD COLUMN` and `CREATE INDEX` in one migration.
+
+Not tried there: the limit of 50, an agent's rights, and a team from another workspace, which the Worker tests cover, and the dashboard, which the browser test covers against local Workers.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:

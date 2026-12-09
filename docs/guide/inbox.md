@@ -31,7 +31,7 @@ The list on the left shows one status at a time, newest activity first. Choose t
 
 A message from the visitor puts a conversation back to **open**, whatever its status, so that someone sees it.
 
-**Assigned to** filters by **Everyone**, **Me** or **Unassigned**. High and urgent conversations are marked in the list.
+**Assigned to** filters by **Everyone**, **Me** or **Unassigned**. Once the workspace has [teams](#teams), **Team** filters by **All teams**, **My teams** or one team. High and urgent conversations are marked in the list.
 
 Each conversation shows the start of its newest message under the contact's name, marked when it is an internal note or from the AI assistant.
 
@@ -57,13 +57,21 @@ Your replies to that visitor are then translated into their language before they
 
 Under the visitor's name is the **visitor's language**, as their widget or browser gave it. A supervisor can correct it there. The dashboard keeps the language you choose for it in your account too, so a new device starts in it.
 
-At the top of the conversation you can change its **status**, its **priority** (low, normal, high or urgent) and who it is **assigned** to. An agent can assign conversations to themselves, and reassign only their own. A supervisor can assign anyone's.
+At the top of the conversation you can change its **status**, its **priority** (low, normal, high or urgent) and who it is **assigned** to. An agent can assign conversations to themselves, and reassign only their own. A supervisor can assign anyone's. Once the workspace has [teams](#teams), **Conversation team** is there too.
 
 If someone else changes a conversation at the same moment as you, your change is refused with "This conversation just changed". Check what changed, and try again.
 
 **Away.** On the **Members** page, tick **Away** beside your own name when you have the dashboard open but cannot answer. While you are away you do not make the widget tell visitors the team is online; within half a minute it follows the change. Notifications still reach you. Untick it when you are back. If the website has [opening hours](admin.md), the widget says the team is away outside them whether you are away or not.
 
 Whether the visitor is online now is shown on the conversation, with the page of your website they are viewing, or last viewed. It follows them within about 20 seconds. The address is shown without anything after `?` or `#`. The visitor sees when the team is typing a reply, never a note.
+
+### Teams
+
+A team is a named group of the workspace's members, such as Sales or Support. On the **Members** page, the **Teams** tab lists them with who is in each. A supervisor adds a team with **New team**, and can rename it, change its members or delete it. A member can be in several teams, and a workspace can have 50.
+
+At the top of a conversation, **Conversation team** puts it in a team, or in none. A supervisor can change any conversation's team; an agent can change it while the conversation is assigned to them or to nobody. In the list, **Team** shows one team's conversations, or **My teams** for all the teams you are in.
+
+Teams sort and filter; they hide nothing. Every member still sees every conversation in the workspace. Deleting a team leaves its conversations as they are, with no team, and does not change who they are assigned to. Conversations are put in a team by hand for now: rules that do it, and automatic assignment to a team's members, are being built ([known issues](../known-issues.md#the-inbox-and-dashboard)).
 
 ### WhatsApp
 

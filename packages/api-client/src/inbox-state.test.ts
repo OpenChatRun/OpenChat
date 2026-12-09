@@ -27,6 +27,7 @@ const conversation = (id: string, over: Partial<Conversation> = {}): Conversatio
   helpArticleId: null, visitorLanguage: null, lastMessage: null, visitorReadSeq: 0, visitorPage: null, rating: null, channel: 'web',
   tags: [],
   assignedMemberId: null,
+  teamId: null,
   status: 'open',
   priority: 'normal',
   subject: null,
@@ -82,6 +83,16 @@ describe('conversations', () => {
     expect(matchesFilter(row, { status: 'open', assignee: 'mem_2' })).toBe(false);
     expect(matchesFilter(row, { status: 'open', assignee: 'none' })).toBe(false);
     expect(matchesFilter({ status: 'open', assignedMemberId: null }, { status: 'open', assignee: 'none' })).toBe(true);
+  });
+
+  it('matches a team, and the member’s own teams', () => {
+    const row = { status: 'open' as const, assignedMemberId: null, teamId: 'team_a' };
+    expect(matchesFilter(row, { status: 'open', team: 'team_a' })).toBe(true);
+    expect(matchesFilter(row, { status: 'open', team: 'team_b' })).toBe(false);
+    expect(matchesFilter(row, { status: 'open', teams: ['team_b', 'team_a'] })).toBe(true);
+    expect(matchesFilter(row, { status: 'open', teams: ['team_b'] })).toBe(false);
+    expect(matchesFilter({ ...row, teamId: null }, { status: 'open', teams: [] })).toBe(false);
+    expect(matchesFilter({ ...row, teamId: null }, { status: 'open', team: 'team_a' })).toBe(false);
   });
 
   it('drops a row that no longer belongs in this view', () => {

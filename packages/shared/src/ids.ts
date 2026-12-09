@@ -21,6 +21,7 @@ export const ID_PREFIXES = {
   attachment: 'att',
   tag: 'tag',
   savedReply: 'srep',
+  team: 'team',
   pushSubscription: 'psub',
   emailDelivery: 'mail',
   automationRule: 'rule',
