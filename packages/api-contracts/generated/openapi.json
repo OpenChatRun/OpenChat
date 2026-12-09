@@ -2411,6 +2411,14 @@
               "type": "string"
             }
           },
+          "autoAssign": {
+            "type": "boolean",
+            "description": "Whether the team's conversations are given to its connected members (ADR-0031). From API minor 18; older servers leave it out."
+          },
+          "assignLimit": {
+            "type": "integer",
+            "description": "Open and pending conversations a member may have before automatic assignment skips them. From API minor 18."
+          },
           "createdAt": {
             "type": "string"
           },
@@ -2422,6 +2430,8 @@
           "id",
           "name",
           "memberIds",
+          "autoAssign",
+          "assignLimit",
           "createdAt",
           "updatedAt"
         ]
@@ -5721,6 +5731,17 @@
             "description": "How far the viewer's clock is ahead of UTC, so that days are theirs.",
             "name": "utcOffsetMinutes",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "Only conversations in this team now (ADR-0031). From API minor 18."
+            },
+            "required": false,
+            "description": "Only conversations in this team now (ADR-0031). From API minor 18.",
+            "name": "team",
+            "in": "query"
           }
         ],
         "responses": {
@@ -7874,6 +7895,16 @@
                     },
                     "maxItems": 500,
                     "description": "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`."
+                  },
+                  "autoAssign": {
+                    "type": "boolean",
+                    "description": "Give the team's conversations to its connected members who are not Away, the fewest open first. Off when omitted on create. From API minor 18."
+                  },
+                  "assignLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "At most this many open and pending conversations per member before automatic assignment skips them. 10 when omitted on create. From API minor 18."
                   }
                 },
                 "required": [
@@ -7959,6 +7990,16 @@
                     },
                     "maxItems": 500,
                     "description": "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`."
+                  },
+                  "autoAssign": {
+                    "type": "boolean",
+                    "description": "Give the team's conversations to its connected members who are not Away, the fewest open first. Off when omitted on create. From API minor 18."
+                  },
+                  "assignLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "At most this many open and pending conversations per member before automatic assignment skips them. 10 when omitted on create. From API minor 18."
                   }
                 },
                 "additionalProperties": false

@@ -46,7 +46,7 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
     d1
       .prepare(
         `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
-         SELECT ?1, ?2, 'member', ?3, 'team.auto_assign_changed', 'team', ?4, json_object('autoAssign', json(?5), 'assignLimit', ?6), ${DB_NOW_MS}
+         SELECT ?1, ?2, 'user', (SELECT user_id FROM workspace_members WHERE workspace_id = ?2 AND id = ?3), 'team.auto_assign_changed', 'team', ?4, json_object('autoAssign', json(?5), 'assignLimit', CAST(?6 AS INTEGER)), ${DB_NOW_MS}
           WHERE ?7 AND EXISTS (SELECT 1 FROM teams WHERE workspace_id = ?2 AND id = ?4)`,
       )
       .bind(newId('audit'), w, ctx.memberId, teamId, on ? 'true' : 'false', limit, changed ? 1 : 0);

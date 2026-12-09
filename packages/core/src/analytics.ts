@@ -14,12 +14,12 @@ const median = (sorted: number[]) => (sorted.length === 0 ? null : sorted.length
  * `days` whole days ending today, where a day is the viewer's: `utcOffsetMinutes` is how far their clock is ahead of
  * UTC now. One offset for the whole period, so a clock change inside it moves that boundary by an hour.
  */
-export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: { days: number; utcOffsetMinutes: number }, now = Date.now()) {
+export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }, now = Date.now()) {
   requireCapability(ctx, 'analytics.view');
   const offset = input.utcOffsetMinutes * MINUTE_MS;
   const firstDay = Math.floor((now + offset) / DAY_MS) * DAY_MS - (input.days - 1) * DAY_MS;
   const from = firstDay - offset;
-  const { conversations, members, truncated } = await analyticsRepository(db, ctx).period(from, now + 1);
+  const { conversations, members, truncated } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
 
   const days = Array.from({ length: input.days }, (_, n) => ({ date: new Date(firstDay + n * DAY_MS).toISOString().slice(0, 10), started: 0 }));
   const waits: number[] = [];

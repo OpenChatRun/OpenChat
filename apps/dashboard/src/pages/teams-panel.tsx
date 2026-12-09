@@ -11,7 +11,12 @@ interface Draft {
   id: string;
   name: string;
   memberIds: string[];
+  autoAssign: boolean;
+  /** As typed, so the field can be empty while it is edited. */
+  assignLimit: string;
 }
+
+const validLimit = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 100;
 
 /** Teams of the workspace's members (ADR-0031). Every member sees them; supervisors change them. */
 export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId: string; members: Member[]; isSupervisor: boolean }) {
@@ -20,7 +25,10 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
   const [editing, setEditing] = useState<Draft | null>(null);
   const done = () => client.invalidateQueries({ queryKey: teamsKey(workspaceId) });
   const save = useMutation({
-    mutationFn: (draft: Draft) => (draft.id ? api.updateTeam(workspaceId, draft.id, { name: draft.name, memberIds: draft.memberIds }) : api.createTeam(workspaceId, { name: draft.name, memberIds: draft.memberIds })),
+    mutationFn: (draft: Draft) => {
+      const body = { name: draft.name, memberIds: draft.memberIds, autoAssign: draft.autoAssign, assignLimit: Number(draft.assignLimit) };
+      return draft.id ? api.updateTeam(workspaceId, draft.id, body) : api.createTeam(workspaceId, body);
+    },
     onSuccess: () => setEditing(null),
     onSettled: done,
   });
@@ -59,10 +67,11 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
                 <div className="text-xs text-slate-600 dark:text-slate-400">
                   {team.memberIds.length === 0 ? t('teamNoMembers') : `${tn('teamMembers', team.memberIds.length)}: ${team.memberIds.map((id) => nameOf.get(id) ?? '…').join(', ')}`}
                 </div>
+                {team.autoAssign && <div className="text-xs text-slate-600 dark:text-slate-400">{t('teamAssignsAutomatically', { n: team.assignLimit })}</div>}
               </div>
               {isSupervisor && (
                 <>
-                  <button type="button" className="button-quiet" aria-label={t('editNamed', { name: team.name })} onClick={() => open({ id: team.id, name: team.name, memberIds: team.memberIds })}>{t('edit')}</button>
+                  <button type="button" className="button-quiet" aria-label={t('editNamed', { name: team.name })} onClick={() => open({ id: team.id, name: team.name, memberIds: team.memberIds, autoAssign: team.autoAssign, assignLimit: String(team.assignLimit) })}>{t('edit')}</button>
                   <button type="button" className="button-quiet" aria-label={t('deleteNamed', { name: team.name })} disabled={remove.isPending} onClick={() => window.confirm(t('teamDeleteConfirm', { name: team.name })) && remove.mutate(team.id)}>{t('delete')}</button>
                 </>
               )}
@@ -70,14 +79,14 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
           ))}
         </ul>
       )}
-      {isSupervisor && !editing && <button type="button" className="button-quiet" onClick={() => open({ id: '', name: '', memberIds: [] })}>{t('newTeam')}</button>}
+      {isSupervisor && !editing && <button type="button" className="button-quiet" onClick={() => open({ id: '', name: '', memberIds: [], autoAssign: false, assignLimit: '10' })}>{t('newTeam')}</button>}
       {isSupervisor && editing && (
         <form
           className="card space-y-3"
           aria-label={editing.id ? t('editNamed', { name: editing.name }) : t('newTeam')}
           onSubmit={(event) => {
             event.preventDefault();
-            if (editing.name.trim()) save.mutate({ ...editing, name: editing.name.trim() });
+            if (editing.name.trim() && validLimit(editing.assignLimit)) save.mutate({ ...editing, name: editing.name.trim() });
           }}
         >
           <label className="block space-y-1 text-sm">
@@ -98,9 +107,33 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
               </label>
             ))}
           </fieldset>
+          <div className="space-y-2 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" checked={editing.autoAssign} onChange={(e) => setEditing({ ...editing, autoAssign: e.target.checked })} />
+              <span>
+                <span className="font-medium">{t('autoAssign')}</span>
+                <span className="block text-xs text-slate-600 dark:text-slate-400">{t('autoAssignHelp')}</span>
+              </span>
+            </label>
+            {editing.autoAssign && (
+              <label className="flex items-center gap-2 pl-6">
+                <span>{t('assignLimit')}</span>
+                <input
+                  className="field w-20"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  value={editing.assignLimit}
+                  aria-invalid={!validLimit(editing.assignLimit)}
+                  onChange={(e) => setEditing({ ...editing, assignLimit: e.target.value })}
+                />
+              </label>
+            )}
+          </div>
           {save.error ? <p className="error" role="alert">{errorMessage(save.error)}</p> : null}
           <div className="flex gap-2">
-            <button className="button" disabled={save.isPending || !editing.name.trim()}>{t('save')}</button>
+            <button className="button" disabled={save.isPending || !editing.name.trim() || !validLimit(editing.assignLimit)}>{t('save')}</button>
             <button type="button" className="button-quiet" onClick={() => setEditing(null)}>{t('cancel')}</button>
           </div>
         </form>

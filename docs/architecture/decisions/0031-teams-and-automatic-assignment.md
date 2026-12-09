@@ -118,7 +118,11 @@ the whole team would be woken a moment before one of them is picked.
    later message never routes it again.
 3. **Automatic assignment.** The switch and limit, the choice in `WorkspaceHub`, sharing out waiting conversations,
    the delayed new-conversation push, the history and audit entries, analytics by team. Tested on real Cloudflare with
-   two members connected and one away.
+   two members connected and one away. *Built 2026-12-09*: migration 0050, API minor 18. Two changes from the
+   wording above. `WorkspaceHub` says who is connected, and the choice and the write are one D1 statement, which D1
+   runs one at a time with every other write; that gives the same guarantee without the hub holding business state.
+   And the audit log records turning automatic assignment on or off and changing the limit, not each assignment,
+   which is in the conversation's history, as assignments by members are.
 4. **Cloud and the apps.** Cloud updated with the migration, the conversation's team shown in the phone apps and a
    team filter there; a new store build only if the owner asks.
 
