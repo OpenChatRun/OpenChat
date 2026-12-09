@@ -972,6 +972,12 @@ So D1 accepts a statement that binds `?9` without using `?8`, as local SQLite do
 
 Not tried there: the limit of 50, an agent's rights, and a team from another workspace, which the Worker tests cover, and the dashboard, which the browser test covers against local Workers.
 
+## Routing rules on real Cloudflare (2026-12-09)
+
+On a throwaway installation, `oc-preview-routing`, since deleted, with migration 0049 applied by the deploy ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md) step 2): four rules were saved in one `PUT`, with `DE` stored as `de`, and listed in order; a list naming an unknown team was refused with `invalid_rule` and left the four as they were, so D1 rolls back the whole batch when an insert fails its foreign key. Widget conversations were routed in the batch that created them: `de-AT` on the shop to the German team, French to the web team, and German on the blog to the blog's team, whose rule came first. Taken out of its team, a conversation stayed out when the visitor wrote again. Deleting the German team deleted its rule by cascade, and the next German visitor went to the web team. With no rules, a new conversation had no team. Discovery gave API minor 17.
+
+Not tried there: WhatsApp, Messenger, Instagram and email conversations, which the Worker tests route, and the dashboard, which the browser test covers against local Workers.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:
