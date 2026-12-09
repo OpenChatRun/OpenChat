@@ -29,6 +29,8 @@ import type {
   getReplyEmailSettingsRoute,
   listSavedRepliesRoute,
   listTeamsRoute,
+  listRoutingRulesRoute,
+  replaceRoutingRulesRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
   loginRoute,
@@ -86,6 +88,8 @@ export type PushSubscription = Json200<typeof listPushSubscriptionsRoute>['data'
 export type PushSubscriptionInput = BodyOf<typeof recordPushSubscriptionRoute>;
 export type SavedReply = Json200<typeof listSavedRepliesRoute>['data'][number];
 export type Team = Json200<typeof listTeamsRoute>['data'][number];
+export type RoutingRule = Json200<typeof listRoutingRulesRoute>['data'][number];
+export type RoutingRuleInput = BodyOf<typeof replaceRoutingRulesRoute>['rules'][number];
 export type FollowUpRule = Json200<typeof listFollowUpRulesRoute>['data'][number];
 export type ReplyEmailSettings = Json200<typeof getReplyEmailSettingsRoute>;
 export type EmailSuppressionPage = Json200<typeof listEmailSuppressionsRoute>;
@@ -341,6 +345,8 @@ export function createClient(options: ClientOptions) {
     createTeam: (workspaceId: string, input: { name: string; memberIds?: string[] }) => request<Team>('POST', `${workspace(workspaceId)}/teams`, input),
     updateTeam: (workspaceId: string, teamId: string, change: { name?: string; memberIds?: string[] }) => request<Team>('PATCH', `${workspace(workspaceId)}/teams/${encodeURIComponent(teamId)}`, change),
     deleteTeam: (workspaceId: string, teamId: string) => request<void>('DELETE', `${workspace(workspaceId)}/teams/${encodeURIComponent(teamId)}`),
+    listRoutingRules: (workspaceId: string) => get<{ data: RoutingRule[] }>(`${workspace(workspaceId)}/routing-rules`),
+    replaceRoutingRules: (workspaceId: string, rules: RoutingRuleInput[]) => request<{ data: RoutingRule[] }>('PUT', `${workspace(workspaceId)}/routing-rules`, { rules }),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),
     updateReplyEmailSettings: (workspaceId: string, input: { enabled: boolean; waitMinutes: number }) => request<ReplyEmailSettings>('PUT', `${workspace(workspaceId)}/reply-emails`, input),
     listFollowUpRules: (workspaceId: string) => get<{ data: FollowUpRule[] }>(`${workspace(workspaceId)}/follow-up-rules`),

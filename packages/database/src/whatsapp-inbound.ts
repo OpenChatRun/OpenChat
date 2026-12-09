@@ -10,6 +10,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
+import { routeNewConversationStatement } from './internal/routing';
 
 export interface WhatsAppNumberRef {
   workspaceId: string;
@@ -178,6 +179,7 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
   // Two messages that both find none agree on the new conversation, since its ID comes from the one before it.
   const conversationId = current ?? (await deterministicId('conversation', `whatsapp|${number.websiteId}|${customer.contactId}|${newest?.results[0]?.id ?? '-'}`));
   const messageId = newId('message');
+  const createdOutboxId = newId('outbox');
 
   const statements = [
     ...(current
@@ -210,12 +212,14 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
                SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
                  FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND c.last_message_seq = 1 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
             )
-            .bind(newId('outbox'), w, conversationId, messageId),
+            .bind(createdOutboxId, w, conversationId, messageId),
+          // Last, so that the outbox row, which says whether the conversation was created, is the one before it.
+          routeNewConversationStatement(d1, w, conversationId, createdOutboxId),
         ]),
   ];
   const results = await d1.batch(statements);
   const inserted = results[current ? 0 : 1]?.meta.changes === 1;
-  if (inserted) return { outcome: 'created', conversationId, messageId, conversationCreated: !current && results[results.length - 1]?.meta.changes === 1 };
+  if (inserted) return { outcome: 'created', conversationId, messageId, conversationCreated: !current && results[results.length - 2]?.meta.changes === 1 };
   const again = await d1
     .prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`)
     .bind(w, conversationId, input.wamid)

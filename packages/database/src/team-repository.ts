@@ -131,3 +131,56 @@ export function teamRepository(database: Database, ctx: WorkspaceContext) {
     },
   };
 }
+
+export interface RoutingRuleRow {
+  id: string;
+  websiteId: string | null;
+  channel: string | null;
+  language: string | null;
+  teamId: string;
+}
+
+export interface RoutingRuleInput {
+  websiteId: string | null;
+  channel: string | null;
+  language: string | null;
+  teamId: string;
+}
+
+export const MAX_ROUTING_RULES = 50;
+
+/** Routing rules (ADR-0031 step 2): an ordered list, read whole and replaced whole. */
+export function routingRuleRepository(database: Database, ctx: WorkspaceContext) {
+  const d1 = rawHandle(database);
+  const w = ctx.workspaceId;
+  return {
+    async list(): Promise<RoutingRuleRow[]> {
+      const { results } = await d1
+        .prepare(`SELECT id, website_id AS websiteId, channel, language, team_id AS teamId FROM routing_rules WHERE workspace_id = ?1 ORDER BY position LIMIT ${MAX_ROUTING_RULES}`)
+        .bind(w)
+        .all<RoutingRuleRow>();
+      return results;
+    },
+
+    /**
+     * One batch: the old list goes and the new one takes its place, or nothing changes. A website or team that is
+     * not this workspace's fails the batch on its foreign key, answered as 'invalid'.
+     */
+    async replace(rules: RoutingRuleInput[]): Promise<RoutingRuleRow[] | 'invalid'> {
+      try {
+        await d1.batch([
+          d1.prepare(`DELETE FROM routing_rules WHERE workspace_id = ?1`).bind(w),
+          ...rules.map((rule, position) =>
+            d1
+              .prepare(`INSERT INTO routing_rules (id, workspace_id, position, website_id, channel, language, team_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ${DB_NOW_MS})`)
+              .bind(newId('routingRule'), w, position, rule.websiteId, rule.channel, rule.language, rule.teamId),
+          ),
+        ]);
+      } catch (error) {
+        if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) return 'invalid';
+        throw error;
+      }
+      return this.list();
+    },
+  };
+}

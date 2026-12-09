@@ -1,5 +1,5 @@
-import { createTeamRoute, deleteTeamRoute, listTeamsRoute, updateTeamRoute } from '@openchat/api-contracts';
-import { createTeam, deleteTeam, listTeams, updateTeam, workspaceContext } from '@openchat/core';
+import { createTeamRoute, deleteTeamRoute, listRoutingRulesRoute, listTeamsRoute, replaceRoutingRulesRoute, updateTeamRoute } from '@openchat/api-contracts';
+import { createTeam, deleteTeam, listRoutingRules, listTeams, replaceRoutingRules, updateTeam, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 
@@ -31,5 +31,15 @@ export function registerTeamRoutes(app: App) {
     const { db, ctx } = await scoped(c, workspaceId);
     await deleteTeam(db, ctx, teamId);
     return c.body(null, 204);
+  });
+
+  app.openapi(listRoutingRulesRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await listRoutingRules(db, ctx), 200);
+  });
+
+  app.openapi(replaceRoutingRulesRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await replaceRoutingRules(db, ctx, c.req.valid('json')), 200);
   });
 }

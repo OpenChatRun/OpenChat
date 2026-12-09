@@ -7,6 +7,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { ATTACHMENTS_JSON, messageStatements } from './internal/message-statements';
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
+import { routeNewConversationStatement } from './internal/routing';
 
 declare const visitorBrand: unique symbol;
 
@@ -196,6 +197,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
       async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
         const id = await deterministicId('conversation', `${ctx.visitorId}|${input.clientMessageId}`);
         const messageId = newId('message');
+        const createdOutboxId = newId('outbox');
         const [, insert] = await d1.batch([
           d1
             .prepare(
@@ -222,7 +224,8 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
                SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
                  FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
             )
-            .bind(newId('outbox'), w, id, messageId),
+            .bind(createdOutboxId, w, id, messageId),
+          routeNewConversationStatement(d1, w, id, createdOutboxId),
         ]);
         const [conversation, message] = await Promise.all([findOwn(id), findSent(id, input.clientMessageId)]);
         if (!conversation || !message) throw new Error('A conversation was not readable after its batch');

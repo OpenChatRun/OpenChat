@@ -12,6 +12,7 @@ import type { AdminContext } from './admin-repository';
 import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
+import { routeNewConversationStatement } from './internal/routing';
 
 export interface EmailChannelRow {
   id: string;
@@ -260,6 +261,7 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
   if (seen) return { outcome: 'replayed', conversationId, messageId: seen.id, conversationCreated: false };
 
   const messageId = newId('message');
+  const createdOutboxId = newId('outbox');
   const starts = input.conversationId === null;
   const file = d1.prepare(
     `INSERT INTO attachments (id, workspace_id, conversation_id, message_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
@@ -312,14 +314,16 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
                SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
                  FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND c.last_message_seq = 1 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
             )
-            .bind(newId('outbox'), w, conversationId, messageId),
+            .bind(createdOutboxId, w, conversationId, messageId),
+          // Last, so that the outbox row, which says whether the conversation was created, is the one before it.
+          routeNewConversationStatement(d1, w, conversationId, createdOutboxId),
         ]
       : []),
   ];
   const results = await d1.batch(statements);
   const messageAt = (starts ? 1 : 0) + input.files.length;
   if (results[messageAt]?.meta.changes === 1) {
-    return { outcome: 'created', conversationId, messageId, conversationCreated: starts && results[results.length - 1]?.meta.changes === 1 };
+    return { outcome: 'created', conversationId, messageId, conversationCreated: starts && results[results.length - 2]?.meta.changes === 1 };
   }
   const again = await find();
   if (again) return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };

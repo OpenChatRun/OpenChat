@@ -42,7 +42,7 @@ const W1 = '/api/v1/workspaces/work_1';
 const W2 = '/api/v1/workspaces/work_2';
 
 beforeEach(async () => {
-  await env.DB.batch(['team_members', 'teams', 'audit_log', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['routing_rules', 'team_members', 'teams', 'audit_log', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   const users = ['supervisor', 'agent', 'teammate', 'outsider'];
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', '${ORIGIN}', 1, 1)`),
@@ -234,6 +234,72 @@ describe('teams (ADR-0031)', () => {
     expect(full.status).toBe(409);
     expect(await code(full)).toBe('too_many_teams');
     expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM team_members`).first<{ n: number }>())!.n).toBe(0);
+  });
+});
+
+describe('routing rules (ADR-0031 step 2)', () => {
+  const path = `${W1}/routing-rules`;
+  type Rule = { id: string; websiteId: string | null; channel: string | null; language: string | null; teamId: string };
+  const list = async (token = tokens.agent) => ((await (await call('GET', path, token)).json()) as { data: Rule[] }).data;
+  const code = async (response: Response) => ((await response.json()) as { code: string }).code;
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_a', 'work_1', 'Sales', 1, 1), ('team_b', 'work_1', 'Support', 1, 1), ('team_x', 'work_2', 'Theirs', 1, 1)`),
+      env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES ('site_1', 'work_1', 'Shop', 'key_1', 1, 1), ('site_x', 'work_2', 'Theirs', 'key_x', 1, 1)`),
+    ]);
+  });
+
+  it('are read by every member and replaced whole, in order, by supervisors', async () => {
+    expect(await list()).toEqual([]);
+    const rules = [
+      { websiteId: 'site_1', channel: 'web', language: 'PT-br', teamId: 'team_b' },
+      { teamId: 'team_a' },
+    ];
+    expect((await call('PUT', path, tokens.agent, { rules })).status).toBe(403);
+    const saved = await call('PUT', path, tokens.supervisor, { rules });
+    expect(saved.status).toBe(200);
+    const expected = [
+      { websiteId: 'site_1', channel: 'web', language: 'pt-BR', teamId: 'team_b' },
+      { websiteId: null, channel: null, language: null, teamId: 'team_a' },
+    ];
+    expect(((await saved.json()) as { data: Rule[] }).data).toMatchObject(expected);
+    expect(await list()).toMatchObject(expected);
+    expect((await call('PUT', path, tokens.supervisor, { rules: [{ teamId: 'team_a' }, { channel: 'email', teamId: 'team_b' }] })).status).toBe(200);
+    expect((await list()).map((r) => r.teamId)).toEqual(['team_a', 'team_b']);
+    expect((await call('PUT', path, tokens.supervisor, { rules: [] })).status).toBe(200);
+    expect(await list()).toEqual([]);
+  });
+
+  it('refuse another workspace’s team or website, a bad channel or language, and more than 50, changing nothing', async () => {
+    await call('PUT', path, tokens.supervisor, { rules: [{ teamId: 'team_a' }] });
+    for (const rule of [{ teamId: 'team_x' }, { teamId: 'team_none' }, { websiteId: 'site_x', teamId: 'team_a' }]) {
+      const refused = await call('PUT', path, tokens.supervisor, { rules: [{ teamId: 'team_b' }, rule] });
+      expect(refused.status).toBe(400);
+      expect(await code(refused)).toBe('invalid_rule');
+    }
+    for (const rule of [{ channel: 'sms', teamId: 'team_a' }, { language: 'not a tag', teamId: 'team_a' }, { teamId: 'team_a', extra: 1 }]) {
+      expect((await call('PUT', path, tokens.supervisor, { rules: [rule] })).status).toBe(400);
+    }
+    expect((await call('PUT', path, tokens.supervisor, { rules: Array.from({ length: 51 }, () => ({ teamId: 'team_a' })) })).status).toBe(400);
+    expect(await list()).toMatchObject([{ teamId: 'team_a' }]);
+  });
+
+  it('go with their team or website when it is deleted', async () => {
+    await call('PUT', path, tokens.supervisor, { rules: [{ teamId: 'team_a' }, { websiteId: 'site_1', teamId: 'team_b' }, { teamId: 'team_b' }] });
+    expect((await call('DELETE', `${W1}/teams/team_a`, tokens.supervisor)).status).toBe(204);
+    expect(await list()).toMatchObject([{ websiteId: 'site_1', teamId: 'team_b' }, { websiteId: null, teamId: 'team_b' }]);
+    await env.DB.prepare(`DELETE FROM websites WHERE id = 'site_1'`).run();
+    expect(await list()).toMatchObject([{ websiteId: null, teamId: 'team_b' }]);
+  });
+
+  it('are not seen or changed from another workspace', async () => {
+    await call('PUT', path, tokens.supervisor, { rules: [{ teamId: 'team_a' }] });
+    expect((await call('GET', path, tokens.outsider)).status).toBe(404);
+    expect((await call('PUT', path, tokens.outsider, { rules: [] })).status).toBe(404);
+    expect(((await (await call('GET', `${W2}/routing-rules`, tokens.outsider)).json()) as { data: Rule[] }).data).toEqual([]);
+    // Their own list cannot name this workspace's team.
+    expect((await call('PUT', `${W2}/routing-rules`, tokens.outsider, { rules: [{ teamId: 'team_a' }] })).status).toBe(400);
+    expect(await list()).toMatchObject([{ teamId: 'team_a' }]);
   });
 });
 

@@ -1,6 +1,6 @@
 /** Teams (ADR-0031). Every member reads them; supervisors write them. */
-import { teamRepository, type Database, type TeamRow, type WorkspaceContext } from '@openchat/database';
-import { AppError, notFound, toIso } from '@openchat/shared';
+import { routingRuleRepository, teamRepository, type Database, type RoutingRuleRow, type TeamRow, type WorkspaceContext } from '@openchat/database';
+import { AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { requireCapability } from './workspaces';
 
 const toTeam = (row: TeamRow) => ({
@@ -38,4 +38,28 @@ export async function updateTeam(db: Database, ctx: WorkspaceContext, id: string
 export async function deleteTeam(db: Database, ctx: WorkspaceContext, id: string) {
   requireCapability(ctx, 'team.manage');
   if (!(await teamRepository(db, ctx).remove(id))) throw notFound();
+}
+
+const toRule = (row: RoutingRuleRow) => ({ id: row.id, websiteId: row.websiteId, channel: row.channel as RoutingChannel | null, language: row.language, teamId: row.teamId });
+type RoutingChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email';
+
+/** Routing rules (ADR-0031 step 2). Every member reads them; supervisors replace them. */
+export async function listRoutingRules(db: Database, ctx: WorkspaceContext) {
+  return { data: (await routingRuleRepository(db, ctx).list()).map(toRule) };
+}
+
+export async function replaceRoutingRules(
+  db: Database,
+  ctx: WorkspaceContext,
+  input: { rules: { websiteId?: string | null | undefined; channel?: RoutingChannel | null | undefined; language?: string | null | undefined; teamId: string }[] },
+) {
+  requireCapability(ctx, 'team.manage');
+  const rules = input.rules.map((rule) => {
+    const language = rule.language ? canonicalLanguage(rule.language) : null;
+    if (rule.language && !language) throw new AppError(400, 'validation_failed', 'That is not a language tag');
+    return { websiteId: rule.websiteId ?? null, channel: rule.channel ?? null, language, teamId: rule.teamId };
+  });
+  const rows = await routingRuleRepository(db, ctx).replace(rules);
+  if (rows === 'invalid') throw new AppError(400, 'invalid_rule', 'A rule names a website or team that is not in this workspace');
+  return { data: rows.map(toRule) };
 }

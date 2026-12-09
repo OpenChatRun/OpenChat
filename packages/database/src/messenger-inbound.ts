@@ -11,6 +11,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
+import { routeNewConversationStatement } from './internal/routing';
 
 /** Which of Meta's inboxes a customer writes to. Instagram's IDs never collide with a Page's. */
 export type MetaInboxChannel = 'messenger' | 'instagram';
@@ -131,6 +132,7 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
   const current = open?.results[0]?.id;
   const conversationId = current ?? (await deterministicId('conversation', `${channel}|${page.websiteId}|${customer.contactId}|${newest?.results[0]?.id ?? '-'}`));
   const messageId = newId('message');
+  const createdOutboxId = newId('outbox');
 
   const statements = [
     ...(current
@@ -163,7 +165,9 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
                SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
                  FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND c.last_message_seq = 1 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
             )
-            .bind(newId('outbox'), w, conversationId, messageId),
+            .bind(createdOutboxId, w, conversationId, messageId),
+          // Last, so that the outbox row, which says whether the conversation was created, is the one before it.
+          routeNewConversationStatement(d1, w, conversationId, createdOutboxId),
         ]),
   ];
   const results = await d1.batch(statements);
@@ -173,7 +177,7 @@ export async function receiveMessengerMessage(database: Database, page: Messenge
       outcome: 'created',
       conversationId,
       messageId,
-      conversationCreated: !current && results[results.length - 1]?.meta.changes === 1,
+      conversationCreated: !current && results[results.length - 2]?.meta.changes === 1,
     };
   const again = await d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, conversationId, input.mid).first<{ id: string }>();
   if (!again) {
