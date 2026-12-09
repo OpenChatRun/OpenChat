@@ -111,8 +111,10 @@ export const getSecurityTxtRoute = createRoute({
  *   in listConversations.
  * - 17: routing rules (ADR-0031 step 2): listRoutingRules and replaceRoutingRules. New conversations may start with a
  *   `teamId`.
+ * - 18: automatic assignment (ADR-0031 step 3): teams carry `autoAssign` and `assignLimit`, and getAnalytics takes
+ *   `team`. A conversation may be assigned by OpenChat, with no member as the actor.
  */
-export const API_MINOR_VERSION = 17;
+export const API_MINOR_VERSION = 18;
 
 // ---------- Authentication ----------
 
@@ -808,8 +810,19 @@ export const deleteSavedReplyRoute = createRoute({
 // ---------- Teams (ADR-0031) ----------
 
 export const TeamSchema = z
-  .object({ id: z.string(), name: z.string(), memberIds: z.array(z.string()), createdAt: z.string(), updatedAt: z.string() })
+  .object({
+    id: z.string(),
+    name: z.string(),
+    memberIds: z.array(z.string()),
+    autoAssign: z.boolean().openapi({ description: "Whether the team's conversations are given to its connected members (ADR-0031). From API minor 18; older servers leave it out." }),
+    assignLimit: z.number().int().openapi({ description: 'Open and pending conversations a member may have before automatic assignment skips them. From API minor 18.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
   .openapi('Team');
+
+const AutoAssign = z.boolean().openapi({ description: 'Give the team\'s conversations to its connected members who are not Away, the fewest open first. Off when omitted on create. From API minor 18.' });
+const AssignLimit = z.number().int().min(1).max(100).openapi({ description: 'At most this many open and pending conversations per member before automatic assignment skips them. 10 when omitted on create. From API minor 18.' });
 
 const TeamMemberIds = z.array(z.string().max(64)).max(500).openapi({ description: "Members' IDs. Each must be a member of the workspace who was not removed: `invalid_member`." });
 const teamParams = workspaceParams.extend({ teamId: z.string() });
@@ -833,7 +846,7 @@ export const createTeamRoute = createRoute({
   summary: 'Add a team. For supervisors.',
   description: 'A name is unique in its workspace, whatever its case: `team_exists`. A workspace holds 50: `too_many_teams`.',
   security: bearer,
-  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ name: SafeName, memberIds: TeamMemberIds.optional() })) } },
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ name: SafeName, memberIds: TeamMemberIds.optional(), autoAssign: AutoAssign.optional(), assignLimit: AssignLimit.optional() })) } },
   responses: { 201: { description: 'Team', ...json(TeamSchema) }, default: problemResponse },
 });
 
@@ -846,7 +859,11 @@ export const updateTeamRoute = createRoute({
   security: bearer,
   request: {
     params: teamParams,
-    body: { required: true, ...json(z.strictObject({ name: SafeName.optional(), memberIds: TeamMemberIds.optional() }).refine((b) => b.name !== undefined || b.memberIds !== undefined, 'Nothing to change')) },
+    body: { required: true, ...json(
+          z
+            .strictObject({ name: SafeName.optional(), memberIds: TeamMemberIds.optional(), autoAssign: AutoAssign.optional(), assignLimit: AssignLimit.optional() })
+            .refine((b) => Object.values(b).some((v) => v !== undefined), 'Nothing to change'),
+        ) },
   },
   responses: { 200: { description: 'Team', ...json(TeamSchema) }, default: problemResponse },
 });
@@ -1585,6 +1602,7 @@ export const getAnalyticsRoute = createRoute({
     query: z.object({
       days: z.coerce.number().int().min(1).max(90).default(7),
       utcOffsetMinutes: z.coerce.number().int().min(-840).max(840).default(0).openapi({ description: "How far the viewer's clock is ahead of UTC, so that days are theirs." }),
+      team: z.string().max(64).optional().openapi({ description: 'Only conversations in this team now (ADR-0031). From API minor 18.' }),
     }),
   },
   responses: { 200: { description: 'Analytics', ...json(AnalyticsSchema) }, default: problemResponse },

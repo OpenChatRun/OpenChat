@@ -35,7 +35,7 @@
 A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
 - **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
-- **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules, and tags, across several workspaces.
+- **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules and automatic assignment, and tags, across several workspaces.
 - **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
 - **Email to a support address.** Forward your support address to the address OpenChat gives a website, and each email becomes a conversation; your team's replies go back by email, with the customer's last message quoted. Email whose sender was not proven waits in a Spam view ([ADR-0030](docs/architecture/decisions/0030-email-channel.md)).
 - **The OpenChat app** for [iPhone](https://apps.apple.com/app/id6833420293) and [Android](https://play.google.com/store/apps/details?id=com.orangolabs.openchat), with notifications end-to-end encrypted to each phone, so the relay that carries them cannot read them. The app and the relay are not open source, but your installation works with them.
@@ -106,7 +106,6 @@ OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Ente
 - **More languages**, including right-to-left ones such as Arabic and Hebrew.
 - **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
 - **Starting a WhatsApp conversation,** or writing after 24 hours, with message templates Meta has approved.
-- **Automatic assignment** of new conversations to a team's members ([ADR-0031](docs/architecture/decisions/0031-teams-and-automatic-assignment.md)). Teams, and rules that put new conversations in a team by website, channel or language, are already there.
 - **Webhooks and integrations**, so that other tools, such as Slack or a CRM, hear about new conversations and messages.
 
 Ideas and requests are welcome in [issues](https://github.com/OpenChatRun/OpenChat/issues).

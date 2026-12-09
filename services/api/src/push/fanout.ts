@@ -48,7 +48,10 @@ export async function pushJobsFor(env: Env, row: OutboxRow): Promise<void> {
       await send(FANOUT_JOB, { kind: 'message', messageId: row.aggregateId }, notAfter);
       return;
     case 'conversation.updated': {
-      const { assignedTo, actorId } = JSON.parse(row.payloadJson) as { assignedTo?: string | null; actorId?: string | null };
+      const { assignedTo, actorId, automatic } = JSON.parse(row.payloadJson) as { assignedTo?: string | null; actorId?: string | null; automatic?: string };
+      // Given automatically as it started, or as the assistant handed over (ADR-0031): the new-conversation push, sent
+      // after this, already goes to the member alone. One that waited and is given now is news, like a colleague's.
+      if (automatic === 'start' || automatic === 'handover') return;
       if (assignedTo) await send(FANOUT_JOB, { kind: 'assigned', conversationId: row.aggregateId, memberId: assignedTo, actorId: actorId ?? null, eventId: row.id }, notAfter);
       return;
     }

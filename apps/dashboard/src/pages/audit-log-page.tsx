@@ -13,7 +13,7 @@ function targetLabel(entry: AuditEntry): string {
   const target = entry.target;
   if (!target) return t('something');
   if (target.name) return target.name;
-  const kind: Record<string, MessageKey> = { contact: 'kindContact', relay: 'kindRelay', failed_job: 'kindFailedJob', user: 'kindUser', member: 'kindMember', workspace: 'kindWorkspace', website: 'kindWebsite' };
+  const kind: Record<string, MessageKey> = { contact: 'kindContact', relay: 'kindRelay', failed_job: 'kindFailedJob', user: 'kindUser', member: 'kindMember', workspace: 'kindWorkspace', website: 'kindWebsite', team: 'kindTeam' };
   const known = kind[target.type];
   return `${known ? t(known) : target.type} ${target.id}`;
 }
@@ -76,6 +76,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditJobReplayed', { job }];
     case 'failed_job.dismissed':
       return ['auditJobDismissed', { job }];
+    case 'team.auto_assign_changed':
+      return m.autoAssign === true || m.autoAssign === 1 ? ['auditAutoAssignOn', { target, n: String(m.assignLimit) }] : ['auditAutoAssignOff', { target }];
     case 'assistant.auto_approve_changed':
       return [m.autoApprove === 1 || m.autoApprove === true ? 'auditAutoApproveOn' : 'auditAutoApproveOff', { target }];
     case 'help.article_published':

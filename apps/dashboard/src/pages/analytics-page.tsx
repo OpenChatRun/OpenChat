@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { Initials } from '../icons';
 import { intlLocale, t, tn } from '../i18n';
+import { teamsKey } from '../inbox/inbox-panel';
 
 const PERIODS = [7, 30, 90] as const;
 type Period = (typeof PERIODS)[number];
@@ -99,9 +100,11 @@ function DailyChart({ days }: { days: Analytics['days'] }) {
 /** For supervisors: it names each member's replies. The API refuses anyone else. */
 export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: string; isSupervisor: boolean }) {
   const [days, setDays] = useState<Period>(7);
+  const [team, setTeam] = useState('');
+  const teams = useQuery({ queryKey: teamsKey(workspaceId), queryFn: () => api.listTeams(workspaceId), enabled: isSupervisor });
   const analytics = useQuery({
-    queryKey: ['analytics', workspaceId, days],
-    queryFn: () => api.getAnalytics(workspaceId, { days, utcOffsetMinutes: -new Date().getTimezoneOffset() }),
+    queryKey: ['analytics', workspaceId, days, team],
+    queryFn: () => api.getAnalytics(workspaceId, { days, utcOffsetMinutes: -new Date().getTimezoneOffset(), ...(team ? { team } : {}) }),
     enabled: isSupervisor,
     placeholderData: keepPreviousData,
   });
@@ -121,6 +124,16 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
           </button>
         ))}
       </div>
+      {/* By the team a conversation has now (ADR-0031). Only offered once there are teams. */}
+      {(teams.data?.data.length ?? 0) > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span>{t('teamFilter')}</span>
+          <select className="field w-auto" value={team} onChange={(e) => setTeam(e.target.value)}>
+            <option value="">{t('allTeams')}</option>
+            {teams.data!.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      )}
       {analytics.isPending && <p className="text-sm" role="status">{t('loading')}</p>}
       {data && (
         <>

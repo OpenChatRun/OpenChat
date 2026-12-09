@@ -118,7 +118,7 @@ A job lives for one hour, by `notAfter`. Each step may run twice, because `notif
 | A visitor's message | Whoever has the conversation, or every member if nobody does. Nobody while the AI assistant answers the conversation | `new_conversation` for the first message, otherwise `new_message` |
 | The AI assistant handing over | Whoever has the conversation, or every member if nobody does, with the visitor's message it could not answer | `new_conversation` |
 | A member's reply or internal note | Whoever has the conversation, unless they wrote it. Nobody, if nobody has it | `new_message` |
-| An assignment | The person assigned, unless they did it themselves or it has changed since | `conversation_assigned` |
+| An assignment | The person assigned, unless they did it themselves or it has changed since. An automatic assignment as a conversation starts or is handed over sends none: the `new_conversation` push after it already goes to that person alone ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md)) | `conversation_assigned` |
 | A system message, or any other change | Nobody | |
 
 Recipients are active members, with an active account and a device, who have not turned that event off. A member with no preference row gets everything. The text is generic, and composed by the relay.

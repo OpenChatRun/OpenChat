@@ -195,6 +195,8 @@ export const workspaceMembers = sqliteTable(
     removedAt: integer('removed_at'),
     /** Set by the member. While it is, they do not make the widget say the team is online. */
     away: integer('away', { mode: 'boolean' }).notNull().default(false),
+    /** When automatic assignment last gave them a conversation (ADR-0031), so a tie goes to whoever waited longest. */
+    lastAutoAssignedAt: integer('last_auto_assigned_at'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -851,10 +853,20 @@ export const teams = sqliteTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     name: nocase('name').notNull(),
+    /** ADR-0031 step 3: give the team's conversations to its connected members. Off when the team is made. */
+    autoAssign: integer('auto_assign', { mode: 'boolean' }).notNull().default(false),
+    /**
+     * Open and pending conversations a member may have before automatic assignment skips them, 1 to 100. The API
+     * checks the range: a CHECK here would need the table rebuilt, and on D1 that deletes its members and rules.
+     */
+    assignLimit: integer('assign_limit').notNull().default(10),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
-  (t) => [unique('teams_tenant_uq').on(t.workspaceId, t.id), unique('teams_name_uq').on(t.workspaceId, t.name)],
+  (t) => [
+    unique('teams_tenant_uq').on(t.workspaceId, t.id),
+    unique('teams_name_uq').on(t.workspaceId, t.name),
+  ],
 );
 
 export const teamMembers = sqliteTable(

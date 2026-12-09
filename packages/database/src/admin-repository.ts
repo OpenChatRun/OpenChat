@@ -165,6 +165,7 @@ const AUDIT_SELECT = `SELECT a.id, a.created_at AS createdAt, a.action, a.actor_
       WHEN 'member' THEN (SELECT tu.name FROM workspace_members m JOIN users tu ON tu.id = m.user_id WHERE m.id = a.target_id)
       WHEN 'workspace' THEN (SELECT name FROM workspaces WHERE id = a.target_id)
       WHEN 'website' THEN (SELECT name FROM websites WHERE id = a.target_id)
+      WHEN 'team' THEN (SELECT name FROM teams WHERE id = a.target_id)
     END AS targetName,
     a.metadata_json AS metadata
   FROM audit_log a LEFT JOIN users u ON a.actor_type = 'user' AND u.id = a.actor_id LEFT JOIN workspaces w ON w.id = a.workspace_id`;

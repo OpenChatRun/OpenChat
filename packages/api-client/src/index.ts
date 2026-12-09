@@ -299,7 +299,7 @@ export function createClient(options: ClientOptions) {
     /** `spam` lists only email conversations in Spam (ADR-0030), whatever the status and assignee. */
     listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
       get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
-    getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
+    getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
     getConversation: (workspaceId: string, id: string) => get<Conversation>(conversation(workspaceId, id)),

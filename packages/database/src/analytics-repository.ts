@@ -21,14 +21,15 @@ export interface AnalyticsMemberRow {
 /** A period with more than this is counted up to here, oldest first, and says so. */
 export const ANALYTICS_MAX_CONVERSATIONS = 10_000;
 
-const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 ORDER BY created_at LIMIT`;
+/** ?5 is a team, or null for every conversation: by the team they have now, not the one they started in (ADR-0031). */
+const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 AND (?5 IS NULL OR team_id = ?5) ORDER BY created_at LIMIT`;
 const BY_A_PERSON = `m.sender_type = 'member' AND m.visibility = 'public' AND m.assistant_id IS NULL`;
 
 export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   return {
     /** One batch, so both answers are of the same moment. */
-    async period(from: number, to: number): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean }> {
+    async period(from: number, to: number, team: string | null = null): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean }> {
       const [conversations, members] = await d1.batch([
         d1
           .prepare(
@@ -37,7 +38,7 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
                     EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant
                FROM (${COHORT} ?4) c`,
           )
-          .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1),
+          .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1, team),
         d1
           .prepare(
             `SELECT m.sender_id AS memberId, COUNT(*) AS replies, COUNT(DISTINCT m.conversation_id) AS conversations
@@ -46,7 +47,7 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
               WHERE ${BY_A_PERSON} AND m.sender_id IS NOT NULL
               GROUP BY m.sender_id ORDER BY replies DESC, m.sender_id`,
           )
-          .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS),
+          .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS, team),
       ]);
       const rows = conversations!.results as unknown as AnalyticsConversationRow[];
       return { conversations: rows.slice(0, ANALYTICS_MAX_CONVERSATIONS), members: members!.results as unknown as AnalyticsMemberRow[], truncated: rows.length > ANALYTICS_MAX_CONVERSATIONS };

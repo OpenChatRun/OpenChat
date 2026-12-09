@@ -7,6 +7,8 @@ const toTeam = (row: TeamRow) => ({
   id: row.id,
   name: row.name,
   memberIds: (JSON.parse(row.memberIdsJson) as string[]).sort(),
+  autoAssign: row.autoAssign === 1,
+  assignLimit: row.assignLimit,
   createdAt: toIso(row.createdAt),
   updatedAt: toIso(row.updatedAt),
 });
@@ -17,16 +19,18 @@ export async function listTeams(db: Database, ctx: WorkspaceContext) {
   return { data: (await teamRepository(db, ctx).list()).map(toTeam) };
 }
 
-export async function createTeam(db: Database, ctx: WorkspaceContext, input: { name: string; memberIds?: string[] | undefined }) {
+type AssignmentSettings = { autoAssign?: boolean | undefined; assignLimit?: number | undefined };
+
+export async function createTeam(db: Database, ctx: WorkspaceContext, input: { name: string; memberIds?: string[] | undefined } & AssignmentSettings) {
   requireCapability(ctx, 'team.manage');
-  const row = await teamRepository(db, ctx).create({ name: input.name, memberIds: input.memberIds ?? [] });
+  const row = await teamRepository(db, ctx).create({ name: input.name, memberIds: input.memberIds ?? [], autoAssign: input.autoAssign, assignLimit: input.assignLimit });
   if (row === 'full') throw new AppError(409, 'too_many_teams', 'This workspace has as many teams as it can have');
   if (row === 'duplicate') throw duplicate();
   if (row === 'unknown_member') throw unknownMember();
   return toTeam(row);
 }
 
-export async function updateTeam(db: Database, ctx: WorkspaceContext, id: string, change: { name?: string | undefined; memberIds?: string[] | undefined }) {
+export async function updateTeam(db: Database, ctx: WorkspaceContext, id: string, change: { name?: string | undefined; memberIds?: string[] | undefined } & AssignmentSettings) {
   requireCapability(ctx, 'team.manage');
   const row = await teamRepository(db, ctx).update(id, change);
   if (row === 'duplicate') throw duplicate();

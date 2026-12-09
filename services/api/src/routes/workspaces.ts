@@ -2,6 +2,8 @@ import { getInboxSummaryRoute, getWorkspaceRoute, listMembersRoute, listWebsites
 import { getWorkspace, inboxSummary, listMembers, listWebsites, setMyAway, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
+import { shareOutWaiting } from '../auto-assign';
+import { dispatchOutboxRows } from '../dispatch';
 import { requireAuth } from './auth';
 
 /** Deps plus proof of membership. Every route under a workspace ID starts here. */
@@ -27,7 +29,11 @@ export function registerWorkspaceRoutes(app: App) {
 
   app.openapi(updateMyMembershipRoute, async (c) => {
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
-    return c.json(await setMyAway(deps.db, ctx, c.req.valid('json').away), 200);
+    const away = c.req.valid('json').away;
+    const result = await setMyAway(deps.db, ctx, away);
+    // Back from Away: the conversations waiting in their teams are shared out (ADR-0031).
+    if (!away) c.executionCtx.waitUntil(shareOutWaiting(c.env, ctx.workspaceId, ctx.memberId, (rows) => dispatchOutboxRows(c.env, rows)));
+    return c.json(result, 200);
   });
 
   app.openapi(getInboxSummaryRoute, async (c) => {

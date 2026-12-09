@@ -47,6 +47,7 @@ import { sendJob } from './whatsapp';
 import { messengerSendJob } from './messenger';
 import { emailChannelReplyJob } from './email/channel-replies';
 import { isLocalHost } from './app-headers';
+import { assignConversation } from './auto-assign';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -96,6 +97,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, message.conversationId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event, { showAgentNames: message.showAgentNames })]);
       const shown = toMessage(message);
+      // The assistant handed over: a person is needed now (ADR-0031). Before the push, so it reaches the one chosen.
+      if (message.assistantKind === 'handover' && !message.spam) await autoAssign(env, db, row.workspaceId, message.conversationId, 'handover');
       // Spam (ADR-0030) is in the inbox's Spam view only: no push, no assistant, no translation. A member's reply there is still sent.
       if (message.spam) {
         if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
@@ -120,6 +123,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, row.aggregateId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event)]);
       if (spam) return;
+      // A new conversation of a team that assigns automatically (ADR-0031). Its first message is dispatched after
+      // this row, so the new-conversation push goes to the member chosen, or to everyone when nobody was.
+      if (row.topic === 'conversation.created') await autoAssign(env, db, row.workspaceId, row.aggregateId, 'start');
       await pushJobsFor(env, row);
       // Resolved, on a website whose assistant learns (ADR-0022 step 3). The job checks again when it runs.
       if (learnDue) await queueAssistantLearning(env, row, lastMessageSeq);
@@ -172,6 +178,18 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // A newer Worker's row, read by an older one during a deploy. It stays for a Worker that knows it.
       throw new Error('Unknown outbox topic');
   }
+}
+
+/** Never fails the row it is called from: a conversation nobody was given waits, and everyone is told about it. */
+async function autoAssign(env: Env, db: Database, workspaceId: string, conversationId: string, reason: 'start' | 'handover'): Promise<void> {
+  await assignConversation(env, db, workspaceId, conversationId, reason, (rows) => dispatchRows(env, db, rows)).catch((error: unknown) =>
+    createLogger({ workspaceId }).warn('auto_assign_failed', { errorName: (error as Error).name }),
+  );
+}
+
+/** For rows found outside a dispatch, such as an assignment made when a member connects. */
+export async function dispatchOutboxRows(env: Env, rows: OutboxRow[]): Promise<void> {
+  await dispatchRows(env, openDatabase(env.DB), rows);
 }
 
 async function dispatchRows(env: Env, db: Database, rows: OutboxRow[]): Promise<void> {

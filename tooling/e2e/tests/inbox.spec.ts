@@ -587,7 +587,7 @@ test('the mark opens the dashboard, and the member’s initials their settings',
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
 });
 
-test('a supervisor makes a team, puts a conversation in it, finds it with the Team filter, and routes new ones to it (ADR-0031)', async ({ page }) => {
+test('a supervisor makes a team, puts a conversation in it, finds it with the Team filter, routes new ones to it, and assigns them (ADR-0031)', async ({ page }) => {
   const visitor = await startVisitor('Please send me to sales');
   await signIn(page, OWNER);
   await page.getByRole('button', { name: 'Members' }).click();
@@ -627,6 +627,22 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
   await row(page, routed).click();
   await expect(page.getByRole('combobox', { name: 'Conversation team' })).toHaveValue(/^team_/);
+  await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue('');
+
+  // With automatic assignment on, the next goes to the one member of the team with the dashboard open (step 3).
+  await page.getByRole('button', { name: 'Members' }).click();
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  await page.getByRole('button', { name: `Edit ${name}` }).click();
+  await page.getByRole('checkbox', { name: OWNER.name }).check();
+  await page.getByRole('checkbox', { name: /Assign automatically/ }).check();
+  await page.getByRole('spinbutton', { name: 'Most open conversations per member' }).fill('5');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Assigns automatically, up to 5 each')).toBeVisible();
+  const assigned = await startVisitor('Given to someone at once');
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await row(page, assigned).click();
+  await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue(OWNER.memberId);
 
   // Deleting the team leaves the conversation with no team, and deletes its rule.
   await page.getByRole('button', { name: 'Members' }).click();
