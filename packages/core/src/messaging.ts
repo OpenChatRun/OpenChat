@@ -222,7 +222,13 @@ export async function getConversation(db: Database, ctx: WorkspaceContext, conve
  * The assignment rule reads the current assignee. The update only applies at the version the client names, and
  * the rule is only applied when that is also the version read, so the row cannot have changed in between.
  */
-export async function updateConversation(db: Database, ctx: WorkspaceContext, conversationId: string, input: ConversationChange & { expectedVersion: number }) {
+export async function updateConversation(
+  db: Database,
+  ctx: WorkspaceContext,
+  conversationId: string,
+  input: ConversationChange & { expectedVersion: number },
+  onPlaceFreed?: (memberId: string) => void,
+) {
   requireCapability(ctx, 'conversation.reply');
   const conversations = repositories(db, ctx).conversations;
   const current = await conversations.get(conversationId);
@@ -253,7 +259,21 @@ export async function updateConversation(db: Database, ctx: WorkspaceContext, co
   if (result.outcome === 'invalid_assignee') throw new AppError(400, 'invalid_assignee', 'That person is not an active member of this workspace');
   const updated = await conversations.get(conversationId);
   if (!updated) throw notFound();
+  if (onPlaceFreed && freesAPlace(current, updated)) onPlaceFreed(current.assignedMemberId as string);
   return toConversation(updated);
+}
+
+const COUNTED = new Set(['open', 'pending']);
+
+/**
+ * Whether the change took a conversation off its member's count for automatic assignment (ADR-0031): resolved, or
+ * given to someone else. The count is of open and pending conversations, as in packages/database. One given to
+ * nobody is not counted: it would itself be the oldest waiting, and go straight back to the member who put it down.
+ */
+export function freesAPlace(before: { assignedMemberId: string | null; status: string }, after: { assignedMemberId: string | null; status: string }): boolean {
+  if (before.assignedMemberId === null || !COUNTED.has(before.status)) return false;
+  if (!COUNTED.has(after.status)) return true;
+  return after.assignedMemberId !== null && after.assignedMemberId !== before.assignedMemberId;
 }
 
 export async function listMessages(db: Database, ctx: WorkspaceContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }) {

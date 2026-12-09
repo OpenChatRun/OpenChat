@@ -58,18 +58,20 @@ export async function assignConversation(
 }
 
 /**
- * A member became available: they connected, or turned Away off. The conversations waiting in their teams are given
- * out, oldest first, to whoever of those teams is connected and below the limit. A team whose next conversation
- * found nobody is not tried again this time.
+ * Members gained room: they connected, turned Away off, resolved or passed on a conversation, or their team's
+ * settings changed. The conversations waiting in their teams are given out, oldest first, to whoever of those teams is
+ * connected and below the limit. A team whose next conversation found nobody is not tried again this time.
  */
-export async function shareOutWaiting(env: Env, workspaceId: string, memberId: string, dispatch: (rows: Awaited<ReturnType<typeof pendingOutboxFor>>) => Promise<void>): Promise<number> {
+export async function shareOutWaiting(env: Env, workspaceId: string, memberIds: string[], dispatch: (rows: Awaited<ReturnType<typeof pendingOutboxFor>>) => Promise<void>): Promise<number> {
   const db = openDatabase(env.DB);
   try {
-    if (!(await workspaceAssignsAutomatically(db, workspaceId))) return 0;
+    if (memberIds.length === 0 || !(await workspaceAssignsAutomatically(db, workspaceId))) return 0;
     const connected = await connectedMembers(env, workspaceId);
-    if (!connected?.includes(memberId)) return 0;
+    // Only a connected member can take one: the waiting conversations of teams with nobody here stay where they are.
+    const present = memberIds.filter((id) => connected?.includes(id));
+    if (!connected || present.length === 0) return 0;
     const assistantOn = assistantCanReply(env);
-    const waiting = await conversationsWaitingFor(db, workspaceId, [memberId], assistantOn, SHARE_OUT_LIMIT);
+    const waiting = await conversationsWaitingFor(db, workspaceId, present, assistantOn, SHARE_OUT_LIMIT);
     const full = new Set<string>();
     const given: string[] = [];
     for (const conversation of waiting) {

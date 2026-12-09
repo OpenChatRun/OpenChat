@@ -172,6 +172,43 @@ describe('automatic assignment (ADR-0031 step 3)', () => {
     expect(await assigneeOf(three)).toBe('mem_b');
   });
 
+  it('shares out a waiting conversation when a member resolves or passes one on and has room again', async () => {
+    await setTeam('assign_limit = 1');
+    await connect('a');
+    const first = await startConversation();
+    const waiting = await startConversation();
+    expect([await assigneeOf(first), await assigneeOf(waiting)]).toEqual(['mem_a', null]);
+
+    const resolve = async (id: string, version: number) => call('PATCH', `${W()}/conversations/${id}`, { token: tokens.a!, body: { expectedVersion: version, status: 'resolved' } });
+    const versionOf = async (id: string) => (await json<{ version: number }>(await call('GET', `${W()}/conversations/${id}`, { token: tokens.a! }))).version;
+    // Changing the priority frees nothing.
+    expect((await call('PATCH', `${W()}/conversations/${first}`, { token: tokens.a!, body: { expectedVersion: await versionOf(first), priority: 'high' } })).status).toBe(200);
+    expect(await assigneeOf(waiting)).toBeNull();
+    expect((await resolve(first, await versionOf(first))).status).toBe(200);
+    expect(await assigneeOf(waiting)).toBe('mem_a');
+
+    // Put down, given to nobody: it is not handed straight back to A.
+    expect((await call('PATCH', `${W()}/conversations/${waiting}`, { token: tokens.a!, body: { expectedVersion: await versionOf(waiting), assignedMemberId: null } })).status).toBe(200);
+    expect(await assigneeOf(waiting)).toBeNull();
+
+    // Passed on to C, who is in no team: the oldest one waiting comes to A.
+    const mine = await startConversation();
+    await env.DB.prepare(`UPDATE conversations SET assigned_member_id = 'mem_a' WHERE id = ?1`).bind(mine).run();
+    expect((await call('PATCH', `${W()}/conversations/${mine}`, { token: tokens.lead!, body: { expectedVersion: await versionOf(mine), assignedMemberId: 'mem_c' } })).status).toBe(200);
+    expect(await assigneeOf(waiting)).toBe('mem_a');
+  });
+
+  it('shares out waiting conversations when a supervisor raises the limit or turns the team on', async () => {
+    await setTeam('auto_assign = 0');
+    await connect('a');
+    const [one, two] = [await startConversation(), await startConversation()];
+    const team = (body: unknown) => call('PATCH', `${W()}/teams/team_1`, { token: tokens.lead!, body });
+    expect((await team({ autoAssign: true, assignLimit: 1 })).status).toBe(200);
+    expect([await assigneeOf(one), await assigneeOf(two)]).toEqual(['mem_a', null]);
+    expect((await team({ assignLimit: 2 })).status).toBe(200);
+    expect(await assigneeOf(two)).toBe('mem_a');
+  });
+
   it('never takes a conversation someone already has, nor one that is not open', async () => {
     const id = await startConversation();
     await env.DB.prepare(`UPDATE conversations SET assigned_member_id = 'mem_c' WHERE id = ?1`).bind(id).run();

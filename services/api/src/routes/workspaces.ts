@@ -32,7 +32,7 @@ export function registerWorkspaceRoutes(app: App) {
     const away = c.req.valid('json').away;
     const result = await setMyAway(deps.db, ctx, away);
     // Back from Away: the conversations waiting in their teams are shared out (ADR-0031).
-    if (!away) c.executionCtx.waitUntil(shareOutWaiting(c.env, ctx.workspaceId, ctx.memberId, (rows) => dispatchOutboxRows(c.env, rows)));
+    if (!away) c.executionCtx.waitUntil(shareOutWaiting(c.env, ctx.workspaceId, [ctx.memberId], (rows) => dispatchOutboxRows(c.env, rows)));
     return c.json(result, 200);
   });
 

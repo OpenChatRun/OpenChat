@@ -29,7 +29,7 @@ export function registerRealtimeRoutes(app: App) {
     const stub = claims.kind === 'agent' ? c.env.WORKSPACE_HUB.getByName(hubName(claims.wid)) : c.env.CONVERSATION_ROOM.getByName(roomName(claims.wid, claims.conv!));
     const response = await stub.fetch('https://realtime.invalid/connect', { headers });
     // A member who connects is available: the conversations waiting in their teams are shared out (ADR-0031).
-    if (claims.kind === 'agent' && response.status === 101) c.executionCtx.waitUntil(shareOutWaiting(c.env, claims.wid, claims.sub, (rows) => dispatchOutboxRows(c.env, rows)));
+    if (claims.kind === 'agent' && response.status === 101) c.executionCtx.waitUntil(shareOutWaiting(c.env, claims.wid, [claims.sub], (rows) => dispatchOutboxRows(c.env, rows)));
     // The contract has no body for 101, and Hono's types have no way to say so for a raw Response.
     return response as never;
   });

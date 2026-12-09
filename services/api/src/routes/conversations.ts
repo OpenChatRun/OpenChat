@@ -3,7 +3,8 @@ import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, delete
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
-import { dispatchSoon, publishRead, socketUrl } from '../dispatch';
+import { dispatchOutboxRows, dispatchSoon, publishRead, socketUrl } from '../dispatch';
+import { shareOutWaiting } from '../auto-assign';
 import { translationDeps } from '../translation';
 
 /** Authentication comes from the /api/v1/workspaces/* prefix in routes/workspaces.ts. */
@@ -107,8 +108,11 @@ export function registerConversationRoutes(app: App) {
   app.openapi(updateConversationRoute, async (c) => {
     const { workspaceId, conversationId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    const updated = await updateConversation(db, ctx, conversationId, c.req.valid('json'));
+    let freed: string | null = null;
+    const updated = await updateConversation(db, ctx, conversationId, c.req.valid('json'), (memberId) => (freed = memberId));
     dispatchSoon(c, workspaceId, [conversationId]);
+    // Resolved or passed on: its member has room for a conversation waiting in their teams (ADR-0031).
+    if (freed) c.executionCtx.waitUntil(shareOutWaiting(c.env, workspaceId, [freed], (rows) => dispatchOutboxRows(c.env, rows)));
     return c.json(updated, 200);
   });
 
