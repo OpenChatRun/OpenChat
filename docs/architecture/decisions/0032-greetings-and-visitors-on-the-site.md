@@ -1,6 +1,9 @@
 # ADR-0032: Greetings, and visitors on the site now
 
-**Status:** Proposed, 2026-12-09. Waiting for the owner.
+**Status:** Part 1, greetings, accepted 2026-12-09 by the owner ("part 1 first"), with the defaults it names: up to 10
+greetings a website, matched by page path and seconds on the page, shown only to visitors with no open conversation,
+nothing stored until the visitor answers. Parts 2 and 3, visitors on the site and writing to them, are still
+proposed, and are not to be built until the owner accepts them.
 
 ## Context
 
