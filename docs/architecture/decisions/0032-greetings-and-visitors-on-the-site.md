@@ -34,7 +34,8 @@ visitors needs it to know about every visitor.
 
 ### 1. Greetings
 
-A supervisor writes a website's **greetings** on the website's settings, as Tidio's "Show a greeting". A greeting
+Whoever edits a website's settings, an installation admin (on OpenChat Cloud, the organisation's admin), writes its
+**greetings** there, as Tidio's "Show a greeting". A greeting
 is a short message, up to 300 characters, shown in a bubble above the chat button when its conditions hold:
 
 - **Where:** every page, or pages whose path starts with, or is, a given path (`/products/`, `/pricing`). The path is
@@ -44,8 +45,9 @@ is a short message, up to 300 characters, shown in a bubble above the chat butto
   existing availability.
 - **How often:** once per visitor for each greeting, until it changes; at most one greeting per page view.
 
-Up to 10 greetings per website, the first that matches wins, so specific pages go before "every page". Greetings
-are off until a supervisor adds one.
+Up to 10 greetings per website. The widget shows the first, in the website's order, that matches the page and can
+show: not seen yet, and not "only when online" while nobody is. So specific pages go before "every page". Greetings
+are off until someone adds one.
 
 **Nothing leaves the browser until the visitor answers.** The rules come in the bootstrap, which is already cached
 for 30 seconds; the widget decides when to show one, and remembers it was shown in the same storage it uses now
@@ -115,8 +117,9 @@ visitor has gone. Members and supervisors can write; the right is the existing `
    checked on real Cloudflare with a few hundred sockets.
 3. **Write to a visitor.** Sending through the socket, the bubble, starting the conversation on the answer.
 4. **Cloud and the apps.** OpenChat Cloud's privacy notice and DPA describe the visitor list before it is turned on
-   for Cloud websites; then the Cloud deploy. The apps need nothing for step 1; a store build only if the owner wants
-   the Visitors page in the apps later.
+   for Cloud websites; then the Cloud deploy. For step 1 the apps only need to show an answered greeting on the team's
+   side, labelled as one, where older versions show it as if the visitor wrote it; a store build when the owner
+   chooses. Another only if the owner wants the Visitors page in the apps later.
 
 ## Consequences
 
