@@ -150,7 +150,7 @@ export function createApi(deps: ApiDeps) {
       const response = await request('POST', `/api/v1/widget/help/articles/${encodeURIComponent(id)}/feedback`, null, { websiteKey: deps.websiteKey, helpful });
       if (!response.ok) throw new Error('help feedback failed');
     },
-    async createConversation(input: { clientMessageId: string; content: string; helpArticleId?: string; language?: string; greetingId?: string }): Promise<VisitorConversation & { message: VisitorMessage }> {
+    async createConversation(input: { clientMessageId: string; content: string; helpArticleId?: string; language?: string; greetingId?: string; invite?: string }): Promise<VisitorConversation & { message: VisitorMessage }> {
       return (await (await authed('POST', '/api/v1/widget/conversations', input)).json()) as VisitorConversation & { message: VisitorMessage };
     },
     async uploadAttachment(conversationId: string, file: File): Promise<{ id: string }> {
@@ -160,7 +160,7 @@ export function createApi(deps: ApiDeps) {
     async fetchAttachment(url: string): Promise<Blob> {
       return (await authed('GET', url)).blob();
     },
-    async sendMessage(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string; greetingId?: string }): Promise<VisitorMessage> {
+    async sendMessage(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string; greetingId?: string; invite?: string }): Promise<VisitorMessage> {
       return (await (await authed('POST', `${conversationPath(conversationId)}/messages`, input)).json()) as VisitorMessage;
     },
     async listMessages(conversationId: string, query: { afterSeq?: number; beforeSeq?: number; limit: number }): Promise<VisitorMessage[]> {

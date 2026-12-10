@@ -19,6 +19,7 @@ import type {
   listConversationsRoute,
   listContactsRoute,
   listSiteVisitorsRoute,
+  writeToSiteVisitorRoute,
   getAnalyticsRoute,
   listMembersRoute,
   listMessagesRoute,
@@ -149,6 +150,7 @@ export type Analytics = Json200<typeof getAnalyticsRoute>;
 export type ContactPage = Json200<typeof listContactsRoute>;
 export type SiteVisitorList = Json200<typeof listSiteVisitorsRoute>;
 export type SiteVisitor = SiteVisitorList['websites'][number]['visitors'][number];
+export type SiteVisitorWritten = Json200<typeof writeToSiteVisitorRoute>;
 export type ContactListItem = ContactPage['data'][number];
 export type ContactUpdate = BodyOf<typeof updateContactRoute>;
 export type ContactExport = Json200<typeof exportContactRoute>;
@@ -304,6 +306,9 @@ export function createClient(options: ClientOptions) {
       get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listSiteVisitors: (workspaceId: string) => get<SiteVisitorList>(`${workspace(workspaceId)}/site-visitors`),
+    /** Shown in the visitor's widget; stored only if they answer (ADR-0032 part 3). */
+    writeToSiteVisitor: (workspaceId: string, websiteId: string, tabId: string, content: string) =>
+      request<SiteVisitorWritten>('POST', `${workspace(workspaceId)}/site-visitors/${encodeURIComponent(websiteId)}/${encodeURIComponent(tabId)}/messages`, { content }),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
     getConversation: (workspaceId: string, id: string) => get<Conversation>(conversation(workspaceId, id)),

@@ -118,6 +118,8 @@ const CASES: Record<string, Case> = {
   getAnalytics: { kind: 'workspace', ownerStatus: 200 },
   listContacts: { kind: 'workspace', ownerStatus: 200 },
   listSiteVisitors: { kind: 'workspace', ownerStatus: 200 },
+  // The owner's website lists its visitors, and the tab is not there: nothing is sent.
+  writeToSiteVisitor: { kind: 'workspace', body: { content: 'Hello' }, ownerStatus: 200 },
   getContact: { kind: 'workspace', ownerStatus: 200 },
   updateContact: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
   // The owner here is a supervisor, not an installation admin. contact-privacy.test.ts covers an admin.
@@ -284,8 +286,8 @@ const testEnv = { ...env, EMAIL_QUEUE: { send: async (_job: JobEnvelope) => unde
 
 /** Resources in each workspace, by the name of the path parameter that holds them. */
 const RESOURCES: Record<'a' | 'b', Record<string, string>> = {
-  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a' },
-  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b' },
+  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001' },
+  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001' },
 };
 
 function urlFor(path: string, ...sources: Record<string, string>[]): string {
@@ -344,7 +346,7 @@ async function seed() {
         `INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at) VALUES
          (?1, ?2, ?3, 'supervisor', 'active', 1, 1), (?4, ?2, ?5, 'agent', 'active', 1, 1)`,
       ).bind(`mem_${w}_owner`, `work_${w}`, `user_${w}_owner`, `mem_${w}_agent`, `user_${w}_agent`),
-      env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES (?1, ?2, 'Site', ?3, 1, 1)`).bind(`site_${w}`, `work_${w}`, `key_${w}`),
+      env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, settings_json, created_at, updated_at) VALUES (?1, ?2, 'Site', ?3, '{"showVisitors":true}', 1, 1)`).bind(`site_${w}`, `work_${w}`, `key_${w}`),
       // A second website, whose open Draft with AI run would otherwise stop the owner starting one on the first.
       env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES (?1, ?2, 'Docs', ?3, 1, 1)`).bind(`site_${w}_docs`, `work_${w}`, `key_${w}_docs`),
       env.DB.prepare(`INSERT INTO push_subscriptions (id, workspace_id, member_id, relay_id, relay_subscription_id, platform, created_at, updated_at) VALUES (?1, ?2, ?3, 'managed', ?4, 'ios', 1, 1)`).bind(`psub_${w}`, `work_${w}`, `mem_${w}_owner`, `sub_${w}`),

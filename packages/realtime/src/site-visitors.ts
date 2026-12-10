@@ -22,6 +22,8 @@ export interface SiteTab {
   mobile: boolean;
   visitorId: string | null;
   conversationId: string | null;
+  /** The widget can show a member's message (ADR-0032 part 3). Absent on tabs that connected before it could. */
+  canInvite?: boolean;
   windowStart?: number;
   windowCount?: number;
 }
@@ -46,6 +48,7 @@ export interface SiteVisitorRow {
   mobile: boolean;
   visitorId: string | null;
   conversationId: string | null;
+  canWrite: boolean;
 }
 
 export type SiteVisitorChange = { type: 'site_visitor.joined' | 'site_visitor.updated'; visitor: SiteVisitorRow } | { type: 'site_visitor.left'; id: string };
@@ -82,6 +85,7 @@ export function toRow(tab: SiteTab): SiteVisitorRow {
     mobile: tab.mobile,
     visitorId: tab.visitorId,
     conversationId: tab.conversationId,
+    canWrite: tab.canInvite === true,
   };
 }
 
@@ -109,7 +113,7 @@ export class SiteVisitors extends DurableObject<RealtimeEnv> {
     if (open.length >= SITE_VISITOR_LIMITS.sockets) return new Response('Too many visitors', { status: 429 });
     if (!(await this.ctx.storage.get(SCOPE_KEY))) await this.ctx.storage.put(SCOPE_KEY, { workspaceId: claims.workspaceId, websiteId: claims.websiteId });
 
-    const tab: SiteTab = { id: claims.id, page: claims.page, onSiteSince: claims.onSiteSince, onPageSince: claims.onPageSince, pages: claims.pages, referrer: claims.referrer, country: claims.country, language: claims.language, mobile: claims.mobile, visitorId: claims.visitorId, conversationId: claims.conversationId };
+    const tab: SiteTab = { id: claims.id, page: claims.page, onSiteSince: claims.onSiteSince, onPageSince: claims.onPageSince, pages: claims.pages, referrer: claims.referrer, country: claims.country, language: claims.language, mobile: claims.mobile, visitorId: claims.visitorId, conversationId: claims.conversationId, ...(claims.canInvite ? { canInvite: true } : {}) };
     // A duplicated tab copies its session storage, and with it the tab's ID.
     if (open.some((socket) => tabOf(socket)?.id === tab.id)) tab.id = `${tab.id.slice(0, 31)}.${crypto.randomUUID().slice(0, 8)}`;
 
@@ -189,6 +193,23 @@ export class SiteVisitors extends DurableObject<RealtimeEnv> {
     await this.env.WORKSPACE_HUB.getByName(hubName(scope.workspaceId))
       .siteVisitorChange(scope.websiteId, change)
       .catch(() => undefined);
+  }
+
+  /**
+   * RPC (ADR-0032 part 3). Hands a member's message to one tab. The Worker built and signed the frame; this object
+   * only finds the socket, and keeps nothing of it.
+   */
+  async invite(tabId: string, frame: string): Promise<'sent' | 'gone' | 'unsupported'> {
+    const socket = this.openSockets().find((candidate) => tabOf(candidate)?.id === tabId);
+    const tab = socket && tabOf(socket);
+    if (!socket || !tab) return 'gone';
+    if (tab.canInvite !== true) return 'unsupported';
+    try {
+      socket.send(frame);
+      return 'sent';
+    } catch {
+      return 'gone';
+    }
   }
 
   /** RPC. The list, the most recent page first, and keeps changes flowing to the hub for a while. */

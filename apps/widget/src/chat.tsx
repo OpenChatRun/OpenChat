@@ -59,6 +59,7 @@ if (handoff) {
       return conversationId ? (await api.ticket(conversationId)).ticket : null;
     },
     openSocket: (url) => new WebSocket(url) as never,
+    onInvite: (invite) => controller.showInvite(invite),
   });
   const listed = () => consented && controller.getState().siteVisitors && (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl !== true;
   const maybeList = () => {

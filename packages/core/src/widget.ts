@@ -2,7 +2,7 @@
  * Everything a visitor can do. Anyone can reach this code, so it uses only visitor repositories, which cannot
  * read internal notes. See docs/architecture/security.md#visitor-authentication.
  */
-import { generateOpaqueToken, hashOpaqueToken, signVisitorToken, verifyVisitorToken, VISITOR_TOKEN_TTL_SECONDS } from '@openchat/auth';
+import { generateOpaqueToken, hashOpaqueToken, signVisitorToken, verifyInvite, verifyVisitorToken, VISITOR_TOKEN_TTL_SECONDS } from '@openchat/auth';
 import {
   authorizeVisitor,
   createVisitor,
@@ -16,6 +16,7 @@ import {
   type VisitorConversationRow,
   type VisitorMessageRow,
   type AttachmentJson,
+  type AnsweredInvite,
 } from '@openchat/database';
 import { AppError, canonicalLanguage, createLogger, notFound, toIso } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
@@ -151,11 +152,24 @@ const visitorLanguage = (tag: string | undefined) => (tag === undefined ? undefi
 /** The words of the greeting a visitor answered, from the website's settings: never what the visitor sent. An unknown one is ignored. */
 const answeredGreeting = async (repos: ReturnType<typeof visitorRepositories>, greetingId: string | undefined) => (greetingId ? ((await repos.greeting(greetingId)) ?? undefined) : undefined);
 
-export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined }, ip: string) {
+/**
+ * A member's message the visitor answered (ADR-0032 part 3), from the token the website's SiteVisitors object gave
+ * their tab. Only its signature makes it the member's. One for another website, or expired, is ignored, as an
+ * unknown greeting is: the visitor's own words matter more.
+ */
+async function answeredInvite(deps: Pick<AuthDeps, 'verificationKeys' | 'installationId'>, ctx: VisitorContext, token: string | undefined): Promise<AnsweredInvite | undefined> {
+  if (!token) return undefined;
+  const verified = await verifyInvite(token, deps.verificationKeys, deps.installationId);
+  if (!verified.ok || verified.claims.wid !== ctx.workspaceId || verified.claims.site !== ctx.websiteId) return undefined;
+  return { id: verified.claims.jti, memberId: verified.claims.sub, content: verified.claims.msg };
+}
+
+export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
-  const { greetingId, ...rest } = input;
-  const { created, conversation, message } = await repos.conversations.create({ ...rest, language: visitorLanguage(input.language), greeting: await answeredGreeting(repos, greetingId) });
+  const { greetingId, invite, ...rest } = input;
+  const answered = await answeredInvite(deps, ctx, invite);
+  const { created, conversation, message } = await repos.conversations.create({ ...rest, language: visitorLanguage(input.language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }) });
   return { created, messageId: message.id, conversation: { ...toConversation(conversation), message: toMessage(message, ctx) } };
 }
 
@@ -166,11 +180,12 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
   return { data: (await repos.messages.list(conversationId, input)).map((row) => toMessage(row, ctx)) };
 }
 
-export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined }, ip: string) {
+export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
-  const { attachmentIds, language, greetingId, ...rest } = input;
-  const result = await repos.messages.send(conversationId, { ...rest, language: visitorLanguage(language), greeting: await answeredGreeting(repos, greetingId), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}) });
+  const { attachmentIds, language, greetingId, invite, ...rest } = input;
+  const answered = await answeredInvite(deps, ctx, invite);
+  const result = await repos.messages.send(conversationId, { ...rest, language: visitorLanguage(language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}) });
   if (result.outcome === 'not_found') throw notFound();
   if (result.outcome === 'invalid_attachments') throw new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
   if (result.outcome === 'conflict') throw new AppError(409, 'client_message_id_taken', 'Send this message again with a new clientMessageId');

@@ -56,6 +56,8 @@ export function siteVisitorsUrl(apiUrl: string, websiteKey: string, visit: Visit
   if (extra.language && /^[A-Za-z0-9-]{1,35}$/.test(extra.language)) query.set('lang', extra.language);
   query.set('mobile', extra.mobile ? '1' : '0');
   if (extra.ticket) query.set('ticket', extra.ticket);
+  // This widget can show a member's message written from the Visitors page (ADR-0032 part 3).
+  query.set('invites', '1');
   return url.href;
 }
 
@@ -65,6 +67,27 @@ interface SocketLike {
   readyState: number;
   onopen: (() => void) | null;
   onclose: (() => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+/** A member's message, from the Visitors page (ADR-0032 part 3). The token goes back with the visitor's answer. */
+export interface Invite {
+  token: string;
+  content: string;
+  name: string | null;
+}
+
+/** The invite in a frame from the server, or null for anything else. */
+export function inviteOf(data: unknown): Invite | null {
+  if (typeof data !== 'string' || data === 'pong') return null;
+  try {
+    const frame = JSON.parse(data) as { type?: unknown; data?: { token?: unknown; content?: unknown; name?: unknown } } | null;
+    const invite = frame?.type === 'invite' ? frame.data : undefined;
+    if (!invite || typeof invite.token !== 'string' || typeof invite.content !== 'string' || !invite.content) return null;
+    return { token: invite.token, content: invite.content, name: typeof invite.name === 'string' && invite.name ? invite.name : null };
+  } catch {
+    return null;
+  }
 }
 
 export interface SiteVisitorsDeps {
@@ -72,6 +95,7 @@ export interface SiteVisitorsDeps {
   /** A realtime ticket for the visitor's conversation, if they have one, so that the team sees who this is. */
   ticket: () => Promise<string | null>;
   openSocket: (url: string) => SocketLike;
+  onInvite?: (invite: Invite) => void;
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
@@ -114,6 +138,10 @@ export function createSiteVisitors(deps: SiteVisitorsDeps) {
       return;
     }
     socket = opened;
+    opened.onmessage = (event) => {
+      const invite = inviteOf(event.data);
+      if (invite) deps.onInvite?.(invite);
+    };
     const openedAt = now();
     opened.onclose = () => {
       if (socket !== opened) return;

@@ -1,5 +1,5 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, retryMessengerMessage, retryEmailMessage, listSiteVisitors } from '@openchat/core';
+import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, retryMessengerMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
@@ -47,6 +47,15 @@ export function registerConversationRoutes(app: App) {
     const namespace = c.env.SITE_VISITORS;
     const read = (websiteId: string) => namespace!.getByName(siteVisitorsName(websiteId)).snapshot({ watch: true });
     return c.json(await listSiteVisitors(db, ctx, read, { visitorPage: c.env.VISITOR_PAGE, visitorList: c.env.VISITOR_LIST, bound: namespace !== undefined }), 200);
+  });
+
+  /** Writing to one of them (ADR-0032 part 3). The message goes to the tab's socket and is stored only once answered. */
+  app.openapi(writeToSiteVisitorRoute, async (c) => {
+    const { workspaceId, websiteId, tabId } = c.req.valid('param');
+    const { ctx } = await scoped(c, workspaceId);
+    const namespace = c.env.SITE_VISITORS;
+    const send = (site: string, tab: string, frame: string) => namespace!.getByName(siteVisitorsName(site)).invite(tab, frame);
+    return c.json(await writeToSiteVisitor(await authDeps(c.env), ctx, { websiteId, tabId, content: c.req.valid('json').content }, send, { visitorPage: c.env.VISITOR_PAGE, visitorList: c.env.VISITOR_LIST, bound: namespace !== undefined }), 200);
   });
 
   app.openapi(listContactsRoute, async (c) => {
