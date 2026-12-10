@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2-0a57f5" alt="Version 1.2">
+  <img src="https://img.shields.io/badge/version-1.3-0a57f5" alt="Version 1.3">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -35,6 +35,7 @@
 A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
 - **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
+- **Greetings and visitors on the site.** Show a greeting on chosen pages after a few seconds, and, if you turn it on, see who has your website open now and write to them first. Nothing is stored about a visitor until they answer ([ADR-0032](docs/architecture/decisions/0032-greetings-and-visitors-on-the-site.md)).
 - **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules and automatic assignment, and tags, across several workspaces.
 - **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
 - **Email to a support address.** Forward your support address to the address OpenChat gives a website, and each email becomes a conversation; your team's replies go back by email, with the customer's last message quoted. Email whose sender was not proven waits in a Spam view ([ADR-0030](docs/architecture/decisions/0030-email-channel.md)).
@@ -69,7 +70,7 @@ OpenChat is built for Cloudflare only. It does not run on your own server or on 
 
 - **No servers to look after.** An installation is one Worker with a D1 database, an R2 bucket for files, Durable Objects for live connections and Queues for background jobs. There is no operating system to patch, no database server to tune and no Redis to keep alive.
 - **A small bill that follows use.** The supported minimum is the [Workers Paid plan](https://developers.cloudflare.com/workers/platform/pricing/), US$5 a month when this was written, which includes a large allowance. Beyond it you pay Cloudflare for what you use. There is no fee per seat, per conversation or per website.
-- **Quiet visitors cost almost nothing.** Durable Objects hibernate while a WebSocket stays open, so visitors with the widget open and nothing to say do not keep a server busy. The widget opens no connection at all until a conversation exists.
+- **Quiet visitors cost almost nothing.** Durable Objects hibernate while a WebSocket stays open, so visitors with the widget open and nothing to say do not keep a server busy. The widget opens no connection at all until a conversation exists, unless the website shows its visitors, whose sockets hibernate too.
 - **One account holds everything.** Conversations, files, email, and the AI assistant on Workers AI all run in the same Cloudflare account. Turning on the assistant or translation adds no second vendor that sees your visitors' messages.
 - **Fast for visitors everywhere.** The widget and the API are served from Cloudflare's network, near each visitor. The database lives in one location, which you choose when you deploy.
 - **Deploys are one command.** `pnpm oc deploy` creates every resource, and an upgrade can be rolled back. There is also a [deploy button](docs/operations/one-click-deploy.md) that needs no terminal.
@@ -80,7 +81,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.2 on 9 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.3 on 10 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -93,6 +94,7 @@ A summary, checked in November 2026 and updated for OpenChat 1.2 on 9 December 2
 | **WhatsApp, Messenger and Instagram** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Email to a support address** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Teams and automatic assignment** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Greetings on chosen pages** | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Enterprise edition. OpenChat reached 1.0 in December 2026, while the others have been in use for years.
 
