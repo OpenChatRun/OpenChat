@@ -7,6 +7,7 @@ import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email
 import { AnalyticsPage } from './analytics-page';
 import { AssistantPage } from './assistant-page';
 import { ContactsPage } from './contacts-page';
+import { VisitorsPage } from './visitors-page';
 import { HelpPage } from './help-page';
 import { HomePage } from './home-page';
 import { SettingsPage } from './settings-page';
@@ -127,6 +128,7 @@ const WORKSPACE_PREFERENCE = 'openchat.workspace';
 const SECTIONS = [
   ['inbox', 'sectionInbox', 'inbox'],
   ['contacts', 'sectionContacts', 'contacts'],
+  ['visitors', 'sectionVisitors', 'visitors'],
   ['analytics', 'sectionAnalytics', 'analytics'],
   ['websites', 'sectionWebsites', 'websites'],
   ['members', 'sectionMembers', 'members'],
@@ -167,6 +169,9 @@ export function WorkspaceApp() {
   const memberships = me.data?.memberships ?? [];
   // A remembered workspace may be gone, or belong to someone else who used this browser.
   const current = memberships.find((m) => m.workspace.id === selectedId) ?? memberships[0];
+  // The Visitors page is in the rail once a website of this workspace shows its visitors (ADR-0032 part 2).
+  const websites = useQuery({ queryKey: ['websites', current?.workspace.id], queryFn: () => api.listWebsites(current!.workspace.id), enabled: current !== undefined });
+  const showsVisitors = websites.data?.data.some((website) => website.settings?.showVisitors === true) ?? false;
   const select = (id: string) => {
     preference.set(WORKSPACE_PREFERENCE, id);
     setSelectedId(id);
@@ -187,7 +192,7 @@ export function WorkspaceApp() {
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto md:flex-col md:overflow-visible">
           {current && (
             <nav className="flex shrink-0 gap-1 md:flex-col" aria-label={t('navSections')}>
-              {SECTIONS.map(([name, label, icon]) => (
+              {SECTIONS.filter(([name]) => name !== 'visitors' || showsVisitors || tab === 'visitors').map(([name, label, icon]) => (
                 <RailButton key={name} label={t(label)} icon={icon} current={!adminPage && tab === name} onClick={() => openSection(name)} />
               ))}
             </nav>
@@ -233,7 +238,7 @@ export function WorkspaceApp() {
           {current && !adminPage && tab !== 'settings' && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>

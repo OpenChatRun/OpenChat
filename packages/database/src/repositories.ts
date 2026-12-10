@@ -575,6 +575,20 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
     },
 
     conversations: {
+      /** Contact names for the Visitors page (ADR-0032 part 2). Bounded by its list of 500. */
+      async contactNames(conversationIds: string[]): Promise<Map<string, string | null>> {
+        const names = new Map<string, string | null>();
+        for (let i = 0; i < conversationIds.length; i += 90) {
+          const ids = conversationIds.slice(i, i + 90);
+          const { results } = await d1
+            .prepare(`SELECT c.id, k.name FROM conversations c JOIN contacts k ON k.workspace_id = c.workspace_id AND k.id = c.contact_id WHERE c.workspace_id = ?1 AND c.id IN (${ids.map((_, n) => `?${n + 2}`).join(', ')})`)
+            .bind(w, ...ids)
+            .all<{ id: string; name: string | null }>();
+          for (const row of results) names.set(row.id, row.name);
+        }
+        return names;
+      },
+
       get(conversationId: string): Promise<ConversationRow | null> {
         return d1.prepare(`${CONVERSATION_SELECT} WHERE c.workspace_id = ?2 AND c.id = ?3`).bind(ctx.memberId, w, conversationId).first<ConversationRow>();
       },

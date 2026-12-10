@@ -16,6 +16,8 @@ export const GREETER_SETTINGS = {
     { id: 'g_home', message: 'Hello! Can we help you find something?', pages: 'exact', path: '/', delaySeconds: 1 },
   ],
 };
+/** A website that lists who has it open (ADR-0032 part 2). */
+export const LISTED_WEBSITE_KEY = 'key_e2e_listed';
 /** A website with a published help article, so its widget has a Help tab. */
 export const HELP_WEBSITE_KEY = 'key_e2e_help';
 export const HELP_ARTICLE = { id: 'hart_e2e_returns', title: 'How returns work', summary: 'Send it back within 30 days', bodyHtml: '<p>Pack the item and <strong>print the label</strong>.</p>' };

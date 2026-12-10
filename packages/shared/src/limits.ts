@@ -18,6 +18,8 @@ export const ABUSE_LIMITS = {
   /** Draft with AI runs one workspace can start in a day (UTC), across its websites. See ADR-0023. */
   helpDraftRunsPerWorkspacePerDay: { variable: 'LIMIT_HELP_DRAFT_RUNS_PER_WORKSPACE_PER_DAY', flag: 'help-draft-runs-per-workspace-per-day', default: 5, min: 1, max: 1_000 },
   /** Characters one workspace can have translated in a day (UTC), counted per language translated into. See ADR-0024. */
+  /** Tabs one address can put on a website's Visitors page in a minute: one each page view (ADR-0032 part 2). */
+  siteVisitorsPerIpPerMinute: { variable: 'LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE', flag: 'site-visitors-per-ip-per-minute', default: 120, min: 1, max: 100_000 },
   translationCharsPerWorkspacePerDay: { variable: 'LIMIT_TRANSLATION_CHARS_PER_WORKSPACE_PER_DAY', flag: 'translation-chars-per-workspace-per-day', default: 200_000, min: 1, max: 100_000_000 },
 } as const;
 

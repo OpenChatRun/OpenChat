@@ -3,7 +3,7 @@ import { handleQueue, handleScheduled } from './background';
 import { handleEmail } from './email/inbound';
 import type { Env } from './env';
 
-export { ConversationRoom, WorkspaceHub } from '@openchat/realtime';
+export { ConversationRoom, SiteVisitors, WorkspaceHub } from '@openchat/realtime';
 export { AuthGuard } from './auth-guard';
 
 const app = createApp();

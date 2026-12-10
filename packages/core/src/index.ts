@@ -43,6 +43,7 @@ export * from './analytics';
 export * from './admin';
 export * from './messaging';
 export * from './widget';
+export * from './site-visitors';
 export * from './attachments';
 export * from './assistant';
 export * from './assistant-learning';

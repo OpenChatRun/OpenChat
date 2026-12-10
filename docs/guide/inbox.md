@@ -115,6 +115,8 @@ Tags help find and group conversations. Type a tag to add it to the conversation
 
 **The Contacts page.** **Contacts**, in the rail, lists everyone who has written to the workspace, the most recently active first, with their email address if they gave one, how many conversations they have, and when the latest one last changed. Search by name or email address. Choose someone to open their latest conversation, with their contact card beside it. A visitor who opened the widget and never wrote is not listed.
 
+**The Visitors page.** When a website of the workspace shows its visitors ([admin guide](admin.md#visitors-on-the-site)), **Visitors** in the rail lists who has it open now, the most recent page first: the page, how long they have been on the site, how many pages they have seen, their country, language, phone or computer, and the site they came from. Someone who has written before is named, and their row opens their conversation; tabs of the same person are shown together. A row fades as **Left** for a few seconds after they close the page, in case they were only moving to another.
+
 An installation admin who is a member of the workspace also sees **Export data** and **Erase contact** on the card. See [privacy and data](privacy.md#a-persons-request-about-their-data).
 
 ## Analytics

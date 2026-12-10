@@ -4,7 +4,7 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
-import { GREETER_WEBSITE_KEY, HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
+import { GREETER_WEBSITE_KEY, LISTED_WEBSITE_KEY, HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
 import { nextIp, signIn } from './helpers';
 
 const NONCE = 'test-nonce';
@@ -877,4 +877,63 @@ test('an admin sets opening hours, and the widget says when the team is back', a
   await card().getByLabel('Set opening hours').uncheck();
   await card().getByRole('button', { name: 'Save changes' }).click();
   await expect(card().getByRole('status')).toContainText('Saved');
+});
+
+test('the team sees a visitor on the site, the page they move to, and when they leave (ADR-0032 part 2)', async ({ browser }) => {
+  const agent = await openInbox(browser);
+  await agent.getByRole('button', { name: 'Visitors' }).click();
+  const listed = agent.getByRole('region', { name: 'Visitors' });
+  await expect(listed.getByRole('heading', { name: /Listed/ })).toBeVisible();
+  await expect(listed.getByText('Nobody has the website open right now.')).toBeVisible();
+
+  const context = await visitorContext(browser);
+  const page = await shop(context, LISTED_WEBSITE_KEY);
+  watch(page);
+  const row = listed.getByRole('listitem').filter({ hasText: 'Computer' });
+  await expect(row).toContainText('/');
+  await expect(row).toContainText('1 page');
+
+  // A single-page site moves on without loading: the widget notices within a few seconds.
+  await page.evaluate(() => history.pushState({}, '', '/pricing'));
+  await expect(row).toContainText('/pricing');
+  await expect(row).toContainText('2 pages');
+
+  // Someone who writes is named, and the row opens their conversation.
+  const conversationId = await startChat(page, 'Do you ship abroad?');
+  await page.reload();
+  const named = listed.getByRole('button', { name: /\/pricing/ });
+  await expect(named).toContainText('Visitor');
+  await named.click();
+  await expect(agent).toHaveURL(new RegExp(`/inbox/${conversationId}`));
+  await agent.getByRole('button', { name: 'Visitors' }).click();
+  await expect(named).toBeVisible();
+  // The page's socket asks for changes once it is connected.
+  await agent.waitForTimeout(1000);
+
+  await page.close();
+  await expect(listed.getByRole('listitem').filter({ hasText: '/pricing' })).toContainText('Left');
+  await expect(listed.getByText('Nobody has the website open right now.')).toBeVisible({ timeout: 20_000 });
+  await context.close();
+  await agent.context().close();
+});
+
+test('a visitor is not listed before consent, nor with Global Privacy Control (ADR-0032 part 2)', async ({ browser }) => {
+  for (const options of [{ consent: true }, { gpc: true }]) {
+    const context = await visitorContext(browser);
+    if (options.gpc) await context.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }));
+    const sockets: string[] = [];
+    context.on('page', (opened) => opened.on('websocket', (socket) => sockets.push(socket.url())));
+    const page = await shop(context, LISTED_WEBSITE_KEY, { consent: options.consent === true });
+    watch(page);
+    await expect(launcher(page)).toBeVisible();
+    await page.waitForTimeout(5000);
+    expect(sockets.filter((url) => url.includes('site-visitors'))).toEqual([]);
+    if (options.consent) {
+      // Once the page has consent, the tab is listed.
+      const opened = page.waitForEvent('websocket', (socket) => socket.url().includes('site-visitors'));
+      await page.evaluate(() => (window as unknown as { OpenChat: { grantConsent(): void } }).OpenChat.grantConsent());
+      expect(new URL((await opened).url()).searchParams.get('page')).toBe('/');
+    }
+    await context.close();
+  }
 });

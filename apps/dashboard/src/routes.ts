@@ -11,6 +11,7 @@ export const SECTION_PATHS = {
   home: '/dashboard',
   inbox: '/inbox',
   contacts: '/contacts',
+  visitors: '/visitors',
   analytics: '/analytics',
   websites: '/websites',
   members: '/members',

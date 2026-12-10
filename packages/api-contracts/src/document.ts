@@ -74,6 +74,8 @@ import {
   deleteTagRoute,
   getAnalyticsRoute,
   listContactsRoute,
+  listSiteVisitorsRoute,
+  connectSiteVisitorsRoute,
   getContactRoute,
   listTagsRoute,
   setConversationTagsRoute,
@@ -168,6 +170,8 @@ import {
 export const ALL_ROUTES = [
   getAnalyticsRoute,
   listContactsRoute,
+  listSiteVisitorsRoute,
+  connectSiteVisitorsRoute,
   getContactRoute,
   updateContactRoute,
   exportContactRoute,

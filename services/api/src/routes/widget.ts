@@ -15,6 +15,7 @@ import {
   widgetHelpArticleRoute,
   widgetHelpFeedbackRoute,
   widgetHelpRoute,
+  connectSiteVisitorsRoute,
   OpeningHoursSchema,
 } from '@openchat/api-contracts';
 import {
@@ -44,11 +45,13 @@ import {
   availableMembers,
   widgetHelp,
   widgetHelpArticle,
+  siteVisitorsOn,
+  verifyConnection,
   type VisitorContext,
 } from '@openchat/core';
 import { AppError, notFound, openingState, readAbuseLimits, toIso } from '@openchat/shared';
 import type { Context, MiddlewareHandler } from 'hono';
-import { hubName } from '@openchat/realtime';
+import { hubName, SITE_CLAIMS_HEADER, siteVisitorsName, type SiteTabClaims } from '@openchat/realtime';
 import { sendsEmail } from '../background';
 import { authDeps, limiterFor, publicDatabase, type App, type AppEnv } from '../context';
 import { HELP_PAGE_LIMIT } from './help-public';
@@ -56,6 +59,11 @@ import { receiveUpload, sendFile } from '../attachments';
 import { dispatchSoon, publishRead, socketUrl } from '../dispatch';
 
 type WidgetEnv = { Bindings: AppEnv['Bindings']; Variables: AppEnv['Variables'] & { visitor: VisitorContext } };
+
+/** Whether this website's widget should put its visitors on the Visitors page (ADR-0032 part 2). */
+export function siteVisitorsFor(env: AppEnv['Bindings'], bootstrap: CachedBootstrap): boolean {
+  return bootstrap.workspaceId !== undefined && siteVisitorsOn(bootstrap.settings, { visitorPage: env.VISITOR_PAGE, visitorList: env.VISITOR_LIST, bound: env.SITE_VISITORS !== undefined });
+}
 
 const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'unknown';
 
@@ -97,9 +105,11 @@ const requireVisitor: MiddlewareHandler<WidgetEnv> = async (c, next) => {
 
 const BOOTSTRAP_TTL_SECONDS = 30;
 
-interface CachedBootstrap {
+export interface CachedBootstrap {
   found: boolean;
   websiteId?: string;
+  /** Absent from an entry cached by a Worker from before ADR-0032 part 2, for at most 30 seconds. */
+  workspaceId?: string;
   settings?: Record<string, unknown>;
   allowedOrigins?: string[];
   availability?: 'online' | 'offline';
@@ -132,7 +142,7 @@ async function availabilityOf(c: Context<AppEnv>, workspaceId: string, settings:
 }
 
 /** Keeps busy pages off D1. A key that does not exist is cached too, so that guessing cannot reach D1 either. */
-async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Promise<CachedBootstrap> {
+export async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Promise<CachedBootstrap> {
   const cache = caches.default;
   const key = new Request(`https://widget-bootstrap.invalid/${encodeURIComponent(websiteKey)}`);
   const hit = await cache.match(key);
@@ -143,6 +153,7 @@ async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Promise<Ca
         found: true,
         ...(await availabilityOf(c, website.workspaceId, website.settings)),
         websiteId: website.id,
+        workspaceId: website.workspaceId,
         settings: website.settings,
         allowedOrigins: website.allowedOrigins,
         helpLanguages: await publishedHelpLanguages(publicDatabase(c.env), website.id),
@@ -180,7 +191,58 @@ export function registerWidgetRoutes(app: App) {
     if (!bootstrap.found) throw notFound();
     const origin = c.req.header('origin');
     if (origin !== undefined && !bootstrap.allowedOrigins!.includes(origin)) throw new AppError(403, 'bad_origin', 'This website does not allow requests from this origin');
-    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}) }, 200);
+    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}), ...(siteVisitorsFor(c.env, bootstrap) ? { siteVisitors: true } : {}) }, 200);
+  });
+
+  /**
+   * A tab on the Visitors page (ADR-0032 part 2). Nothing is stored: the row lives in the website's SiteVisitors
+   * object for as long as the socket. The IP address is used for the limit and goes no further.
+   */
+  app.openapi(connectSiteVisitorsRoute, async (c) => {
+    const query = c.req.valid('query');
+    if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw new AppError(426, 'upgrade_required', 'This route only accepts a WebSocket upgrade');
+    // Each page view opens one socket, and many visitors can share an address.
+    const limits = readAbuseLimits(c.env);
+    await enforce(limiterFor(c.env), await limitKeyForIp({ limits }, 'site-visitors-ip', clientIp(c)), { limit: limits.siteVisitorsPerIpPerMinute, windowSeconds: 60 });
+    const bootstrap = await loadBootstrap(c, query.websiteKey);
+    if (!bootstrap.found) throw notFound();
+    // A browser always sends the Origin with a WebSocket, so a request without one is not from a page.
+    const origin = c.req.header('origin');
+    if (origin === undefined || !bootstrap.allowedOrigins!.includes(origin)) throw new AppError(403, 'bad_origin', 'This website does not allow requests from this origin');
+    const namespace = c.env.SITE_VISITORS;
+    if (!namespace || !siteVisitorsFor(c.env, bootstrap)) throw new AppError(404, 'site_visitors_off', 'This website does not show its visitors');
+
+    // Who this is, only when proven. A ticket that fails leaves the tab anonymous rather than refused.
+    let visitorId: string | null = null;
+    let conversationId: string | null = null;
+    if (query.ticket) {
+      const claims = await verifyConnection(await authDeps(c.env), query.ticket, origin).catch(() => null);
+      if (claims?.kind === 'visitor' && claims.wid === bootstrap.workspaceId && claims.conv) {
+        visitorId = claims.sub;
+        conversationId = claims.conv;
+      }
+    }
+    const now = Date.now();
+    const country = (c.req.raw as Request & { cf?: { country?: unknown } }).cf?.country;
+    const tab: SiteTabClaims = {
+      workspaceId: bootstrap.workspaceId!,
+      websiteId: bootstrap.websiteId!,
+      id: query.tab,
+      page: query.page,
+      // The browser's word, kept within a day and not in the future.
+      onSiteSince: Math.min(now, Math.max(query.since, now - 24 * 60 * 60 * 1000)),
+      onPageSince: now,
+      pages: query.pages,
+      referrer: query.ref?.toLowerCase() ?? null,
+      country: typeof country === 'string' && /^[A-Z]{2}$/.test(country) && country !== 'XX' && country !== 'T1' ? country : null,
+      language: query.lang ?? null,
+      mobile: query.mobile === '1',
+      visitorId,
+      conversationId,
+    };
+    const response = await namespace.getByName(siteVisitorsName(bootstrap.websiteId!)).fetch('https://realtime.invalid/site', { headers: { upgrade: 'websocket', [SITE_CLAIMS_HEADER]: JSON.stringify(tab) } });
+    if (response.status === 429) throw new AppError(429, 'rate_limited', 'This website has too many visitors to list');
+    return response as never;
   });
 
   /** The Help tab reads with no session, so it is limited per address, as the public help centre is. */

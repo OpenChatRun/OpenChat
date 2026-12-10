@@ -9,6 +9,7 @@ import { importVerificationKeys, verifyTicket, type SerializedKey } from '@openc
 import { ticketIssuedAt } from '@openchat/shared';
 import { DurableObject } from 'cloudflare:workers';
 import { hubName, roomName, toVisitorEvent, type DomainEvent } from './visitor-events';
+import { SITE_WATCH_MS, type SiteVisitorChange, type SiteVisitors } from './site-visitors';
 
 /** Survives hibernation with the socket. Limit: 16 KB. */
 export interface SocketAttachment {
@@ -29,11 +30,15 @@ export interface SocketAttachment {
   windowStart?: number;
   windowCount?: number;
   lastTypingAt?: number;
+  /** Until when this member's socket wants the Visitors page's changes (ADR-0032 part 2). */
+  watchSiteVisitorsUntil?: number;
 }
 
 export interface RealtimeEnv {
   WORKSPACE_HUB: DurableObjectNamespace<WorkspaceHub>;
   CONVERSATION_ROOM: DurableObjectNamespace<ConversationRoom>;
+  /** Absent from an installation configured before ADR-0032 part 2, which then has no Visitors page. */
+  SITE_VISITORS?: DurableObjectNamespace<SiteVisitors>;
   AUTH_SIGNING_KEY?: string;
 }
 
@@ -90,6 +95,10 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
   /** Whether this principal's access was revoked at or after a ticket issued at this time. */
   protected revokedSince(_principalId: string, _issuedAt: number | undefined): Promise<boolean> {
     return Promise.resolve(false);
+  }
+  /** A frame this class does not know. Returns whether it changed the attachment, which is then saved. */
+  protected onOtherFrame(_type: string, _attachment: SocketAttachment, _now: number): boolean {
+    return false;
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -187,6 +196,7 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
         break;
       default:
         // Unknown frames are ignored, because clients and servers upgrade independently.
+        this.onOtherFrame(frame.type, attachment, now);
         socket.serializeAttachment(attachment);
     }
   }
@@ -346,6 +356,30 @@ export class WorkspaceHub extends RealtimeObject {
   /** RPC from a room. Advisory, so losing one costs a stale dot and nothing else. */
   async visitorPresence(conversationId: string, online: boolean): Promise<void> {
     this.broadcast(stringify('presence.visitor', { conversationId, online }));
+  }
+
+  protected override onOtherFrame(type: string, attachment: SocketAttachment, now: number): boolean {
+    if (type !== 'site_visitors.watch') return false;
+    attachment.watchSiteVisitorsUntil = now + SITE_WATCH_MS;
+    return true;
+  }
+
+  /** RPC from a website's SiteVisitors, only while someone reads its list. Goes only to the sockets that asked. */
+  async siteVisitorChange(websiteId: string, change: SiteVisitorChange): Promise<number> {
+    const frame = change.type === 'site_visitor.left' ? stringify(change.type, { websiteId, id: change.id }) : stringify(change.type, { websiteId, visitor: change.visitor });
+    const now = Date.now();
+    let sent = 0;
+    for (const socket of this.openSockets()) {
+      const attachment = attachmentOf(socket);
+      if (!attachment || attachment.expiresAt <= now || (attachment.watchSiteVisitorsUntil ?? 0) < now) continue;
+      try {
+        socket.send(frame);
+        sent++;
+      } catch {
+        // Closing. The page reads the list again within a minute.
+      }
+    }
+    return sent;
   }
 
   /** RPC from a room. */

@@ -18,6 +18,7 @@ import type {
   getMeRoute,
   listConversationsRoute,
   listContactsRoute,
+  listSiteVisitorsRoute,
   getAnalyticsRoute,
   listMembersRoute,
   listMessagesRoute,
@@ -146,6 +147,8 @@ export type Tag = Json201<typeof createTagRoute>;
 export type Contact = Json200<typeof getContactRoute>;
 export type Analytics = Json200<typeof getAnalyticsRoute>;
 export type ContactPage = Json200<typeof listContactsRoute>;
+export type SiteVisitorList = Json200<typeof listSiteVisitorsRoute>;
+export type SiteVisitor = SiteVisitorList['websites'][number]['visitors'][number];
 export type ContactListItem = ContactPage['data'][number];
 export type ContactUpdate = BodyOf<typeof updateContactRoute>;
 export type ContactExport = Json200<typeof exportContactRoute>;
@@ -300,6 +303,7 @@ export function createClient(options: ClientOptions) {
     listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
       get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
+    listSiteVisitors: (workspaceId: string) => get<SiteVisitorList>(`${workspace(workspaceId)}/site-visitors`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
     getConversation: (workspaceId: string, id: string) => get<Conversation>(conversation(workspaceId, id)),

@@ -57,6 +57,8 @@ export interface ChatState {
    * the button; once the panel opens it is in the conversation instead.
    */
   greeting: { id: string; message: string; floating: boolean } | null;
+  /** Whether the website lists who has it open (ADR-0032 part 2), so this tab may connect to say it is here. */
+  siteVisitors: boolean;
 }
 
 export interface ControllerDeps {
@@ -95,6 +97,7 @@ export function createController(deps: ControllerDeps) {
     messageMaxChars: 4000,
     helpLanguages: [],
     replyEmails: false,
+    siteVisitors: false,
     view: null,
     fromArticle: null,
     rating: null,
@@ -425,7 +428,7 @@ export function createController(deps: ControllerDeps) {
       try {
         const bootstrap = await deps.api.bootstrap();
         reportPage = bootstrap.reportPage === true;
-        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true });
+        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true });
       } catch (error) {
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           update({ phase: 'hidden' });
@@ -451,7 +454,7 @@ export function createController(deps: ControllerDeps) {
           .bootstrap()
           .then((bootstrap) => {
             bootstrappedAt = now();
-            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true });
+            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true });
             // Loading failed earlier, so nothing was restored either.
             return state.conversation ? undefined : resume();
           })

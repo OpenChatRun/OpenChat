@@ -56,6 +56,10 @@
       {
         "name": "AUTH_GUARD",
         "class_name": "AuthGuard"
+      },
+      {
+        "name": "SITE_VISITORS",
+        "class_name": "SiteVisitors"
       }
     ],
     "code_update_strategy": {
@@ -73,6 +77,10 @@
       "storage": "sqlite"
     },
     "AuthGuard": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "SiteVisitors": {
       "type": "durable-object",
       "storage": "sqlite"
     }

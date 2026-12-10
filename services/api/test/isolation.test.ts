@@ -117,6 +117,7 @@ const CASES: Record<string, Case> = {
   setVisitorPage: { kind: 'visitor', body: { url: 'https://site-a.example/pricing' }, ownerStatus: 204 },
   getAnalytics: { kind: 'workspace', ownerStatus: 200 },
   listContacts: { kind: 'workspace', ownerStatus: 200 },
+  listSiteVisitors: { kind: 'workspace', ownerStatus: 200 },
   getContact: { kind: 'workspace', ownerStatus: 200 },
   updateContact: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
   // The owner here is a supervisor, not an installation admin. contact-privacy.test.ts covers an admin.
@@ -126,6 +127,7 @@ const CASES: Record<string, Case> = {
   createTag: { kind: 'workspace', body: { name: 'taken-over' }, ownerStatus: 201 },
   deleteTag: { kind: 'workspace', ownerStatus: 204 },
   setConversationTags: { kind: 'workspace', body: { tagIds: [] }, ownerStatus: 204 },
+  connectSiteVisitors: { kind: 'public', reason: "Names a website by its public key and needs one of its allowed origins; adds an anonymous row to that website's list only. Covered in site-visitors.test.ts" },
   connectRealtime: { kind: 'public', reason: 'Takes a signed ticket, which names exactly what it may reach. Covered in realtime.test.ts' },
   createAgentTicket: { kind: 'workspace', ownerStatus: 201 },
   createPushGrant: { kind: 'workspace', ownerStatus: 409 },

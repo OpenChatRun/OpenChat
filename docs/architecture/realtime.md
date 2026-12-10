@@ -36,6 +36,8 @@ Agent clients (dashboard, foregrounded mobile)        Visitor clients (widget)
 
 **Why not one object per website or shard.** It adds routing without solving the agent inbox problem. If a workspace ever outgrows one hub, its name can gain a shard suffix (`workspace:<id>:<n>`) with agents assigned by hash, without changing the protocol. Do not build this until measurements call for it.
 
+**Visitors on the site.** A third class, `SiteVisitors` (name `site:<website id>`), holds one socket for each tab that has the website open, for the dashboard's Visitors page ([ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md) part 2). Each socket's attachment is that tab's row: page, visit start, page count, referring host, country, language, phone or not, and the visitor and conversation when a ticket proved them. Nothing else is stored, apart from the workspace and until when the list is watched, so a closed tab leaves nothing. It refuses sockets past 5,000. `snapshot({ watch })` gives the 500 most recent and the total, and while the list was read in the last two minutes, each change goes to the workspace's hub as `siteVisitorChange`, which forwards it only to sockets that sent `site_visitors.watch` in the last two minutes. The Visitors page reads the list and sends that frame every minute. A page frame is checked as a path, at most 500 characters, and the same 20-frames-in-10-seconds limit applies. An alarm every minute closes tabs that stopped pinging.
+
 **Location.** Objects start near their first caller. A hub's first caller is typically an agent, which is the right place. Rooms may be created by the API Worker near the visitor. Both talk to D1 rarely, because the Worker does the writing.
 
 ## Connection lifecycle
@@ -123,7 +125,7 @@ Publishing a read position needs no outbox row: it is already in D1, a later one
 
 ### The widget's socket
 
-The widget opens none until a conversation exists, and then only while the conversation is open or pending, or the panel is open. A first-time visitor who never writes makes no session and no rows. It shares its client with the dashboard, in `@openchat/api-client/realtime`, which imports nothing else and so stays out of Zod's way.
+The widget opens none until a conversation exists, and then only while the conversation is open or pending, or the panel is open. A first-time visitor who never writes makes no session and no rows. A website that shows its visitors adds a second socket, to `SiteVisitors`, on every page view ([widget](widget.md#visitors-on-the-site)); it still makes no session and no rows. It shares its client with the dashboard, in `@openchat/api-client/realtime`, which imports nothing else and so stays out of Zod's way.
 
 ### Reconnection and catch-up
 
@@ -179,7 +181,7 @@ Messages are **always sent through REST**. That keeps one write path, one author
 
 ## Cost
 
-Hibernation means a connected idle visitor costs little. The widget also opens no socket until a conversation exists, so ordinary page views cost one cached bootstrap request. The main costs are alarms in active rooms, and each wake. Measure this during Milestone 1 before tuning the sweep interval.
+Hibernation means a connected idle visitor costs little. The widget also opens no socket until a conversation exists, so ordinary page views cost one cached bootstrap request. A website that shows its visitors adds a socket per page view, and a request per single-page navigation: about one to two million Durable Object requests a month for a million page views. The main costs are alarms in active rooms, and each wake. Measure this during Milestone 1 before tuning the sweep interval.
 
 ## Observability
 
