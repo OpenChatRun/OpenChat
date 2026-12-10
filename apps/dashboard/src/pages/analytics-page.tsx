@@ -109,11 +109,14 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
     placeholderData: keepPreviousData,
   });
   const members = useQuery({ queryKey: ['members', workspaceId], queryFn: () => api.listMembers(workspaceId), enabled: isSupervisor });
+  // A greeting is named by its words, from the website's settings. One since removed keeps only its count.
+  const websites = useQuery({ queryKey: ['websites', workspaceId], queryFn: () => api.listWebsites(workspaceId), enabled: isSupervisor && (analytics.data?.greetings.length ?? 0) > 0 });
   if (!isSupervisor) return <p className="card text-sm">{t('supervisorAnalytics')}</p>;
 
   const data = analytics.data;
   const number = new Intl.NumberFormat(intlLocale());
   const nameOf = (memberId: string) => members.data?.data.find((member) => member.id === memberId)?.name ?? null;
+  const greetingText = (id: string) => websites.data?.data.flatMap((website) => website.settings.greetings ?? []).find((greeting) => greeting.id === id)?.message ?? null;
   return (
     <section className="space-y-4" aria-label={t('sectionAnalytics')}>
       {analytics.error && <p className="error" role="alert">{errorMessage(analytics.error)}</p>}
@@ -181,6 +184,29 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
               </table>
             )}
           </div>
+          {data.greetings.length > 0 && (
+            <div className="card space-y-2">
+              <h2 className="text-sm font-semibold">{t('analyticsGreetings')}</h2>
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="text-xs text-slate-600 dark:text-slate-400">
+                    <th scope="col" className="py-1 font-medium">{t('greetingMessage')}</th>
+                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsStarted')}</th>
+                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsReplied')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.greetings.map((row) => (
+                    <tr key={row.id} className="border-t border-slate-200 dark:border-slate-800">
+                      <td className="max-w-md py-2 break-words">{greetingText(row.id) ?? <span className="text-slate-600 dark:text-slate-400">{t('analyticsGreetingRemoved')}</span>}</td>
+                      <td className="py-2 text-right tabular-nums">{number.format(row.started)}</td>
+                      <td className="py-2 text-right tabular-nums">{number.format(row.replied)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="text-xs text-slate-600 dark:text-slate-400">{t('analyticsBasis')}</p>
         </>
       )}

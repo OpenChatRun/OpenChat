@@ -76,7 +76,42 @@ function Attachment({ file, controller }: { file: ChatMessage['attachments'][num
   );
 }
 
-const kindOf = (message: ChatMessage) => (message.system ? 'system' : message.mine ? 'mine' : 'theirs');
+const kindOf = (message: ChatMessage) => (message.system ? 'system' : message.mine ? 'mine' : message.greeting ? 'website' : 'theirs');
+
+/** From the website rather than a person: the welcome message and greetings (ADR-0032). */
+function WebsiteMessage({ text }: { text: string }) {
+  return (
+    <div class="oc-msg theirs first">
+      <span class="oc-ava" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 3C6.9 3 3 6.5 3 10.9c0 2.3 1.1 4.4 2.9 5.9L5 21l4.6-2.3c.8.2 1.6.3 2.4.3 5.1 0 9-3.5 9-8.1S17.1 3 12 3z" /></svg>
+      </span>
+      <div class="oc-bubble" dir="auto">{text}</div>
+    </div>
+  );
+}
+
+/** A greeting above the button while the panel is closed. Choosing it opens the chat, where the visitor can answer. */
+function FloatingGreeting({ controller, message, button }: { controller: Controller; message: string; button: HTMLButtonElement }) {
+  const { S } = useContext(Language);
+  return (
+    <div class="oc-greet" role="status">
+      <button type="button" class="oc-greet-text" dir="auto" onClick={() => controller.setOpen(true)}>
+        {message}
+      </button>
+      <button
+        type="button"
+        class="oc-x"
+        aria-label={S.dismissGreeting}
+        onClick={() => {
+          controller.dismissGreeting();
+          button.focus();
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.1 5.7a1 1 0 0 0-1.4 1.4L10.6 12l-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0-1.4-1.4L12 10.6z" /></svg>
+      </button>
+    </div>
+  );
+}
 
 /** `first` starts a run of messages from one sender, which shows who sent them. */
 function Message({ message, first, state, onRetry, controller }: { message: ChatMessage; first: boolean; state: string | null; onRetry: () => void; controller: Controller }) {
@@ -84,6 +119,7 @@ function Message({ message, first, state, onRetry, controller }: { message: Chat
   const kind = kindOf(message);
   const who = message.senderName ?? S.team;
   const [shownOriginal, setShownOriginal] = useState(false);
+  if (kind === 'website') return <WebsiteMessage text={message.content} />;
   return (
     <div class={`oc-msg ${kind} ${message.status}${first ? ' first' : ''}`}>
       {kind === 'theirs' && first && (
@@ -466,8 +502,20 @@ export function App({
   const hasHelp = state.helpLanguages.length > 0;
   const view = !hasHelp ? 'chat' : (state.view ?? (state.conversation || state.messages.length > 0 ? 'chat' : 'help'));
 
+  // A greeting on show takes the welcome message's place in a conversation not yet started.
+  const greeting = state.greeting;
+  const sent = state.messages.filter((m) => m.seq !== null);
+  const sending = state.messages.filter((m) => m.seq === null);
+  const row = (message: ChatMessage) => {
+    const before = state.messages[state.messages.indexOf(message) - 1];
+    // Each of the assistant's messages carries its own AI label, not only the first in a run.
+    const first = !before || kindOf(before) !== kindOf(message) || before.senderName !== message.senderName || message.assistant !== null;
+    return <Message key={message.key} message={message} first={first} state={stateOf(message)} onRetry={() => void controller.retry(message.key)} controller={controller} />;
+  };
+
   return (
     <Language.Provider value={language}>
+    {greeting?.floating && !state.open && <FloatingGreeting controller={controller} message={greeting.message} button={button} />}
     <div
       ref={panel}
       lang={locale}
@@ -531,20 +579,10 @@ export function App({
             <button type="button" class="oc-link" disabled={state.loadingOlder} onClick={() => void controller.loadOlder().catch(() => undefined)}>{S.earlier}</button>
           </div>
         )}
-        {welcome && (
-          <div class="oc-msg theirs first">
-            <span class="oc-ava" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 3C6.9 3 3 6.5 3 10.9c0 2.3 1.1 4.4 2.9 5.9L5 21l4.6-2.3c.8.2 1.6.3 2.4.3 5.1 0 9-3.5 9-8.1S17.1 3 12 3z" /></svg>
-            </span>
-            <div class="oc-bubble" dir="auto">{welcome}</div>
-          </div>
-        )}
-        {state.messages.map((message, index) => {
-          const before = state.messages[index - 1];
-          // Each of the assistant's messages carries its own AI label, not only the first in a run.
-          const first = !before || kindOf(before) !== kindOf(message) || before.senderName !== message.senderName || message.assistant !== null;
-          return <Message key={message.key} message={message} first={first} state={stateOf(message)} onRetry={() => void controller.retry(message.key)} controller={controller} />;
-        })}
+        {welcome && !(greeting && sent.length === 0) && <WebsiteMessage text={welcome} />}
+        {sent.map(row)}
+        {greeting && <WebsiteMessage text={greeting.message} />}
+        {sending.map(row)}
       </div>
       <div class="oc-challenge" ref={(element) => { if (element && challengeHost.parentElement !== element) element.appendChild(challengeHost); }} />
       <div class="oc-typing" aria-live="polite">{state.typing ? S.typing(state.typing.displayName) : ''}</div>

@@ -54,6 +54,16 @@ The email on a contact comes only from the visitor, through the widget's own for
 - **Still need help?** switches to Chat. If the visitor has no conversation yet, the first message sends `helpArticleId`, which is kept on the conversation only if it names a published article of the same website. The inbox shows "Came from the help article …".
 - **Freshness.** The tab appears or goes with the bootstrap, which is cached for 30 seconds.
 
+## Greetings
+
+[ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md), part 1. A website's settings may hold up to 10 `greetings`, each `{ id, message, pages, path?, delaySeconds, onlyWhenOnline? }`: up to 300 characters, shown on every page (`all`), on pages whose path starts with `path` (`prefix`), or on the page whose path is `path` (`exact`, a trailing slash aside), after 0 to 600 seconds. They reach the widget in the bootstrap, with the rest of the settings.
+
+- **Choosing one is the widget's.** Once the bootstrap and any returning conversation are in, and again when a single-page site changes its address, the widget takes the first greeting, in the website's order, that matches the path, has not been seen, and is not `onlyWhenOnline` while the team is away. Nothing is chosen for a visitor whose conversation is open or pending. At most one is tried a page view. When its delay ends, it shows only if the visitor is still on that page with the panel closed, and the same greeting would still be chosen.
+- **Seen** is kept in the widget's storage as the greeting's ID with a hash of its words, so new words are shown again, and only in session storage while consent is pending, as the session is. The last 50 are kept.
+- **Nothing reaches the installation until the visitor answers.** The bubble above the button opens the panel, where the greeting sits in place of the welcome message, or after an earlier, resolved conversation. **×** dismisses it. Shows are not counted anywhere.
+- **Answering.** The visitor's first message sends `greetingId`, with createVisitorConversation, or sendVisitorMessage into a resolved conversation. The server reads the greeting's words from the website's settings, never from the request, and inserts them in the same batch, before the visitor's message, as a system text message with `metadata_json.greeting.id`, under the client ID `greeting:<the visitor's client ID>`, so a retry adds neither again. An unknown ID is ignored, and so is any `greetingId` sent into a conversation that is open or pending, checked in the insert itself. Visitors see such a message with `greeting: true`; members see `greeting: { id }`, on the team's side of the conversation, labelled **Greeting**. A conversation that opens with a greeting still notifies as a new conversation.
+- **Analytics** counts, for each greeting ID, the conversations in the period that opened with it, and how many of those a person answered. The dashboard names them by their current words.
+
 ## Translated replies
 
 A team reply translated automatically (ADR-0024) carries `original`, what the team member wrote. The widget labels it **Translated automatically**, with **Show original** to see the member's words, marked with their language.

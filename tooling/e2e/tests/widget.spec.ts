@@ -4,7 +4,7 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
-import { HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
+import { GREETER_WEBSITE_KEY, HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
 import { nextIp, signIn } from './helpers';
 
 const NONCE = 'test-nonce';
@@ -397,6 +397,65 @@ test('uses the website settings: colour with readable text, welcome, names, and 
   await page.reload();
   await launcher(page).click();
   await expect(compose(page)).toBeVisible();
+  await context.close();
+});
+
+test('a greeting appears on its page, opens the chat, and starts the conversation when answered (ADR-0032)', async ({ browser }) => {
+  const agent = await openInbox(browser);
+  const context = await visitorContext(browser);
+  const page = await shop(context, GREETER_WEBSITE_KEY);
+  watch(page);
+  // The home page's greeting, not the pricing page's, after its second. Nothing about it reaches the installation.
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(`${request.method()} ${new URL(request.url()).pathname}`));
+  const bubble = page.locator('#openchat-widget .oc-greet');
+  await expect(bubble).toContainText('Hello! Can we help you find something?');
+  await expect(bubble).not.toContainText('Comparing plans?');
+  expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
+
+  await bubble.getByRole('button', { name: 'Hello! Can we help you find something?' }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(bubble).toBeHidden();
+  await expect(log(page).getByText('Hello! Can we help you find something?')).toBeVisible();
+  const created = page.waitForRequest((r) => r.url().endsWith('/api/v1/widget/conversations') && r.method() === 'POST');
+  await say(page, 'Yes, the blue one');
+  expect((await created).postDataJSON()).toMatchObject({ greetingId: 'g_home', content: 'Yes, the blue one' });
+  const conversationId = ((await (await (await created).response())!.json()) as { id: string }).id;
+  // Once, in the order it happened, as the conversation's own messages.
+  await expect(log(page).getByText('Hello! Can we help you find something?')).toHaveCount(1);
+  await expect(log(page).locator('.oc-msg')).toHaveText([/Hello! Can we help you find something\?/, /Yes, the blue one/]);
+
+  await inboxRow(agent, conversationId).click();
+  const messages = agent.getByRole('list', { name: 'Messages' });
+  await expect(messages.getByRole('listitem').first()).toContainText('Greeting');
+  await expect(messages.getByRole('listitem').first()).toContainText('Hello! Can we help you find something?');
+  await expect(messages.getByRole('listitem').nth(1)).toContainText('Yes, the blue one');
+
+  // Talking to the team now: no greeting on the next page.
+  await page.reload();
+  await expect(launcher(page)).toBeVisible();
+  await page.waitForTimeout(4500);
+  await expect(bubble).toBeHidden();
+  await context.close();
+  await agent.context().close();
+});
+
+test('a greeting dismissed is not shown again to that visitor', async ({ browser }) => {
+  const context = await visitorContext(browser);
+  const page = await shop(context, GREETER_WEBSITE_KEY);
+  watch(page);
+  const bubble = page.locator('#openchat-widget .oc-greet');
+  await expect(bubble).toBeVisible();
+  await bubble.getByRole('button', { name: 'Dismiss message' }).click();
+  await expect(bubble).toBeHidden();
+  await expect(launcher(page)).toBeFocused();
+  await page.reload();
+  await expect(launcher(page)).toBeVisible();
+  await page.waitForTimeout(4500);
+  await expect(bubble).toBeHidden();
+  // The website's welcome stays the panel's first words.
+  await launcher(page).click();
+  await expect(log(page).getByText('Hello! Can we help you find something?')).toHaveCount(0);
   await context.close();
 });
 

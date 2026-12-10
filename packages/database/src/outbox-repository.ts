@@ -51,6 +51,12 @@ export async function recordOutboxFailure(database: Database, id: string): Promi
   await rawHandle(database).prepare(`UPDATE outbox SET attempts = attempts + 1 WHERE id = ?1`).bind(id).run();
 }
 
+/** Whether a message with this client ID is in the conversation, such as the greeting a visitor answered (ADR-0032). */
+export async function hasClientMessage(database: Database, workspaceId: string, conversationId: string, clientMessageId: string): Promise<boolean> {
+  const row = await rawHandle(database).prepare(`SELECT 1 AS found FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(workspaceId, conversationId, clientMessageId).first();
+  return row !== null;
+}
+
 export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: ConversationChannel; spam: boolean }) | null> {
   const d1 = rawHandle(database);
   const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.id = ?2`).bind(workspaceId, messageId).first<StoredMessage>();

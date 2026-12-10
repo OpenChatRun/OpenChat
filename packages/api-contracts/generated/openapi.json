@@ -430,6 +430,9 @@
                       },
                       "original": {
                         "$ref": "#/components/schemas/MessageOriginal"
+                      },
+                      "greeting": {
+                        "$ref": "#/components/schemas/GreetingRef"
                       }
                     },
                     "required": [
@@ -957,6 +960,17 @@
           "content"
         ]
       },
+      "GreetingRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "AgentClientFrame": {
         "oneOf": [
           {
@@ -1322,6 +1336,9 @@
                       },
                       "original": {
                         "$ref": "#/components/schemas/MessageOriginal"
+                      },
+                      "greeting": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1674,6 +1691,29 @@
               ]
             },
             "description": "Public replies by each member in these conversations, most first. A member who has left keeps their ID."
+          },
+          "greetings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "started": {
+                  "type": "integer"
+                },
+                "replied": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "started",
+                "replied"
+              ]
+            },
+            "description": "Those that opened with a website's greeting the visitor answered (ADR-0032), by greeting ID, most first. How often a greeting was shown is not recorded. From API minor 19."
           }
         },
         "required": [
@@ -1689,7 +1729,8 @@
           "ratedGood",
           "ratedBad",
           "days",
-          "members"
+          "members",
+          "greetings"
         ]
       },
       "ContactListItem": {
@@ -2603,6 +2644,14 @@
               "zh-Hant"
             ],
             "description": "The widget's language. auto, the default, follows the page and then the visitor's browser. A page can still ask for another with data-locale."
+          },
+          "greetings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Greeting"
+            },
+            "maxItems": 10,
+            "description": "Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19."
           }
         },
         "additionalProperties": false
@@ -2647,6 +2696,54 @@
         ],
         "additionalProperties": false,
         "description": "When the team answers. Outside these hours the widget says the team is away, whoever is connected, and when it is back. Absent: no hours, so only `availabilityMode` decides."
+      },
+      "Greeting": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "description": "Chosen by whoever writes it. A greeting with a new ID, or new words, is shown again to visitors who saw the old one."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?:\\P{Cc}|\\n)*$/u",
+            "description": "What the visitor reads, from the website. Line breaks are kept."
+          },
+          "pages": {
+            "type": "string",
+            "enum": [
+              "all",
+              "prefix",
+              "exact"
+            ],
+            "description": "Every page, pages whose path starts with `path`, or the page whose path is `path`. The query and fragment are not compared."
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^\\/[^\\s?#]*$"
+          },
+          "delaySeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600,
+            "description": "How long the visitor is on the page before it shows."
+          },
+          "onlyWhenOnline": {
+            "type": "boolean",
+            "description": "Shown only while the widget says the team is online."
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "pages",
+          "delaySeconds"
+        ],
+        "additionalProperties": false
       },
       "VisitorSession": {
         "type": "object",
@@ -2839,6 +2936,9 @@
                   },
                   "original": {
                     "$ref": "#/components/schemas/MessageOriginal"
+                  },
+                  "greeting": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -3297,6 +3397,16 @@
               "kind"
             ],
             "description": "Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name."
+          },
+          "greeting": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GreetingRef"
+              },
+              {
+                "description": "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19."
+              }
+            ]
           },
           "translations": {
             "type": "array",
@@ -8498,6 +8608,11 @@
                     "maxLength": 64,
                     "description": "The help article the visitor came from. Kept only if it is a published article of this website."
                   },
+                  "greetingId": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19."
+                  },
                   "language": {
                     "allOf": [
                       {
@@ -8971,6 +9086,9 @@
                           },
                           "original": {
                             "$ref": "#/components/schemas/MessageOriginal"
+                          },
+                          "greeting": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -9060,6 +9178,11 @@
                         "description": "The visitor's language. Kept only if the conversation has none yet."
                       }
                     ]
+                  },
+                  "greetingId": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19."
                   }
                 },
                 "required": [
@@ -9182,6 +9305,9 @@
                     },
                     "original": {
                       "$ref": "#/components/schemas/MessageOriginal"
+                    },
+                    "greeting": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -9309,6 +9435,9 @@
                     },
                     "original": {
                       "$ref": "#/components/schemas/MessageOriginal"
+                    },
+                    "greeting": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

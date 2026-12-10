@@ -22,6 +22,8 @@ export interface ChatMessage {
   pendingFile: string | null;
   /** A team reply translated automatically for the visitor (ADR-0024): what the team member wrote. */
   original: { language: string; content: string } | null;
+  /** The website's greeting that the visitor answered (ADR-0032): shown as from the website, like the welcome message. */
+  greeting: boolean;
 }
 
 export const fromServer = (message: VisitorMessage): ChatMessage => ({
@@ -31,7 +33,7 @@ export const fromServer = (message: VisitorMessage): ChatMessage => ({
   seq: message.seq,
   clientMessageId: message.clientMessageId,
   mine: message.sender.type === 'visitor',
-  system: message.sender.type === 'system' && !message.assistant,
+  system: message.sender.type === 'system' && !message.assistant && !message.greeting,
   assistant: message.assistant?.kind ?? null,
   ownWords: message.assistant?.custom === true,
   senderName: message.sender.displayName,
@@ -41,6 +43,7 @@ export const fromServer = (message: VisitorMessage): ChatMessage => ({
   attachments: message.attachments,
   pendingFile: null,
   original: message.original ?? null,
+  greeting: message.greeting === true,
 });
 
 export const pendingMessage = (clientMessageId: string, content: string, pendingFile: string | null = null): ChatMessage => ({
@@ -59,6 +62,7 @@ export const pendingMessage = (clientMessageId: string, content: string, pending
   attachments: [],
   pendingFile,
   original: null,
+  greeting: false,
 });
 
 /** Committed messages in order, then what is still on its way. A socket, a response, and a catch-up can each bring the same message. */

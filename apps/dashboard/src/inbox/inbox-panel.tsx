@@ -530,11 +530,13 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   const ai = message.assistant?.kind === 'answer';
   // A reply typed in Meta's own inbox (ADR-0027) is the team's too, though no member wrote it here.
   const echo = message.messenger?.echo === true;
-  const fromTeam = message.sender.type === 'member' || ai || echo;
-  const sender = ai ? shown : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
+  // A website's greeting the visitor answered (ADR-0032) is the team's words too, written in advance.
+  const greeting = message.greeting !== undefined;
+  const fromTeam = message.sender.type === 'member' || ai || echo || greeting;
+  const sender = ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
-    : ai
+    : ai || greeting
       ? 'rounded-br-md border border-slate-300 bg-slate-100 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
       : fromTeam
         ? 'rounded-br-md bg-brand-600 text-white'

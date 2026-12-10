@@ -178,6 +178,7 @@ Your welcome message, and your team's replies, are shown as written. The transla
 ## What visitors see
 
 - A button, and a panel with your welcome message.
+- If the website has [greetings](admin.md#greetings), one of them in a bubble above the button, after the time you chose on that page. Each visitor sees each greeting once, until you change its words.
 - One conversation per visitor in that browser. They come back to it on their next visit, unless `data-consent="pending"` was never granted.
 - Your team's replies, as they are written, and whether someone is typing. Names only if the website shows them. Never internal notes.
 - If the [AI assistant](admin.md#the-ai-assistant) answers visitors, its answers under its name with an **AI** label, and a message when it passes them to your team: the standard one in the visitor's language, or [your own](admin.md#the-ai-assistant) as you wrote it.
@@ -191,6 +192,8 @@ A visitor's history is tied to their browser, not their email address. Someone w
 The widget stores a visitor's chat session in the browser's local storage, or only for the tab's lifetime with `data-consent="pending"`. It sets no cookies and loads nothing from third parties, except Cloudflare Turnstile for websites that require it. Mention it in your site's privacy notice; see [privacy and data](privacy.md).
 
 **Ratings.** When your team resolves a conversation, the widget asks the visitor "How did we do?", with **Good** and **Bad**, and then for a comment if they wish, of up to 500 characters. Answering is optional, and they can change their answer while the conversation stays resolved. Your team sees the rating and the comment at the top of the conversation, and supervisors see the totals under Analytics. Only the latest rating of a conversation is kept. An installation admin turns the question off for a website under its widget settings.
+
+**Greetings.** The widget chooses a greeting in the visitor's browser and remembers there which ones it showed. Nothing about a greeting reaches your installation unless the visitor answers it: then the conversation starts with the greeting's words, and analytics counts it. How often a greeting was shown is not recorded.
 
 **The page a visitor is on.** Once a visitor has started a conversation, the widget tells your team which page of your site they are on, and again when they move to another. Your team sees it at the top of the conversation. What is kept:
 

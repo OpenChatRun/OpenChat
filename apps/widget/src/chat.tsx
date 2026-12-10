@@ -32,6 +32,7 @@ if (handoff) {
     isVisible: () => document.visibilityState === 'visible',
     // Nothing about the page before consent. The query and fragment never leave the browser.
     currentPage: () => (consented ? `${location.origin}${location.pathname}` : null),
+    currentPath: () => location.pathname,
   });
   // A single-page site changes its address without loading anything, and has no one event for it.
   for (const event of ['popstate', 'hashchange']) window.addEventListener(event, () => controller.pageMaybeChanged());

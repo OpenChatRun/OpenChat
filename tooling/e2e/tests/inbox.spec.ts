@@ -471,6 +471,45 @@ test('an installation admin changes the widget from the Workspaces page', async 
   await expect(after.getByRole('status')).toContainText('Saved');
 });
 
+test('an installation admin writes greetings for a website (ADR-0032)', async ({ page }) => {
+  await signIn(page, OWNER);
+  await openWorkspacesPage(page);
+  const openGreeter = async () => {
+    await page.getByLabel('Workspace to manage').selectOption({ label: 'E2E' });
+    await page.getByRole('tab', { name: 'Websites' }).click();
+    await page.getByRole('button', { name: 'Settings for Greeter' }).click();
+    await card.getByRole('tab', { name: 'Greetings' }).click();
+  };
+  const card = page.getByRole('region', { name: 'Greeter', exact: true });
+  await openGreeter();
+  await expect(card.getByRole('listitem', { name: 'Greeting 1' }).getByLabel('Message')).toHaveValue('Comparing plans?');
+  await expect(card.getByRole('listitem', { name: 'Greeting 2' }).getByLabel('Path', { exact: true })).toHaveValue('/');
+
+  await card.getByRole('button', { name: 'Add a greeting' }).click();
+  const added = card.getByRole('listitem', { name: 'Greeting 3' });
+  await added.getByLabel('Message').fill('Need help with an order?');
+  await added.getByLabel('Show on').selectOption('exact');
+  await added.getByLabel('Path', { exact: true }).fill('/orders');
+  await added.getByLabel('After (seconds)').fill('30');
+  await added.getByLabel('Only while someone is online').check();
+  await added.getByRole('button', { name: 'Move up' }).click();
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await expect(card.getByRole('status')).toContainText('Saved');
+
+  await page.reload();
+  await openGreeter();
+  const second = card.getByRole('listitem', { name: 'Greeting 2' });
+  await expect(second.getByLabel('Message')).toHaveValue('Need help with an order?');
+  await expect(second.getByLabel('Path', { exact: true })).toHaveValue('/orders');
+  await expect(second.getByLabel('After (seconds)')).toHaveValue('30');
+  await expect(second.getByLabel('Only while someone is online')).toBeChecked();
+  // Back as it was, because the widget's tests use this website.
+  await second.getByRole('button', { name: 'Remove' }).click();
+  await expect(card.getByRole('listitem', { name: 'Greeting 3' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await expect(card.getByRole('status')).toContainText('Saved');
+});
+
 test('a supervisor saves a reply, and an agent puts it in the box with a slash', async ({ browser, page }) => {
   const visitor = await startVisitor('When do you ship?');
   await signIn(page, OWNER);

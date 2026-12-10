@@ -7,6 +7,7 @@ import {
   conversationAssignee,
   deleteMemberSubscriptions,
   getInstallation,
+  hasClientMessage,
   memberStillReachable,
   messageForDispatch,
   openDatabase,
@@ -104,7 +105,9 @@ async function decide(
   const base = { eventId: message.id, conversationId: message.conversationId, onlyMemberId: conversation.assignedMemberId, text: messageText(message) };
   if (message.senderType === 'visitor') {
     if (assistantCanReply(env) && (await assistantAnswersIn(db, workspaceId, message.conversationId))) return null;
-    return { ...base, event: message.seq === 1 ? 'new_conversation' : 'new_message', exceptMemberId: null };
+    // A conversation can open with the website's greeting, which the visitor answered (ADR-0032).
+    const opening = message.seq === 1 || (message.seq === 2 && message.clientMessageId !== null && (await hasClientMessage(db, workspaceId, message.conversationId, `greeting:${message.clientMessageId}`)));
+    return { ...base, event: opening ? 'new_conversation' : 'new_message', exceptMemberId: null };
   }
   if (message.assistantKind === 'handover') {
     // The client message ID names the visitor's message it followed.

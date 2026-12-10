@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { NOTIFICATION_EVENTS } from '@openchat/notification-protocol';
 import { page, PaginationQuery, problemResponse } from './common';
-import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, OriginalSchema, VisitorWireMessageSchema } from './realtime';
+import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, GreetingRefSchema, OriginalSchema, VisitorWireMessageSchema } from './realtime';
 
 export const HealthSchema = z.object({ status: z.literal('ok') }).openapi('Health');
 
@@ -113,8 +113,10 @@ export const getSecurityTxtRoute = createRoute({
  *   `teamId`.
  * - 18: automatic assignment (ADR-0031 step 3): teams carry `autoAssign` and `assignLimit`, and getAnalytics takes
  *   `team`. A conversation may be assigned by OpenChat, with no member as the actor.
+ * - 19: greetings (ADR-0032 part 1): `greetings` in a website's settings, `greetingId` in createVisitorConversation
+ *   and sendVisitorMessage, `greeting` on a message, and `greetings` in getAnalytics.
  */
-export const API_MINOR_VERSION = 18;
+export const API_MINOR_VERSION = 19;
 
 // ---------- Authentication ----------
 
@@ -491,6 +493,31 @@ export const OpeningHoursSchema = z
   })
   .openapi('OpeningHours');
 
+/** A website's greetings (ADR-0032 part 1). The widget shows them; nothing is stored until a visitor answers one. */
+export const GREETING_LIMITS = { greetings: 10, idChars: 40, messageChars: 300, pathChars: 200, delaySeconds: 600 } as const;
+
+export const GreetingSchema = z
+  .strictObject({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Letters, digits, _ and - only').openapi({ description: 'Chosen by whoever writes it. A greeting with a new ID, or new words, is shown again to visitors who saw the old one.' }),
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .max(GREETING_LIMITS.messageChars)
+      .regex(/^(?:\P{Cc}|\n)*$/u, 'Must not contain control characters')
+      .openapi({ description: 'What the visitor reads, from the website. Line breaks are kept.' }),
+    pages: z.enum(['all', 'prefix', 'exact']).openapi({ description: 'Every page, pages whose path starts with `path`, or the page whose path is `path`. The query and fragment are not compared.' }),
+    path: z
+      .string()
+      .max(GREETING_LIMITS.pathChars)
+      .regex(/^\/[^\s?#]*$/, 'Must be a path such as /pricing, with no query or fragment')
+      .optional(),
+    delaySeconds: z.number().int().min(0).max(GREETING_LIMITS.delaySeconds).openapi({ description: 'How long the visitor is on the page before it shows.' }),
+    onlyWhenOnline: z.boolean().optional().openapi({ description: 'Shown only while the widget says the team is online.' }),
+  })
+  .refine((greeting) => greeting.pages === 'all' || greeting.path !== undefined, { message: 'Give a path, or show it on every page', path: ['path'] })
+  .openapi('Greeting');
+
 export const WidgetSettingsSchema = z
   .strictObject({
     welcomeMessage: z.string().max(500).optional(),
@@ -505,6 +532,12 @@ export const WidgetSettingsSchema = z
       .enum(['auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant'])
       .optional()
       .openapi({ description: "The widget's language. auto, the default, follows the page and then the visitor's browser. A page can still ask for another with data-locale." }),
+    greetings: z
+      .array(GreetingSchema)
+      .max(GREETING_LIMITS.greetings)
+      .refine((list) => new Set(list.map((greeting) => greeting.id)).size === list.length, 'Each greeting needs its own ID')
+      .optional()
+      .openapi({ description: 'Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19.' }),
   })
   .openapi('WidgetSettings');
 
@@ -1058,6 +1091,7 @@ export const MessageSchema = z
     createdAt: z.string(),
     metadata: z.record(z.string(), z.unknown()),
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
+    greeting: GreetingRefSchema.optional().openapi({ description: "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19." }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
     email: z
@@ -1338,6 +1372,11 @@ export const markConversationReadRoute = createRoute({
 
 const visitor = [{ visitorAuth: [] }];
 const ClientMessageId = z.string().min(8).max(64);
+const GreetingId = z
+  .string()
+  .max(GREETING_LIMITS.idChars)
+  .optional()
+  .openapi({ description: "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19." });
 /** The most that an installation can allow. Its own limit, 4,000 by default, is checked later and given in the bootstrap. */
 const VISITOR_CONTENT_MAX = 16000;
 const VisitorContent = z.string().trim().min(1).max(VISITOR_CONTENT_MAX);
@@ -1438,6 +1477,7 @@ export const createVisitorConversationRoute = createRoute({
           clientMessageId: ClientMessageId,
           content: VisitorContent,
           helpArticleId: z.string().max(64).optional().openapi({ description: 'The help article the visitor came from. Kept only if it is a published article of this website.' }),
+          greetingId: GreetingId,
           language: LanguageTagSchema.optional().openapi({ description: "The visitor's language: the widget's, or the browser's when the widget does not speak it." }),
         }),
       ),
@@ -1471,7 +1511,7 @@ export const sendVisitorMessageRoute = createRoute({
   operationId: 'sendVisitorMessage',
   summary: 'Send a message. Rate limited per visitor and per website.',
   security: visitor,
-  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }) }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
+  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
   responses: {
     201: { description: 'Committed', ...json(VisitorWireMessageSchema) },
     200: { description: 'A replay of an existing clientMessageId', ...json(VisitorWireMessageSchema) },
@@ -1587,6 +1627,9 @@ export const AnalyticsSchema = z
     ratedBad: z.number().int().openapi({ description: 'Those their visitor rated bad.' }),
     days: z.array(z.object({ date: z.string().openapi({ example: '2026-11-24' }), started: z.number().int() })),
     members: z.array(z.object({ memberId: z.string(), replies: z.number().int(), conversations: z.number().int() })).openapi({ description: 'Public replies by each member in these conversations, most first. A member who has left keeps their ID.' }),
+    greetings: z
+      .array(z.object({ id: z.string(), started: z.number().int(), replied: z.number().int() }))
+      .openapi({ description: "Those that opened with a website's greeting the visitor answered (ADR-0032), by greeting ID, most first. How often a greeting was shown is not recorded. From API minor 19." }),
   })
   .openapi('Analytics');
 

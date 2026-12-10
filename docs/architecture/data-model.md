@@ -160,6 +160,7 @@ For a person's request to see, or delete, what a workspace holds about them. Bot
 
 **Answering visitors (step 2).** Two columns, added by migration 0017 with hand-written CHECKs:
 
+- A website's greeting that a visitor answered ([ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md)) is a public system text message, inserted in the visitor's batch before their message, with `metadata_json.greeting.id` naming the greeting in the website's settings and `client_message_id` `greeting:<the visitor's message's client ID>`. Its insert in sendVisitorMessage carries `AND c.status NOT IN ('open', 'pending')`, so it goes only into a resolved conversation. Analytics reads it as the conversation's message 1. No column or migration: greetings themselves live in `websites.settings_json`.
 - `messages.assistant_id` names the `assistant_settings` row that wrote a message. Such a message has `sender_type = 'system'` (`messages_assistant_ck`), visibility `public`, `metadata_json.assistant` of `answer` or `handover`, and for a handover `metadata_json.reason`: `asked`, `no_sources`, `unsure`, `turns`, `limit` or `error`. A handover whose content is the team's own `handover_message` also has `metadata_json.custom` true, which reaches the visitor as `assistant.custom`: the widget then shows the content, where it otherwise shows its own words in the visitor's language. Its sender name is the assistant's current name.
 - `conversations.assistant_state`: NULL (never answered), `answering`, `handed_over` or `stopped` (`conversations_assistant_state_ck`).
 

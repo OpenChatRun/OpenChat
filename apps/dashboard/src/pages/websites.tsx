@@ -112,6 +112,86 @@ function OpeningHoursFields({ zone, setZone, days, setDays }: { zone: string; se
   );
 }
 
+type Greeting = NonNullable<Website['settings']['greetings']>[number];
+const MAX_GREETINGS = 10;
+/** Kept when the words change, so that analytics still counts it as one greeting. A visitor sees new words again. */
+const newGreetingId = () => `g${Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => (byte % 36).toString(36)).join('')}`;
+
+/** A website's greetings, in the order the widget tries them (ADR-0032). */
+function GreetingsFields({ greetings, setGreetings }: { greetings: Greeting[]; setGreetings: (next: Greeting[]) => void }) {
+  const change = (index: number, patch: Partial<Greeting>) => setGreetings(greetings.map((item, at) => (at === index ? { ...item, ...patch } : item)));
+  const move = (index: number, by: number) => {
+    const next = [...greetings];
+    const [item] = next.splice(index, 1);
+    next.splice(index + by, 0, item!);
+    setGreetings(next);
+  };
+  return (
+    <div className="space-y-3">
+      <p className={quiet}>{t('greetingsIntro')}</p>
+      {greetings.length === 0 && <p className="text-sm">{t('greetingsNone')}</p>}
+      <ol className="space-y-3">
+        {greetings.map((greeting, index) => {
+          const label = t('greetingNumber', { number: String(index + 1) });
+          return (
+            <li key={greeting.id} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" aria-label={label}>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="flex-1 text-sm font-semibold">{label}</h4>
+                <button type="button" className="button-quiet" disabled={index === 0} onClick={() => move(index, -1)}>{t('greetingUp')}</button>
+                <button type="button" className="button-quiet" disabled={index === greetings.length - 1} onClick={() => move(index, 1)}>{t('greetingDown')}</button>
+                <button type="button" className="button-quiet" onClick={() => setGreetings(greetings.filter((_, at) => at !== index))}>{t('greetingRemove')}</button>
+              </div>
+              <label className="block text-sm font-medium">
+                {t('greetingMessage')}
+                <textarea className="field mt-1 font-normal" rows={2} required maxLength={300} value={greeting.message} onChange={(e) => change(index, { message: e.target.value })} />
+              </label>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block text-sm font-medium">
+                  {t('greetingPages')}
+                  <select
+                    className="field mt-1 w-auto font-normal"
+                    value={greeting.pages}
+                    onChange={(e) => {
+                      const pages = e.target.value as Greeting['pages'];
+                      change(index, pages === 'all' ? { pages, path: undefined } : { pages, path: greeting.path ?? '/' });
+                    }}
+                  >
+                    <option value="all">{t('greetingPagesAll')}</option>
+                    <option value="prefix">{t('greetingPagesPrefix')}</option>
+                    <option value="exact">{t('greetingPagesExact')}</option>
+                  </select>
+                </label>
+                {greeting.pages !== 'all' && (
+                  <label className="block text-sm font-medium">
+                    {t('greetingPath')}
+                    <input className="field mt-1 w-56 font-normal" required maxLength={200} pattern="/[^\s?#]*" placeholder="/pricing" value={greeting.path ?? ''} onChange={(e) => change(index, { path: e.target.value })} />
+                  </label>
+                )}
+                <label className="block text-sm font-medium">
+                  {t('greetingDelay')}
+                  <input className="field mt-1 w-24 font-normal" type="number" required min={0} max={600} value={greeting.delaySeconds} onChange={(e) => change(index, { delaySeconds: Math.max(0, Math.min(600, Math.round(Number(e.target.value) || 0))) })} />
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={greeting.onlyWhenOnline === true} onChange={(e) => change(index, { onlyWhenOnline: e.target.checked || undefined })} />
+                {t('greetingOnlyOnline')}
+              </label>
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        className="button-quiet"
+        disabled={greetings.length >= MAX_GREETINGS}
+        onClick={() => setGreetings([...greetings, { id: newGreetingId(), message: '', pages: 'all', delaySeconds: 10 }])}
+      >
+        {t('greetingAdd')}
+      </button>
+    </div>
+  );
+}
+
 /** Roughly what a visitor sees, from what is in the form now. Decoration: the fields beside it say the same. */
 function WidgetPreview({ name, color, welcome }: { name: string; color: string; welcome: string }) {
   return (
@@ -475,11 +555,12 @@ function InstagramSettings({ website, workspaceId, connection, onChange }: { web
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'hours' | 'whatsapp' | 'messenger' | 'email' | 'details';
+type Tab = 'install' | 'appearance' | 'chat' | 'greetings' | 'hours' | 'whatsapp' | 'messenger' | 'email' | 'details';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
   { tab: 'chat', label: 'websiteTabChat' },
+  { tab: 'greetings', label: 'greetingsTab' },
   { tab: 'hours', label: 'openingHours' },
   { tab: 'whatsapp', label: 'whatsappTab' },
   { tab: 'messenger', label: 'messengerTab' },
@@ -504,13 +585,14 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
   const [hasHours, setHasHours] = useState(initial.openingHours !== undefined);
   const [zone, setZone] = useState(initial.openingHours?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [days, setDays] = useState(() => daysOf(initial.openingHours));
+  const [greetings, setGreetings] = useState<Greeting[]>(initial.greetings ?? []);
   const openingHours = hasHours ? { timeZone: zone, days: days.map((day) => (day.on ? { open: day.open, close: day.close === '00:00' ? '24:00' : day.close } : null)) } : undefined;
   const save = useMutation({
     mutationFn: () =>
       api.updateWebsite(workspaceId, website.id, {
         name,
         allowedOrigins: parseOrigins(origins),
-        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, language, openingHours, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
+        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
       }),
     onSuccess: () => refreshWebsites(client, workspaceId),
   });
@@ -596,6 +678,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
           </div>
         )}
+        {tab === 'greetings' && <GreetingsFields greetings={greetings} setGreetings={setGreetings} />}
         {tab === 'hours' && (
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm">

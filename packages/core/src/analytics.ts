@@ -29,7 +29,14 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
   let assistantOnly = 0;
   let ratedGood = 0;
   let ratedBad = 0;
+  const greetings = new Map<string, { started: number; replied: number }>();
   for (const row of conversations) {
+    if (typeof row.greetingId === 'string') {
+      const greeting = greetings.get(row.greetingId) ?? { started: 0, replied: 0 };
+      greeting.started += 1;
+      if (row.firstReplyAt !== null) greeting.replied += 1;
+      greetings.set(row.greetingId, greeting);
+    }
     const day = days[Math.floor((row.createdAt + offset - firstDay) / DAY_MS)];
     if (day) day.started += 1;
     if (row.firstReplyAt !== null) {
@@ -59,5 +66,6 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
     ratedBad,
     days,
     members,
+    greetings: [...greetings].map(([id, counts]) => ({ id, ...counts })).sort((a, b) => b.started - a.started || (a.id < b.id ? -1 : 1)),
   };
 }

@@ -96,9 +96,14 @@ export const CHAT_CSS = `
 .oc-still p{margin:0;font-weight:600}
 .oc-helpful{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;padding:10px 0;border-top:1px solid var(--oc-line);font-size:14px}
 .oc-helpful p{margin:0}
+.oc-greet{position:fixed;right:20px;bottom:92px;z-index:2147483000;display:flex;align-items:flex-start;max-width:min(300px,calc(100vw - 40px));background:var(--oc-bg);color:var(--oc-fg);border-radius:16px 16px 4px 16px;box-shadow:var(--oc-shadow);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}
+.oc-greet-text{flex:1;min-width:0;padding:14px 4px 14px 16px;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:16px 0 0 4px}
+.oc-greet-text:focus-visible{outline:2px solid var(--oc-primary);outline-offset:-2px}
+.oc-greet .oc-x{width:36px;height:36px;padding:10px;margin:4px;color:var(--oc-muted)}
+.oc-greet .oc-x:hover{background:var(--oc-soft)}
 @media (max-width:640px),(max-height:500px){
 .oc-panel{inset:0;width:auto;height:100%;border-radius:0;box-shadow:none;z-index:2147483001;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .oc-head{padding-top:calc(16px + env(safe-area-inset-top))}
 }
-@media (prefers-reduced-motion:no-preference){.oc-panel{animation:oc-in .22s cubic-bezier(.2,.8,.3,1);transform-origin:bottom right}@keyframes oc-in{from{opacity:0;transform:translateY(16px) scale(.96)}}}
+@media (prefers-reduced-motion:no-preference){.oc-panel,.oc-greet{animation:oc-in .22s cubic-bezier(.2,.8,.3,1);transform-origin:bottom right}@keyframes oc-in{from{opacity:0;transform:translateY(16px) scale(.96)}}}
 `;

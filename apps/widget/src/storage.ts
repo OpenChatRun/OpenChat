@@ -8,6 +8,8 @@ export interface Stored {
   session?: Session;
   profileDone?: boolean;
   profileDismissed?: boolean;
+  /** Greetings this visitor has been shown, by greetingKey (ADR-0032). Each is shown once until its words change. */
+  greetingsSeen?: string[];
 }
 
 const read = (area: () => Storage, key: string): Stored | null => {

@@ -8,6 +8,7 @@ import { ChallengeFailed } from './turnstile';
 import { ApiError, type Api, type Bootstrap, type VisitorConversation, type VisitorMessage } from './api';
 import { hasOlder, lastSeq, mergeMessages, newClientMessageId, pendingMessage, retryDelayMs, unreadCount, type ChatMessage } from './state';
 import type { Attributes } from './attributes';
+import { greetingKey, pickGreeting, SEEN_GREETINGS_KEPT } from './greetings';
 import type { WidgetStorage } from './storage';
 
 const PAGE_SIZE = 50;
@@ -51,6 +52,11 @@ export interface ChatState {
   fromArticle: string | null;
   /** What this visitor said of the conversation, once it was resolved. */
   rating: 'good' | 'bad' | null;
+  /**
+   * The website's greeting on show (ADR-0032), until the visitor answers or closes it. `floating` while it is above
+   * the button; once the panel opens it is in the conversation instead.
+   */
+  greeting: { id: string; message: string; floating: boolean } | null;
 }
 
 export interface ControllerDeps {
@@ -60,6 +66,8 @@ export interface ControllerDeps {
   isVisible: () => boolean;
   /** The page's address without query or fragment, or null when it must not be reported, as before consent. */
   currentPage?: () => string | null;
+  /** The page's path, which never leaves the browser: for choosing a greeting. */
+  currentPath?: () => string;
   now?: () => number;
   crypto?: Parameters<typeof newClientMessageId>[0];
   realtime?: typeof createRealtime;
@@ -90,6 +98,7 @@ export function createController(deps: ControllerDeps) {
     view: null,
     fromArticle: null,
     rating: null,
+    greeting: null,
   };
   // Which page the visitor is on, for the team, once there is a conversation to show it on. Sent when it changes,
   // if the installation wants it. A failure is not retried: the next page says where they are.
@@ -114,6 +123,30 @@ export function createController(deps: ControllerDeps) {
     if (json === sentAttributes) return;
     sentAttributes = json;
     deps.api.updateProfile({ attributes }).catch(() => undefined);
+  };
+
+  // A greeting: at most one a page view, and only the first that matches it. Nothing is sent until the visitor answers.
+  let greetingTimer: ReturnType<typeof setTimeout> | null = null;
+  let greetedPath: string | null = null;
+  const talking = () => state.conversation?.status === 'open' || state.conversation?.status === 'pending' || state.messages.some((m) => m.mine && m.seq === null);
+  const greetingMaybeDue = () => {
+    if (!deps.currentPath || state.phase !== 'ready' || state.greeting) return;
+    const path = deps.currentPath();
+    if (path === greetedPath) return;
+    greetedPath = path;
+    if (greetingTimer) clearTimeout(greetingTimer);
+    greetingTimer = null;
+    const candidate = () => pickGreeting(state.settings?.greetings, { path, talking: talking(), online: state.availability === 'online', seen: deps.storage.get().greetingsSeen ?? [] });
+    const chosen = candidate();
+    if (!chosen) return;
+    greetingTimer = setTimeout(() => {
+      greetingTimer = null;
+      // Whatever changed while it waited: another page, the panel opened, a conversation started, nobody online.
+      if (state.open || state.greeting || deps.currentPath!() !== path || candidate()?.id !== chosen.id) return;
+      const seen = deps.storage.get().greetingsSeen ?? [];
+      deps.storage.set({ greetingsSeen: [...seen.filter((key) => key !== greetingKey(chosen)), greetingKey(chosen)].slice(-SEEN_GREETINGS_KEPT) });
+      update({ greeting: { id: chosen.id, message: chosen.message, floating: true } });
+    }, chosen.delaySeconds * 1000);
   };
 
   const update = (change: Partial<ChatState>) => {
@@ -298,6 +331,15 @@ export function createController(deps: ControllerDeps) {
   /** What the visitor reads, for translation (ADR-0024). The app sets it once it knows the widget's language. */
   let language: string | undefined;
 
+  /** Brings in the greeting the installation stored with the visitor's answer, then lets go of the one on show. */
+  const answered = async (conversationId: string, afterSeq: number) => {
+    await deps.api
+      .listMessages(conversationId, { afterSeq, limit: PAGE_SIZE })
+      .then(applyMessages)
+      .catch(() => undefined);
+    update({ greeting: null });
+  };
+
   const deliver = async (message: ChatMessage) => {
     const input = { clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}) };
     const upload = outgoing.get(message.key);
@@ -310,13 +352,20 @@ export function createController(deps: ControllerDeps) {
           applyMessages([await deps.api.sendMessage(state.conversation.id, { ...input, attachmentIds: [upload.attachmentId] })]);
           outgoing.delete(message.key);
         } else if (state.conversation) {
-          applyMessages([await deps.api.sendMessage(state.conversation.id, input)]);
+          // Into a resolved conversation, the greeting goes first. The installation ignores it in one in progress.
+          const greeting = state.greeting;
+          const before = lastSeq(state.messages);
+          applyMessages([await deps.api.sendMessage(state.conversation.id, greeting ? { ...input, greetingId: greeting.id } : input)]);
+          if (greeting) await answered(state.conversation.id, before);
         } else {
           // The same client ID reaches the same conversation, so a retry after a lost response cannot start a second.
-          const started = await deps.api.createConversation(state.fromArticle ? { ...input, helpArticleId: state.fromArticle } : input);
+          const greeting = state.greeting;
+          const started = await deps.api.createConversation({ ...input, ...(state.fromArticle ? { helpArticleId: state.fromArticle } : {}), ...(greeting ? { greetingId: greeting.id } : {}) });
           adoptConversation(started);
           if (state.fromArticle) update({ fromArticle: null });
           applyMessages([started.message]);
+          // The greeting went in before the visitor's words, as the conversation's first message.
+          if (greeting) await answered(started.id, 0);
           // Connecting catches up too, and the visitor need not wait for it.
           connectIfWanted();
         }
@@ -354,7 +403,10 @@ export function createController(deps: ControllerDeps) {
   return {
     getState: () => state,
     /** Call when the page's address may have changed, as a single-page site does without loading anything. */
-    pageMaybeChanged,
+    pageMaybeChanged() {
+      pageMaybeChanged();
+      greetingMaybeDue();
+    },
     /** Null is a page that said nothing, or nothing usable, and changes nothing. */
     setAttributes(next: Attributes | null) {
       if (!next) return;
@@ -385,12 +437,14 @@ export function createController(deps: ControllerDeps) {
         return true;
       }
       await resume().catch(() => undefined);
+      greetingMaybeDue();
       return true;
     },
 
     setOpen(open: boolean) {
       if (open === state.open) return;
-      update({ open });
+      // An open panel shows the greeting in the conversation, where the visitor can answer it.
+      update({ open, ...(open && state.greeting?.floating ? { greeting: { ...state.greeting, floating: false } } : {}) });
       if (!open) return;
       if (now() - bootstrappedAt > STALE_BOOTSTRAP_MS) {
         deps.api
@@ -499,12 +553,19 @@ export function createController(deps: ControllerDeps) {
     helpArticle: (id: string) => deps.api.helpArticle(id),
     helpFeedback: (id: string, helpful: boolean) => deps.api.helpFeedback(id, helpful),
 
+    /** The visitor closed the greeting. It stays seen. */
+    dismissGreeting() {
+      update({ greeting: null });
+    },
+
     dismissProfile() {
       deps.storage.set({ profileDismissed: true });
       update({ profile: 'none' });
     },
 
     stop() {
+      if (greetingTimer) clearTimeout(greetingTimer);
+      greetingTimer = null;
       realtime?.stop();
       realtime = null;
       setPolling(false);
