@@ -7,6 +7,15 @@ export const SITE_ORIGIN = 'https://shop.example';
 export const STYLED_WEBSITE_KEY = 'key_e2e_styled';
 export const STYLED_WEBSITE_SETTINGS = { welcomeMessage: 'Welcome to the shop', primaryColor: '#fde047', collectEmail: 'required', showAgentNames: true };
 export const TURNSTILE_WEBSITE_KEY = 'key_e2e_turnstile';
+/** A website with greetings (ADR-0032): one for its home page, after a second. */
+export const GREETER_WEBSITE_KEY = 'key_e2e_greeter';
+export const GREETER_SETTINGS = {
+  collectEmail: 'never',
+  greetings: [
+    { id: 'g_pricing', message: 'Comparing plans?', pages: 'prefix', path: '/pricing', delaySeconds: 0 },
+    { id: 'g_home', message: 'Hello! Can we help you find something?', pages: 'exact', path: '/', delaySeconds: 1 },
+  ],
+};
 /** A website with a published help article, so its widget has a Help tab. */
 export const HELP_WEBSITE_KEY = 'key_e2e_help';
 export const HELP_ARTICLE = { id: 'hart_e2e_returns', title: 'How returns work', summary: 'Send it back within 30 days', bodyHtml: '<p>Pack the item and <strong>print the label</strong>.</p>' };

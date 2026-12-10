@@ -83,6 +83,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...whatsappState(row.whatsappJson),
   ...messengerState(row.messengerJson),
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
+  ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
 });
 
 const EMAIL_DELIVERIES = ['sending', 'sent', 'failed'] as const;

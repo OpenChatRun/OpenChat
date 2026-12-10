@@ -34,6 +34,8 @@ export interface MessageStatementsInput {
   original?: { language: string; content: string } | undefined;
   /** Stored on the message, such as a WhatsApp message's file still to fetch (ADR-0026). Not with `assistant`. */
   metadata?: Record<string, unknown> | undefined;
+  /** Only into a conversation that is neither open nor pending at commit, as a greeting the visitor answered (ADR-0032). */
+  onlyWhenClosed?: boolean;
 }
 
 /** Older than this and the sweep may be deleting it, so that a message can no longer claim it. */
@@ -90,6 +92,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL
                  AND (c.assistant_state IS NULL OR c.assistant_state = 'answering')
                  AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.id = ?12 AND s.website_id = c.website_id AND s.enabled = 1)))
+            AND (?16 IS NULL OR c.status NOT IN ('open', 'pending'))
          ON CONFLICT (workspace_id, conversation_id, client_message_id) DO NOTHING`,
       )
       .bind(
@@ -108,6 +111,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
         input.assistant ? JSON.stringify(input.assistant.metadata) : input.metadata ? JSON.stringify(input.metadata) : null,
         input.assistant?.answersSeq ?? null,
         input.original?.language ?? null,
+        input.onlyWhenClosed ? 1 : null,
       ),
     // Only with the message just inserted: a replay's ID matches nothing.
     d1

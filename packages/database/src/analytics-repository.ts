@@ -10,6 +10,8 @@ export interface AnalyticsConversationRow {
   /** 1 when the AI assistant wrote in it. */
   assistant: number;
   rating: 'good' | 'bad' | null;
+  /** The website's greeting it opened with, which the visitor answered (ADR-0032). */
+  greetingId: string | null;
 }
 
 export interface AnalyticsMemberRow {
@@ -35,7 +37,9 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
           .prepare(
             `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
                     (SELECT MIN(m.created_at) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND ${BY_A_PERSON}) AS firstReplyAt,
-                    EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant
+                    EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant,
+                    (SELECT json_extract(m.metadata_json, '$.greeting.id') FROM messages m
+                      WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.seq = 1 AND m.sender_type = 'system') AS greetingId
                FROM (${COHORT} ?4) c`,
           )
           .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1, team),

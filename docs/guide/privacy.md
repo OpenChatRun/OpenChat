@@ -28,7 +28,7 @@ The project runs one relay, for the official app. Its [privacy policy](../legal/
 
 Logs hold IDs and error codes, never message content, passwords or tokens.
 
-In a visitor's browser, the widget keeps a session in local storage, or only for the tab with `data-consent="pending"`; see [the website widget](widget.md#privacy-on-your-site).
+In a visitor's browser, the widget keeps a session in local storage, or only for the tab with `data-consent="pending"`, with the [greetings](admin.md#greetings) it has shown; see [the website widget](widget.md#privacy-on-your-site).
 
 ## How long data is kept
 

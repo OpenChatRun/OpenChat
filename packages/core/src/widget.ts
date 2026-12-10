@@ -60,6 +60,8 @@ const toMessage = (row: VisitorMessageRow, ctx: VisitorContext) => ({
   ...(row.assistantKind ? { assistant: { kind: row.assistantKind, ...(row.assistantCustom ? { custom: true } : {}) } } : {}),
   // A member's reply, translated for the visitor (ADR-0024): what the member wrote, for Show original.
   ...(row.senderType === 'member' && row.originalLanguage && row.originalContent !== null ? { original: { language: row.originalLanguage, content: row.originalContent } } : {}),
+  // Which greeting is for the team's analytics. The visitor only needs to know it came from the website.
+  ...(row.greeting ? { greeting: true } : {}),
 });
 
 /** Of the members with an open socket, how many have not set themselves away. */
@@ -146,9 +148,14 @@ export async function listVisitorConversations(deps: Pick<AuthDeps, 'db'>, ctx: 
 /** A tag that is not one is dropped, not refused: a message matters more than its language (ADR-0024). */
 const visitorLanguage = (tag: string | undefined) => (tag === undefined ? undefined : (canonicalLanguage(tag) ?? undefined));
 
-export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined }, ip: string) {
+/** The words of the greeting a visitor answered, from the website's settings: never what the visitor sent. An unknown one is ignored. */
+const answeredGreeting = async (repos: ReturnType<typeof visitorRepositories>, greetingId: string | undefined) => (greetingId ? ((await repos.greeting(greetingId)) ?? undefined) : undefined);
+
+export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
-  const { created, conversation, message } = await visitorRepositories(deps.db, ctx).conversations.create({ ...input, language: visitorLanguage(input.language) });
+  const repos = visitorRepositories(deps.db, ctx);
+  const { greetingId, ...rest } = input;
+  const { created, conversation, message } = await repos.conversations.create({ ...rest, language: visitorLanguage(input.language), greeting: await answeredGreeting(repos, greetingId) });
   return { created, messageId: message.id, conversation: { ...toConversation(conversation), message: toMessage(message, ctx) } };
 }
 
@@ -159,10 +166,11 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
   return { data: (await repos.messages.list(conversationId, input)).map((row) => toMessage(row, ctx)) };
 }
 
-export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined }, ip: string) {
+export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
-  const { attachmentIds, language, ...rest } = input;
-  const result = await visitorRepositories(deps.db, ctx).messages.send(conversationId, { ...rest, language: visitorLanguage(language), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}) });
+  const repos = visitorRepositories(deps.db, ctx);
+  const { attachmentIds, language, greetingId, ...rest } = input;
+  const result = await repos.messages.send(conversationId, { ...rest, language: visitorLanguage(language), greeting: await answeredGreeting(repos, greetingId), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}) });
   if (result.outcome === 'not_found') throw notFound();
   if (result.outcome === 'invalid_attachments') throw new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
   if (result.outcome === 'conflict') throw new AppError(409, 'client_message_id_taken', 'Send this message again with a new clientMessageId');

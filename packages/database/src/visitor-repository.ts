@@ -61,7 +61,30 @@ export interface VisitorMessageRow {
   /** A member's reply sent translated (ADR-0024): the language they wrote in, and what they wrote. */
   originalLanguage: string | null;
   originalContent: string | null;
+  /** 1 for the website's greeting that the visitor answered (ADR-0032). */
+  greeting: number | null;
 }
+
+/** A website's greeting that the visitor answered (ADR-0032): its words come from the website's settings, never from the visitor. */
+export interface AnsweredGreeting {
+  id: string;
+  message: string;
+}
+
+/** The greeting goes in first, under a client ID made from the visitor's, so that a retry repeats neither. */
+const greetingStatements = (d1: D1Database, ctx: VisitorContext, conversationId: string, clientMessageId: string, greeting: AnsweredGreeting, onlyWhenClosed: boolean) =>
+  messageStatements(d1, {
+    id: newId('message'),
+    workspaceId: ctx.workspaceId,
+    conversationId,
+    clientMessageId: `greeting:${clientMessageId}`,
+    sender: { type: 'system', id: null },
+    type: 'text',
+    content: greeting.message,
+    ownerContactId: ctx.contactId,
+    metadata: { greeting: { id: greeting.id } },
+    onlyWhenClosed,
+  });
 
 export type VisitorSendResult =
   | { outcome: 'created' | 'replayed'; message: VisitorMessageRow }
@@ -79,7 +102,8 @@ const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.c
     CASE WHEN m.assistant_id IS NOT NULL THEN json_extract(m.metadata_json, '$.custom') END AS assistantCustom,
     CASE WHEN m.sender_type = 'member' THEN m.original_language END AS originalLanguage,
     CASE WHEN m.sender_type = 'member' AND m.original_language IS NOT NULL THEN (SELECT o.content FROM message_translations o
-      WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent
+      WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
+    CASE WHEN m.sender_type = 'system' AND json_extract(m.metadata_json, '$.greeting.id') IS NOT NULL THEN 1 END AS greeting
   FROM messages m
   JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id AND c.contact_id = ?1
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
@@ -178,6 +202,18 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
       .first<VisitorMessageRow>();
 
   return {
+    /** One of this website's greetings, as its settings say now (ADR-0032). Null if it has none by that ID. */
+    async greeting(id: string): Promise<AnsweredGreeting | null> {
+      const row = await d1
+        .prepare(
+          `SELECT json_extract(g.value, '$.message') AS message FROM websites s, json_each(s.settings_json, '$.greetings') g
+            WHERE s.workspace_id = ?1 AND s.id = ?2 AND json_valid(s.settings_json) AND json_extract(g.value, '$.id') = ?3 LIMIT 1`,
+        )
+        .bind(w, ctx.websiteId, id)
+        .first<{ message: unknown }>();
+      return typeof row?.message === 'string' && row.message.length > 0 ? { id, message: row.message } : null;
+    },
+
     conversations: {
       get: findOwn,
 
@@ -193,12 +229,13 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * The conversation's ID comes from the visitor and the client ID, so a retry reaches the same row and
        * the message insert becomes a replay. The first statement after the insert only runs for a new message.
        */
-      /** `helpArticleId` is kept only if it names a published article of this website. */
-      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
+      /** `helpArticleId` is kept only if it names a published article of this website. A greeting goes in before the visitor's words. */
+      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
         const id = await deterministicId('conversation', `${ctx.visitorId}|${input.clientMessageId}`);
         const messageId = newId('message');
         const createdOutboxId = newId('outbox');
-        const [, insert] = await d1.batch([
+        const greeting = input.greeting ? greetingStatements(d1, ctx, id, input.clientMessageId, input.greeting, false) : [];
+        const results = await d1.batch([
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, help_article_id, last_message_at, created_at, updated_at)
@@ -207,6 +244,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
                        ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
             )
             .bind(id, w, ctx.websiteId, ctx.contactId, input.helpArticleId ?? null),
+          ...greeting,
           ...messageStatements(d1, {
             id: messageId,
             workspaceId: w,
@@ -227,6 +265,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             .bind(createdOutboxId, w, id, messageId),
           routeNewConversationStatement(d1, w, id, createdOutboxId),
         ]);
+        const insert = results[1 + greeting.length];
         const [conversation, message] = await Promise.all([findOwn(id), findSent(id, input.clientMessageId)]);
         if (!conversation || !message) throw new Error('A conversation was not readable after its batch');
         return { created: insert?.meta.changes === 1, conversation, message };
@@ -268,9 +307,12 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
     },
 
     messages: {
-      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined }): Promise<VisitorSendResult> {
-        const [insert] = await d1.batch(
-          messageStatements(d1, {
+      /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. */
+      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined }): Promise<VisitorSendResult> {
+        const greeting = input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
+        const results = await d1.batch([
+          ...greeting,
+          ...messageStatements(d1, {
             id: newId('message'),
             workspaceId: w,
             conversationId,
@@ -282,7 +324,8 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             visitorLanguage: input.language,
             ...(input.attachmentIds ? { attachmentIds: input.attachmentIds } : {}),
           }),
-        );
+        ]);
+        const insert = results[greeting.length];
         const message = await findSent(conversationId, input.clientMessageId);
         if (message) return { outcome: insert?.meta.changes === 1 ? 'created' : 'replayed', message };
         if (!(await findOwn(conversationId))) return { outcome: 'not_found' };

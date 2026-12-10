@@ -112,6 +112,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **No screen-reader user has reviewed it.** It passes automated checks and was checked by hand ([accessibility](architecture/accessibility.md)).
 - **Its focus ring uses the website's colour**, so a very light colour can make it hard to see on a light page.
 - **Tested in Chromium only** on real Cloudflare.
+- **Greetings** ([ADR-0032](architecture/decisions/0032-greetings-and-visitors-on-the-site.md) part 1) are written in one language and not translated, and how often each was shown is not recorded: analytics counts only conversations that answered one. Whether a visitor has seen a greeting is kept in their browser, so a visitor on another browser, or after clearing storage, sees it again. App versions before the one that knows greetings show an answered greeting as if the visitor had written it.
 
 ## The inbox and dashboard
 

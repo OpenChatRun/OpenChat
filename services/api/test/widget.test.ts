@@ -185,6 +185,94 @@ describe('starting a conversation', () => {
   });
 });
 
+describe('greetings (ADR-0032 part 1)', () => {
+  const GREETINGS = [
+    { id: 'pricing', message: 'Questions about plans?\nAsk us.', pages: 'prefix', path: '/pricing', delaySeconds: 5 },
+    { id: 'hello', message: 'Hello from the shop', pages: 'all', delaySeconds: 10 },
+  ];
+  beforeEach(async () => {
+    await env.DB.prepare(`UPDATE websites SET settings_json = ?1 WHERE id = 'site_1'`).bind(JSON.stringify({ welcomeMessage: 'Hi', greetings: GREETINGS })).run();
+  });
+  const startWith = async (token: string, body: Record<string, unknown>) => {
+    const response = await call('POST', '/api/v1/widget/conversations', { token, body: { clientMessageId: 'first-message', content: 'Hello', ...body } });
+    expect(response.status).toBe(201);
+    return json<{ id: string; lastSeq: number; message: { seq: number } }>(response);
+  };
+
+  it('are in the bootstrap, with the rest of the settings', async () => {
+    // A website of its own: the bootstrap is cached by website key, and other tests read the shop's.
+    await env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, allowed_origins_json, settings_json, created_at, updated_at) VALUES ('site_3', 'work_1', 'Greeter', 'key_greeter', ?1, ?2, 1, 1)`).bind(JSON.stringify([SITE]), JSON.stringify({ greetings: GREETINGS })).run();
+    const bootstrap = await json<{ settings: { greetings: unknown } }>(await call('GET', '/api/v1/widget/bootstrap?websiteKey=key_greeter'));
+    expect(bootstrap.settings.greetings).toEqual(GREETINGS);
+  });
+
+  it("open the conversation with the website's words, not the visitor's, before what the visitor wrote", async () => {
+    const { accessToken } = await session();
+    const started = await startWith(accessToken, { greetingId: 'pricing' });
+    expect(started).toMatchObject({ lastSeq: 2, message: { seq: 2 } });
+    const seen = await messagesOf(accessToken, started.id);
+    expect(seen).toEqual([
+      expect.objectContaining({ seq: 1, sender: { type: 'system', displayName: null }, content: 'Questions about plans?\nAsk us.', greeting: true, clientMessageId: null }),
+      expect.objectContaining({ seq: 2, sender: expect.objectContaining({ type: 'visitor' }), content: 'Hello' }),
+    ]);
+    expect(Object.keys(seen[0]!).sort()).toEqual(['attachments', 'clientMessageId', 'content', 'conversationId', 'createdAt', 'greeting', 'id', 'sender', 'seq', 'type']);
+    const team = await json<{ data: Record<string, unknown>[] }>(await agentCall('GET', `/conversations/${started.id}/messages`));
+    expect(team.data[0]).toMatchObject({ seq: 1, sender: { type: 'system', id: null }, type: 'text', greeting: { id: 'pricing' } });
+    expect(team.data[1]).not.toHaveProperty('greeting');
+  });
+
+  it('ignore an unknown greeting, and a retry adds nothing', async () => {
+    const { accessToken } = await session();
+    const started = await startWith(accessToken, { greetingId: 'nope' });
+    expect(started.lastSeq).toBe(1);
+    const other = (await session()).accessToken;
+    await startWith(other, { greetingId: 'hello' });
+    const retry = await call('POST', '/api/v1/widget/conversations', { token: other, body: { clientMessageId: 'first-message', content: 'Hello', greetingId: 'hello' } });
+    expect(retry.status).toBe(200);
+    expect(await count('messages')).toBe(3);
+    expect(await rows(`SELECT COUNT(*) AS n FROM outbox WHERE topic = 'conversation.created'`)).toEqual([{ n: 2 }]);
+  });
+
+  it('go into a resolved conversation when answered, but not one in progress', async () => {
+    const { accessToken } = await session();
+    const { id } = await start(accessToken);
+    const send = (clientMessageId: string) => call('POST', `/api/v1/widget/conversations/${id}/messages`, { token: accessToken, body: { clientMessageId, content: 'More', greetingId: 'hello' } });
+    expect((await send('while-open')).status).toBe(201);
+    expect((await messagesOf(accessToken, id)).map((m) => m.content)).toEqual(['Hello', 'More']);
+    const version = (await json<{ version: number }>(await agentCall('GET', `/conversations/${id}`))).version;
+    await agentCall('PATCH', `/conversations/${id}`, { expectedVersion: version, status: 'resolved' });
+    expect((await send('after-resolved')).status).toBe(201);
+    expect((await messagesOf(accessToken, id)).map((m) => [m.content, m.greeting ?? false])).toEqual([['Hello', false], ['More', false], ['Hello from the shop', true], ['More', false]]);
+  });
+
+  it('are counted in analytics by the conversations that answered them', async () => {
+    await startWith((await session()).accessToken, { greetingId: 'pricing' });
+    await startWith((await session()).accessToken, { greetingId: 'pricing' });
+    await startWith((await session()).accessToken, { greetingId: 'hello' });
+    await start((await session()).accessToken);
+    const analytics = await json<{ started: number; greetings: unknown }>(await agentCall('GET', '/analytics?days=1'));
+    expect(analytics.started).toBe(4);
+    expect(analytics.greetings).toEqual([{ id: 'pricing', started: 2, replied: 0 }, { id: 'hello', started: 1, replied: 0 }]);
+  });
+
+  it('are refused in settings when they break the rules', async () => {
+    const { WidgetSettingsSchema } = await import('@openchat/api-contracts');
+    const ok = { greetings: GREETINGS };
+    expect(WidgetSettingsSchema.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      { greetings: [{ ...GREETINGS[0], path: undefined }] },
+      { greetings: [{ ...GREETINGS[0], path: '/pricing?x=1' }] },
+      { greetings: [{ ...GREETINGS[1], message: 'x'.repeat(301) }] },
+      { greetings: [{ ...GREETINGS[1], delaySeconds: 601 }] },
+      { greetings: [GREETINGS[1], GREETINGS[1]] },
+      { greetings: Array.from({ length: 11 }, (_, n) => ({ ...GREETINGS[1], id: `g${n}` })) },
+      { greetings: [{ ...GREETINGS[1], id: 'has space' }] },
+    ]) {
+      expect(WidgetSettingsSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
 describe('routing rules (ADR-0031 step 2)', () => {
   const rule = (position: number, team: string, where: { website?: string; channel?: string; language?: string }) =>
     env.DB.prepare(`INSERT INTO routing_rules (id, workspace_id, position, website_id, channel, language, team_id, created_at) VALUES (?1, 'work_1', ?2, ?3, ?4, ?5, ?6, 1)`).bind(

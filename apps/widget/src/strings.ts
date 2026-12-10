@@ -8,6 +8,7 @@ import type { Locale } from './locale';
 const en = {
   title: 'Chat',
   close: 'Close chat',
+  dismissGreeting: 'Dismiss message',
   open: 'Open chat',
   unread: (count: number) => `Open chat, ${count} unread`,
   online: 'We are online',
@@ -81,6 +82,7 @@ export type Strings = typeof en;
 const es: Strings = {
   title: 'Chat',
   close: 'Cerrar chat',
+  dismissGreeting: 'Descartar mensaje',
   open: 'Abrir chat',
   unread: (count) => `Abrir chat, ${count} sin leer`,
   online: 'Estamos en línea',
@@ -151,6 +153,7 @@ const es: Strings = {
 const fr: Strings = {
   title: 'Chat',
   close: 'Fermer le chat',
+  dismissGreeting: 'Ignorer le message',
   open: 'Ouvrir le chat',
   unread: (count) => `Ouvrir le chat, ${count} non ${count > 1 ? 'lus' : 'lu'}`,
   online: 'Nous sommes en ligne',
@@ -221,6 +224,7 @@ const fr: Strings = {
 const de: Strings = {
   title: 'Chat',
   close: 'Chat schließen',
+  dismissGreeting: 'Nachricht schließen',
   open: 'Chat öffnen',
   unread: (count) => `Chat öffnen, ${count} ungelesen`,
   online: 'Wir sind online',
@@ -291,6 +295,7 @@ const de: Strings = {
 const it: Strings = {
   title: 'Chat',
   close: 'Chiudi la chat',
+  dismissGreeting: 'Chiudi il messaggio',
   open: 'Apri la chat',
   unread: (count) => `Apri la chat, ${count} ${count === 1 ? 'non letto' : 'non letti'}`,
   online: 'Siamo online',
@@ -361,6 +366,7 @@ const it: Strings = {
 const pt: Strings = {
   title: 'Chat',
   close: 'Fechar o chat',
+  dismissGreeting: 'Dispensar mensagem',
   open: 'Abrir o chat',
   unread: (count) => `Abrir o chat, ${count} não ${count === 1 ? 'lida' : 'lidas'}`,
   online: 'Estamos online',
@@ -431,6 +437,7 @@ const pt: Strings = {
 const nl: Strings = {
   title: 'Chat',
   close: 'Chat sluiten',
+  dismissGreeting: 'Bericht sluiten',
   open: 'Chat openen',
   unread: (count) => `Chat openen, ${count} ongelezen`,
   online: 'We zijn online',
@@ -501,6 +508,7 @@ const nl: Strings = {
 const ja: Strings = {
   title: 'チャット',
   close: 'チャットを閉じる',
+  dismissGreeting: 'メッセージを閉じる',
   open: 'チャットを開く',
   unread: (count) => `チャットを開く（未読 ${count} 件）`,
   online: 'オンラインです',
@@ -571,6 +579,7 @@ const ja: Strings = {
 const ko: Strings = {
   title: '채팅',
   close: '채팅 닫기',
+  dismissGreeting: '메시지 닫기',
   open: '채팅 열기',
   unread: (count) => `채팅 열기, 읽지 않은 메시지 ${count}개`,
   online: '지금 상담 가능합니다',
@@ -641,6 +650,7 @@ const ko: Strings = {
 const zhHans: Strings = {
   title: '聊天',
   close: '关闭聊天',
+  dismissGreeting: '关闭消息',
   open: '打开聊天',
   unread: (count) => `打开聊天，${count} 条未读`,
   online: '我们在线',
@@ -711,6 +721,7 @@ const zhHans: Strings = {
 const zhHant: Strings = {
   title: '聊天',
   close: '關閉聊天',
+  dismissGreeting: '關閉訊息',
   open: '開啟聊天',
   unread: (count) => `開啟聊天，${count} 則未讀`,
   online: '我們在線上',

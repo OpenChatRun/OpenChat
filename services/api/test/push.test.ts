@@ -141,10 +141,10 @@ const assign = (member: string, by: string, expectedVersion = 1) => call('PATCH'
 const memberSays = (name: string, type: 'text' | 'internal_note' = 'text') =>
   call('POST', `/api/v1/workspaces/${W}/conversations/${CONV}/messages`, { token: tokens[name]!, body: { clientMessageId: crypto.randomUUID(), type, content: 'secret words from a member' } });
 
-async function visitorStarts(): Promise<{ token: string; conversationId: string }> {
+async function visitorStarts(greetingId?: string): Promise<{ token: string; conversationId: string }> {
   const session = await call('POST', '/api/v1/widget/sessions', { origin: SITE, body: { websiteKey: 'key_a' } });
   const token = ((await session.json()) as { accessToken: string }).accessToken;
-  const created = await call('POST', '/api/v1/widget/conversations', { origin: SITE, token, body: { clientMessageId: crypto.randomUUID(), content: 'secret words from a visitor' } });
+  const created = await call('POST', '/api/v1/widget/conversations', { origin: SITE, token, body: { clientMessageId: crypto.randomUUID(), content: 'secret words from a visitor', ...(greetingId ? { greetingId } : {}) } });
   expect(created.status).toBe(201);
   return { token, conversationId: ((await created.json()) as { id: string }).id };
 }
@@ -367,6 +367,15 @@ describe('who gets a push', () => {
     expect(notifications()[0]).toMatchObject({ event: 'new_conversation', workspaceId: W, conversationId });
     expect(Object.keys(notifications()[0]!).sort()).toEqual(['conversationId', 'event', 'expiresAt', 'notificationId', 'payloads', 'recipientId', 'workspaceId']);
     expect(JSON.stringify(sent.map((s) => s.body))).not.toMatch(/secret words|Acme|Visitor/);
+  });
+
+  it("a conversation that opens with the website's greeting is still a new conversation, once (ADR-0032)", async () => {
+    await env.DB.prepare(`UPDATE websites SET settings_json = '{"greetings":[{"id":"hi","message":"Need a hand?","pages":"all","delaySeconds":0}]}' WHERE id = 'site_a'`).run();
+    const { conversationId } = await visitorStarts('hi');
+    await runQueue();
+    expect(recipients()).toEqual(['mem_one', 'mem_two']);
+    expect(notifications().map((n) => n.event)).toEqual(['new_conversation', 'new_conversation']);
+    expect(notifications()[0]).toMatchObject({ conversationId });
   });
 
   it('encrypts for each phone, and only that phone opens it, to the workspace, sender and text', async () => {

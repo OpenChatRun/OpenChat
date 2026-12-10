@@ -35,7 +35,7 @@ Choose a workspace under **Workspace to manage**. Creating one with **Create wor
 
 Each website has its own chat button. Websites are on a workspace's **Websites** tab here, and, for a workspace you belong to, on its own **Websites** page in the side rail, where members who are not admins can copy the code and nothing more. **Add website** with a name and its **allowed origins**: the exact addresses of the sites it may appear on, one per line, such as `https://www.company.com`. No paths and no wildcards. The widget refuses to load anywhere else.
 
-Choose **Settings** beside a website to open it. **Install** has the code to paste into the site, with **Copy code**; **Appearance** the colour, welcome message and language, beside a sketch of the widget; **Chat** what it asks of visitors; **Opening hours**; **WhatsApp** the website's WhatsApp number, saved on its own (see below); and **Details** the name and allowed origins. **Save changes** saves every other tab at once. See [the website widget](widget.md) for installing, and for these settings:
+Choose **Settings** beside a website to open it. **Install** has the code to paste into the site, with **Copy code**; **Appearance** the colour, welcome message and language, beside a sketch of the widget; **Chat** what it asks of visitors; **Greetings** (see below); **Opening hours**; **WhatsApp** the website's WhatsApp number, saved on its own (see below); and **Details** the name and allowed origins. **Save changes** saves every other tab at once. See [the website widget](widget.md) for installing, and for these settings:
 
 | Setting | Choices |
 |---|---|
@@ -51,6 +51,19 @@ Choose **Settings** beside a website to open it. **Install** has the code to pas
 The widget picks up a change within a minute.
 
 **Opening hours.** Without them, the widget says "We are online" whenever a member who is not away has the dashboard or the app open. With them, it does so only inside the hours. Outside them it says the team is away, whoever is connected, and when it is back: "We are back at 9:00 AM" today, or "We are back Monday at 9:00 AM", on the visitor's own clock and in the widget's language. Visitors can still write, messages and notifications arrive as always, and the AI assistant still answers if it is on. To stay open until midnight, set the closing time to 00:00. Each day has one period, and a period cannot run past midnight.
+
+### Greetings
+
+A greeting is a message from the website that appears above the chat button once a visitor has been on a page for a while, such as "Questions about our plans? We're here" on your pricing page. Add up to 10 on a website's **Greetings** tab. For each, choose:
+
+- **Message**: up to 300 characters, shown as written. Greetings are not translated, so write them in your site's language.
+- **Show on**: **Every page**, **Pages whose path starts with** a path such as `/pricing`, or **One page**. Paths are compared without the query or fragment.
+- **After (seconds)**: 0 to 600. 10 by default.
+- **Only while someone is online**, if you would rather not invite a chat nobody can answer now.
+
+The widget shows the first greeting in the list that fits the page and the visitor has not seen, at most one a page, and none to a visitor already talking to your team. Use **Move up** and **Move down** to put more specific greetings first. Each visitor sees each greeting once; change its words and they see it again.
+
+Nothing is stored about a greeting a visitor ignores. If they answer, the conversation starts with the greeting, marked **Greeting** in the inbox, and arrives as a new conversation as usual. Under **Analytics**, supervisors see how many conversations each greeting started, and how many of those the team answered.
 
 ### Connecting WhatsApp
 
