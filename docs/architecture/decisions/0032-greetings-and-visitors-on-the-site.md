@@ -4,7 +4,11 @@
 greetings a website, matched by page path and seconds on the page, shown only to visitors with no open conversation,
 nothing stored until the visitor answers. Part 2, visitors on the site, accepted 2026-12-10 by the owner ("process
 next"), as written here; OpenChat Cloud keeps it off (`VISITOR_LIST=off`) until its privacy notice and DPA describe it.
-Part 3, writing to a visitor, is still proposed, and is not to be built until the owner accepts it.
+Part 3, writing to a visitor, accepted 2026-12-10 by the owner ("go ahead"), as written here. As built: the member's
+words go to the tab with a token signed by the installation, which the widget sends back with the visitor's answer, so
+nothing is stored before it and the words cannot be forged; a visitor who already has a conversation is answered in it,
+so the Visitors page offers **Write** only for the others; a widget too old to show the message is reported as such;
+and a member can write to 30 visitors a minute.
 
 ## Context
 

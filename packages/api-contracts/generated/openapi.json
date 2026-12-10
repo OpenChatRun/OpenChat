@@ -2071,6 +2071,10 @@
               "null"
             ]
           },
+          "canWrite": {
+            "type": "boolean",
+            "description": "Whether this tab's widget can show a message from writeToSiteVisitor. False for a widget too old to (ADR-0032 part 3)."
+          },
           "contactName": {
             "type": [
               "string",
@@ -2091,6 +2095,22 @@
           "mobile",
           "visitorId",
           "conversationId"
+        ]
+      },
+      "SiteVisitorWritten": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "gone",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "ContactExport": {
@@ -6291,6 +6311,91 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/site-visitors/{websiteId}/{tabId}/messages": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "writeToSiteVisitor",
+        "summary": "Write to a visitor who has the website open now",
+        "description": "Shows the message in the visitor's widget, from the member who wrote it. Nothing is stored until the visitor answers: the conversation then starts with this message, assigned to its writer. `gone` when the tab has closed, `unsupported` when its widget is too old to show it. Needs `conversation.reply` (ADR-0032 part 3).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "tabId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether it reached the tab",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteVisitorWritten"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/site-visitors": {
       "get": {
         "tags": [
@@ -6298,7 +6403,7 @@
         ],
         "operationId": "connectSiteVisitors",
         "summary": "Upgrade to a WebSocket that puts this tab on the Visitors page while it is open",
-        "description": "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2).",
+        "description": "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2). With `invites=1`, the server may send `{\"v\":1,\"type\":\"invite\",\"data\":{\"token\":\"...\",\"content\":\"...\",\"name\":\"...\"}}`, a member's message written from the Visitors page; the widget passes `token` as `invite` with the visitor's answer (ADR-0032 part 3).",
         "security": [],
         "parameters": [
           {
@@ -6396,6 +6501,20 @@
             "required": false,
             "description": "A visitor's realtime ticket, from createVisitorRealtimeTicket, so that the team sees who this is. Without one the tab is anonymous.",
             "name": "ticket",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "description": "Set to 1 by a widget that can show a message written to it from the Visitors page."
+            },
+            "required": false,
+            "description": "Set to 1 by a widget that can show a message written to it from the Visitors page.",
+            "name": "invites",
             "in": "query"
           }
         ],
@@ -9056,6 +9175,11 @@
                     "maxLength": 40,
                     "description": "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19."
                   },
+                  "invite": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "A member's message the visitor answered, as the `invite` frame of connectSiteVisitors gave it (ADR-0032 part 3). It goes before the visitor's message, from that member, who is given the conversation if nobody has it. Ignored if it is not valid for this website or has expired. From API minor 21."
+                  },
                   "language": {
                     "allOf": [
                       {
@@ -9626,6 +9750,11 @@
                     "type": "string",
                     "maxLength": 40,
                     "description": "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19."
+                  },
+                  "invite": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "A member's message the visitor answered, as the `invite` frame of connectSiteVisitors gave it (ADR-0032 part 3). It goes before the visitor's message, from that member, who is given the conversation if nobody has it. Ignored if it is not valid for this website or has expired. From API minor 21."
                   }
                 },
                 "required": [

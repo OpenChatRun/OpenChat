@@ -57,6 +57,12 @@ export async function hasClientMessage(database: Database, workspaceId: string, 
   return row !== null;
 }
 
+/** Whether the conversation opened with a member's message to a visitor on the site, which the visitor answered (ADR-0032 part 3). */
+export async function opensWithInvite(database: Database, workspaceId: string, conversationId: string): Promise<boolean> {
+  const row = await rawHandle(database).prepare(`SELECT 1 AS found FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND seq = 1 AND client_message_id LIKE 'invite:%'`).bind(workspaceId, conversationId).first();
+  return row !== null;
+}
+
 export async function messageForDispatch(database: Database, workspaceId: string, messageId: string): Promise<(StoredMessage & { showAgentNames: boolean; conversationVersion: number | null; channel: ConversationChannel; spam: boolean }) | null> {
   const d1 = rawHandle(database);
   const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.id = ?2`).bind(workspaceId, messageId).first<StoredMessage>();

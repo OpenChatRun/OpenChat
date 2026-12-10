@@ -117,6 +117,8 @@ Tags help find and group conversations. Type a tag to add it to the conversation
 
 **The Visitors page.** When a website of the workspace shows its visitors ([admin guide](admin.md#visitors-on-the-site)), **Visitors** in the rail lists who has it open now, the most recent page first: the page, how long they have been on the site, how many pages they have seen, their country, language, phone or computer, and the site they came from. Someone who has written before is named, and their row opens their conversation; tabs of the same person are shown together. A row fades as **Left** for a few seconds after they close the page, in case they were only moving to another.
 
+**Writing to a visitor.** **Write** on a row of someone who has not written opens a box for your message, up to 1,000 characters. It appears in the chat on their page, above the chat button, with your name if the website shows its team's names. Nothing is stored unless they answer: then the conversation starts with your message, followed by theirs, and is assigned to you if nobody has it. If they leave first they never see it, and the page says **This visitor has left**. A visitor whose page has an older version of the chat cannot be written to until they open another page. Each member can write to 30 visitors a minute.
+
 An installation admin who is a member of the workspace also sees **Export data** and **Erase contact** on the card. See [privacy and data](privacy.md#a-persons-request-about-their-data).
 
 ## Analytics

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONNECT_AFTER_MS, createSiteVisitors, nextVisit, referrerHost, siteVisitorsUrl, VISIT_GAP_MS } from './site-visitors';
+import { CONNECT_AFTER_MS, createSiteVisitors, inviteOf, nextVisit, referrerHost, siteVisitorsUrl, VISIT_GAP_MS, type Invite } from './site-visitors';
 
 describe('nextVisit', () => {
   const newTab = () => 'tab123456789';
@@ -32,7 +32,17 @@ describe('siteVisitorsUrl', () => {
     const url = new URL(siteVisitorsUrl('https://chat.example', 'key_1', { tab: 'tab123456789', since: 5, pages: 2, last: 5, page: '/p' }, { language: 'en-GB', mobile: true, ticket: null }));
     expect(url.protocol).toBe('wss:');
     expect(url.pathname).toBe('/api/v1/widget/site-visitors');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ websiteKey: 'key_1', tab: 'tab123456789', page: '/p', since: '5', pages: '2', lang: 'en-GB', mobile: '1' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ websiteKey: 'key_1', tab: 'tab123456789', page: '/p', since: '5', pages: '2', lang: 'en-GB', mobile: '1', invites: '1' });
+  });
+});
+
+describe('inviteOf', () => {
+  it('reads an invite frame, and refuses anything incomplete', () => {
+    expect(inviteOf(JSON.stringify({ v: 1, type: 'invite', data: { token: 't', content: 'Hi', name: null } }))).toEqual({ token: 't', content: 'Hi', name: null });
+    expect(inviteOf(JSON.stringify({ v: 1, type: 'invite', data: { token: 't', content: '' } }))).toBeNull();
+    expect(inviteOf(JSON.stringify({ v: 1, type: 'invite', data: { content: 'Hi' } }))).toBeNull();
+    expect(inviteOf('not json')).toBeNull();
+    expect(inviteOf(new ArrayBuffer(2))).toBeNull();
   });
 });
 
@@ -41,15 +51,17 @@ describe('createSiteVisitors', () => {
     let clock = 0;
     const timers: { at: number; run: () => void; id: number }[] = [];
     let id = 0;
-    const sockets: { url: string; sent: string[]; readyState: number; onopen: (() => void) | null; onclose: (() => void) | null; send(d: string): void; close(): void }[] = [];
+    const sockets: { url: string; sent: string[]; readyState: number; onopen: (() => void) | null; onclose: (() => void) | null; onmessage: ((event: { data: unknown }) => void) | null; send(d: string): void; close(): void }[] = [];
+    const invites: Invite[] = [];
     const visitors = createSiteVisitors({
       url: (ticket) => `wss://x/?t=${ticket ?? ''}`,
       ticket: async () => 'tk',
       openSocket: (url) => {
-        const socket = { url, sent: [] as string[], readyState: 1, onopen: null, onclose: null as (() => void) | null, send(d: string) { this.sent.push(d); }, close() { this.readyState = 3; } };
+        const socket = { url, sent: [] as string[], readyState: 1, onopen: null, onclose: null as (() => void) | null, onmessage: null as ((event: { data: unknown }) => void) | null, send(d: string) { this.sent.push(d); }, close() { this.readyState = 3; } };
         sockets.push(socket);
         return socket;
       },
+      onInvite: (invite) => invites.push(invite),
       now: () => clock,
       setTimer: (run, ms) => { timers.push({ at: clock + ms, run, id: ++id }); return id; },
       clearTimer: (t) => { const i = timers.findIndex((x) => x.id === t); if (i >= 0) timers.splice(i, 1); },
@@ -61,7 +73,7 @@ describe('createSiteVisitors', () => {
         await Promise.resolve(); await Promise.resolve();
       }
     };
-    return { visitors, sockets, advance };
+    return { visitors, sockets, advance, invites };
   }
 
   it('waits a few seconds, connects with the ticket, sends pages and pings', async () => {
@@ -75,6 +87,17 @@ describe('createSiteVisitors', () => {
     expect(JSON.parse(sockets[0]!.sent[0]!)).toEqual({ v: 1, type: 'page', data: { page: '/next' } });
     await advance(30_000);
     expect(sockets[0]!.sent).toContain('ping');
+  });
+
+  it('hands on a member message, and nothing else the server says', async () => {
+    const { visitors, sockets, advance, invites } = harness();
+    visitors.start();
+    await advance(CONNECT_AFTER_MS);
+    const socket = sockets[0]!;
+    socket.onmessage!({ data: 'pong' });
+    socket.onmessage!({ data: JSON.stringify({ v: 1, type: 'other', data: {} }) });
+    socket.onmessage!({ data: JSON.stringify({ v: 1, type: 'invite', data: { token: 't', content: 'Need a hand?', name: 'Ana' } }) });
+    expect(invites).toEqual([{ token: 't', content: 'Need a hand?', name: 'Ana' }]);
   });
 
   it('tries again with growing waits, and gives up after six quick failures', async () => {

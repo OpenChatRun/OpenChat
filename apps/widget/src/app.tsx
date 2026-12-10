@@ -90,12 +90,26 @@ function WebsiteMessage({ text }: { text: string }) {
   );
 }
 
+/** A member's message from the Visitors page (ADR-0032 part 3), until the visitor answers: as their replies look. */
+function MemberMessage({ name, text }: { name: string | null; text: string }) {
+  const { S } = useContext(Language);
+  const who = name ?? S.team;
+  return (
+    <div class="oc-msg theirs first">
+      <span class="oc-ava" aria-hidden="true">{Array.from(who.trim())[0] ?? ''}</span>
+      <p class="oc-who">{who}</p>
+      <div class="oc-bubble" dir="auto">{text}</div>
+    </div>
+  );
+}
+
 /** A greeting above the button while the panel is closed. Choosing it opens the chat, where the visitor can answer. */
-function FloatingGreeting({ controller, message, button }: { controller: Controller; message: string; button: HTMLButtonElement }) {
+function FloatingGreeting({ controller, message, from, button }: { controller: Controller; message: string; from: string | null; button: HTMLButtonElement }) {
   const { S } = useContext(Language);
   return (
     <div class="oc-greet" role="status">
       <button type="button" class="oc-greet-text" dir="auto" onClick={() => controller.setOpen(true)}>
+        {from !== null && <b class="oc-greet-who">{from}</b>}
         {message}
       </button>
       <button
@@ -515,7 +529,7 @@ export function App({
 
   return (
     <Language.Provider value={language}>
-    {greeting?.floating && !state.open && <FloatingGreeting controller={controller} message={greeting.message} button={button} />}
+    {greeting?.floating && !state.open && <FloatingGreeting controller={controller} message={greeting.message} from={greeting.invite ? (greeting.invite.name ?? language.S.team) : null} button={button} />}
     <div
       ref={panel}
       lang={locale}
@@ -581,7 +595,7 @@ export function App({
         )}
         {welcome && !(greeting && sent.length === 0) && <WebsiteMessage text={welcome} />}
         {sent.map(row)}
-        {greeting && <WebsiteMessage text={greeting.message} />}
+        {greeting && (greeting.invite ? <MemberMessage name={greeting.invite.name} text={greeting.message} /> : <WebsiteMessage text={greeting.message} />)}
         {sending.map(row)}
       </div>
       <div class="oc-challenge" ref={(element) => { if (element && challengeHost.parentElement !== element) element.appendChild(challengeHost); }} />

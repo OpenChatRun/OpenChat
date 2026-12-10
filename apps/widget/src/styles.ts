@@ -98,6 +98,7 @@ export const CHAT_CSS = `
 .oc-helpful p{margin:0}
 .oc-greet{position:fixed;right:20px;bottom:92px;z-index:2147483000;display:flex;align-items:flex-start;max-width:min(300px,calc(100vw - 40px));background:var(--oc-bg);color:var(--oc-fg);border-radius:16px 16px 4px 16px;box-shadow:var(--oc-shadow);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}
 .oc-greet-text{flex:1;min-width:0;padding:14px 4px 14px 16px;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:16px 0 0 4px}
+.oc-greet-who{display:block;font-size:12px;color:var(--oc-muted);margin-bottom:2px}
 .oc-greet-text:focus-visible{outline:2px solid var(--oc-primary);outline-offset:-2px}
 .oc-greet .oc-x{width:36px;height:36px;padding:10px;margin:4px;color:var(--oc-muted)}
 .oc-greet .oc-x:hover{background:var(--oc-soft)}

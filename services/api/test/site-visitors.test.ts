@@ -218,3 +218,86 @@ describe('changes through the hub', () => {
     expect(bystander.frames.filter((f) => f.type.startsWith('site_visitor'))).toEqual([]);
   });
 });
+
+describe('writing to a visitor (ADR-0032 part 3)', () => {
+  const tabIdOf = async () => String((await listed()).visitors[0]!.id);
+  async function invitedTab() {
+    const socket = await openTab({ invites: '1' });
+    const frames: { type: string; data: { token: string; content: string; name: string | null } }[] = [];
+    socket.addEventListener('message', (event) => {
+      if (event.data !== 'pong') frames.push(JSON.parse(event.data as string));
+    });
+    await until(async () => (await listed()).total === 1, 'the tab');
+    return { socket, frames, tab: await tabIdOf() };
+  }
+  const write = (tab: string, content: string, options: { token?: string; site?: string } = {}) =>
+    call('POST', `${W}/site-visitors/${options.site ?? 'site_listed'}/${tab}/messages`, { token: options.token ?? agent, body: { content } });
+  const visitorSession = async () => (await json<{ accessToken: string }>(await call('POST', '/api/v1/widget/sessions', { body: { websiteKey: 'key_listed' }, origin: SITE }))).accessToken;
+
+  it('reaches the tab, stores nothing, and starts the conversation from the member once answered', async () => {
+    const { frames, tab } = await invitedTab();
+    expect((await listed()).visitors[0]!.canWrite).toBe(true);
+    const before = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<{ n: number }>();
+    expect(await json(await write(tab, '  Need a hand choosing a size?  '))).toEqual({ status: 'sent' });
+    await until(() => frames.length === 1, 'the invite');
+    expect(frames[0]!.type).toBe('invite');
+    expect(frames[0]!.data.content).toBe('Need a hand choosing a size?');
+    // The website does not show its team's names.
+    expect(frames[0]!.data.name).toBeNull();
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<{ n: number }>()).toEqual(before);
+
+    const token = await visitorSession();
+    const body = { clientMessageId: 'invite-answer-1', content: 'Yes please', invite: frames[0]!.data.token };
+    const started = await json<{ id: string }>(await call('POST', '/api/v1/widget/conversations', { token, origin: SITE, body }));
+    const rows = await env.DB.prepare(`SELECT seq, sender_type AS type, sender_id AS sender, content FROM messages WHERE conversation_id = ?1 ORDER BY seq`).bind(started.id).all();
+    expect(rows.results).toEqual([
+      { seq: 1, type: 'member', sender: 'mem_a', content: 'Need a hand choosing a size?' },
+      { seq: 2, type: 'visitor', sender: expect.any(String), content: 'Yes please' },
+    ]);
+    expect(await env.DB.prepare(`SELECT assigned_member_id AS a FROM conversations WHERE id = ?1`).bind(started.id).first()).toEqual({ a: 'mem_a' });
+    // A retry, and the same invite answered again, add nothing.
+    await call('POST', '/api/v1/widget/conversations', { token, origin: SITE, body });
+    await call('POST', `/api/v1/widget/conversations/${started.id}/messages`, { token, origin: SITE, body: { clientMessageId: 'invite-answer-2', content: 'Hello?', invite: frames[0]!.data.token } });
+    const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?1 AND sender_type = 'member'`).bind(started.id).first<{ n: number }>();
+    expect(count!.n).toBe(1);
+    // The visitor sees it as the team's.
+    const seen = await json<{ data: { sender: { type: string } }[] }>(await call('GET', `/api/v1/widget/conversations/${started.id}/messages`, { token, origin: SITE }));
+    expect(seen.data.map((m) => m.sender.type)).toEqual(['member', 'visitor', 'visitor']);
+  });
+
+  it('names the member where the website shows its team names', async () => {
+    await env.DB.prepare(`UPDATE websites SET settings_json = '{"showVisitors":true,"showAgentNames":true}' WHERE id = 'site_listed'`).run();
+    try {
+      const { frames, tab } = await invitedTab();
+      await write(tab, 'Hi there');
+      await until(() => frames.length === 1, 'the invite');
+      expect(frames[0]!.data.name).toBe('Ana Agent');
+    } finally {
+      await env.DB.prepare(`UPDATE websites SET settings_json = '{"showVisitors":true}' WHERE id = 'site_listed'`).run();
+    }
+  });
+
+  it('says when the tab is gone, or its widget too old to show it', async () => {
+    expect(await json(await write('tab_not_here', 'Hi'))).toEqual({ status: 'gone' });
+    await openTab();
+    await until(async () => (await listed()).total === 1, 'the tab');
+    expect((await listed()).visitors[0]!.canWrite).toBe(false);
+    expect(await json(await write(await tabIdOf(), 'Hi'))).toEqual({ status: 'unsupported' });
+  });
+
+  it('refuses another workspace, a website without the list, and empty words', async () => {
+    const { tab } = await invitedTab();
+    expect((await write(tab, 'Hi', { token: other })).status).toBe(404);
+    expect((await write(tab, 'Hi', { site: 'site_two' })).status).toBe(404);
+    expect((await write(tab, 'Hi', { site: 'site_quiet' })).status).toBe(404);
+    expect((await write(tab, '   ')).status).toBe(400);
+  });
+
+  it('ignores a token that is not a member message for this website', async () => {
+    const token = await visitorSession();
+    const started = await json<{ id: string }>(await call('POST', '/api/v1/widget/conversations', { token, origin: SITE, body: { clientMessageId: 'invite-forged-1', content: 'Hi', invite: token } }));
+    const rows = await env.DB.prepare(`SELECT sender_type AS type FROM messages WHERE conversation_id = ?1`).bind(started.id).all();
+    expect(rows.results).toEqual([{ type: 'visitor' }]);
+    expect(await env.DB.prepare(`SELECT assigned_member_id AS a FROM conversations WHERE id = ?1`).bind(started.id).first()).toEqual({ a: null });
+  });
+});

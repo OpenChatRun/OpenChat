@@ -56,7 +56,7 @@ export interface ChatState {
    * The website's greeting on show (ADR-0032), until the visitor answers or closes it. `floating` while it is above
    * the button; once the panel opens it is in the conversation instead.
    */
-  greeting: { id: string; message: string; floating: boolean } | null;
+  greeting: { id: string; message: string; floating: boolean; invite?: { token: string; name: string | null } } | null;
   /** Whether the website lists who has it open (ADR-0032 part 2), so this tab may connect to say it is here. */
   siteVisitors: boolean;
 }
@@ -343,6 +343,9 @@ export function createController(deps: ControllerDeps) {
     update({ greeting: null });
   };
 
+  /** What the installation needs to put the greeting, or the member's message, before the visitor's words. */
+  const answering = (greeting: NonNullable<ChatState['greeting']>) => (greeting.invite ? { invite: greeting.invite.token } : { greetingId: greeting.id });
+
   const deliver = async (message: ChatMessage) => {
     const input = { clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}) };
     const upload = outgoing.get(message.key);
@@ -355,15 +358,15 @@ export function createController(deps: ControllerDeps) {
           applyMessages([await deps.api.sendMessage(state.conversation.id, { ...input, attachmentIds: [upload.attachmentId] })]);
           outgoing.delete(message.key);
         } else if (state.conversation) {
-          // Into a resolved conversation, the greeting goes first. The installation ignores it in one in progress.
+          // Into a resolved conversation, the greeting goes first; the installation ignores it in one in progress. A member's message goes first in any.
           const greeting = state.greeting;
           const before = lastSeq(state.messages);
-          applyMessages([await deps.api.sendMessage(state.conversation.id, greeting ? { ...input, greetingId: greeting.id } : input)]);
+          applyMessages([await deps.api.sendMessage(state.conversation.id, greeting ? { ...input, ...answering(greeting) } : input)]);
           if (greeting) await answered(state.conversation.id, before);
         } else {
           // The same client ID reaches the same conversation, so a retry after a lost response cannot start a second.
           const greeting = state.greeting;
-          const started = await deps.api.createConversation({ ...input, ...(state.fromArticle ? { helpArticleId: state.fromArticle } : {}), ...(greeting ? { greetingId: greeting.id } : {}) });
+          const started = await deps.api.createConversation({ ...input, ...(state.fromArticle ? { helpArticleId: state.fromArticle } : {}), ...(greeting ? answering(greeting) : {}) });
           adoptConversation(started);
           if (state.fromArticle) update({ fromArticle: null });
           applyMessages([started.message]);
@@ -556,6 +559,15 @@ export function createController(deps: ControllerDeps) {
     helpArticle: (id: string) => deps.api.helpArticle(id),
     helpFeedback: (id: string, helpful: boolean) => deps.api.helpFeedback(id, helpful),
 
+    /**
+     * A member wrote from the Visitors page (ADR-0032 part 3). It takes the place of any greeting on show, and is
+     * stored, from that member, only if the visitor answers.
+     */
+    showInvite(invite: { token: string; content: string; name: string | null }) {
+      if (greetingTimer) clearTimeout(greetingTimer);
+      greetingTimer = null;
+      update({ greeting: { id: 'invite', message: invite.content, floating: !state.open, invite: { token: invite.token, name: invite.name } } });
+    },
     /** The visitor closed the greeting. It stays seen. */
     dismissGreeting() {
       update({ greeting: null });

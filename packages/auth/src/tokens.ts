@@ -229,3 +229,49 @@ export async function verifyTicket(
   if (c.exp <= now) return { ok: false, reason: 'expired' };
   return { ok: true, claims: c as unknown as TicketClaims };
 }
+
+/** How long a member's message written to a visitor on the site can be answered (ADR-0032 part 3). */
+export const INVITE_TTL_SECONDS = 60 * 60;
+
+/**
+ * A member's message to a visitor who has not written (ADR-0032 part 3). Nothing is stored when it is sent: the
+ * visitor's browser holds this, and gives it back with their answer, so the words and the writer cannot be forged.
+ */
+export interface InviteClaims {
+  aud: 'invite';
+  /** The member who wrote it. */
+  sub: string;
+  wid: string;
+  site: string;
+  /** What they wrote. */
+  msg: string;
+  /** Names the message, so that answering twice adds it once. */
+  jti: string;
+  iss: string;
+  iat: number;
+  exp: number;
+}
+
+export async function signInvite(key: SigningKey, input: Omit<InviteClaims, 'aud' | 'iat' | 'exp' | 'jti'>, now: number = Math.floor(Date.now() / 1000)): Promise<string> {
+  const claims: InviteClaims = { aud: 'invite', sub: input.sub, wid: input.wid, site: input.site, msg: input.msg, jti: crypto.randomUUID(), iss: input.iss, iat: now, exp: now + INVITE_TTL_SECONDS };
+  const body = `${encodeJson({ alg: 'EdDSA', typ: 'JWT', kid: key.kid })}.${encodeJson(claims)}`;
+  const signature = await crypto.subtle.sign(ED25519, key.privateKey, encoder.encode(body));
+  return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifyInvite(
+  token: string,
+  keys: VerificationKeys,
+  issuer: string,
+  now: number = Math.floor(Date.now() / 1000),
+): Promise<{ ok: true; claims: InviteClaims } | { ok: false; reason: VerifyFailure }> {
+  const signed = await verifySigned(token, keys);
+  if (!signed.ok) return signed;
+  const c = signed.claims;
+  if (c.aud !== 'invite' || typeof c.sub !== 'string' || typeof c.wid !== 'string' || typeof c.site !== 'string' || typeof c.msg !== 'string' || typeof c.jti !== 'string' || typeof c.iss !== 'string' || typeof c.iat !== 'number' || typeof c.exp !== 'number') {
+    return { ok: false, reason: 'malformed' };
+  }
+  if (c.iss !== issuer) return { ok: false, reason: 'bad_issuer' };
+  if (c.exp + CLOCK_SKEW_SECONDS <= now) return { ok: false, reason: 'expired' };
+  return { ok: true, claims: { aud: 'invite', sub: c.sub, wid: c.wid, site: c.site, msg: c.msg, jti: c.jti, iss: c.iss, iat: c.iat, exp: c.exp } };
+}

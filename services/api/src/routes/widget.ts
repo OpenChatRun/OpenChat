@@ -239,6 +239,7 @@ export function registerWidgetRoutes(app: App) {
       mobile: query.mobile === '1',
       visitorId,
       conversationId,
+      ...(query.invites === '1' ? { canInvite: true } : {}),
     };
     const response = await namespace.getByName(siteVisitorsName(bootstrap.websiteId!)).fetch('https://realtime.invalid/site', { headers: { upgrade: 'websocket', [SITE_CLAIMS_HEADER]: JSON.stringify(tab) } });
     if (response.status === 429) throw new AppError(429, 'rate_limited', 'This website has too many visitors to list');

@@ -117,8 +117,10 @@ export const getSecurityTxtRoute = createRoute({
  *   and sendVisitorMessage, `greeting` on a message, and `greetings` in getAnalytics.
  * - 20: visitors on the site (ADR-0032 part 2): `showVisitors` in a website's settings, `siteVisitors` in the
  *   bootstrap, connectSiteVisitors, listSiteVisitors, and the hub's `site_visitor.*` frames.
+ * - 21: writing to a visitor (ADR-0032 part 3): writeToSiteVisitor, `canWrite` on a site visitor, `invites` in
+ *   connectSiteVisitors, its `invite` frame, and `invite` in createVisitorConversation and sendVisitorMessage.
  */
-export const API_MINOR_VERSION = 20;
+export const API_MINOR_VERSION = 21;
 
 // ---------- Authentication ----------
 
@@ -1380,6 +1382,11 @@ const GreetingId = z
   .max(GREETING_LIMITS.idChars)
   .optional()
   .openapi({ description: "The greeting the visitor answered (ADR-0032). Its words, read from the website's settings, go before the visitor's message. Ignored if the website has no such greeting, or in a conversation that is open or pending. From API minor 19." });
+const InviteToken = z
+  .string()
+  .max(4096)
+  .optional()
+  .openapi({ description: "A member's message the visitor answered, as the `invite` frame of connectSiteVisitors gave it (ADR-0032 part 3). It goes before the visitor's message, from that member, who is given the conversation if nobody has it. Ignored if it is not valid for this website or has expired. From API minor 21." });
 /** The most that an installation can allow. Its own limit, 4,000 by default, is checked later and given in the bootstrap. */
 const VISITOR_CONTENT_MAX = 16000;
 const VisitorContent = z.string().trim().min(1).max(VISITOR_CONTENT_MAX);
@@ -1482,6 +1489,7 @@ export const createVisitorConversationRoute = createRoute({
           content: VisitorContent,
           helpArticleId: z.string().max(64).optional().openapi({ description: 'The help article the visitor came from. Kept only if it is a published article of this website.' }),
           greetingId: GreetingId,
+          invite: InviteToken,
           language: LanguageTagSchema.optional().openapi({ description: "The visitor's language: the widget's, or the browser's when the widget does not speak it." }),
         }),
       ),
@@ -1515,7 +1523,7 @@ export const sendVisitorMessageRoute = createRoute({
   operationId: 'sendVisitorMessage',
   summary: 'Send a message. Rate limited per visitor and per website.',
   security: visitor,
-  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
+  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId, invite: InviteToken }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
   responses: {
     201: { description: 'Committed', ...json(VisitorWireMessageSchema) },
     200: { description: 'A replay of an existing clientMessageId', ...json(VisitorWireMessageSchema) },
@@ -1601,7 +1609,14 @@ export const connectRealtimeRoute = createRoute({
 
 // ---------- Visitors on the site (ADR-0032 part 2) ----------
 
-export const SITE_VISITOR_LIMITS = { listed: 500, sockets: 5000, pageChars: 500, tabChars: 40, referrerChars: 253, languageChars: 35 } as const;
+export const SITE_VISITOR_LIMITS = { listed: 500, sockets: 5000, pageChars: 500, tabChars: 40, referrerChars: 253, languageChars: 35, inviteChars: 1000 } as const;
+
+/** What SiteVisitors sends a tab that connected with `invites=1`: a member's message written from the Visitors page. */
+export interface SiteInviteFrame {
+  v: 1;
+  type: 'invite';
+  data: { token: string; content: string; name: string | null };
+}
 
 export const SiteVisitorSchema = z
   .object({
@@ -1616,6 +1631,7 @@ export const SiteVisitorSchema = z
     mobile: z.boolean(),
     visitorId: z.string().nullable().openapi({ description: 'Present when the browser holds a visitor from an earlier conversation, proven with a ticket.' }),
     conversationId: z.string().nullable(),
+    canWrite: z.boolean().optional().openapi({ description: "Whether this tab's widget can show a message from writeToSiteVisitor. False for a widget too old to (ADR-0032 part 3)." }),
     contactName: z.string().nullable().optional().openapi({ description: "The contact's name, when they have a conversation and gave one. listSiteVisitors only." }),
   })
   .openapi('SiteVisitor');
@@ -1627,7 +1643,7 @@ export const connectSiteVisitorsRoute = createRoute({
   operationId: 'connectSiteVisitors',
   summary: 'Upgrade to a WebSocket that puts this tab on the Visitors page while it is open',
   description:
-    "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2).",
+    "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2). With `invites=1`, the server may send `{\"v\":1,\"type\":\"invite\",\"data\":{\"token\":\"...\",\"content\":\"...\",\"name\":\"...\"}}`, a member's message written from the Visitors page; the widget passes `token` as `invite` with the visitor's answer (ADR-0032 part 3).",
   security: [],
   request: {
     query: z.object({
@@ -1640,6 +1656,7 @@ export const connectSiteVisitorsRoute = createRoute({
       lang: z.string().max(SITE_VISITOR_LIMITS.languageChars).regex(/^[A-Za-z0-9-]+$/).optional(),
       mobile: z.enum(['0', '1']).optional(),
       ticket: z.string().max(4096).optional().openapi({ description: "A visitor's realtime ticket, from createVisitorRealtimeTicket, so that the team sees who this is. Without one the tab is anonymous." }),
+      invites: z.enum(['0', '1']).optional().openapi({ description: 'Set to 1 by a widget that can show a message written to it from the Visitors page.' }),
     }),
   },
   responses: { 101: { description: 'Switching protocols' }, default: problemResponse },
@@ -1666,6 +1683,25 @@ export const listSiteVisitorsRoute = createRoute({
           .openapi('SiteVisitorList'),
       ),
     },
+    default: problemResponse,
+  },
+});
+
+export const writeToSiteVisitorRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/site-visitors/{websiteId}/{tabId}/messages',
+  tags: ['conversations'],
+  operationId: 'writeToSiteVisitor',
+  summary: 'Write to a visitor who has the website open now',
+  description:
+    "Shows the message in the visitor's widget, from the member who wrote it. Nothing is stored until the visitor answers: the conversation then starts with this message, assigned to its writer. `gone` when the tab has closed, `unsupported` when its widget is too old to show it. Needs `conversation.reply` (ADR-0032 part 3).",
+  security: bearer,
+  request: {
+    params: workspaceParams.extend({ websiteId: z.string(), tabId: z.string().max(64) }),
+    body: { required: true, ...json(z.strictObject({ content: z.string().trim().min(1).max(SITE_VISITOR_LIMITS.inviteChars) })) },
+  },
+  responses: {
+    200: { description: 'Whether it reached the tab', ...json(z.object({ status: z.enum(['sent', 'gone', 'unsupported']) }).openapi('SiteVisitorWritten')) },
     default: problemResponse,
   },
 });

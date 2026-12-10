@@ -86,6 +86,58 @@ const greetingStatements = (d1: D1Database, ctx: VisitorContext, conversationId:
     onlyWhenClosed,
   });
 
+/**
+ * A member's message to a visitor on the site, which the visitor answered (ADR-0032 part 3). The Worker checked its
+ * signature: the words and the writer are the member's, never the visitor's.
+ */
+export interface AnsweredInvite {
+  id: string;
+  memberId: string;
+  content: string;
+}
+
+/**
+ * The member's message goes in first, once per invite whatever the retries, and the conversation goes to them if
+ * nobody has it and they are still an active member. Every statement after the insert needs the message it inserted.
+ */
+const inviteStatements = (d1: D1Database, ctx: VisitorContext, conversationId: string, invite: AnsweredInvite) => {
+  const messageId = newId('message');
+  const w = ctx.workspaceId;
+  const inserted = `EXISTS (SELECT 1 FROM messages WHERE id = ?3)`;
+  const free = `assigned_member_id IS NULL AND EXISTS (SELECT 1 FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+                  WHERE wm.workspace_id = ?1 AND wm.id = ?4 AND wm.status = 'active' AND u.disabled_at IS NULL)`;
+  return [
+    ...messageStatements(d1, {
+      id: messageId,
+      workspaceId: w,
+      conversationId,
+      clientMessageId: `invite:${invite.id}`,
+      sender: { type: 'member', id: invite.memberId },
+      type: 'text',
+      content: invite.content,
+      ownerContactId: ctx.contactId,
+      metadata: { invite: { id: invite.id } },
+    }),
+    d1
+      .prepare(
+        `INSERT INTO conversation_events (id, workspace_id, conversation_id, event_type, actor_type, actor_id, metadata_json, created_at)
+         SELECT ?5, workspace_id, id, 'assigned', 'member', ?4, json_object('assignedMemberId', ?4), ${DB_NOW_MS}
+           FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND ${free} AND ${inserted}`,
+      )
+      .bind(w, conversationId, messageId, invite.memberId, newId('event')),
+    d1
+      .prepare(`UPDATE conversations SET assigned_member_id = ?4, version = version + 1, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND id = ?2 AND ${free} AND ${inserted}`)
+      .bind(w, conversationId, messageId, invite.memberId),
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+         SELECT ?5, workspace_id, 'conversation.updated', id, json_object('conversationId', id, 'version', version, 'assignedTo', assigned_member_id, 'actorId', ?4), ${DB_NOW_MS}
+           FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND assigned_member_id = ?4 AND ${inserted}`,
+      )
+      .bind(w, conversationId, messageId, invite.memberId, newId('outbox')),
+  ];
+};
+
 export type VisitorSendResult =
   | { outcome: 'created' | 'replayed'; message: VisitorMessageRow }
   | { outcome: 'not_found' }
@@ -230,11 +282,12 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * the message insert becomes a replay. The first statement after the insert only runs for a new message.
        */
       /** `helpArticleId` is kept only if it names a published article of this website. A greeting goes in before the visitor's words. */
-      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
+      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
         const id = await deterministicId('conversation', `${ctx.visitorId}|${input.clientMessageId}`);
         const messageId = newId('message');
         const createdOutboxId = newId('outbox');
-        const greeting = input.greeting ? greetingStatements(d1, ctx, id, input.clientMessageId, input.greeting, false) : [];
+        // A member's message is answered instead of a greeting, never as well as one.
+        const greeting = input.invite ? inviteStatements(d1, ctx, id, input.invite) : input.greeting ? greetingStatements(d1, ctx, id, input.clientMessageId, input.greeting, false) : [];
         const results = await d1.batch([
           d1
             .prepare(
@@ -307,9 +360,10 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
     },
 
     messages: {
-      /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. */
-      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined }): Promise<VisitorSendResult> {
-        const greeting = input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
+      /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. A member's message goes in first in any. */
+      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined }): Promise<VisitorSendResult> {
+        // A member's message goes in whatever the conversation's state: unlike a greeting, someone chose to write it.
+        const greeting = input.invite ? inviteStatements(d1, ctx, conversationId, input.invite) : input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
         const results = await d1.batch([
           ...greeting,
           ...messageStatements(d1, {

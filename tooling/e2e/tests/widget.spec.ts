@@ -917,6 +917,43 @@ test('the team sees a visitor on the site, the page they move to, and when they 
   await agent.context().close();
 });
 
+test('a member writes to a visitor on the site, who answers and starts the conversation (ADR-0032 part 3)', async ({ browser }) => {
+  const agent = await openInbox(browser);
+  await agent.getByRole('button', { name: 'Visitors' }).click();
+  const listed = agent.getByRole('region', { name: 'Visitors' });
+  const context = await visitorContext(browser);
+  const page = await shop(context, LISTED_WEBSITE_KEY);
+  watch(page);
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(`${request.method()} ${new URL(request.url()).pathname}`));
+  const row = listed.getByRole('listitem').filter({ hasText: 'Computer' });
+  await row.getByRole('button', { name: 'Write' }).click();
+  await row.getByLabel('Your message to this visitor').fill('Need a hand choosing a plan?');
+  await row.getByRole('button', { name: 'Send' }).click();
+  await expect(row.getByRole('status')).toContainText('Sent.');
+
+  // On the visitor's page, from the team, and nothing stored or sent back until they answer.
+  const bubble = page.locator('#openchat-widget .oc-greet');
+  await expect(bubble).toContainText('Need a hand choosing a plan?');
+  expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
+  await bubble.getByRole('button', { name: /Need a hand choosing a plan\?/ }).click();
+  await expect(panel(page)).toBeVisible();
+  const created = page.waitForRequest((r) => r.url().endsWith('/api/v1/widget/conversations') && r.method() === 'POST');
+  await say(page, 'Yes, the yearly one');
+  expect((await created).postDataJSON()).toMatchObject({ invite: expect.any(String), content: 'Yes, the yearly one' });
+  const conversationId = ((await (await (await created).response())!.json()) as { id: string }).id;
+  await expect(log(page).locator('.oc-msg')).toHaveText([/Need a hand choosing a plan\?/, /Yes, the yearly one/]);
+
+  // The member's own message opens it, and the conversation is theirs.
+  await agent.goto(`${new URL(agent.url()).origin}/inbox/${conversationId}`);
+  const messages = agent.getByRole('list', { name: 'Messages' });
+  await expect(messages.getByRole('listitem').first()).toContainText('Need a hand choosing a plan?');
+  await expect(messages.getByRole('listitem').nth(1)).toContainText('Yes, the yearly one');
+  await expect(agent.getByLabel('Assignee')).toHaveValue(OWNER.memberId);
+  await context.close();
+  await agent.context().close();
+});
+
 test('a visitor is not listed before consent, nor with Global Privacy Control (ADR-0032 part 2)', async ({ browser }) => {
   for (const options of [{ consent: true }, { gpc: true }]) {
     const context = await visitorContext(browser);

@@ -1,4 +1,4 @@
-import type { SiteVisitor } from '@openchat/api-client';
+import type { SiteVisitor, SiteVisitorWritten } from '@openchat/api-client';
 import { createRealtime } from '@openchat/api-client/realtime';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,57 @@ function since(iso: string, now: number): string {
   return minutes < 1 ? t('visitorsJustNow') : minutes < 60 ? tn('visitorsMinutes', minutes) : tn('visitorsHours', Math.floor(minutes / 60));
 }
 
+/** Up to SITE_VISITOR_LIMITS.inviteChars. */
+const WRITE_MAX = 1000;
+
+/**
+ * A member's message to a visitor on the site (ADR-0032 part 3). It goes to their tab, and is stored only if they
+ * answer, when the conversation starts with it and is assigned to its writer.
+ */
+function WriteToVisitor({ workspaceId, websiteId, tabId, onClose }: { workspaceId: string; websiteId: string; tabId: string; onClose: () => void }) {
+  const [content, setContent] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SiteVisitorWritten['status'] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const id = `write-${tabId}`;
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const written = await api.writeToSiteVisitor(workspaceId, websiteId, tabId, content.trim());
+      setResult(written.status);
+      if (written.status === 'sent') setContent('');
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="space-y-2 px-4 pb-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (content.trim()) void send();
+      }}
+    >
+      <label htmlFor={id} className="sr-only">{t('visitorsWriteLabel')}</label>
+      <textarea id={id} className="field min-h-20" autoFocus maxLength={WRITE_MAX} placeholder={t('visitorsWriteLabel')} value={content} onChange={(event) => setContent(event.target.value)} aria-describedby={`${id}-help`} />
+      <p id={`${id}-help`} className="text-xs text-slate-600 dark:text-slate-400">{t('visitorsWriteHint')}</p>
+      {result && (
+        <p className={result === 'sent' ? 'text-sm' : 'error'} role="status">
+          {t(result === 'sent' ? 'visitorsSent' : result === 'gone' ? 'visitorsGone' : 'visitorsCannotWrite')}
+        </p>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className="button" disabled={busy || !content.trim()}>{t('visitorsSend')}</button>
+        <button type="button" className="button-quiet" onClick={onClose}>{t('cancel')}</button>
+      </div>
+    </form>
+  );
+}
+
 /**
  * Who has the workspace's websites open now (ADR-0032 part 2), for those that turned it on. Nothing here is stored:
  * the list comes from each website's object, and changes from this page's own socket to the workspace.
@@ -23,6 +74,8 @@ export function VisitorsPage({ workspaceId }: { workspaceId: string }) {
   const list = useQuery({ queryKey: ['site-visitors', workspaceId], queryFn: () => api.listSiteVisitors(workspaceId), refetchInterval: REFRESH_MS });
   const [sites, setSites] = useState<Sites>([]);
   const [now, setNow] = useState(() => Date.now());
+  /** The row whose message is being written, by website and tab. */
+  const [writing, setWriting] = useState<string | null>(null);
   const refetch = useRef(list.refetch);
   refetch.current = list.refetch;
 
@@ -137,6 +190,9 @@ export function VisitorsPage({ workspaceId }: { workspaceId: string }) {
                       </span>
                     </>
                   );
+                  // Someone with a conversation is answered there. Anyone else can be written to (ADR-0032 part 3).
+                  const rowKey = `${site.websiteId}/${tab.id}`;
+                  const canWrite = !tab.conversationId && tab.canWrite === true && !gone;
                   return (
                     <li key={key} className={gone ? 'opacity-50' : undefined}>
                       {tab.conversationId ? (
@@ -144,8 +200,14 @@ export function VisitorsPage({ workspaceId }: { workspaceId: string }) {
                           {body}
                         </button>
                       ) : (
-                        <div className="flex items-center gap-3 px-4 py-3">{body}</div>
+                        <div className="flex items-center gap-3 px-4 py-3">
+                          {body}
+                          {canWrite && writing !== rowKey && (
+                            <button type="button" className="button-quiet shrink-0" onClick={() => setWriting(rowKey)}>{t('visitorsWrite')}</button>
+                          )}
+                        </div>
                       )}
+                      {writing === rowKey && <WriteToVisitor workspaceId={workspaceId} websiteId={site.websiteId} tabId={tab.id} onClose={() => setWriting(null)} />}
                     </li>
                   );
                 })}

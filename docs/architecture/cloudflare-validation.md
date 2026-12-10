@@ -992,6 +992,18 @@ The first run used the default limit of 120 sockets an address a minute, and 118
 
 Not tried there: 5,000 sockets, the 500-row cap, and a page left in a phone's background, which the Worker tests or nothing yet cover; the dashboard, which the browser test covers against local Workers.
 
+
+## Writing to a visitor on real Cloudflare (2026-12-10)
+
+ADR-0032 part 3, on a temporary installation (`preview-iv`, Workers Paid), from this branch, then torn down. A script
+opened two tabs as the widget does, one with `invites=1`, and acted as the member and the visitor:
+
+- The list marked only the `invites=1` tab as `canWrite`. Writing to it answered `sent` in 614 ms, the first call to
+  a cold object; the tab had the frame 516 ms after the request started, before the response, with the member's name.
+- The other tab answered `unsupported`, and a closed one `gone`. No conversation existed before the visitor answered.
+- The visitor's answer with the token started a conversation of two messages, the member's words then the visitor's,
+  assigned to the member. The same token sent again added nothing; one with a changed signature was ignored, leaving
+  the visitor's message alone.
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:
