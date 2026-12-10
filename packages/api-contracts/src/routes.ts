@@ -115,8 +115,10 @@ export const getSecurityTxtRoute = createRoute({
  *   `team`. A conversation may be assigned by OpenChat, with no member as the actor.
  * - 19: greetings (ADR-0032 part 1): `greetings` in a website's settings, `greetingId` in createVisitorConversation
  *   and sendVisitorMessage, `greeting` on a message, and `greetings` in getAnalytics.
+ * - 20: visitors on the site (ADR-0032 part 2): `showVisitors` in a website's settings, `siteVisitors` in the
+ *   bootstrap, connectSiteVisitors, listSiteVisitors, and the hub's `site_visitor.*` frames.
  */
-export const API_MINOR_VERSION = 19;
+export const API_MINOR_VERSION = 20;
 
 // ---------- Authentication ----------
 
@@ -538,6 +540,7 @@ export const WidgetSettingsSchema = z
       .refine((list) => new Set(list.map((greeting) => greeting.id)).size === list.length, 'Each greeting needs its own ID')
       .optional()
       .openapi({ description: 'Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19.' }),
+    showVisitors: z.boolean().optional().openapi({ description: "Whether the team sees who has the website open now, on the Visitors page (ADR-0032 part 2). Off unless true. Nothing about a visitor who has not written is stored. From API minor 20." }),
   })
   .openapi('WidgetSettings');
 
@@ -1393,6 +1396,7 @@ export const WidgetBootstrapSchema = z
     messageMaxChars: z.number().int().openapi({ description: "The longest message this installation accepts from a visitor. A longer one is refused with `message_too_long`." }),
     helpLanguages: z.array(z.string()).openapi({ description: 'Languages with published help articles, most articles first. Empty: the widget shows no Help tab.' }),
     replyEmails: z.boolean().optional().openapi({ description: "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not." }),
+    siteVisitors: z.boolean().optional().openapi({ description: 'Whether the widget should connect to connectSiteVisitors, so that the team sees this visitor on the Visitors page (ADR-0032 part 2). Absent or false: it must not. From API minor 20.' }),
   })
   .openapi('WidgetBootstrap');
 
@@ -1593,6 +1597,77 @@ export const connectRealtimeRoute = createRoute({
   security: [],
   request: { query: z.object({ ticket: z.string().max(4096) }) },
   responses: { 101: { description: 'Switching protocols' }, default: problemResponse },
+});
+
+// ---------- Visitors on the site (ADR-0032 part 2) ----------
+
+export const SITE_VISITOR_LIMITS = { listed: 500, sockets: 5000, pageChars: 500, tabChars: 40, referrerChars: 253, languageChars: 35 } as const;
+
+export const SiteVisitorSchema = z
+  .object({
+    id: z.string().openapi({ description: 'The browser tab. Two tabs are two visitors, unless both carry the same visitorId.' }),
+    page: z.string().openapi({ description: "The page's path, without query or fragment." }),
+    onSiteSince: z.string().openapi({ description: 'When this visit to the site began, as the browser says. A visit ends after 30 minutes without a page.' }),
+    onPageSince: z.string(),
+    pages: z.number().int().openapi({ description: 'Pages seen in this visit, as the browser counts them.' }),
+    referrer: z.string().nullable().openapi({ description: 'The host of the site the visit came from, never its path.' }),
+    country: z.string().nullable().openapi({ description: 'Two letters, from Cloudflare. The IP address is not kept.' }),
+    language: z.string().nullable().openapi({ description: "The browser's language." }),
+    mobile: z.boolean(),
+    visitorId: z.string().nullable().openapi({ description: 'Present when the browser holds a visitor from an earlier conversation, proven with a ticket.' }),
+    conversationId: z.string().nullable(),
+    contactName: z.string().nullable().optional().openapi({ description: "The contact's name, when they have a conversation and gave one. listSiteVisitors only." }),
+  })
+  .openapi('SiteVisitor');
+
+export const connectSiteVisitorsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/widget/site-visitors',
+  tags: ['widget'],
+  operationId: 'connectSiteVisitors',
+  summary: 'Upgrade to a WebSocket that puts this tab on the Visitors page while it is open',
+  description:
+    "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2).",
+  security: [],
+  request: {
+    query: z.object({
+      websiteKey: z.string().max(128),
+      tab: z.string().regex(/^[A-Za-z0-9_-]{8,40}$/),
+      page: z.string().max(SITE_VISITOR_LIMITS.pageChars).regex(/^\/[^\s?#]*$/),
+      since: z.coerce.number().int().min(0).openapi({ description: 'When the visit began, in milliseconds since 1970.' }),
+      pages: z.coerce.number().int().min(1).max(100_000),
+      ref: z.string().max(SITE_VISITOR_LIMITS.referrerChars).regex(/^[A-Za-z0-9.-]+$/).optional().openapi({ description: "The referring site's host only." }),
+      lang: z.string().max(SITE_VISITOR_LIMITS.languageChars).regex(/^[A-Za-z0-9-]+$/).optional(),
+      mobile: z.enum(['0', '1']).optional(),
+      ticket: z.string().max(4096).optional().openapi({ description: "A visitor's realtime ticket, from createVisitorRealtimeTicket, so that the team sees who this is. Without one the tab is anonymous." }),
+    }),
+  },
+  responses: { 101: { description: 'Switching protocols' }, default: problemResponse },
+});
+
+export const listSiteVisitorsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/site-visitors',
+  tags: ['conversations'],
+  operationId: 'listSiteVisitors',
+  summary: "Who has the workspace's websites open now, for those with `showVisitors`",
+  description: "Changes arrive on the workspace's socket as `site_visitor.joined`, `site_visitor.updated` and `site_visitor.left`, after `site_visitors.watch`, for two minutes after this was last read. Read it again every minute while the page is open.",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: {
+    200: {
+      description: 'Visitors by website, the most recent page first',
+      ...json(
+        z
+          .object({
+            available: z.boolean().openapi({ description: 'False when the installation turned the list off for every website (`VISITOR_LIST=off` or `VISITOR_PAGE=off`). `websites` is then empty.' }),
+            websites: z.array(z.object({ websiteId: z.string(), name: z.string(), total: z.number().int().openapi({ description: `All the open tabs. At most ${SITE_VISITOR_LIMITS.listed} are listed.` }), visitors: z.array(SiteVisitorSchema) })),
+          })
+          .openapi('SiteVisitorList'),
+      ),
+    },
+    default: problemResponse,
+  },
 });
 
 // ---------- Contacts and tags ----------

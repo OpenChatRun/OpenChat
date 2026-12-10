@@ -148,10 +148,17 @@ export const AgentServerFrameSchema = z
     /** Machine translations of a visitor's message are stored (ADR-0024). Read them through REST. */
     frame('message.translated', z.object({ conversationId: z.string(), messageId: z.string(), languages: z.array(z.string()) })),
     frame('presence.visitor', z.object({ conversationId: z.string(), online: z.boolean() })),
+    /** Visitors on the site (ADR-0032 part 2), only to a socket that sent `site_visitors.watch`. The visitor is a SiteVisitor, without contactName. */
+    frame('site_visitor.joined', z.object({ websiteId: z.string(), visitor: z.record(z.string(), z.unknown()) })),
+    frame('site_visitor.updated', z.object({ websiteId: z.string(), visitor: z.record(z.string(), z.unknown()) })),
+    frame('site_visitor.left', z.object({ websiteId: z.string(), id: z.string() })),
   ])
   .openapi('AgentServerFrame');
 
-export const AgentClientFrameSchema = z.discriminatedUnion('type', [AuthRefreshFrame, TypingSetFrame]).openapi('AgentClientFrame');
+/** Asks for `site_visitor.*` frames for the next two minutes. Send it again every minute while the Visitors page is open. */
+const SiteVisitorsWatchFrame = frame('site_visitors.watch', z.object({}));
+
+export const AgentClientFrameSchema = z.discriminatedUnion('type', [AuthRefreshFrame, TypingSetFrame, SiteVisitorsWatchFrame]).openapi('AgentClientFrame');
 
 export const VisitorEventSchema = z.discriminatedUnion('type', [
   frame('message.created', z.object({ message: VisitorWireMessageSchema })),

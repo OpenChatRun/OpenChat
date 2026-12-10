@@ -581,6 +581,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
   const [showAgentNames, setShowNames] = useState(initial.showAgentNames ?? false);
   const [requireTurnstile, setTurnstile] = useState(initial.requireTurnstile ?? false);
   const [askForRating, setAskForRating] = useState(initial.askForRating ?? true);
+  const [showVisitors, setShowVisitors] = useState(initial.showVisitors === true);
   const [language, setLanguage] = useState(initial.language ?? 'auto');
   const [hasHours, setHasHours] = useState(initial.openingHours !== undefined);
   const [zone, setZone] = useState(initial.openingHours?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -592,7 +593,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
       api.updateWebsite(workspaceId, website.id, {
         name,
         allowedOrigins: parseOrigins(origins),
-        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
+        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, showVisitors: showVisitors || undefined, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
       }),
     onSuccess: () => refreshWebsites(client, workspaceId),
   });
@@ -676,6 +677,11 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
               <input type="checkbox" checked={requireTurnstile} onChange={(e) => setTurnstile(e.target.checked)} />
               {t('turnstile')}
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={showVisitors} onChange={(e) => setShowVisitors(e.target.checked)} aria-describedby={`${website.id}-visitors-help`} />
+              {t('showVisitors')}
+            </label>
+            <p id={`${website.id}-visitors-help`} className={`-mt-2 ${quiet}`}>{t('showVisitorsHint')}</p>
           </div>
         )}
         {tab === 'greetings' && <GreetingsFields greetings={greetings} setGreetings={setGreetings} />}

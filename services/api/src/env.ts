@@ -1,4 +1,4 @@
-import type { ConversationRoom, WorkspaceHub } from '@openchat/realtime';
+import type { ConversationRoom, SiteVisitors, WorkspaceHub } from '@openchat/realtime';
 import type { AuthGuard } from './auth-guard';
 
 export interface Env {
@@ -8,6 +8,8 @@ export interface Env {
   WORKSPACE_HUB: DurableObjectNamespace<WorkspaceHub>;
   CONVERSATION_ROOM: DurableObjectNamespace<ConversationRoom>;
   AUTH_GUARD: DurableObjectNamespace<AuthGuard>;
+  /** Visitors on the site (ADR-0032 part 2). Absent from a configuration rendered before it: no Visitors page. */
+  SITE_VISITORS?: DurableObjectNamespace<SiteVisitors>;
   /** JSON: { active: { kid, privateKey, publicKey }, retired?: [{ kid, publicKey }] }. Worker secret. */
   AUTH_SIGNING_KEY?: string;
   /** `resend`, `cloudflare`, or `console` for local development only. With none, email jobs retry and dead-letter. */
@@ -80,6 +82,8 @@ export interface Env {
   WHATSAPP_REFUSED_REPLY?: string;
   /** 'off' stops the widget reporting which page a visitor is on, and stores none. Anything else, or nothing: on. */
   VISITOR_PAGE?: string;
+  /** 'off' turns off the Visitors page for every website (ADR-0032 part 2), as VISITOR_PAGE=off also does. Anything else, or nothing: each website decides. */
+  VISITOR_LIST?: string;
   /** Optional. See ABUSE_LIMITS in @openchat/shared for what each means and its default. */
   LIMIT_MESSAGES_PER_WEBSITE_PER_DAY?: string;
   LIMIT_MESSAGES_PER_IP_PER_MINUTE?: string;
@@ -88,6 +92,7 @@ export interface Env {
   LIMIT_ASSISTANT_ANSWERS_PER_WORKSPACE_PER_DAY?: string;
   LIMIT_ASSISTANT_PAGES_PER_SOURCE?: string;
   LIMIT_HELP_DRAFT_RUNS_PER_WORKSPACE_PER_DAY?: string;
+  LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE?: string;
   /** Optional, both together: without them this installation has no AI assistant. `oc deploy --assistant` adds them. See ADR-0022. */
   AI?: Ai;
   VECTORIZE?: Vectorize;

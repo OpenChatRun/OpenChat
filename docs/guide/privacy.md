@@ -28,7 +28,11 @@ The project runs one relay, for the official app. Its [privacy policy](../legal/
 
 Logs hold IDs and error codes, never message content, passwords or tokens.
 
-In a visitor's browser, the widget keeps a session in local storage, or only for the tab with `data-consent="pending"`, with the [greetings](admin.md#greetings) it has shown; see [the website widget](widget.md#privacy-on-your-site).
+In a visitor's browser, the widget keeps a session in local storage, or only for the tab with `data-consent="pending"`, with the [greetings](admin.md#greetings) it has shown; see [the website widget](widget.md#privacy-on-your-site). On a website that shows its visitors, it also keeps the current visit's start, page count, last page and referring site in session storage.
+
+## Visitors on the site
+
+A website with **Show visitors on the site** ([admin guide](admin.md#visitors-on-the-site)) lets your team see people who have not contacted you: the page they are on, how long they have been on the site and how many pages they have seen, the referring site's name, their country, their browser's language and whether they are on a phone. This is held only in memory, in one Cloudflare Durable Object for the website, while their page is open, and nothing is written anywhere. The country comes from Cloudflare; the IP address is not kept, even in memory. Before consent with `data-consent="pending"`, and in browsers that send Global Privacy Control, the widget does not connect at all. It is off unless you turn it on, and your privacy notice should describe it if you do.
 
 ## How long data is kept
 
@@ -68,4 +72,4 @@ Sent only to visitors who gave an address and ticked the box to allow it, which 
 
 ## Your privacy notice
 
-Tell visitors, in your website's privacy notice, that the chat is run by your company, what it keeps, for how long, and who to ask about it. If push is used, mention the relay. If the AI assistant answers visitors, say that an AI may answer, using Cloudflare Workers AI in your company's account. The [legal drafts](../legal/README.md) for the project's own relay may help, but are not in force.
+Tell visitors, in your website's privacy notice, that the chat is run by your company, what it keeps, for how long, and who to ask about it. If push is used, mention the relay. If the AI assistant answers visitors, say that an AI may answer, using Cloudflare Workers AI in your company's account. If a website shows its visitors, say that your team can see who is on the site and what is listed. The [legal drafts](../legal/README.md) for the project's own relay may help, but are not in force.

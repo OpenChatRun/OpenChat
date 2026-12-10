@@ -64,6 +64,15 @@ The email on a contact comes only from the visitor, through the widget's own for
 - **Answering.** The visitor's first message sends `greetingId`, with createVisitorConversation, or sendVisitorMessage into a resolved conversation. The server reads the greeting's words from the website's settings, never from the request, and inserts them in the same batch, before the visitor's message, as a system text message with `metadata_json.greeting.id`, under the client ID `greeting:<the visitor's client ID>`, so a retry adds neither again. An unknown ID is ignored, and so is any `greetingId` sent into a conversation that is open or pending, checked in the insert itself. Visitors see such a message with `greeting: true`; members see `greeting: { id }`, on the team's side of the conversation, labelled **Greeting**. A conversation that opens with a greeting still notifies as a new conversation.
 - **Analytics** counts, for each greeting ID, the conversations in the period that opened with it, and how many of those a person answered. The dashboard names them by their current words.
 
+## Visitors on the site
+
+[ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md), part 2. A website with `showVisitors` in its settings gets `siteVisitors: true` in the bootstrap, unless the installation set `VISITOR_LIST=off` or `VISITOR_PAGE=off`, or its configuration has no `SITE_VISITORS` binding. The widget then puts the tab on the dashboard's **Visitors** page:
+
+- **When.** Three seconds after the bootstrap, and never while consent is pending (`grantConsent()` starts it) or when the browser sends Global Privacy Control (`navigator.globalPrivacyControl`).
+- **What it sends.** One WebSocket to `GET /api/v1/widget/site-visitors`, whose query names the tab, the page's path, when the visit began, how many pages it has seen, the referring site's host, the browser's language and whether it looks like a phone. When the visitor has a conversation, a realtime ticket for it proves who they are. A single-page site's new path goes as a `page` frame. `ping` every 30 seconds keeps it, answered without waking the object.
+- **What it keeps.** In session storage, under `openchat:visit:<website key>`: the tab's random ID, when the visit began, the page count, the last page and the referring host. A visit restarts after 30 minutes without a page. It ends with the tab.
+- **Failures.** It tries again after 5, 10, 20, 40 and 60 seconds, and stops after six attempts in a row that did not stay open for 30 seconds. The chat works the same without it.
+
 ## Translated replies
 
 A team reply translated automatically (ADR-0024) carries `original`, what the team member wrote. The widget labels it **Translated automatically**, with **Show original** to see the member's words, marked with their language.

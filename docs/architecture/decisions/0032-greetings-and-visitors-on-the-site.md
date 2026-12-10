@@ -2,8 +2,9 @@
 
 **Status:** Part 1, greetings, accepted 2026-12-09 by the owner ("part 1 first"), with the defaults it names: up to 10
 greetings a website, matched by page path and seconds on the page, shown only to visitors with no open conversation,
-nothing stored until the visitor answers. Parts 2 and 3, visitors on the site and writing to them, are still
-proposed, and are not to be built until the owner accepts them.
+nothing stored until the visitor answers. Part 2, visitors on the site, accepted 2026-12-10 by the owner ("process
+next"), as written here; OpenChat Cloud keeps it off (`VISITOR_LIST=off`) until its privacy notice and DPA describe it.
+Part 3, writing to a visitor, is still proposed, and is not to be built until the owner accepts it.
 
 ## Context
 

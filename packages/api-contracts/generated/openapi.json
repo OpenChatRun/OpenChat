@@ -942,6 +942,119 @@
               "type",
               "data"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "site_visitor.joined"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "websiteId": {
+                    "type": "string"
+                  },
+                  "visitor": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "websiteId",
+                  "visitor"
+                ]
+              }
+            },
+            "required": [
+              "v",
+              "type",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "site_visitor.updated"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "websiteId": {
+                    "type": "string"
+                  },
+                  "visitor": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "websiteId",
+                  "visitor"
+                ]
+              }
+            },
+            "required": [
+              "v",
+              "type",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "site_visitor.left"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "websiteId": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "websiteId",
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "v",
+              "type",
+              "data"
+            ]
           }
         ]
       },
@@ -1038,6 +1151,32 @@
                   "conversationId",
                   "isTyping"
                 ]
+              }
+            },
+            "required": [
+              "v",
+              "type",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "site_visitors.watch"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {}
               }
             },
             "required": [
@@ -1830,6 +1969,130 @@
           "lastSeenAt"
         ]
       },
+      "SiteVisitorList": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when the installation turned the list off for every website (`VISITOR_LIST=off` or `VISITOR_PAGE=off`). `websites` is then empty."
+          },
+          "websites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "websiteId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "integer",
+                  "description": "All the open tabs. At most 500 are listed."
+                },
+                "visitors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SiteVisitor"
+                  }
+                }
+              },
+              "required": [
+                "websiteId",
+                "name",
+                "total",
+                "visitors"
+              ]
+            }
+          }
+        },
+        "required": [
+          "available",
+          "websites"
+        ]
+      },
+      "SiteVisitor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The browser tab. Two tabs are two visitors, unless both carry the same visitorId."
+          },
+          "page": {
+            "type": "string",
+            "description": "The page's path, without query or fragment."
+          },
+          "onSiteSince": {
+            "type": "string",
+            "description": "When this visit to the site began, as the browser says. A visit ends after 30 minutes without a page."
+          },
+          "onPageSince": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "description": "Pages seen in this visit, as the browser counts them."
+          },
+          "referrer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The host of the site the visit came from, never its path."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Two letters, from Cloudflare. The IP address is not kept."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The browser's language."
+          },
+          "mobile": {
+            "type": "boolean"
+          },
+          "visitorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when the browser holds a visitor from an earlier conversation, proven with a ticket."
+          },
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contactName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The contact's name, when they have a conversation and gave one. listSiteVisitors only."
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "onSiteSince",
+          "onPageSince",
+          "pages",
+          "referrer",
+          "country",
+          "language",
+          "mobile",
+          "visitorId",
+          "conversationId"
+        ]
+      },
       "ContactExport": {
         "type": "object",
         "properties": {
@@ -2575,6 +2838,10 @@
           "replyEmails": {
             "type": "boolean",
             "description": "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not."
+          },
+          "siteVisitors": {
+            "type": "boolean",
+            "description": "Whether the widget should connect to connectSiteVisitors, so that the team sees this visitor on the Visitors page (ADR-0032 part 2). Absent or false: it must not. From API minor 20."
           }
         },
         "required": [
@@ -2652,6 +2919,10 @@
             },
             "maxItems": 10,
             "description": "Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19."
+          },
+          "showVisitors": {
+            "type": "boolean",
+            "description": "Whether the team sees who has the website open now, on the Visitors page (ADR-0032 part 2). Off unless true. Nothing about a visitor who has not written is stored. From API minor 20."
           }
         },
         "additionalProperties": false
@@ -5959,6 +6230,178 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/site-visitors": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listSiteVisitors",
+        "summary": "Who has the workspace's websites open now, for those with `showVisitors`",
+        "description": "Changes arrive on the workspace's socket as `site_visitor.joined`, `site_visitor.updated` and `site_visitor.left`, after `site_visitors.watch`, for two minutes after this was last read. Read it again every minute while the page is open.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visitors by website, the most recent page first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteVisitorList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/widget/site-visitors": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "operationId": "connectSiteVisitors",
+        "summary": "Upgrade to a WebSocket that puts this tab on the Visitors page while it is open",
+        "description": "Only for a website with `showVisitors`, when the bootstrap says `siteVisitors`. The Origin must be allowed. The client sends `{\"v\":1,\"type\":\"page\",\"data\":{\"page\":\"/path\"}}` when the page changes without loading, and `ping` every 30 seconds. Nothing is stored: the tab's row goes when the socket closes (ADR-0032 part 2).",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true,
+            "name": "websiteKey",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,40}$"
+            },
+            "required": true,
+            "name": "tab",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^\\/[^\\s?#]*$"
+            },
+            "required": true,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "When the visit began, in milliseconds since 1970."
+            },
+            "required": false,
+            "description": "When the visit began, in milliseconds since 1970.",
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "required": true,
+            "name": "pages",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9.-]+$",
+              "description": "The referring site's host only."
+            },
+            "required": false,
+            "description": "The referring site's host only.",
+            "name": "ref",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 35,
+              "pattern": "^[A-Za-z0-9-]+$"
+            },
+            "required": false,
+            "name": "lang",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            },
+            "required": false,
+            "name": "mobile",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "A visitor's realtime ticket, from createVisitorRealtimeTicket, so that the team sees who this is. Without one the tab is anonymous."
+            },
+            "required": false,
+            "description": "A visitor's realtime ticket, from createVisitorRealtimeTicket, so that the team sees who this is. Without one the tab is anonymous.",
+            "name": "ticket",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching protocols"
           },
           "default": {
             "description": "RFC 9457 problem details",

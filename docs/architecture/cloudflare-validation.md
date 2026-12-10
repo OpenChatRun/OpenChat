@@ -984,6 +984,14 @@ On a throwaway installation, `oc-preview-routing`, since deleted, with migration
 
 Not tried there: WhatsApp, Messenger, Instagram and email conversations, which the Worker tests route, and the dashboard, which the browser test covers against local Workers.
 
+## Visitors on the site on real Cloudflare (2026-12-10)
+
+On a throwaway installation, `oc-preview-sv`, since deleted ([ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md) part 2): adding the `SiteVisitors` class needed only its binding and its `exports` entry in the Worker's configuration, with no `migrations` block, and the deploy created it. A script opened 300 widget sockets from one address, 20 ms apart, with an allowed `Origin`, which all opened within 7 seconds. The list held all 300, each with the country from Cloudflare (`GB`) and what the query said. A member's socket that had sent `site_visitors.watch` after the list was read heard all 300 joins; a page frame reached it as `site_visitor.updated` in 42 ms, and a closed tab as `site_visitor.left` in 54 ms. A tab opened with a visitor's ticket was named by the contact's name. With 150 closed, the list held 150 four seconds later. Twenty tabs that never sent `ping` were dropped by the minute's alarm 108 seconds later, while the 130 sending `ping` every 30 seconds stayed, so the runtime's automatic reply counts as a sign of life without waking the object. A socket from another origin, or with none, was refused. Discovery gave API minor 20.
+
+The first run used the default limit of 120 sockets an address a minute, and 118 opened, with the 2 refused origins counted. The run above set `--site-visitors-per-ip-per-minute 2000`.
+
+Not tried there: 5,000 sockets, the 500-row cap, and a page left in a phone's background, which the Worker tests or nothing yet cover; the dashboard, which the browser test covers against local Workers.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:

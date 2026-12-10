@@ -9,6 +9,7 @@ import { createStorage } from './storage';
 import { createChallenge } from './turnstile';
 import { cleanAttributes } from './attributes';
 import { CHAT_CSS } from './styles';
+import { createSiteVisitors, nextVisit, referrerHost, siteVisitorsUrl, type Visit } from './site-visitors';
 
 const handoff = (document.currentScript as HandoffScript | null)?.openchat;
 
@@ -34,10 +35,48 @@ if (handoff) {
     currentPage: () => (consented ? `${location.origin}${location.pathname}` : null),
     currentPath: () => location.pathname,
   });
+  // The Visitors page (ADR-0032 part 2): only when the website asks, after consent, and never with Global Privacy Control.
+  const visitKey = `openchat:visit:${handoff.websiteKey}`;
+  let visit: Visit | null = null;
+  const countPage = () => {
+    let previous: Visit | null = null;
+    try {
+      previous = JSON.parse(sessionStorage.getItem(visitKey) ?? 'null') as Visit | null;
+    } catch {
+      // Refused storage: this page is a visit of its own.
+    }
+    visit = nextVisit(visit ?? previous, { now: Date.now(), page: location.pathname, referrerHost: referrerHost(document.referrer, location.hostname), newTab: () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('') });
+    try {
+      sessionStorage.setItem(visitKey, JSON.stringify(visit));
+    } catch {
+      // As above.
+    }
+  };
+  const siteVisitors = createSiteVisitors({
+    url: (ticket) => siteVisitorsUrl(handoff.apiUrl, handoff.websiteKey, visit!, { language: navigator.language || null, mobile: /Mobi|Android/i.test(navigator.userAgent), ticket }),
+    ticket: async () => {
+      const conversationId = controller.getState().conversation?.id;
+      return conversationId ? (await api.ticket(conversationId)).ticket : null;
+    },
+    openSocket: (url) => new WebSocket(url) as never,
+  });
+  const listed = () => consented && controller.getState().siteVisitors && (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl !== true;
+  const maybeList = () => {
+    if (visit !== null || !listed()) return;
+    countPage();
+    siteVisitors.start();
+  };
+  const pageChanged = () => {
+    controller.pageMaybeChanged();
+    if (visit === null || visit.page === location.pathname) return;
+    countPage();
+    siteVisitors.page(location.pathname);
+  };
+
   // A single-page site changes its address without loading anything, and has no one event for it.
-  for (const event of ['popstate', 'hashchange']) window.addEventListener(event, () => controller.pageMaybeChanged());
+  for (const event of ['popstate', 'hashchange']) window.addEventListener(event, pageChanged);
   setInterval(() => {
-    if (document.visibilityState === 'visible') controller.pageMaybeChanged();
+    if (document.visibilityState === 'visible') pageChanged();
   }, 3000);
 
   addStyles(handoff.shadow, CHAT_CSS);
@@ -52,6 +91,7 @@ if (handoff) {
       storage.grantConsent();
       consented = true;
       controller.pageMaybeChanged();
+      maybeList();
     },
   };
   handoff.button.addEventListener('click', () => controller.setOpen(!controller.getState().open));
@@ -64,6 +104,7 @@ if (handoff) {
 
   let color: string | undefined;
   controller.subscribe(() => {
+    maybeList();
     challenge.setSiteKey(controller.getState().turnstileSiteKey ?? undefined);
     const next = controller.getState().settings?.primaryColor;
     if (!next || next === color) return;
@@ -74,6 +115,7 @@ if (handoff) {
 
   void controller.start().then((allowed) => {
     if (allowed) return;
+    siteVisitors.stop();
     controller.stop();
     handoff.host.remove();
     // The site's developer needs to know why the widget went away.

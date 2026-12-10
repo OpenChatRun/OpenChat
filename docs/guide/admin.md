@@ -65,6 +65,17 @@ The widget shows the first greeting in the list that fits the page and the visit
 
 Nothing is stored about a greeting a visitor ignores. If they answer, the conversation starts with the greeting, marked **Greeting** in the inbox, and arrives as a new conversation as usual. Under **Analytics**, supervisors see how many conversations each greeting started, and how many of those the team answered.
 
+### Visitors on the site
+
+On a website's **Chat** tab, **Show visitors on the site** puts everyone who has the website open now on the **Visitors** page of the dashboard, for every member of the workspace: the page they are on, how long they have been on the site, how many pages they have seen, the site they came from (its name only), their country, their browser's language, whether they are on a phone, and their name and conversation if they have written before. It changes as they move around, and they leave the list a few seconds after closing the page. It is off until you turn it on.
+
+- **Nothing is stored.** The list is held in memory by one Cloudflare Durable Object for the website, and is gone when the last visitor leaves. No row, log or history is kept about anyone who has not written, and the IP address is not kept. Their browser keeps the visit's start, page count and referring site in session storage, which ends with the tab.
+- **Not listed:** visitors on a page with `data-consent="pending"` until it calls `grantConsent()`, browsers that send Global Privacy Control, and anyone past the first 5,000 open tabs. The page shows the 500 most recent, with the total.
+- **Your privacy notice** should say that the team can see who is on the site and these details, as it covers the chat itself. See [privacy and data](privacy.md#visitors-on-the-site).
+- **Cost.** Each page view opens a connection to Cloudflare, about one to two million Durable Object requests a month for a million page views, beyond what the chat uses. On Workers Paid that is roughly US$0.15 to US$0.30 past the included million.
+
+Whoever runs the installation can turn it off for every website with the Worker variable `VISITOR_LIST` set to `off`, or with `VISITOR_PAGE=off`, which also stops reporting a conversation's page. The Visitors page then says so.
+
 ### Connecting WhatsApp
 
 > **New.** OpenChat cannot yet write to a customer first, or more than 24 hours after their last message, which needs Meta's template messages ([ADR-0026](../architecture/decisions/0026-whatsapp-channel.md)).
