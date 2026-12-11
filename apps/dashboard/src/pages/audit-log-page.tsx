@@ -90,6 +90,16 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditHelpAddress', { target, to: typeof m.to === 'string' ? `/help/${m.to}` : t('helpAddressNone') }];
     case 'api_key.created':
       return [m.scope === 'read' ? 'auditApiKeyCreatedRead' : 'auditApiKeyCreated', { name: String(m.name ?? '') }];
+    case 'webhook.created':
+      return ['auditWebhookCreated', { url: String(m.url ?? '') }];
+    case 'webhook.updated':
+      return ['auditWebhookUpdated', { url: String(m.url ?? '') }];
+    case 'webhook.deleted':
+      return ['auditWebhookDeleted', { url: String(m.url ?? '') }];
+    case 'webhook.secret_rolled':
+      return ['auditWebhookSecretRolled', { url: String(m.url ?? '') }];
+    case 'webhook.disabled':
+      return ['auditWebhookDisabled', { url: String(m.url ?? '') }];
     case 'api_key.revoked':
       return ['auditApiKeyRevoked', { name: String(m.name ?? '') }];
     case 'contact.erased':

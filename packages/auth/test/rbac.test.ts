@@ -21,6 +21,7 @@ const TABLE: Record<Capability, [supervisor: boolean, agent: boolean]> = {
   'help.manage': [true, false],
   'tag.delete': [true, false],
   'apiKey.manage': [true, false],
+  'webhook.manage': [true, false],
 };
 
 describe('role table', () => {

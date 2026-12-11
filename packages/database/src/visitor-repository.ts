@@ -12,6 +12,9 @@ import { routeNewConversationStatement } from './internal/routing';
 declare const visitorBrand: unique symbol;
 
 /** Proof that a signed token names a visitor that still exists. Cannot be constructed outside this file. */
+/** A visitor rated a conversation. Read only by webhooks (ADR-0033). */
+export const CONVERSATION_RATED_TOPIC = 'conversation.rated';
+
 export interface VisitorContext {
   readonly workspaceId: string;
   readonly websiteId: string;
@@ -443,16 +446,26 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * conversation's version and updated_at alone: it is not a change a member's client has to merge.
        */
       async set(conversationId: string, rating: 'good' | 'bad', comment: string | null): Promise<boolean> {
-        const result = await d1
-          .prepare(
-            `UPDATE conversations SET visitor_rating = ?1, visitor_rating_comment = ?2, visitor_rated_at = ${DB_NOW_MS}
-              WHERE workspace_id = ?3 AND id = ?4 AND contact_id = ?5 AND status = 'resolved'
-                AND EXISTS (SELECT 1 FROM websites s WHERE s.workspace_id = ?3 AND s.id = conversations.website_id
-                             AND COALESCE(json_extract(s.settings_json, '$.askForRating'), 1) <> 0)`,
-          )
-          .bind(rating, comment, w, conversationId, ctx.contactId)
-          .run();
-        return result.meta.changes > 0;
+        const mutation = newId('mutation');
+        const [result] = await d1.batch([
+          d1
+            .prepare(
+              `UPDATE conversations SET visitor_rating = ?1, visitor_rating_comment = ?2, visitor_rated_at = ${DB_NOW_MS}, last_mutation_id = ?6
+                WHERE workspace_id = ?3 AND id = ?4 AND contact_id = ?5 AND status = 'resolved'
+                  AND EXISTS (SELECT 1 FROM websites s WHERE s.workspace_id = ?3 AND s.id = conversations.website_id
+                               AND COALESCE(json_extract(s.settings_json, '$.askForRating'), 1) <> 0)`,
+            )
+            .bind(rating, comment, w, conversationId, ctx.contactId, mutation),
+          // For webhooks only (ADR-0033): members' clients read the rating when they open the conversation.
+          d1
+            .prepare(
+              `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+               SELECT ?1, ?2, '${CONVERSATION_RATED_TOPIC}', ?3, json_object('conversationId', ?3), ${DB_NOW_MS}
+                WHERE EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?2 AND id = ?3 AND last_mutation_id = ?4)`,
+            )
+            .bind(newId('outbox'), w, conversationId, mutation),
+        ]);
+        return (result?.meta.changes ?? 0) > 0;
       },
     },
 

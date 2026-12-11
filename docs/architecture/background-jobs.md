@@ -289,6 +289,23 @@ Rule edits take effect at the next evaluation. A new rule, or a threshold that s
 
 Follow-ups use one fixed template, in `packages/core/src/email-templates.ts`, with no message text. Its link goes to the website's first allowed origin.
 
+## Webhooks
+
+[ADR-0033](decisions/0033-webhooks-and-api-keys.md) step 2. Dispatching `conversation.created`, `conversation.updated`,
+`message.created` and `conversation.rated` (written by a visitor's rating, read only here) finds the workspace's
+endpoints that want the event, for the conversation's website and, for a note, only those that include notes, and
+sends one `webhook.deliver` job each on `oc-jobs`, keyed by endpoint, outbox row and attempt. Nothing is queued for
+spam, or with `WEBHOOKS=off` or no `DATA_ENCRYPTION_KEY`.
+
+The job drops itself if the endpoint was removed or turned off, then claims its key in `job_receipts`, so a row
+dispatched twice sends once. It builds the body from D1 then (nothing if what it is about was erased), signs it, and
+sends it with a 10-second timeout and `redirect: 'manual'`. If D1 or the data key fails before the request, the claim
+is given back and the job throws, so the queue's retry does it. The receiver's answer never throws: the attempt is
+recorded, and on failure the job queues attempt n+1 itself with `delaySeconds` of 60, 300, 1,800, 7,200, 21,600 and
+43,200, within the 24-hour limit of a queue's delay. The seventh failure is the last. The attempt that turns an endpoint
+off queues `webhook.disabled_email` on `oc-email`, which emails the workspace's active supervisors once. A test event
+and **Send again** are one attempt, keyed afresh each time, and not retried.
+
 ## Failure monitoring
 
 - The DLQ consumer writes to `failed_jobs`, because a DLQ message only lasts as long as retention. Records hold IDs only.

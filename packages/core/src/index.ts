@@ -45,6 +45,7 @@ export * from './messaging';
 export * from './widget';
 export * from './site-visitors';
 export * from './api-keys';
+export * from './webhooks';
 export * from './attachments';
 export * from './assistant';
 export * from './assistant-learning';

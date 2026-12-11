@@ -96,6 +96,11 @@ a timestamp more than five minutes old.
 the installation's own host are refused, so that an endpoint cannot be used to call the installation from inside.
 A Worker cannot reach a private network, so that is the whole check.
 
+*As built (step 2, 2026-12-11):* the controls are a **Webhooks** section in Settings, shown to supervisors, beside
+API keys, rather than a tab. A rating, which wrote no outbox row, now writes one with the topic `conversation.rated`,
+which only webhooks read, sent as `conversation.updated`. `createdAt` is when the event was queued for delivery. The
+conversation leaves out `lastReadSeq`, which is a member's. Webhooks are also off without `DATA_ENCRYPTION_KEY`.
+
 ### 3. Switches and privacy
 
 - `API_KEYS=off` and `WEBHOOKS=off` turn either off for the whole installation. Both are on by default for a
