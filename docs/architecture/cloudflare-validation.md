@@ -1004,6 +1004,19 @@ opened two tabs as the widget does, one with `invites=1`, and acted as the membe
 - The visitor's answer with the token started a conversation of two messages, the member's words then the visitor's,
   assigned to the member. The same token sent again added nothing; one with a changed signature was ignored, leaving
   the visitor's message alone.
+## Webhooks on real Cloudflare (2026-12-11)
+
+ADR-0033 step 2, on a temporary installation (`preview-wh`, Workers Paid), from this branch, then torn down. Four
+endpoints pointed at httpbin.org, which answers with the status asked for, and only test data was sent:
+
+- A visitor's first message gave `conversation.created` and `message.created` to the endpoint answering 200 within
+  30 seconds, delivered in 94 to 312 ms; an internal note gave a second `message.created`, as that endpoint included
+  notes. Resolving the conversation and the visitor's rating each gave a `conversation.updated`.
+- The endpoint answering 500 was recorded `http`, and attempt 2 came about 60 s later, from the job queuing itself with
+  `delaySeconds`. A 302 was recorded `redirect`, not followed. A receiver taking 10 s was recorded `timeout` at
+  10,000 ms.
+- An address on the installation's own host was refused. A test event and a rolled secret worked.
+
 ## API keys on real Cloudflare (2026-12-11)
 
 ADR-0033 step 1, on a temporary installation (`preview-ak`, Workers Paid), from this branch, then torn down:
