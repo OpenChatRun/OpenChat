@@ -24,6 +24,11 @@ export interface SiteTab {
   conversationId: string | null;
   /** The widget can show a member's message (ADR-0032 part 3). Absent on tabs that connected before it could. */
   canInvite?: boolean;
+  /**
+   * The hashed address (an IPv6 /64 counts as one), as the rate limiter keys it, so that one network cannot hold
+   * the website's every socket. Never shown in the list. Absent on tabs from a Worker before it was sent.
+   */
+  net?: string;
   windowStart?: number;
   windowCount?: number;
 }
@@ -111,9 +116,11 @@ export class SiteVisitors extends DurableObject<RealtimeEnv> {
     const open = this.openSockets();
     // The widget works as before without this socket.
     if (open.length >= SITE_VISITOR_LIMITS.sockets) return new Response('Too many visitors', { status: 429 });
+    // An office or a school can share one address, so this is generous; a script holding sockets open is not.
+    if (claims.net && open.filter((socket) => tabOf(socket)?.net === claims.net).length >= SITE_VISITOR_LIMITS.socketsPerNetwork) return new Response('Too many tabs from one network', { status: 429 });
     if (!(await this.ctx.storage.get(SCOPE_KEY))) await this.ctx.storage.put(SCOPE_KEY, { workspaceId: claims.workspaceId, websiteId: claims.websiteId });
 
-    const tab: SiteTab = { id: claims.id, page: claims.page, onSiteSince: claims.onSiteSince, onPageSince: claims.onPageSince, pages: claims.pages, referrer: claims.referrer, country: claims.country, language: claims.language, mobile: claims.mobile, visitorId: claims.visitorId, conversationId: claims.conversationId, ...(claims.canInvite ? { canInvite: true } : {}) };
+    const tab: SiteTab = { id: claims.id, page: claims.page, onSiteSince: claims.onSiteSince, onPageSince: claims.onPageSince, pages: claims.pages, referrer: claims.referrer, country: claims.country, language: claims.language, mobile: claims.mobile, visitorId: claims.visitorId, conversationId: claims.conversationId, ...(claims.canInvite ? { canInvite: true } : {}), ...(claims.net ? { net: claims.net } : {}) };
     // A duplicated tab copies its session storage, and with it the tab's ID.
     if (open.some((socket) => tabOf(socket)?.id === tab.id)) tab.id = `${tab.id.slice(0, 31)}.${crypto.randomUUID().slice(0, 8)}`;
 

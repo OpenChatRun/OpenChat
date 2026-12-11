@@ -4,7 +4,7 @@ import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { shareOutWaiting } from '../auto-assign';
 import { dispatchOutboxRows } from '../dispatch';
-import { requireWorkspaceAuth } from './auth';
+import { refuseApiKey, requireWorkspaceAuth } from './auth';
 import { AppError } from '@openchat/shared';
 
 /** Deps plus proof of membership. Every route under a workspace ID starts here. */
@@ -18,19 +18,22 @@ export function registerWorkspaceRoutes(app: App) {
   app.use('/api/v1/workspaces', requireWorkspaceAuth);
   app.use('/api/v1/workspaces/*', requireWorkspaceAuth);
 
-  // API keys (ADR-0033). The middleware already refuses these routes to a key.
+  // API keys (ADR-0033). The middleware refuses these routes to a key, and each route checks again.
   app.openapi(listApiKeysRoute, async (c) => {
+    refuseApiKey(c);
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     return c.json({ available: c.env.API_KEYS !== 'off', ...(await listApiKeys(deps.db, ctx, { everyone: c.req.valid('query').everyone })) }, 200);
   });
 
   app.openapi(createApiKeyRoute, async (c) => {
+    refuseApiKey(c);
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     if (c.env.API_KEYS === 'off') throw new AppError(404, 'api_keys_off', 'API keys are turned off on this installation');
     return c.json(await createApiKey(deps.db, ctx, c.req.valid('json')), 201);
   });
 
   app.openapi(revokeApiKeyRoute, async (c) => {
+    refuseApiKey(c);
     const { workspaceId, apiKeyId } = c.req.valid('param');
     const { deps, ctx } = await scoped(c, workspaceId);
     await revokeApiKey(deps.db, ctx, apiKeyId);

@@ -88,6 +88,11 @@ describe('API keys', () => {
     expect((await call('GET', '/api/v1/admin/workspaces', { token: key })).status).toBe(401);
     expect((await call('GET', `${W}/api-keys`, { token: key })).status).toBe(403);
     expect((await call('POST', `${W}/api-keys`, { token: key, body: { name: 'More', scope: 'write' } })).status).toBe(403);
+    // The router decodes the path, so an encoded spelling reaches the same routes and must be refused there too.
+    for (const path of [`${W}/api%2Dkeys`, `${W}/%61pi-keys`, `${W}/api%2dkeys`]) {
+      expect((await call('POST', path, { token: key, body: { name: 'More', scope: 'write' } })).status).toBe(403);
+      expect((await call('GET', `${path}?everyone=true`, { token: key })).status).toBe(403);
+    }
   });
 
   it('a read key only reads', async () => {
