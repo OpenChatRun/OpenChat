@@ -20,6 +20,7 @@ const TABLE: Record<Capability, [supervisor: boolean, agent: boolean]> = {
   'assistant.manage': [true, false],
   'help.manage': [true, false],
   'tag.delete': [true, false],
+  'apiKey.manage': [true, false],
 };
 
 describe('role table', () => {

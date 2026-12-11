@@ -6,7 +6,7 @@ import { getInstallation, openDatabase, type Principal } from '@openchat/databas
 import { AppError, readAbuseLimits, type JobEnvelope, type Logger } from '@openchat/shared';
 import type { Env } from './env';
 
-export type AppEnv = { Bindings: Env; Variables: { requestId: string; log: Logger; principal: Principal } };
+export type AppEnv = { Bindings: Env; Variables: { requestId: string; log: Logger; principal: Principal; apiKeyId?: string } };
 export type App = OpenAPIHono<AppEnv>;
 
 interface LoadedKeys {

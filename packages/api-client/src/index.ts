@@ -20,6 +20,8 @@ import type {
   listContactsRoute,
   listSiteVisitorsRoute,
   writeToSiteVisitorRoute,
+  listApiKeysRoute,
+  createApiKeyRoute,
   getAnalyticsRoute,
   listMembersRoute,
   listMessagesRoute,
@@ -151,6 +153,10 @@ export type ContactPage = Json200<typeof listContactsRoute>;
 export type SiteVisitorList = Json200<typeof listSiteVisitorsRoute>;
 export type SiteVisitor = SiteVisitorList['websites'][number]['visitors'][number];
 export type SiteVisitorWritten = Json200<typeof writeToSiteVisitorRoute>;
+export type ApiKeyList = Json200<typeof listApiKeysRoute>;
+export type ApiKey = ApiKeyList['data'][number];
+export type NewApiKey = Json201<typeof createApiKeyRoute>;
+export type ApiKeyInput = BodyOf<typeof createApiKeyRoute>;
 export type ContactListItem = ContactPage['data'][number];
 export type ContactUpdate = BodyOf<typeof updateContactRoute>;
 export type ContactExport = Json200<typeof exportContactRoute>;
@@ -309,6 +315,11 @@ export function createClient(options: ClientOptions) {
     /** Shown in the visitor's widget; stored only if they answer (ADR-0032 part 3). */
     writeToSiteVisitor: (workspaceId: string, websiteId: string, tabId: string, content: string) =>
       request<SiteVisitorWritten>('POST', `${workspace(workspaceId)}/site-visitors/${encodeURIComponent(websiteId)}/${encodeURIComponent(tabId)}/messages`, { content }),
+    /** The caller's keys, or with everyone, the workspace's for a supervisor (ADR-0033). */
+    listApiKeys: (workspaceId: string, everyone = false) => get<ApiKeyList>(`${workspace(workspaceId)}/api-keys${everyone ? '?everyone=true' : ''}`),
+    /** The response holds the key, once. */
+    createApiKey: (workspaceId: string, input: ApiKeyInput) => request<NewApiKey>('POST', `${workspace(workspaceId)}/api-keys`, input),
+    revokeApiKey: (workspaceId: string, apiKeyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/api-keys/${encodeURIComponent(apiKeyId)}`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
     getConversation: (workspaceId: string, id: string) => get<Conversation>(conversation(workspaceId, id)),

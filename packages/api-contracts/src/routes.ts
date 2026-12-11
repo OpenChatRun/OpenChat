@@ -119,8 +119,10 @@ export const getSecurityTxtRoute = createRoute({
  *   bootstrap, connectSiteVisitors, listSiteVisitors, and the hub's `site_visitor.*` frames.
  * - 21: writing to a visitor (ADR-0032 part 3): writeToSiteVisitor, `canWrite` on a site visitor, `invites` in
  *   connectSiteVisitors, its `invite` frame, and `invite` in createVisitorConversation and sendVisitorMessage.
+ * - 22: API keys (ADR-0033 step 1): listApiKeys, createApiKey and revokeApiKey. A key in `Authorization: Bearer`
+ *   works on its workspace's routes.
  */
-export const API_MINOR_VERSION = 21;
+export const API_MINOR_VERSION = 22;
 
 // ---------- Authentication ----------
 
@@ -1929,6 +1931,76 @@ export const createTagRoute = createRoute({
     200: { description: 'A tag with this name already exists, whatever its capitals.', ...json(TagSchema) },
     default: problemResponse,
   },
+});
+
+// ---------- API keys (ADR-0033 step 1) ----------
+
+const apiKeyParams = workspaceParams.extend({ apiKeyId: z.string().max(64) });
+
+export const ApiKeySchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    prefix: z.string().openapi({ description: 'The first characters of the key, to recognise it. The key itself is never shown again.' }),
+    scope: z.enum(['read', 'write']).openapi({ description: '`read` is refused on anything but GET. `write` can do whatever its member can.' }),
+    member: z.object({ id: z.string(), name: z.string() }).openapi({ description: 'Whose key it is. It acts as them, with their role.' }),
+    createdAt: z.string(),
+    expiresAt: z.string().nullable(),
+    lastUsedAt: z.string().nullable().openapi({ description: 'To the hour.' }),
+  })
+  .openapi('ApiKey');
+
+export const listApiKeysRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/api-keys',
+  tags: ['workspaces'],
+  operationId: 'listApiKeys',
+  summary: "The caller's API keys in this workspace, or with everyone=true, every member's, for a supervisor",
+  description: 'Refused to an API key: keys are managed only by a signed-in person.',
+  security: bearer,
+  request: { params: workspaceParams, query: z.object({ everyone: z.enum(['true', 'false']).optional().transform((v) => v === 'true') }) },
+  responses: {
+    200: {
+      description: 'Live keys, newest first',
+      ...json(z.object({ available: z.boolean().openapi({ description: 'False when the installation turned API keys off (API_KEYS=off).' }), data: z.array(ApiKeySchema) })),
+    },
+    default: problemResponse,
+  },
+});
+
+export const createApiKeyRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/api-keys',
+  tags: ['workspaces'],
+  operationId: 'createApiKey',
+  summary: 'Make an API key for the caller in this workspace',
+  description: 'The response holds the key, which starts `ock_`, once: only its hash is kept. Up to 10 live keys a member. Refused to an API key.',
+  security: bearer,
+  request: {
+    params: workspaceParams,
+    body: {
+      required: true,
+      ...json(
+        z.strictObject({
+          name: z.string().trim().min(1).max(60),
+          scope: z.enum(['read', 'write']),
+          expiresAt: z.string().datetime({ offset: true }).optional().openapi({ description: 'Within five years. Without it, the key lasts until revoked.' }),
+        }),
+      ),
+    },
+  },
+  responses: { 201: { description: 'Made', ...json(ApiKeySchema.extend({ key: z.string() }).openapi('NewApiKey')) }, default: problemResponse },
+});
+
+export const revokeApiKeyRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/api-keys/{apiKeyId}',
+  tags: ['workspaces'],
+  operationId: 'revokeApiKey',
+  summary: "Revoke one of the caller's keys, or a supervisor any member's. It stops working at once",
+  security: bearer,
+  request: { params: apiKeyParams },
+  responses: { 204: { description: 'Revoked' }, default: problemResponse },
 });
 
 export const deleteTagRoute = createRoute({

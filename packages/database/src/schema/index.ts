@@ -932,6 +932,39 @@ export const routingRules = sqliteTable(
   ],
 );
 
+/**
+ * A member's API key for one workspace (ADR-0033). Only its SHA-256 hash is kept; `prefix` is its first characters,
+ * to recognise it. It acts as the member, with their role, and dies with the membership.
+ */
+export const apiKeys = sqliteTable(
+  'api_keys',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    memberId: text('member_id').notNull(),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull(),
+    keyHash: text('key_hash').notNull(),
+    /** read: GET only. write: anything the member may do. */
+    scope: text('scope').notNull(),
+    createdAt: ts('created_at'),
+    expiresAt: integer('expires_at'),
+    /** To the hour, so that a busy key does not write on every request. */
+    lastUsedAt: integer('last_used_at'),
+    revokedAt: integer('revoked_at'),
+  },
+  (t) => [
+    uniqueIndex('api_keys_hash_idx').on(t.keyHash),
+    index('api_keys_member_idx').on(t.workspaceId, t.memberId),
+    foreignKey({
+      name: 'api_keys_member_fk',
+      columns: [t.workspaceId, t.memberId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.id],
+    }).onDelete('cascade'),
+    check('api_keys_scope_ck', sql`${t.scope} IN ('read','write')`),
+  ],
+);
+
 /** Replies a team writes once and sends often. The title is what a member searches for; the content is what is put in the reply box. */
 export const savedReplies = sqliteTable(
   'saved_replies',

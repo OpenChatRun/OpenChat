@@ -1,6 +1,6 @@
 # ADR-0033: Webhooks and API keys
 
-**Status:** Proposed, 2026-12-10. Not to be built until the owner accepts it, with or without the defaults it names.
+**Status:** Accepted, 2026-12-11 (owner: "accept"), with the defaults it names. Step 1 differs in one point, noted there.
 
 ## Context
 
@@ -27,12 +27,14 @@ What OpenChat has today:
 
 ### 1. API keys
 
-A member can make **API keys** for themselves, on a new **API keys** tab of Settings, each for one workspace.
+A member can make **API keys** for themselves, in an **API keys** section of Settings, each for the workspace they
+are in.
 
 - **A key acts as the member who made it, with their role,** on that workspace's routes only:
   `/api/v1/workspaces/{workspaceId}/...` for the workspace it was made for. It is refused everywhere else: sign-in,
   `/me`, other workspaces, and everything for installation admins. A reply sent with a key comes from that member,
-  as one sent from the dashboard, and the audit log records the key's name.
+  as one sent from the dashboard. The audit log records each key made and revoked. *As built (step 1):* an action
+  taken with a key is recorded as the member's, as one from the dashboard; the request log has the key's ID.
 - **Read only, or read and write,** chosen when it is made. A read-only key is refused on anything but `GET`.
 - **Format and storage.** `ock_` and 32 random bytes in base64url. It is shown once. The installation keeps only its
   SHA-256 hash, the first 8 characters to recognise it, a name, the scope, when it was made, and when it was last

@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+import { BASE_URL } from '../playwright.config';
+import { AGENT, WORKSPACE_ID } from './fixtures';
+import { nextIp, signIn } from './helpers';
+
+/** ADR-0033 step 1: a member makes a key in Settings, sees it once, uses it, and revokes it. */
+test('a member makes an API key, uses it once shown, and revokes it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signIn(page, AGENT);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const keys = page.getByRole('region', { name: 'API keys' });
+  const name = `Browser test ${Date.now()}`;
+  await keys.getByLabel('Name').fill(name);
+  await keys.getByLabel('Access').selectOption({ label: 'Read only' });
+  await keys.getByRole('button', { name: 'Make a key' }).click();
+
+  const secret = (await keys.locator('code').textContent()) ?? '';
+  expect(secret).toMatch(/^ock_/);
+  await keys.getByRole('button', { name: 'Copy' }).click();
+  await expect(keys.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await keys.getByRole('button', { name: 'Done' }).click();
+  await expect(keys.locator('code')).toHaveCount(0);
+  const row = keys.getByRole('listitem').filter({ hasText: name });
+  await expect(row).toContainText(secret.slice(0, 12));
+  await expect(row).toContainText('Read only');
+  await expect(row).not.toContainText(secret);
+
+  const use = () => fetch(`${BASE_URL}/api/v1/workspaces/${WORKSPACE_ID}`, { headers: { authorization: `Bearer ${secret}`, 'cf-connecting-ip': nextIp() } });
+  expect((await use()).status).toBe(200);
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Revoke ${name}` }).click();
+  await expect(row).toHaveCount(0);
+  expect((await use()).status).toBe(401);
+});

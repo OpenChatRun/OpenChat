@@ -25,6 +25,8 @@ const CAPABILITIES = {
   'analytics.view': SUPERVISORS,
   'assistant.manage': SUPERVISORS,
   'help.manage': SUPERVISORS,
+  /** See and revoke every member's API keys (ADR-0033). Anyone makes and revokes their own. */
+  'apiKey.manage': SUPERVISORS,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Capability = keyof typeof CAPABILITIES;
