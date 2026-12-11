@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 10 December 2026: release 1.3.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 11 December 2026: release 1.4.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -129,6 +129,14 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Analytics are a first set of numbers.** Ratings are counted, but there is no time to resolve, no filter by website, member or tag, no comparison with the period before, and no export. Days use one clock offset for the whole period, so a clock change inside it moves that day's boundary by an hour. A period with more than 10,000 conversations counts the first 10,000, and says so. The phone apps do not have it.
 - **Teams and automatic assignment are simple.** A routing rule, or a member, puts a conversation in a team, the inbox filters by team, and a team can give its conversations to its members automatically ([ADR-0031](architecture/decisions/0031-teams-and-automatic-assignment.md)). Automatic assignment counts a member as available while the dashboard or the app is open and they are not Away: a member who leaves a tab open and walks away keeps getting conversations until they turn on Away, and one who has only the app in their pocket gets none. Conversations that waited for someone are shared out, 50 at a time, when a member of the team connects, turns Away off, resolves a conversation or passes one to someone else, and when a supervisor turns the team on, raises its limit or adds members. They are not shared out when a member puts a conversation down by assigning it to nobody, or when a conversation is deleted or erased: the next of the events above gives them out. A conversation whose member goes Away or leaves is not given to someone else. Rules apply once, when a conversation starts, and match only its website, channel and the visitor's language. A language is known at the start only for website chats, so a language rule never matches WhatsApp, Messenger, Instagram or email; and a rule's language matches its regional forms by the start of the tag, so `zh-Hans` does not match a visitor whose language is `zh-CN`. The widget sends `zh-Hans` or `zh-Hant` itself, so its Chinese visitors match. Teams hide nothing: every member sees every conversation. The phone apps show a conversation's team, change it, and filter by My teams, from their next store version; they do not edit teams or routing rules, or filter by any other team. A dashboard open while someone else adds or deletes a team shows the change within a minute, or on reload.
 - **Saved replies are plain text.** They hold no placeholders such as the visitor's name, no files, and no folders, and each belongs to one workspace. The phone apps have them from version 1.1.1.
+
+## Webhooks and API keys
+
+- **There is no ready-made Zapier or Make app.** They can take OpenChat's webhooks with their own webhook step, and use an API key in their HTTP step, but this has not been tried ([guide](guide/webhooks.md)).
+- **Webhooks have three events**: a new conversation, a conversation changed, and a new message. There is none for contacts, members or help articles, and a webhook filters only by website, not by team, tag or channel. An event can arrive twice or out of order, and its `createdAt` is when it was queued, not when the change happened.
+- **Webhooks need `DATA_ENCRYPTION_KEY`**, which keeps their secrets. An installation without one has no webhooks, and Settings does not show the section.
+- **What a member does with an API key is recorded in the audit log as that member**, without saying a key was used. A key works in one workspace, cannot make or revoke keys, and stops when its member leaves.
+- **The phone apps do not show webhooks or API keys.** They are in the dashboard's Settings.
 
 ## Signing in
 

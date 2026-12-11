@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3-0a57f5" alt="Version 1.3">
+  <img src="https://img.shields.io/badge/version-1.4-0a57f5" alt="Version 1.4">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -46,6 +46,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **A help centre**: articles your visitors read and search on a public page and in the widget, with views and "Was this helpful?" counts. The AI assistant answers from them too.
 - **Automatic translation**, if you turn it on. Visitors write in their language and your team in theirs, with the original one tap away. It runs on Workers AI too.
 - **Saved replies, opening hours, chat ratings, contacts, search and analytics.**
+- **Webhooks and API keys.** Send new conversations and messages to your CRM, Slack or a spreadsheet as they happen, signed so the receiver can check them, and let scripts and services such as Zapier use the API with a key ([guide](docs/guide/webhooks.md)).
 - **Sign in** with a code sent by email, with Google, or with a password.
 - **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, data export and erasure, and an audit log.
 
@@ -81,7 +82,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.3 on 10 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.4 on 11 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
