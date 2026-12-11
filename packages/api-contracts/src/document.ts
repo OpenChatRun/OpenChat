@@ -76,6 +76,9 @@ import {
   listContactsRoute,
   listSiteVisitorsRoute,
   writeToSiteVisitorRoute,
+  listApiKeysRoute,
+  createApiKeyRoute,
+  revokeApiKeyRoute,
   connectSiteVisitorsRoute,
   getContactRoute,
   listTagsRoute,
@@ -173,6 +176,9 @@ export const ALL_ROUTES = [
   listContactsRoute,
   listSiteVisitorsRoute,
   writeToSiteVisitorRoute,
+  listApiKeysRoute,
+  createApiKeyRoute,
+  revokeApiKeyRoute,
   connectSiteVisitorsRoute,
   getContactRoute,
   updateContactRoute,
@@ -338,7 +344,7 @@ export function buildOpenApiDocument() {
   const app = new OpenAPIHono();
   for (const route of ALL_ROUTES) app.openAPIRegistry.registerPath(route);
   // OpenAPI has no first-class WebSocket support, so frames are published as schemas from the same source.
-  app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' });
+  app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', { type: 'http', scheme: 'bearer', description: "A signed-in person's access token, or on `/api/v1/workspaces/{workspaceId}/...` an API key (`ock_...`) made for that workspace, which acts as its member (ADR-0033). A `read` key works on GET only." });
   app.openAPIRegistry.registerComponent('securitySchemes', 'operatorAuth', { type: 'http', scheme: 'bearer', description: 'The operator token that oc deploy generates and keeps on the deploying computer.' });
   app.openAPIRegistry.registerComponent('securitySchemes', 'visitorAuth', { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'A visitor token from POST /api/v1/widget/sessions.' });
   app.openAPIRegistry.register('Problem', ProblemSchema);

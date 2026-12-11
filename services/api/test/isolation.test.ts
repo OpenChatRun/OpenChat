@@ -128,6 +128,9 @@ const CASES: Record<string, Case> = {
   listTags: { kind: 'workspace', ownerStatus: 200 },
   createTag: { kind: 'workspace', body: { name: 'taken-over' }, ownerStatus: 201 },
   deleteTag: { kind: 'workspace', ownerStatus: 204 },
+  listApiKeys: { kind: 'workspace', ownerStatus: 200 },
+  createApiKey: { kind: 'workspace', body: { name: 'Script', scope: 'read' }, ownerStatus: 201 },
+  revokeApiKey: { kind: 'workspace', ownerStatus: 204 },
   setConversationTags: { kind: 'workspace', body: { tagIds: [] }, ownerStatus: 204 },
   connectSiteVisitors: { kind: 'public', reason: "Names a website by its public key and needs one of its allowed origins; adds an anonymous row to that website's list only. Covered in site-visitors.test.ts" },
   connectRealtime: { kind: 'public', reason: 'Takes a signed ticket, which names exactly what it may reach. Covered in realtime.test.ts' },
@@ -286,8 +289,8 @@ const testEnv = { ...env, EMAIL_QUEUE: { send: async (_job: JobEnvelope) => unde
 
 /** Resources in each workspace, by the name of the path parameter that holds them. */
 const RESOURCES: Record<'a' | 'b', Record<string, string>> = {
-  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001' },
-  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001' },
+  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001', apiKeyId: 'akey_a' },
+  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001', apiKeyId: 'akey_b' },
 };
 
 function urlFor(path: string, ...sources: Record<string, string>[]): string {
@@ -321,7 +324,7 @@ const request = async (method: string, path: string, token: string | null, body?
   return response;
 };
 
-const TABLES = ['automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
+const TABLES = ['api_keys', 'automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
 
 /** Every row belonging to workspace A. A refused request must leave this exactly as it was. */
 async function snapshotOfA(): Promise<string> {
@@ -353,6 +356,7 @@ async function seed() {
       env.DB.prepare(`INSERT INTO tags (id, workspace_id, name, created_at) VALUES (?1, ?2, 'existing', 1)`).bind(`tag_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO automation_rules (id, workspace_id, name, trigger_type, conditions_json, actions_json, created_at, updated_at) VALUES (?1, ?2, 'Rule', 'conversation_inactive', '{"inactiveMinutes":30}', '[]', 1, 1)`).bind(`rule_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO saved_replies (id, workspace_id, title, content, created_at, updated_at) VALUES (?1, ?2, 'Greeting', 'Hi there', 1, 1)`).bind(`srep_${w}`, `work_${w}`),
+      env.DB.prepare(`INSERT INTO api_keys (id, workspace_id, member_id, name, prefix, key_hash, scope, created_at) VALUES (?1, ?2, ?3, 'Script', 'ock_xxxxxxxx', ?1, 'read', 1)`).bind(`akey_${w}`, `work_${w}`, `mem_${w}_owner`),
       env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES (?1, ?2, 'Sales', 1, 1)`).bind(`team_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO team_members (workspace_id, team_id, member_id, created_at) VALUES (?1, ?2, ?3, 1)`).bind(`work_${w}`, `team_${w}`, `mem_${w}_agent`),
       env.DB.prepare(`INSERT INTO routing_rules (id, workspace_id, position, team_id, created_at) VALUES (?1, ?2, 0, ?3, 1)`).bind(`rrul_${w}`, `work_${w}`, `team_${w}`),

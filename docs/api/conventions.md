@@ -49,6 +49,15 @@ Installations upgrade on their own schedule, and the official app must cope with
 
 The app reads this before showing a login form, and uses it to decide compatibility. It also gates features using `api.minor`, which rises when the API gains something a client cannot detect from an answer, such as a new query parameter that an older installation would ignore. Minor 1 added `q` on the conversation list, and `lastMessage` and `visitorReadSeq` on a conversation. Minor 2 added `away` on a member, with `PATCH /workspaces/{id}/members/me`, and `GET /workspaces/{id}/inbox-summary`. Minor 3 added saved replies, under `/workspaces/{id}/saved-replies`. Minor 4 added `auth.methods`, saying which ways to sign in an installation offers, and sign-in codes, with `POST /auth/code/request` and `POST /auth/code/verify`, and Continue with Google, from `GET /auth/google/start`, with `POST /auth/google/exchange` for the phone app ([ADR-0025](../architecture/decisions/0025-email-codes-and-google-sign-in.md)). Since the release after 0.3.0, without a new minor, a contact has `attributes`, and `PATCH /workspaces/{id}/contacts/{contactId}` no longer takes `email`: a request that names it is refused with 400, in every version, because a contact's address is the visitor's to give. Apps before that change offer the field, and show the refusal. `software` names the release and where its source is, which the AGPL asks an installation to offer its users; see [licensing](../operations/licensing.md#the-source-offer).
 
+### API keys
+
+A script or service can call the routes under `/api/v1/workspaces/{workspaceId}/` with an API key in place of an
+access token: `Authorization: Bearer ock_...` ([ADR-0033](../architecture/decisions/0033-webhooks-and-api-keys.md)).
+A member makes it in Settings for the workspace they are in, and it acts as them, with their role. A `read` key gets
+403 `api_key_read_only` on anything but GET; any key gets 403 `api_key_not_allowed` outside its workspace's routes
+or on `/api-keys`, and 404 on another workspace. A key that is unknown, revoked, expired or whose member has left
+gets 401. Past 120 requests a minute it gets 429.
+
 ## Requests and responses
 
 - JSON with `camelCase` fields. Timestamps are RFC 3339 UTC. IDs are opaque strings.

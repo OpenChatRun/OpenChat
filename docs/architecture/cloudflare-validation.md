@@ -1004,6 +1004,19 @@ opened two tabs as the widget does, one with `invites=1`, and acted as the membe
 - The visitor's answer with the token started a conversation of two messages, the member's words then the visitor's,
   assigned to the member. The same token sent again added nothing; one with a changed signature was ignored, leaving
   the visitor's message alone.
+## API keys on real Cloudflare (2026-12-11)
+
+ADR-0033 step 1, on a temporary installation (`preview-ak`, Workers Paid), from this branch, then torn down:
+
+- Making a key took 99 ms. The first request with a key took 387 ms, a cold isolate; later ones 104 to 195 ms,
+  against 77 ms for the same request with a person's access token. The key lookup is one D1 query and the limit one
+  Durable Object call.
+- A read key got 403 `api_key_read_only` on PATCH; a write key got 200. Another workspace's path gave 404, `/me` 401
+  and `/api-keys` 403.
+- The list showed both keys as used and never the key itself. After revoking, the key got 401 at once (82 ms).
+- 130 requests at once with one key: 119 succeeded and 11 got 429, the limit of 120 a minute counting one earlier
+  request.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:

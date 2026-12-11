@@ -88,6 +88,10 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditHelpDeleted', { title: String(m.title ?? '') }];
     case 'help.address_changed':
       return ['auditHelpAddress', { target, to: typeof m.to === 'string' ? `/help/${m.to}` : t('helpAddressNone') }];
+    case 'api_key.created':
+      return [m.scope === 'read' ? 'auditApiKeyCreatedRead' : 'auditApiKeyCreated', { name: String(m.name ?? '') }];
+    case 'api_key.revoked':
+      return ['auditApiKeyRevoked', { name: String(m.name ?? '') }];
     case 'contact.erased':
       return ['auditContactErased', { target }];
     case 'conversations.expired':

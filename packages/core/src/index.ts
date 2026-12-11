@@ -44,6 +44,7 @@ export * from './admin';
 export * from './messaging';
 export * from './widget';
 export * from './site-visitors';
+export * from './api-keys';
 export * from './attachments';
 export * from './assistant';
 export * from './assistant-learning';

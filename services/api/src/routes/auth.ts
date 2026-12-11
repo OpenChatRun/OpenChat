@@ -10,7 +10,7 @@ import {
   refreshRoute,
   requestPasswordResetRoute,
 } from '@openchat/api-contracts';
-import { authenticate, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
+import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
 import { sendsEmail } from '../background';
 import { AppError } from '@openchat/shared';
 import type { Context, MiddlewareHandler } from 'hono';
@@ -37,6 +37,31 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
   if (!token) throw new AppError(401, 'unauthorized', 'Sign in again');
   c.set('principal', await authenticate(await authDeps(c.env), token));
+  await next();
+};
+
+/**
+ * For /api/v1/workspaces: a person's access token, or an API key (ADR-0033). A key works only under its own
+ * workspace, never on the API keys routes, and a read key only with GET. Another workspace's path is a 404, as
+ * for a person who is not a member.
+ */
+export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const header = c.req.header('authorization');
+  const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
+  if (!token) throw new AppError(401, 'unauthorized', 'Sign in again');
+  if (!isApiKey(token)) {
+    c.set('principal', await authenticate(await authDeps(c.env), token));
+    return next();
+  }
+  if (c.env.API_KEYS === 'off') throw new AppError(401, 'unauthorized', 'API keys are turned off on this installation');
+  const { principal, key } = await authenticateApiKey(await authDeps(c.env), token, (work) => c.executionCtx.waitUntil(work));
+  const [, workspaceId, ...rest] = new URL(c.req.url).pathname.slice('/api/v1/workspaces'.length).split('/');
+  if (!workspaceId) throw new AppError(403, 'api_key_not_allowed', 'An API key works only on its own workspace');
+  if (workspaceId !== key.workspaceId) throw new AppError(404, 'not_found', 'Not found');
+  if (rest[0] === 'api-keys') throw new AppError(403, 'api_key_not_allowed', 'API keys are managed by a signed-in person');
+  if (key.scope === 'read' && c.req.method !== 'GET' && c.req.method !== 'HEAD') throw new AppError(403, 'api_key_read_only', 'This API key can only read');
+  c.set('principal', principal);
+  c.set('apiKeyId', key.keyId);
   await next();
 };
 

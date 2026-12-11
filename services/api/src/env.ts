@@ -84,6 +84,8 @@ export interface Env {
   VISITOR_PAGE?: string;
   /** 'off' turns off the Visitors page for every website (ADR-0032 part 2), as VISITOR_PAGE=off also does. Anything else, or nothing: each website decides. */
   VISITOR_LIST?: string;
+  /** 'off' refuses every API key and stops new ones being made (ADR-0033). Anything else, or nothing: on. */
+  API_KEYS?: string;
   /** Optional. See ABUSE_LIMITS in @openchat/shared for what each means and its default. */
   LIMIT_MESSAGES_PER_WEBSITE_PER_DAY?: string;
   LIMIT_MESSAGES_PER_IP_PER_MINUTE?: string;

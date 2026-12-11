@@ -268,7 +268,7 @@ Background work, such as sending a push notification or an email, is retried sev
 
 ## Audit log
 
-What admins did, and what the system did on their behalf: people and roles, workspaces and websites, someone adding themselves to a workspace, contacts exported or erased, replays and retention runs. Newest first, for **Everything** or one workspace. It names your colleagues, but never a visitor, and never holds message content. Only admins can read it. Retention does not delete it.
+What admins did, and what the system did on their behalf: people and roles, workspaces and websites, someone adding themselves to a workspace, contacts exported or erased, API keys made and revoked, replays and retention runs. Newest first, for **Everything** or one workspace. It names your colleagues, but never a visitor, and never holds message content. Only admins can read it. Retention does not delete it.
 
 ## Keeping the installation healthy
 
