@@ -1613,7 +1613,7 @@ export const connectRealtimeRoute = createRoute({
 
 // ---------- Visitors on the site (ADR-0032 part 2) ----------
 
-export const SITE_VISITOR_LIMITS = { listed: 500, sockets: 5000, pageChars: 500, tabChars: 40, referrerChars: 253, languageChars: 35, inviteChars: 1000 } as const;
+export const SITE_VISITOR_LIMITS = { listed: 500, sockets: 5000, socketsPerNetwork: 50, pageChars: 500, tabChars: 40, referrerChars: 253, languageChars: 35, inviteChars: 1000 } as const;
 
 /** What SiteVisitors sends a tab that connected with `invites=1`: a member's message written from the Visitors page. */
 export interface SiteInviteFrame {

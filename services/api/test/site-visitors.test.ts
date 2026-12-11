@@ -5,6 +5,7 @@ import { hashPassword } from '@openchat/auth';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
+import { SITE_VISITOR_LIMITS } from '@openchat/api-contracts';
 
 const ORIGIN = 'https://chat.example.com';
 const SITE = 'https://shop.example';
@@ -47,17 +48,17 @@ async function until(test: () => boolean | Promise<boolean>, what: string) {
 
 let tabs = 0;
 /** A page of the shop, as the widget connects. */
-function tabRequest(query: Record<string, string> = {}, options: { origin?: string | null; key?: string; env?: Env } = {}) {
+function tabRequest(query: Record<string, string> = {}, options: { origin?: string | null; key?: string; env?: Env; ip?: string } = {}) {
   const params = new URLSearchParams({ websiteKey: options.key ?? 'key_listed', tab: `tab${String(++tabs).padStart(8, '0')}`, page: '/products/shoe', since: String(Date.now() - 60_000), pages: '3', ref: 'search.example', lang: 'de-DE', mobile: '1', ...query });
   const origin = options.origin === undefined ? SITE : options.origin;
   return worker.fetch(
-    new Request(`${ORIGIN}/api/v1/widget/site-visitors?${params}`, { headers: { upgrade: 'websocket', 'cf-connecting-ip': '192.0.2.7', ...(origin ? { origin } : {}) } }),
+    new Request(`${ORIGIN}/api/v1/widget/site-visitors?${params}`, { headers: { upgrade: 'websocket', 'cf-connecting-ip': options.ip ?? '192.0.2.7', ...(origin ? { origin } : {}) } }),
     options.env ?? testEnv,
     createExecutionContext(),
   );
 }
-async function openTab(query: Record<string, string> = {}) {
-  const response = await tabRequest(query);
+async function openTab(query: Record<string, string> = {}, ip?: string) {
+  const response = await tabRequest(query, ip ? { ip } : {});
   expect(response.status).toBe(101);
   const socket = response.webSocket!;
   socket.accept();
@@ -194,6 +195,14 @@ describe('the list', () => {
     const ids = (await listed()).visitors.map((v) => v.id);
     expect(new Set(ids).size).toBe(2);
   });
+
+  it('lets one network hold only so many tabs, so a script cannot fill the list', async () => {
+    for (let i = 0; i < SITE_VISITOR_LIMITS.socketsPerNetwork; i++) await openTab({}, '203.0.113.9');
+    expect((await tabRequest({}, { ip: '203.0.113.9' })).status).toBe(429);
+    // An IPv6 /64 is one network too, and another network is not affected.
+    await openTab({}, '2001:db8:1:2::1');
+    expect((await listed()).total).toBe(SITE_VISITOR_LIMITS.socketsPerNetwork + 1);
+  });
 });
 
 describe('changes through the hub', () => {
@@ -263,6 +272,20 @@ describe('writing to a visitor (ADR-0032 part 3)', () => {
     // The visitor sees it as the team's.
     const seen = await json<{ data: { sender: { type: string } }[] }>(await call('GET', `/api/v1/widget/conversations/${started.id}/messages`, { token, origin: SITE }));
     expect(seen.data.map((m) => m.sender.type)).toEqual(['member', 'visitor', 'visitor']);
+  });
+
+  it('lets one invite start only a few conversations, so it cannot be used again and again in the member’s name', async () => {
+    const { frames, tab } = await invitedTab();
+    await write(tab, 'Can I help?');
+    await until(() => frames.length === 1, 'the invite');
+    const invite = frames[0]!.data.token;
+    const fromMember: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const started = await json<{ id: string }>(await call('POST', '/api/v1/widget/conversations', { token: await visitorSession(), origin: SITE, body: { clientMessageId: `invite-reuse-${i}`, content: 'Hi', invite } }));
+      fromMember.push((await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?1 AND sender_type = 'member'`).bind(started.id).first<{ n: number }>())!.n);
+    }
+    // Three uses allow for retries; after that the visitor's own words still go in, without the member's.
+    expect(fromMember).toEqual([1, 1, 1, 0]);
   });
 
   it('names the member where the website shows its team names', async () => {

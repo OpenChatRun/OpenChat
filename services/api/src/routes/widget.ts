@@ -203,7 +203,8 @@ export function registerWidgetRoutes(app: App) {
     if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw new AppError(426, 'upgrade_required', 'This route only accepts a WebSocket upgrade');
     // Each page view opens one socket, and many visitors can share an address.
     const limits = readAbuseLimits(c.env);
-    await enforce(limiterFor(c.env), await limitKeyForIp({ limits }, 'site-visitors-ip', clientIp(c)), { limit: limits.siteVisitorsPerIpPerMinute, windowSeconds: 60 });
+    const net = await limitKeyForIp({ limits }, 'site-visitors-ip', clientIp(c));
+    await enforce(limiterFor(c.env), net, { limit: limits.siteVisitorsPerIpPerMinute, windowSeconds: 60 });
     const bootstrap = await loadBootstrap(c, query.websiteKey);
     if (!bootstrap.found) throw notFound();
     // A browser always sends the Origin with a WebSocket, so a request without one is not from a page.
@@ -240,6 +241,7 @@ export function registerWidgetRoutes(app: App) {
       visitorId,
       conversationId,
       ...(query.invites === '1' ? { canInvite: true } : {}),
+      net,
     };
     const response = await namespace.getByName(siteVisitorsName(bootstrap.websiteId!)).fetch('https://realtime.invalid/site', { headers: { upgrade: 'websocket', [SITE_CLAIMS_HEADER]: JSON.stringify(tab) } });
     if (response.status === 429) throw new AppError(429, 'rate_limited', 'This website has too many visitors to list');

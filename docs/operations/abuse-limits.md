@@ -115,6 +115,17 @@ These are not settings. They are in `LIMITS` in `packages/core/src/auth-flows.ts
 | Uploads per visitor | 20 per hour |
 | Uploads per website | 500 per hour |
 
+The Visitors page ([ADR-0032](../architecture/decisions/0032-greetings-and-visitors-on-the-site.md) part 2) has two more, in `SITE_VISITOR_LIMITS` in `packages/api-contracts/src/routes.ts`. A tab past either is simply not listed; the widget works as before.
+
+| Limit | Value |
+|---|---|
+| Tabs listed at once, per website | 5,000 |
+| Tabs listed at once from one address (an IPv6 /64 counts as one), per website | 50 |
+
+The second stops one script from holding open every socket a website has, which would hide its real visitors. A load test from one machine therefore lists at most 50 tabs.
+
+A member's message written to a visitor on the site (part 3) comes with a token that can start a conversation at most 3 times in its hour, so that a retry still works but the token cannot be passed around.
+
 Emails to visitors have limits of their own, in `services/api/src/email/replies.ts`. A visitor's address is typed into the widget and never proven, so without them anyone could make a workspace email any address. Reply emails and follow-ups count together, over the last 24 hours:
 
 | Limit | Value |

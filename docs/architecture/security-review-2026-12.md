@@ -76,3 +76,25 @@ A second review, by the same agent and with the same caveat, three days later. I
 - **Fetching** (as above): the crawler and Meta media read some bodies whole before checking their size.
 - **Gmail's forwarding confirmation** shown on the Email tab can be any Gmail account's, not only the support address's.
 - **Private repository:** a Shopify development store's test subscription may count as a paid plan, which matters once Shopify billing is on; Cloud's free conversation limit is counted after the request; and CI hands the preview deploy's Cloudflare token to `pnpm install`.
+
+## Third pass, 2026-12-11
+
+A third review, by the same agent and with the same caveat. It covered what shipped after the second: [teams and automatic assignment](decisions/0031-teams-and-automatic-assignment.md), [greetings and visitors on the site](decisions/0032-greetings-and-visitors-on-the-site.md), and [API keys and webhooks](decisions/0033-webhooks-and-api-keys.md), with a fresh look at sign-in, authorization and the private repository. `pnpm audit --prod` found nothing.
+
+### Fixed
+
+| Severity | Finding | Fix |
+|---|---|---|
+| High | **An API key could make, list and revoke API keys** by spelling the path `api%2Dkeys`. The check read the raw path, and the router matches the decoded one. A leaked key could make keys that never expire and outlive its revoking | The check reads the decoded path, and the API keys routes refuse a key themselves |
+| Medium | **One address could fill a website's Visitors page.** New sockets were limited a minute, but not how many stayed open, so in about 40 minutes a script could hold all 5,000, hiding real visitors and loading the workspace's hub | 50 open tabs a website from one address, an IPv6 /64 counting as one |
+| Low | **A member's message to a visitor could be used again** for an hour, from any number of new visitors, to start conversations in the member's name | A token starts a conversation at most 3 times |
+
+### Still open
+
+- **A supervisor's API key can add a webhook**, with notes, that keeps sending after the key is revoked. ADR-0033 lets a key reach what the dashboard reaches; refusing keys on webhook, member and role routes, or telling supervisors of a new webhook, would close it.
+- **A socket opened with an API key** lives up to 15 minutes after the key is revoked.
+- **Sending a test event or a delivery again** has no rate limit.
+- **The webhook check against the installation's own host** knows only its public address.
+- **A page change from a tab** reaches the workspace's hub at once while someone watches the list. The cap per address bounds one script, not many.
+- **A member's message to a visitor** still goes in if the member was removed within the token's hour.
+- **Private repository:** an organisation's admin adding a person learns whether the address has an account anywhere on Cloud, which sign-up hides; Shopify's privacy webhooks trust the shop named in an unsigned header (needs a leaked signed body). The second pass's item about CI handing a token to `pnpm install` no longer applies: that workflow is gone.

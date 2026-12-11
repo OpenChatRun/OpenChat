@@ -2,7 +2,7 @@
  * Everything a visitor can do. Anyone can reach this code, so it uses only visitor repositories, which cannot
  * read internal notes. See docs/architecture/security.md#visitor-authentication.
  */
-import { generateOpaqueToken, hashOpaqueToken, signVisitorToken, verifyInvite, verifyVisitorToken, VISITOR_TOKEN_TTL_SECONDS } from '@openchat/auth';
+import { generateOpaqueToken, hashOpaqueToken, INVITE_TTL_SECONDS, signVisitorToken, verifyInvite, verifyVisitorToken, VISITOR_TOKEN_TTL_SECONDS } from '@openchat/auth';
 import {
   authorizeVisitor,
   createVisitor,
@@ -155,12 +155,18 @@ const answeredGreeting = async (repos: ReturnType<typeof visitorRepositories>, g
 /**
  * A member's message the visitor answered (ADR-0032 part 3), from the token the website's SiteVisitors object gave
  * their tab. Only its signature makes it the member's. One for another website, or expired, is ignored, as an
- * unknown greeting is: the visitor's own words matter more.
+ * unknown greeting is: the visitor's own words matter more. So is one used up: the token is not tied to the tab it
+ * was sent to, so without a count it could start any number of conversations in the member's name for an hour.
+ * A few uses allow for the widget sending again after a failure.
  */
-async function answeredInvite(deps: Pick<AuthDeps, 'verificationKeys' | 'installationId'>, ctx: VisitorContext, token: string | undefined): Promise<AnsweredInvite | undefined> {
+const INVITE_USES = { limit: 3, windowSeconds: INVITE_TTL_SECONDS } as const;
+
+async function answeredInvite(deps: Pick<AuthDeps, 'verificationKeys' | 'installationId' | 'limiter'>, ctx: VisitorContext, token: string | undefined): Promise<AnsweredInvite | undefined> {
   if (!token) return undefined;
   const verified = await verifyInvite(token, deps.verificationKeys, deps.installationId);
   if (!verified.ok || verified.claims.wid !== ctx.workspaceId || verified.claims.site !== ctx.websiteId) return undefined;
+  const uses = await deps.limiter.consume(await limitKey('invite-uses', verified.claims.jti), INVITE_USES.limit, INVITE_USES.windowSeconds);
+  if (!uses.allowed) return undefined;
   return { id: verified.claims.jti, memberId: verified.claims.sub, content: verified.claims.msg };
 }
 
