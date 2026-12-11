@@ -177,6 +177,24 @@ describe('delivery', () => {
     expect(deliveries().map((j) => (j.job.payload as WebhookJobPayload).endpointId)).toEqual([notes.id]);
   });
 
+  it('leaves a note out of the conversation preview unless the endpoint includes notes', async () => {
+    const plain = await endpoint({ events: ['conversation.updated'] });
+    const notes = await endpoint({ events: ['conversation.updated'], includeNotes: true });
+    const { id } = await startConversation();
+    await call('POST', `${W}/conversations/${id}/messages`, { token: boss, body: { clientMessageId: `note-${++counter}-x`, type: 'internal_note', content: 'VIP customer' } });
+    jobs.length = 0;
+    const { version } = await json<{ version: number }>(await call('GET', `${W}/conversations/${id}`, { token: boss }));
+    expect((await call('PATCH', `${W}/conversations/${id}`, { token: boss, body: { expectedVersion: version, priority: 'high' } })).status).toBe(200);
+    const sent: Record<string, { lastMessage: { text: string } | null }> = {};
+    for (const { job } of deliveries()) {
+      const { fetcher, received } = receiver([200]);
+      await runWebhookJob(job, testEnv, fetcher);
+      sent[(job.payload as WebhookJobPayload).endpointId] = JSON.parse(received[0]!.body).data.conversation;
+    }
+    expect(sent[plain.id]!.lastMessage).toBeNull();
+    expect(sent[notes.id]!.lastMessage?.text).toBe('VIP customer');
+  });
+
   it('tries again with growing delays, and records why each attempt failed', async () => {
     const hook = await endpoint({ events: ['conversation.created'] });
     await startConversation();

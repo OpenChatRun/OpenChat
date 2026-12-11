@@ -45,7 +45,8 @@ Each event is a `POST` with a JSON body:
 
 `conversation` and `message` have the shapes the API returns, described in its
 [OpenAPI document](../../packages/api-contracts/generated/openapi.json). They are read when the request is sent, so a
-conversation changed twice in a second may be sent twice in its latest state. Something erased before it is sent is
+conversation changed twice in a second may be sent twice in its latest state. Unless the webhook includes internal notes,
+`conversation.lastMessage` is `null` when the newest message is a note. Something erased before it is sent is
 not sent.
 
 The headers say what it is:

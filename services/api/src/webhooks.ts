@@ -88,6 +88,8 @@ async function eventData(db: Database, workspaceId: string, payload: WebhookJobP
   // A member's read position means nothing to another system.
   const conversation: Partial<ReturnType<typeof toConversation>> = toConversation(row);
   delete conversation.lastReadSeq;
+  // The inbox preview of the newest message may be the start of a note.
+  if (!includeNotes && conversation.lastMessage?.type === 'internal_note') conversation.lastMessage = null;
   return message ? { conversation, message } : { conversation };
 }
 
