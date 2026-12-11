@@ -965,6 +965,68 @@ export const apiKeys = sqliteTable(
   ],
 );
 
+/**
+ * Where a workspace's events are sent (ADR-0033 step 2). The signing secret is sealed with DATA_ENCRYPTION_KEY; a
+ * rolled one keeps signing beside the new one until `previous_secret_until`.
+ */
+export const webhookEndpoints = sqliteTable(
+  'webhook_endpoints',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    /** A JSON array of event types. */
+    eventsJson: text('events_json').notNull(),
+    /** A JSON array of website IDs, or null for every website. */
+    websiteIdsJson: text('website_ids_json'),
+    includeNotes: integer('include_notes').notNull().default(0),
+    secretCiphertext: text('secret_ciphertext').notNull(),
+    secretKeyVersion: integer('secret_key_version').notNull(),
+    previousSecretCiphertext: text('previous_secret_ciphertext'),
+    previousSecretKeyVersion: integer('previous_secret_key_version'),
+    previousSecretUntil: integer('previous_secret_until'),
+    enabled: integer('enabled').notNull().default(1),
+    /** Set when it was turned off for failing for 3 days, null when a person turned it off or it is on. */
+    disabledAt: integer('disabled_at'),
+    /** The first failure since the last success. */
+    failingSince: integer('failing_since'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [unique('webhook_endpoints_tenant_uq').on(t.workspaceId, t.id), check('webhook_endpoints_notes_ck', sql`${t.includeNotes} IN (0, 1)`), check('webhook_endpoints_enabled_ck', sql`${t.enabled} IN (0, 1)`)],
+);
+
+/** What happened to each request, without its body (ADR-0033 step 2). Kept 7 days, and at most 100 an endpoint. */
+export const webhookAttempts = sqliteTable(
+  'webhook_attempts',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    endpointId: text('endpoint_id').notNull(),
+    /** The outbox row's ID, or for a test event, its own. */
+    eventId: text('event_id').notNull(),
+    eventType: text('event_type').notNull(),
+    /** The conversation or message the event is about, to send it again. Null for a test event. */
+    aggregateId: text('aggregate_id'),
+    attempt: integer('attempt').notNull(),
+    statusCode: integer('status_code'),
+    /** timeout, network, redirect or http, when it failed. */
+    error: text('error'),
+    durationMs: integer('duration_ms').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    index('webhook_attempts_endpoint_idx').on(t.workspaceId, t.endpointId, t.createdAt),
+    foreignKey({
+      name: 'webhook_attempts_endpoint_fk',
+      columns: [t.workspaceId, t.endpointId],
+      foreignColumns: [webhookEndpoints.workspaceId, webhookEndpoints.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 /** Replies a team writes once and sends often. The title is what a member searches for; the content is what is put in the reply box. */
 export const savedReplies = sqliteTable(
   'saved_replies',

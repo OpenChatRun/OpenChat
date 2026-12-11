@@ -22,6 +22,11 @@ import type {
   writeToSiteVisitorRoute,
   listApiKeysRoute,
   createApiKeyRoute,
+  listWebhooksRoute,
+  createWebhookRoute,
+  updateWebhookRoute,
+  rollWebhookSecretRoute,
+  listWebhookAttemptsRoute,
   getAnalyticsRoute,
   listMembersRoute,
   listMessagesRoute,
@@ -157,6 +162,13 @@ export type ApiKeyList = Json200<typeof listApiKeysRoute>;
 export type ApiKey = ApiKeyList['data'][number];
 export type NewApiKey = Json201<typeof createApiKeyRoute>;
 export type ApiKeyInput = BodyOf<typeof createApiKeyRoute>;
+export type WebhookList = Json200<typeof listWebhooksRoute>;
+export type Webhook = WebhookList['data'][number];
+export type NewWebhook = Json201<typeof createWebhookRoute>;
+export type WebhookInput = BodyOf<typeof createWebhookRoute>;
+export type WebhookUpdate = BodyOf<typeof updateWebhookRoute>;
+export type WebhookSecret = Json200<typeof rollWebhookSecretRoute>;
+export type WebhookAttempt = Json200<typeof listWebhookAttemptsRoute>['data'][number];
 export type ContactListItem = ContactPage['data'][number];
 export type ContactUpdate = BodyOf<typeof updateContactRoute>;
 export type ContactExport = Json200<typeof exportContactRoute>;
@@ -320,6 +332,16 @@ export function createClient(options: ClientOptions) {
     /** The response holds the key, once. */
     createApiKey: (workspaceId: string, input: ApiKeyInput) => request<NewApiKey>('POST', `${workspace(workspaceId)}/api-keys`, input),
     revokeApiKey: (workspaceId: string, apiKeyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/api-keys/${encodeURIComponent(apiKeyId)}`),
+    /** Webhook endpoints (ADR-0033), for supervisors. */
+    listWebhooks: (workspaceId: string) => get<WebhookList>(`${workspace(workspaceId)}/webhooks`),
+    createWebhook: (workspaceId: string, input: WebhookInput) => request<NewWebhook>('POST', `${workspace(workspaceId)}/webhooks`, input),
+    updateWebhook: (workspaceId: string, webhookId: string, input: WebhookUpdate) => request<Webhook>('PUT', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}`, input),
+    deleteWebhook: (workspaceId: string, webhookId: string) => request<void>('DELETE', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}`),
+    rollWebhookSecret: (workspaceId: string, webhookId: string) => request<WebhookSecret>('POST', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}/secret`),
+    pingWebhook: (workspaceId: string, webhookId: string) => request<void>('POST', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}/ping`),
+    listWebhookAttempts: (workspaceId: string, webhookId: string) => get<{ data: WebhookAttempt[] }>(`${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}/attempts`),
+    resendWebhookAttempt: (workspaceId: string, webhookId: string, attemptId: string) =>
+      request<void>('POST', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}/attempts/${encodeURIComponent(attemptId)}/resend`),
     listContacts: (workspaceId: string, input: { q?: string | undefined; cursor?: string | undefined; limit?: number | undefined } = {}) =>
       get<ContactPage>(`${workspace(workspaceId)}/contacts${query({ limit: 50, ...input })}`),
     getConversation: (workspaceId: string, id: string) => get<Conversation>(conversation(workspaceId, id)),

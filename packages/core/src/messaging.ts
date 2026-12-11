@@ -27,7 +27,7 @@ const invalidCursor = () => new AppError(400, 'invalid_cursor', 'This cursor is 
 const toRating = (row: { visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }) =>
   row.visitorRating === null || row.visitorRatedAt === null ? null : { value: row.visitorRating, comment: row.visitorRatingComment, at: toIso(row.visitorRatedAt) };
 
-const toConversation = (row: ConversationRow) => ({
+export const toConversation = (row: ConversationRow) => ({
   id: row.id,
   websiteId: row.websiteId,
   contactId: row.contactId,

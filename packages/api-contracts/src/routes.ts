@@ -121,8 +121,10 @@ export const getSecurityTxtRoute = createRoute({
  *   connectSiteVisitors, its `invite` frame, and `invite` in createVisitorConversation and sendVisitorMessage.
  * - 22: API keys (ADR-0033 step 1): listApiKeys, createApiKey and revokeApiKey. A key in `Authorization: Bearer`
  *   works on its workspace's routes.
+ * - 23: webhooks (ADR-0033 step 2): listWebhooks, createWebhook, updateWebhook, deleteWebhook, rollWebhookSecret,
+ *   pingWebhook, listWebhookAttempts and resendWebhookAttempt.
  */
-export const API_MINOR_VERSION = 22;
+export const API_MINOR_VERSION = 23;
 
 // ---------- Authentication ----------
 
@@ -2001,6 +2003,146 @@ export const revokeApiKeyRoute = createRoute({
   security: bearer,
   request: { params: apiKeyParams },
   responses: { 204: { description: 'Revoked' }, default: problemResponse },
+});
+
+// ---------- Webhooks (ADR-0033 step 2) ----------
+
+export const WEBHOOK_EVENTS = ['conversation.created', 'conversation.updated', 'message.created'] as const;
+export const WEBHOOK_LIMITS = { endpoints: 10, urlChars: 2000 } as const;
+const webhookParams = workspaceParams.extend({ webhookId: z.string().max(64) });
+const webhookAttemptParams = webhookParams.extend({ attemptId: z.string().max(64) });
+
+export const WebhookSchema = z
+  .object({
+    id: z.string(),
+    url: z.string(),
+    events: z.array(z.enum(WEBHOOK_EVENTS)),
+    websiteIds: z.array(z.string()).nullable().openapi({ description: 'Null for every website of the workspace.' }),
+    includeNotes: z.boolean().openapi({ description: 'Whether message.created is also sent for internal notes.' }),
+    enabled: z.boolean(),
+    disabledAt: z.string().nullable().openapi({ description: 'When it was turned off for failing for 3 days. Null if it is on, or a person turned it off.' }),
+    failingSince: z.string().nullable().openapi({ description: 'The first failure since the last success.' }),
+    previousSecretUntil: z.string().nullable().openapi({ description: 'After a roll, until when the old secret also signs.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('Webhook');
+
+const WebhookInput = z.strictObject({
+  url: z.string().trim().min(1).max(WEBHOOK_LIMITS.urlChars).openapi({ description: 'HTTPS, port 443, a host name. Not localhost, .local, .internal or this installation.' }),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(WEBHOOK_EVENTS.length),
+  websiteIds: z.array(z.string().max(64)).min(1).max(100).nullable().default(null),
+  includeNotes: z.boolean().default(false),
+});
+
+export const WebhookAttemptSchema = z
+  .object({
+    id: z.string(),
+    eventId: z.string(),
+    eventType: z.string(),
+    attempt: z.number().int(),
+    statusCode: z.number().int().nullable(),
+    error: z.enum(['timeout', 'network', 'redirect', 'http']).nullable(),
+    durationMs: z.number().int(),
+    createdAt: z.string(),
+    canResend: z.boolean().openapi({ description: 'False for a test event.' }),
+  })
+  .openapi('WebhookAttempt');
+
+export const listWebhooksRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks',
+  tags: ['webhooks'],
+  operationId: 'listWebhooks',
+  summary: "The workspace's webhook endpoints. Supervisors only",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: {
+    200: {
+      description: 'Oldest first',
+      ...json(z.object({ available: z.boolean().openapi({ description: 'False when the installation turned webhooks off (WEBHOOKS=off), or has no DATA_ENCRYPTION_KEY.' }), data: z.array(WebhookSchema) })),
+    },
+    default: problemResponse,
+  },
+});
+
+export const createWebhookRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks',
+  tags: ['webhooks'],
+  operationId: 'createWebhook',
+  summary: 'Add a webhook endpoint. Supervisors only',
+  description: 'The response holds the signing secret, which starts `ocw_`, once. Up to 10 endpoints a workspace.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(WebhookInput) } },
+  responses: { 201: { description: 'Added', ...json(WebhookSchema.extend({ secret: z.string() }).openapi('NewWebhook')) }, default: problemResponse },
+});
+
+export const updateWebhookRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}',
+  tags: ['webhooks'],
+  operationId: 'updateWebhook',
+  summary: 'Change an endpoint, or turn it off or on. Supervisors only',
+  description: 'Turning it on sends new events only.',
+  security: bearer,
+  request: { params: webhookParams, body: { required: true, ...json(WebhookInput.extend({ enabled: z.boolean() })) } },
+  responses: { 200: { description: 'Saved', ...json(WebhookSchema) }, default: problemResponse },
+});
+
+export const deleteWebhookRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}',
+  tags: ['webhooks'],
+  operationId: 'deleteWebhook',
+  summary: 'Remove an endpoint and its attempts. Supervisors only',
+  security: bearer,
+  request: { params: webhookParams },
+  responses: { 204: { description: 'Removed' }, default: problemResponse },
+});
+
+export const rollWebhookSecretRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/secret',
+  tags: ['webhooks'],
+  operationId: 'rollWebhookSecret',
+  summary: 'Make a new signing secret. The old one also signs for 24 hours. Supervisors only',
+  security: bearer,
+  request: { params: webhookParams },
+  responses: { 200: { description: 'The new secret, once', ...json(z.object({ secret: z.string(), previousSecretUntil: z.string() })) }, default: problemResponse },
+});
+
+export const pingWebhookRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/ping',
+  tags: ['webhooks'],
+  operationId: 'pingWebhook',
+  summary: 'Send a test event, `ping`, now. Supervisors only',
+  security: bearer,
+  request: { params: webhookParams },
+  responses: { 202: { description: 'Queued; its attempt appears in the list' }, default: problemResponse },
+});
+
+export const listWebhookAttemptsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/attempts',
+  tags: ['webhooks'],
+  operationId: 'listWebhookAttempts',
+  summary: 'The last 100 attempts of the last 7 days, newest first, without bodies. Supervisors only',
+  security: bearer,
+  request: { params: webhookParams },
+  responses: { 200: { description: 'Attempts', ...json(z.object({ data: z.array(WebhookAttemptSchema) })) }, default: problemResponse },
+});
+
+export const resendWebhookAttemptRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/attempts/{attemptId}/resend',
+  tags: ['webhooks'],
+  operationId: 'resendWebhookAttempt',
+  summary: "Send an attempt's event again, built from what the installation holds now, once. Supervisors only",
+  security: bearer,
+  request: { params: webhookAttemptParams },
+  responses: { 202: { description: 'Queued' }, default: problemResponse },
 });
 
 export const deleteTagRoute = createRoute({

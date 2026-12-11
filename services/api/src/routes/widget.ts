@@ -332,7 +332,10 @@ export function registerWidgetRoutes(app: App) {
   });
 
   app.openapi(rateVisitorConversationRoute, async (c) => {
-    await rateVisitorConversation(await authDeps(c.env), visitorOf(c), c.req.valid('param').conversationId, c.req.valid('json'));
+    const { conversationId } = c.req.valid('param');
+    await rateVisitorConversation(await authDeps(c.env), visitorOf(c), conversationId, c.req.valid('json'));
+    // For webhooks (ADR-0033).
+    dispatchSoon(c, visitorOf(c).workspaceId, [conversationId]);
     return c.body(null, 204);
   });
 

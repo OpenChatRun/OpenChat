@@ -20,6 +20,8 @@ If you have a password, choose **Use a password instead**. An installation that 
 
 **API keys**, also in Settings, let a script or a service such as Zapier or Make use the [OpenChat API](../../packages/api-contracts/generated/openapi.json) in your workspace as you, with your role. Give the key a name, choose **Read only** or **Read and write**, and choose **Make a key**. Copy it then: it is never shown again. Send it as `Authorization: Bearer ock_...` to the routes under `/api/v1/workspaces/<workspace ID>/`. A key stops working when you revoke it, or when you are removed from the workspace or suspended. You can have 10 at a time. A supervisor can tick **Show everyone's keys** to see every member's, with when each was last used, and revoke any of them. Keep keys secret: anyone with one can do what it allows, as you. Whoever runs the installation can turn API keys off with the Worker variable `API_KEYS` set to `off`; the section then disappears and every key is refused.
 
+**Webhooks**, in Settings for supervisors, send the workspace's conversations and messages to another system as they happen. See [webhooks and API keys](webhooks.md).
+
 ## Finding conversations
 
 The list on the left shows one status at a time, newest activity first. Choose the status, and whose conversations, at the top of the list:

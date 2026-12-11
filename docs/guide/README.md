@@ -12,6 +12,7 @@ This guide is for the people who use it. To set up an installation, see the [sel
 | Running the installation for your company | [Administration](admin.md) |
 | Putting the chat button on a website or in a mobile app | [The website widget](widget.md) |
 | Connecting WhatsApp, Messenger or Instagram | [Administration: connecting WhatsApp](admin.md#connecting-whatsapp), [Messenger](admin.md#connecting-messenger), [Instagram](admin.md#connecting-instagram) |
+| Connecting a CRM, Slack or a script: webhooks and API keys | [Webhooks and API keys](webhooks.md) |
 | Writing help articles for visitors | [Administration: the help centre](admin.md#the-help-centre) |
 | Responsible for privacy, or answering a person's request about their data | [Privacy and data](privacy.md) |
 

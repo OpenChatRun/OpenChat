@@ -70,6 +70,13 @@ When a website takes [email forwarded from your support address](admin.md#email-
 
 Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
 
+## Webhooks
+
+A webhook sends conversations, contacts' names and addresses, and messages to an address a supervisor chose, as they
+happen ([webhooks](webhooks.md)). Internal notes go only if the webhook includes them. OpenChat keeps no copy of what
+it sent: its list of attempts holds when, which event, and the answer, for 7 days. Once delivered, the data is in the
+other system, and erasing a contact in OpenChat does not erase it there.
+
 ## Your privacy notice
 
 Tell visitors, in your website's privacy notice, that the chat is run by your company, what it keeps, for how long, and who to ask about it. If push is used, mention the relay. If the AI assistant answers visitors, say that an AI may answer, using Cloudflare Workers AI in your company's account. If a website shows its visitors, say that your team can see who is on the site and what is listed. The [legal drafts](../legal/README.md) for the project's own relay may help, but are not in force.

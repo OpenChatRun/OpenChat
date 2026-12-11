@@ -12,6 +12,7 @@ export * from './saved-reply-repository';
 export * from './team-repository';
 export * from './auto-assign';
 export * from './api-key-repository';
+export * from './webhook-repository';
 export * from './analytics-repository';
 export * from './retention-repository';
 export * from './health-repository';
@@ -21,6 +22,8 @@ export * from './assistant-learning';
 export { authorizeWorkspaceMember, memberIsActive, type Role, type WorkspaceContext } from './context';
 export {
   claimJob,
+  releaseJob,
+  conversationForWebhook,
   getInstallation,
   recordFailedJob,
   repositories,

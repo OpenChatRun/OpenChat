@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateSerializedKey, hashPassword } from '@openchat/auth';
+import { generateDataKey, generateSerializedKey, hashPassword } from '@openchat/auth';
 import { AGENT, OWNER, PASSWORD, SITE_ORIGIN, STYLED_WEBSITE_KEY, STYLED_WEBSITE_SETTINGS, HELP_ARTICLE, HELP_WEBSITE_KEY, TURNSTILE_TEST_SECRET, TURNSTILE_TEST_SITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY, WORKSPACE_ID, GREETER_WEBSITE_KEY, GREETER_SETTINGS, LISTED_WEBSITE_KEY } from './tests/fixtures';
 
 const api = resolve(dirname(fileURLToPath(import.meta.url)), '../../services/api');
@@ -16,7 +16,7 @@ mkdirSync(join(api, state), { recursive: true });
 
 const key = await generateSerializedKey(`e2e-${Date.now().toString(36)}`);
 const envFile = `${state}/vars`;
-writeFileSync(join(api, envFile), `ENVIRONMENT=development\nEMAIL_PROVIDER=console\nTURNSTILE_SITE_KEY=${TURNSTILE_TEST_SITE_KEY}\nTURNSTILE_SECRET_KEY=${TURNSTILE_TEST_SECRET}\nAUTH_SIGNING_KEY=${JSON.stringify({ active: key })}\n`);
+writeFileSync(join(api, envFile), `ENVIRONMENT=development\nEMAIL_PROVIDER=console\nTURNSTILE_SITE_KEY=${TURNSTILE_TEST_SITE_KEY}\nTURNSTILE_SECRET_KEY=${TURNSTILE_TEST_SECRET}\nAUTH_SIGNING_KEY=${JSON.stringify({ active: key })}\nDATA_ENCRYPTION_KEY=${JSON.stringify({ active: generateDataKey(1) })}\n`);
 
 const hash = await hashPassword(PASSWORD);
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;

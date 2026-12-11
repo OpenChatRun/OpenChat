@@ -19,6 +19,7 @@ import {
   VECTORS_REMOVED_TOPIC,
   LEARNED_CHANGED_TOPIC,
   HELP_DRAFT_TOPIC,
+  CONVERSATION_RATED_TOPIC,
   HELP_ASSISTANT_SYNC_TOPIC,
   HELP_DRAFT_LIMITS,
   stopStaleHelpDraftRuns,
@@ -48,6 +49,7 @@ import { messengerSendJob } from './messenger';
 import { emailChannelReplyJob } from './email/channel-replies';
 import { isLocalHost } from './app-headers';
 import { assignConversation } from './auto-assign';
+import { queueWebhooks } from './webhooks';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -105,6 +107,7 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
         return;
       }
       await pushJobsFor(env, row);
+      await queueWebhooks(env, db, row, { conversationId: message.conversationId, type: 'message.created', internal: shown.visibility === 'internal' });
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
       if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent' && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
@@ -127,10 +130,15 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // this row, so the new-conversation push goes to the member chosen, or to everyone when nobody was.
       if (row.topic === 'conversation.created') await autoAssign(env, db, row.workspaceId, row.aggregateId, 'start');
       await pushJobsFor(env, row);
+      await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: row.topic });
       // Resolved, on a website whose assistant learns (ADR-0022 step 3). The job checks again when it runs.
       if (learnDue) await queueAssistantLearning(env, row, lastMessageSeq);
       return;
     }
+    case CONVERSATION_RATED_TOPIC:
+      // Only webhooks hear of a rating (ADR-0033); members' clients read it when they open the conversation.
+      await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: 'conversation.updated' });
+      return;
     case 'member.access_changed':
       // The member reconnects with fresh permissions, or fails to.
       await hub.revokeMember(row.aggregateId);

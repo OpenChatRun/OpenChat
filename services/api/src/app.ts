@@ -18,6 +18,7 @@ import { registerSavedReplyRoutes } from './routes/saved-replies';
 import { registerTeamRoutes } from './routes/teams';
 import { registerPushRoutes } from './routes/push';
 import { registerWorkspaceRoutes } from './routes/workspaces';
+import { registerWebhookRoutes } from './routes/webhooks';
 import { registerAssistantRoutes } from './routes/assistant';
 import { registerHelpRoutes } from './routes/help';
 import { registerHelpPublicRoutes } from './routes/help-public';
@@ -132,6 +133,7 @@ export function createApp() {
   registerAuthRoutes(app);
   registerGoogleRoutes(app);
   registerWorkspaceRoutes(app);
+  registerWebhookRoutes(app);
   registerAssistantRoutes(app);
   registerHelpRoutes(app);
   registerPushRoutes(app);

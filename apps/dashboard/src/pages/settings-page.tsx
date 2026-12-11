@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { LanguagePicker } from '../language-picker';
 import { ThemePicker } from '../theme-picker';
 import { ApiKeysSetting } from './api-keys';
+import { WebhooksSetting } from './webhooks';
 import { AwaySetting } from './away-setting';
 
 type Membership = Me['memberships'][number];
@@ -41,6 +42,7 @@ export function SettingsPage({ me, membership, onSignOut }: { me: Me; membership
       </section>
       {membership && <AwaySetting membership={membership} headingClass="font-medium" />}
       {membership && <ApiKeysSetting membership={membership} />}
+      {membership && <WebhooksSetting membership={membership} />}
       <section className="card space-y-3" aria-label={t('settingsPassword')}>
         <h2 className="font-medium">{t('settingsPassword')}</h2>
         <p className={quiet}>{t('settingsPasswordHelp')}</p>

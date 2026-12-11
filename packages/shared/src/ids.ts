@@ -24,6 +24,8 @@ export const ID_PREFIXES = {
   team: 'team',
   routingRule: 'rrul',
   apiKey: 'akey',
+  webhookEndpoint: 'whep',
+  webhookAttempt: 'what',
   pushSubscription: 'psub',
   emailDelivery: 'mail',
   automationRule: 'rule',

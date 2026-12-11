@@ -393,6 +393,11 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     AND r.reader_type = 'member' AND r.reader_id = ?1`;
 const CONVERSATION_SELECT = conversationSelect();
 
+/** A conversation as the API shows it, read without a member, for a webhook (ADR-0033). Nobody's read position is in it. */
+export function conversationForWebhook(database: Database, workspaceId: string, conversationId: string): Promise<ConversationRow | null> {
+  return rawHandle(database).prepare(`${CONVERSATION_SELECT} WHERE c.workspace_id = ?2 AND c.id = ?3`).bind('', workspaceId, conversationId).first<ConversationRow>();
+}
+
 export function repositories(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   const w = ctx.workspaceId;
@@ -902,6 +907,11 @@ export async function claimJob(database: Database, key: string, jobType: string)
     .bind(key, jobType)
     .run();
   return result.meta.changes === 1;
+}
+
+/** Gives back a claim, so that a job that failed before doing its work is done when it is tried again. */
+export async function releaseJob(database: Database, key: string): Promise<void> {
+  await rawHandle(database).prepare(`DELETE FROM job_receipts WHERE idempotency_key = ?1`).bind(key).run();
 }
 
 export async function recordFailedJob(
