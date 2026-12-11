@@ -1,6 +1,6 @@
 # ADR-0034: WhatsApp message templates
 
-**Status:** Proposed, 2026-12-11. Not to be built until the owner accepts it, with or without the defaults it names.
+**Status:** Accepted, 2026-12-11 (owner: "ok"), with the defaults it names.
 
 ## Context
 
