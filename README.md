@@ -110,7 +110,7 @@ OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Ente
 - **More languages**, including right-to-left ones such as Arabic and Hebrew.
 - **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
 - **Starting a WhatsApp conversation,** or writing after 24 hours, with message templates Meta has approved.
-- **Webhooks and integrations**, so that other tools, such as Slack or a CRM, hear about new conversations and messages.
+- **Ready-made integrations**, such as Slack, Zapier and Make. Other tools can already hear about new conversations and messages through [webhooks](docs/guide/webhooks.md) and use the API with an API key.
 
 Ideas and requests are welcome in [issues](https://github.com/OpenChatRun/OpenChat/issues).
 
