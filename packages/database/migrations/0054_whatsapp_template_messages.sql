@@ -1,0 +1,2 @@
+-- ADR-0034 step 2: WhatsApp templates members sent, for Analytics. An index only, which the previous Worker ignores.
+CREATE INDEX `messages_whatsapp_template_idx` ON `messages` (`workspace_id`,`created_at`) WHERE json_extract("messages"."metadata_json", '$.whatsapp.template.name') IS NOT NULL;

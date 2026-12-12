@@ -97,6 +97,7 @@ export interface Env {
   LIMIT_ASSISTANT_PAGES_PER_SOURCE?: string;
   LIMIT_HELP_DRAFT_RUNS_PER_WORKSPACE_PER_DAY?: string;
   LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE?: string;
+  LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY?: string;
   /** Optional, both together: without them this installation has no AI assistant. `oc deploy --assistant` adds them. See ADR-0022. */
   AI?: Ai;
   VECTORIZE?: Vectorize;

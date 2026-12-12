@@ -3,9 +3,9 @@
  * in and the message as the customer will see it. Templates are made in WhatsApp Manager, not here. Those OpenChat
  * cannot send are listed apart, each with the reason.
  */
-import type { WhatsAppTemplate } from '@openchat/api-client';
+import type { Message, WhatsAppTemplate } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { t, type MessageKey } from '../i18n';
 
@@ -25,7 +25,7 @@ export function fillTemplate(text: string, values: Record<string, string>): stri
   return text.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, name: string) => (values[name]?.trim() ? values[name]!.trim() : whole));
 }
 
-export function WhatsAppTemplates(props: { workspaceId: string; websiteId: string; onClose: () => void }) {
+export function WhatsAppTemplates(props: { workspaceId: string; websiteId: string; conversationId: string; contactName: string | null; onSent: (message: Message) => void; onClose: () => void }) {
   const { workspaceId, websiteId } = props;
   const client = useQueryClient();
   const key = whatsappTemplatesKey(workspaceId, websiteId);
@@ -38,7 +38,27 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
   const offered = all.filter((template) => template.offered);
   const others = all.filter((template) => !template.offered);
   const picked = offered.find((template) => template.id === chosen) ?? null;
-  const failure = templates.error ?? refresh.error;
+  // Kept across failures, so that sending the same words again cannot send them twice.
+  const attempt = useRef<{ id: string; key: string } | null>(null);
+  const send = useMutation({
+    mutationFn: (template: WhatsAppTemplate) => {
+      const key = JSON.stringify([template.id, header, body]);
+      if (attempt.current?.key !== key) attempt.current = { id: crypto.randomUUID(), key };
+      const pick = (names: string[], values: Record<string, string>) => Object.fromEntries(names.map((name) => [name, values[name]?.trim() ?? '']));
+      return api.sendWhatsAppTemplate(workspaceId, props.conversationId, {
+        clientMessageId: attempt.current.id,
+        templateId: template.id,
+        ...(template.headerVariables.length > 0 ? { header: pick(template.headerVariables, header) } : {}),
+        ...(template.bodyVariables.length > 0 ? { body: pick(template.bodyVariables, body) } : {}),
+      });
+    },
+    onSuccess: (message) => {
+      attempt.current = null;
+      props.onSent(message);
+    },
+  });
+  const complete = picked !== null && [...picked.headerVariables.map((name) => header[name]), ...picked.bodyVariables.map((name) => body[name])].every((value) => value?.trim());
+  const failure = templates.error ?? refresh.error ?? send.error;
 
   return (
     <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900" aria-label={t('whatsappTemplates')}>
@@ -79,9 +99,13 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
             </label>
           ))}
           {picked.bodyVariables.map((name) => (
-            <label key={`b-${name}`} className="block">{t('templateBodyVariable', { name })}
-              <input className="field" maxLength={1000} value={body[name] ?? ''} onChange={(event) => setBody({ ...body, [name]: event.target.value })} />
-            </label>
+            <div key={`b-${name}`}>
+              <label className="block">{t('templateBodyVariable', { name })}
+                <input className="field" maxLength={1000} value={body[name] ?? ''} onChange={(event) => setBody({ ...body, [name]: event.target.value })} />
+              </label>
+              {/* Offered, never filled in on its own: the member knows which variable is the name. */}
+              {props.contactName && !body[name] && <button type="button" className="button-quiet text-xs" onClick={() => setBody({ ...body, [name]: props.contactName! })}>{t('useContactName', { name: props.contactName })}</button>}
+            </div>
           ))}
           <figure className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950" aria-label={t('templatePreview')}>
             {picked.header && <p className="font-semibold">{fillTemplate(picked.header, header)}</p>}
@@ -89,6 +113,10 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
             {picked.footer && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{picked.footer}</p>}
             {picked.buttons.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{picked.buttons.map((button) => button.text).join(' · ')}</p>}
           </figure>
+          <div className="flex items-center gap-2">
+            <button type="button" className="button" disabled={!complete || send.isPending} onClick={() => send.mutate(picked)}>{t('sendTemplate')}</button>
+            <span className="text-xs text-slate-600 dark:text-slate-400">{t('templateCharged')}</span>
+          </div>
         </div>
       )}
       {others.length > 0 && (

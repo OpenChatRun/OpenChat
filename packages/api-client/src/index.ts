@@ -362,6 +362,9 @@ export function createClient(options: ClientOptions) {
     downloadAttachmentBytes: async (url: string): Promise<ArrayBuffer> => (await checked('GET', url)).arrayBuffer(),
     sendMessage: (workspaceId: string, id: string, input: MessageInput) => request<Message>('POST', `${conversation(workspaceId, id)}/messages`, input),
     /** Sends a failed WhatsApp reply again (ADR-0026). */
+    sendWhatsAppTemplate: (workspaceId: string, id: string, body: { clientMessageId: string; templateId: string; header?: Record<string, string>; body?: Record<string, string> }) => request<Message>('POST', `${conversation(workspaceId, id)}/whatsapp/template`, body),
+    startWhatsAppTemplate: (workspaceId: string, contactId: string, body: { clientMessageId: string; templateId: string; header?: Record<string, string>; body?: Record<string, string> }) =>
+      request<Message>('POST', `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/contacts/${encodeURIComponent(contactId)}/whatsapp/template`, body),
     listWhatsAppTemplates: (workspaceId: string, websiteId: string, refresh = false) => get<WhatsAppTemplates>(`${workspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp/templates${refresh ? '?refresh=true' : ''}`),
     retryWhatsAppMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/whatsapp-retry`),
     retryMessengerMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/messenger-retry`),

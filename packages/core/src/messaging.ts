@@ -109,19 +109,25 @@ type WhatsAppState = {
   unsupported?: string;
   delivery?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   error?: { reason: 'window_closed' | 'not_connected' | 'unavailable' | 'meta'; code?: number };
+  template?: { name: string; language: string; category: 'utility' | 'marketing' | 'authentication' | 'other' };
 };
+const TEMPLATE_CATEGORIES = ['utility', 'marketing', 'authentication'] as const;
 const DELIVERIES = ['sending', 'sent', 'delivered', 'read', 'failed'] as const;
 const SEND_ERRORS = ['window_closed', 'not_connected', 'unavailable', 'meta'] as const;
 
 function whatsappState(json: string | null): { whatsapp?: WhatsAppState } {
   if (!json) return {};
-  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: string; delivery?: string; error?: { reason?: string; code?: unknown } | null };
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: string; delivery?: string; error?: { reason?: string; code?: unknown } | null; template?: { name?: unknown; language?: unknown; category?: unknown } | null };
   const status = state.media?.status;
   const whatsapp: WhatsAppState = {};
   if (status === 'pending' || status === 'failed') whatsapp.media = status;
   if (typeof state.unsupported === 'string') whatsapp.unsupported = state.unsupported;
   const delivery = DELIVERIES.find((d) => d === state.delivery);
   if (delivery) whatsapp.delivery = delivery;
+  // A template's name and language, not the values it was filled with: those are in the content.
+  if (typeof state.template?.name === 'string' && typeof state.template.language === 'string') {
+    whatsapp.template = { name: state.template.name, language: state.template.language, category: TEMPLATE_CATEGORIES.find((c) => c === state.template?.category) ?? 'other' };
+  }
   const reason = SEND_ERRORS.find((r) => r === state.error?.reason);
   if (delivery === 'failed') {
     whatsapp.error = { reason: reason ?? 'unavailable' };

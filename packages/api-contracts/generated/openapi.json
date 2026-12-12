@@ -1857,6 +1857,30 @@
               ]
             },
             "description": "Those that opened with a website's greeting the visitor answered (ADR-0032), by greeting ID, most first. How often a greeting was shown is not recorded. From API minor 19."
+          },
+          "whatsappTemplates": {
+            "type": "object",
+            "properties": {
+              "utility": {
+                "type": "integer"
+              },
+              "marketing": {
+                "type": "integer"
+              },
+              "authentication": {
+                "type": "integer"
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "utility",
+              "marketing",
+              "authentication",
+              "other"
+            ],
+            "description": "WhatsApp message templates members sent in the period (ADR-0034), whichever conversation they went in, by Meta's category, to compare with Meta's bill. Failed ones are not counted. From API minor 24."
           }
         },
         "required": [
@@ -4057,6 +4081,32 @@
                   "reason"
                 ],
                 "description": "Why a reply failed. It can be sent again with retryWhatsAppMessage."
+              },
+              "template": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "utility",
+                      "marketing",
+                      "authentication",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "language",
+                  "category"
+                ],
+                "description": "A message template a member sent (ADR-0034, from API minor 24): `content` is its text as filled in."
               }
             },
             "description": "For a message on WhatsApp: what is not in `content` or `attachments`, and the delivery of a reply (ADR-0026). Absent otherwise."
@@ -12226,6 +12276,224 @@
                     "stale",
                     "templates"
                   ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/whatsapp/template": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "sendWhatsAppTemplate",
+        "summary": "Send a WhatsApp message template (ADR-0034)",
+        "description": "For writing to a WhatsApp customer after Meta's 24-hour window, or at any time. The template must be one listWhatsAppTemplates offers, for the conversation's website, with a value for each of its variables: 400 `template_not_offered` or `template_variables`. The message is committed as the member's, with the template's text filled in, then sent by a job, as a reply is: follow `whatsapp.delivery`. A resolved conversation is opened again, so that the customer's answer comes back to it. Meta charges the business for each template it delivers. 30 a minute for a member: 429 `rate_limited`; a workspace's daily allowance: 429 `whatsapp_template_limit`. Needs the right to reply.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientMessageId": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 64
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "header": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "description": "A value for each of the template's `headerVariables`, by name."
+                  },
+                  "body": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "description": "A value for each of its `bodyVariables`, by name."
+                  }
+                },
+                "required": [
+                  "clientMessageId",
+                  "templateId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A replay of an existing clientMessageId. Returns the original.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Committed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/contacts/{contactId}/whatsapp/template": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "operationId": "startWhatsAppTemplate",
+        "summary": "Write first to a WhatsApp contact with a template (ADR-0034)",
+        "description": "Starts a new WhatsApp conversation with a contact, assigned to the member, whose first message is the template; then as sendWhatsAppTemplate. Only for a contact who wrote to the business on WhatsApp, through the number they wrote to, while it is connected and on: 409 `no_whatsapp` otherwise. OpenChat never writes to a number typed in. The answer is the message; its `conversationId` is the new conversation. 409 `conversation_refused` when the installation allows no new conversation, as a Cloud plan's monthly allowance. Needs the right to reply.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "contactId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientMessageId": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 64
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "header": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "description": "A value for each of the template's `headerVariables`, by name."
+                  },
+                  "body": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "description": "A value for each of its `bodyVariables`, by name."
+                  }
+                },
+                "required": [
+                  "clientMessageId",
+                  "templateId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A replay of an existing clientMessageId. Returns the original.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
                 }
               }
             }

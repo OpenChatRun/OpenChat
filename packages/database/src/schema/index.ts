@@ -371,11 +371,6 @@ export const contacts = sqliteTable(
 );
 
 /**
- * A WhatsApp customer (ADR-0026), on one connected number: their business-scoped user ID, their phone number when Meta
- * gives it, or both. Keyed by the number's Meta ID rather than the connection, so disconnecting and connecting the
- * number again finds the same contacts. It goes with its contact, so erasure and retention reach it.
- */
-/**
  * A copy of a WhatsApp connection's message templates, as Meta lists them (ADR-0034). Templates are made in WhatsApp
  * Manager; OpenChat only reads them. The copy is replaced whole on each read, with the connection's
  * `templates_synced_at`, and goes with the connection.
@@ -411,6 +406,11 @@ export const whatsappTemplates = sqliteTable(
   ],
 );
 
+/**
+ * A WhatsApp customer (ADR-0026), on one connected number: their business-scoped user ID, their phone number when Meta
+ * gives it, or both. Keyed by the number's Meta ID rather than the connection, so disconnecting and connecting the
+ * number again finds the same contacts. It goes with its contact, so erasure and retention reach it.
+ */
 export const whatsappIdentities = sqliteTable(
   'whatsapp_identities',
   {
@@ -658,6 +658,8 @@ export const messages = sqliteTable(
     unique('messages_client_uq').on(t.workspaceId, t.conversationId, t.clientMessageId),
     /** The assistant's answers and handovers, newest first, for the list of questions it could not answer. */
     index('messages_assistant_idx').on(t.workspaceId, t.createdAt).where(sql`${t.assistantId} IS NOT NULL`),
+    /** WhatsApp templates members sent (ADR-0034), counted by Analytics. */
+    index('messages_whatsapp_template_idx').on(t.workspaceId, t.createdAt).where(sql`json_extract(${t.metadataJson}, '$.whatsapp.template.name') IS NOT NULL`),
     foreignKey({
       name: 'messages_conversation_fk',
       columns: [t.workspaceId, t.conversationId],

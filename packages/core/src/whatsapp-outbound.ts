@@ -20,6 +20,7 @@ import {
   type WhatsAppReply,
   type WhatsAppConnectionWithSecrets,
   type WhatsAppReplyFile,
+  type WhatsAppTemplateSend,
   type WorkspaceContext,
 } from '@openchat/database';
 import { AppError, createLogger, notFound } from '@openchat/shared';
@@ -45,7 +46,21 @@ export interface WhatsAppSendDeps {
 }
 
 export type ReplyPart = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
-type Part = ReplyPart;
+type Part = ReplyPart | { kind: 'template'; template: WhatsAppTemplateSend };
+
+/**
+ * Meta's `template` object (ADR-0034): the template by name and language, with a text parameter for each variable,
+ * by position or, for named ones, by name. Components without variables are left out, as Meta asks.
+ */
+export function templatePayload(template: WhatsAppTemplateSend): Record<string, unknown> {
+  const parameters = (values: { name: string; value: string }[]) =>
+    values.map(({ name, value }) => (template.parameterFormat === 'NAMED' ? { type: 'text', parameter_name: name, text: value } : { type: 'text', text: value }));
+  const components = [
+    ...(template.header.length > 0 ? [{ type: 'header', parameters: parameters(template.header) }] : []),
+    ...(template.body.length > 0 ? [{ type: 'body', parameters: parameters(template.body) }] : []),
+  ];
+  return { name: template.name, language: { code: template.language }, ...(components.length > 0 ? { components } : {}) };
+}
 
 /** The longest start of `text` whose size is within `limit`, never ending inside a surrogate pair. */
 function fitting(text: string, limit: number, size: (text: string) => number): number {
@@ -64,8 +79,8 @@ function fitting(text: string, limit: number, size: (text: string) => number): n
  * The text in pieces the channel takes, split at a line or a space where one is near the end, then the files. `size`
  * measures a piece in the channel's unit: characters, or bytes for Instagram (ADR-0028).
  */
-export function replyParts(content: string, files: WhatsAppReplyFile[], limit = WHATSAPP_TEXT_CHARS, size: (text: string) => number = (text) => text.length): Part[] {
-  const parts: Part[] = [];
+export function replyParts(content: string, files: WhatsAppReplyFile[], limit = WHATSAPP_TEXT_CHARS, size: (text: string) => number = (text) => text.length): ReplyPart[] {
+  const parts: ReplyPart[] = [];
   let rest = content.trim();
   while (rest.length > 0) {
     let cut = rest.length;
@@ -130,6 +145,8 @@ async function sendPart(deps: WhatsAppSendDeps, token: string, phoneNumberId: st
   let content: Record<string, unknown>;
   if (part.kind === 'text') {
     content = { type: 'text', text: { body: part.body, preview_url: true } };
+  } else if (part.kind === 'template') {
+    content = { type: 'template', template: templatePayload(part.template) };
   } else {
     const object = await deps.store.get(part.file.storageKey);
     if (!object) throw new MetaRefused(-1);
@@ -177,12 +194,13 @@ export async function sendWhatsAppReply(deps: WhatsAppSendDeps, workspaceId: str
     await failWhatsAppPart(deps.db, workspaceId, messageId, 'not_connected');
     return finish();
   }
-  if (!whatsappWindowOpen(reply.lastCustomerMessageAt, now)) {
+  // A template is what Meta allows after the window (ADR-0034).
+  if (!reply.template && !whatsappWindowOpen(reply.lastCustomerMessageAt, now)) {
     await failWhatsAppPart(deps.db, workspaceId, messageId, 'window_closed');
     return finish();
   }
   const token = await openWhatsAppSecret(deps.keys, connection, 'accessToken');
-  const parts = replyParts(reply.content, reply.files);
+  const parts: Part[] = reply.template ? [{ kind: 'template', template: reply.template }] : replyParts(reply.content, reply.files);
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {
@@ -214,7 +232,10 @@ export async function retryWhatsAppMessage(db: Database, ctx: WorkspaceContext, 
   const conversation = await repos.conversations.get(conversationId);
   if (!conversation) throw notFound();
   if (conversation.channel !== 'whatsapp') throw new AppError(409, 'not_failed', 'This message is not a failed WhatsApp reply');
-  if (!whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
+  // A template may go after the window (ADR-0034); a reply may not.
+  const stored = (await repos.messages.byId(conversationId, messageId))?.whatsappJson;
+  const isTemplate = stored ? (JSON.parse(stored) as { template?: unknown }).template != null : false;
+  if (!isTemplate && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
   if (!(await retryWhatsAppSend(db, ctx.workspaceId, conversationId, messageId))) {
     if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
     throw new AppError(409, 'not_failed', 'This message is not a failed WhatsApp reply');

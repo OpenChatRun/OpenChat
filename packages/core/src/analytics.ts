@@ -19,7 +19,7 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
   const offset = input.utcOffsetMinutes * MINUTE_MS;
   const firstDay = Math.floor((now + offset) / DAY_MS) * DAY_MS - (input.days - 1) * DAY_MS;
   const from = firstDay - offset;
-  const { conversations, members, truncated } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
+  const { conversations, members, truncated, templates } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
 
   const days = Array.from({ length: input.days }, (_, n) => ({ date: new Date(firstDay + n * DAY_MS).toISOString().slice(0, 10), started: 0 }));
   const waits: number[] = [];
@@ -67,5 +67,16 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
     days,
     members,
     greetings: [...greetings].map(([id, counts]) => ({ id, ...counts })).sort((a, b) => b.started - a.started || (a.id < b.id ? -1 : 1)),
+    whatsappTemplates: templateCounts(templates),
   };
+}
+
+/** Meta's categories as stored with each template message, in the API's words. Anything else is `other`. */
+function templateCounts(rows: { category: string; sent: number }[]) {
+  const counts = { utility: 0, marketing: 0, authentication: 0, other: 0 };
+  for (const row of rows) {
+    const key = row.category === 'utility' || row.category === 'marketing' || row.category === 'authentication' ? row.category : 'other';
+    counts[key] += row.sent;
+  }
+  return counts;
 }

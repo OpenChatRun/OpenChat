@@ -120,6 +120,13 @@ before Cloud turns this on.
 3. **The apps,** in the private repository: Send a template in a closed conversation, and the template mark. Needs a
    store build.
 
+**Step 2 as built.** Sending takes `templateId` with `header` and `body` values by variable name, rather than one
+`variables` object, since a header and a body can both have a `{{1}}`. A template sent in a resolved conversation opens
+it again, so that the customer's answer comes back to it. In the dashboard a contact is always reached through one of
+their conversations, where **Templates** sends in that conversation, so the contact route has no button there: it serves
+the API and the apps. A contact who wrote on several connected numbers is written to through the newest one. The
+Analytics line counts templates sent in the period whichever conversation they went in, not failed ones.
+
 Each step is tested on real Cloudflare with Meta's test number and its `hello_world` template, sent to a verified
 phone, before it is called done.
 

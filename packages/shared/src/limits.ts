@@ -20,6 +20,8 @@ export const ABUSE_LIMITS = {
   /** Characters one workspace can have translated in a day (UTC), counted per language translated into. See ADR-0024. */
   /** Tabs one address can put on a website's Visitors page in a minute: one each page view (ADR-0032 part 2). */
   siteVisitorsPerIpPerMinute: { variable: 'LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE', flag: 'site-visitors-per-ip-per-minute', default: 120, min: 1, max: 100_000 },
+  /** WhatsApp message templates members of one workspace can send in a day (ADR-0034). Meta charges for each. */
+  whatsappTemplatesPerWorkspacePerDay: { variable: 'LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY', flag: 'whatsapp-templates-per-workspace-per-day', default: 500, min: 1, max: 100_000 },
   translationCharsPerWorkspacePerDay: { variable: 'LIMIT_TRANSLATION_CHARS_PER_WORKSPACE_PER_DAY', flag: 'translation-chars-per-workspace-per-day', default: 200_000, min: 1, max: 100_000_000 },
 } as const;
 
