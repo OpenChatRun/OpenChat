@@ -3,7 +3,7 @@ import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, preference, queryClient, session } from './app-context';
 import { LANGUAGE_PREFERENCE, startLocale, t } from './i18n';
-import { ForgotPasswordPage, ResetPasswordPage, SetupPage, SetupUnconfiguredPage, SignInPage } from './pages/account-pages';
+import { AcceptInvitationPage, ForgotPasswordPage, ResetPasswordPage, SetupPage, SetupUnconfiguredPage, SignInPage } from './pages/account-pages';
 import { WorkspaceApp } from './pages/workspace-pages';
 import { takeTokenFromUrl } from './session';
 import { applyTheme } from './theme-picker';
@@ -14,7 +14,7 @@ applyTheme();
 
 const path = window.location.pathname;
 // Taken once at load, before anything renders, so that the token leaves the address bar at once.
-const urlToken = path === '/reset-password' ? takeTokenFromUrl(window.location, window.history) : null;
+const urlToken = path === '/reset-password' || path === '/invitation' ? takeTokenFromUrl(window.location, window.history) : null;
 
 function SignedInOrOut() {
   const signedIn = useSyncExternalStore(session.subscribe, session.isSignedIn);
@@ -35,6 +35,7 @@ function SignedInOrOut() {
 
 function App() {
   if (path === '/reset-password') return <ResetPasswordPage token={urlToken} />;
+  if (path === '/invitation') return <AcceptInvitationPage token={urlToken} />;
   return <SignedInOrOut />;
 }
 

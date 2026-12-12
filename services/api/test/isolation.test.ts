@@ -55,6 +55,7 @@ const CASES: Record<string, Case> = {
   googleSignInCallback: { kind: 'public', reason: 'Acts only for the browser whose state cookie matches' },
   exchangeGoogleCode: { kind: 'public', reason: 'Needs the code and the verifier of the app that started' },
   confirmPasswordReset: { kind: 'public', reason: 'Acts only on the user of the presented token' },
+  acceptInvitation: { kind: 'public', reason: 'Acts only on the invitation of the presented token; 404 on a self-hosted installation' },
   confirmEmailVerification: { kind: 'public', reason: 'Acts only on the user of the presented token' },
   logout: { kind: 'self', reason: 'Revokes the caller’s own session' },
   getMe: { kind: 'self', reason: 'Filtered to the caller’s own memberships. Covered in auth.test.ts' },
@@ -66,6 +67,12 @@ const CASES: Record<string, Case> = {
   reactivatePerson: { kind: 'installation' },
   assignPerson: { kind: 'installation', body: { role: 'agent' } },
   unassignPerson: { kind: 'installation' },
+  listInvitations: { kind: 'installation' },
+  createInvitation: { kind: 'installation', body: { name: 'New', email: 'invited@example.com' } },
+  withdrawInvitation: { kind: 'installation' },
+  resendInvitation: { kind: 'installation' },
+  assignInvitation: { kind: 'installation', body: { role: 'agent' } },
+  unassignInvitation: { kind: 'installation' },
   listAdminWorkspaces: { kind: 'installation' },
   createWorkspace: { kind: 'installation', body: { name: 'Taken over' } },
   updateWorkspace: { kind: 'installation', body: { name: 'Taken over' } },
@@ -301,8 +308,8 @@ const testEnv = { ...env, DATA_ENCRYPTION_KEY: JSON.stringify({ active: generate
 
 /** Resources in each workspace, by the name of the path parameter that holds them. */
 const RESOURCES: Record<'a' | 'b', Record<string, string>> = {
-  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001', apiKeyId: 'akey_a', webhookId: 'whep_a', attemptId: 'what_a' },
-  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001', apiKeyId: 'akey_b', webhookId: 'whep_b', attemptId: 'what_b' },
+  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001', apiKeyId: 'akey_a', webhookId: 'whep_a', attemptId: 'what_a', invitationId: 'inv_a' },
+  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001', apiKeyId: 'akey_b', webhookId: 'whep_b', attemptId: 'what_b', invitationId: 'inv_b' },
 };
 
 function urlFor(path: string, ...sources: Record<string, string>[]): string {

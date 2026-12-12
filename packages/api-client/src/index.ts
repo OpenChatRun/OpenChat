@@ -50,6 +50,8 @@ import type {
   updateConversationRoute,
   assignPersonRoute,
   createPersonRoute,
+  createInvitationRoute,
+  listInvitationsRoute,
   listAdminWorkspacesRoute,
   getRelayStatusRoute,
   getSoftwareUpdateRoute,
@@ -118,6 +120,8 @@ export type Person = Json201<typeof createPersonRoute>;
 export type PersonInput = BodyOf<typeof createPersonRoute>;
 export type PersonAssignment = BodyOf<typeof assignPersonRoute>;
 export type People = Json200<typeof listPeopleRoute>;
+export type Invitation = Json201<typeof createInvitationRoute>;
+export type Invitations = Json200<typeof listInvitationsRoute>;
 export type AdminWorkspaces = Json200<typeof listAdminWorkspacesRoute>;
 export type RelayStatus = Json200<typeof getRelayStatusRoute>;
 export type SoftwareUpdate = Json200<typeof getSoftwareUpdateRoute>;
@@ -236,6 +240,7 @@ export function createClient(options: ClientOptions) {
 
   const get = <T>(path: string) => request<T>('GET', path);
   const person = (id: string) => `/api/v1/admin/people/${encodeURIComponent(id)}`;
+  const invitation = (id: string) => `/api/v1/admin/invitations/${encodeURIComponent(id)}`;
   const workspace = (id: string) => `/api/v1/workspaces/${encodeURIComponent(id)}`;
   const adminWorkspace = (id: string) => `/api/v1/admin/workspaces/${encodeURIComponent(id)}`;
   const conversation = (workspaceId: string, id: string) => `${workspace(workspaceId)}/conversations/${encodeURIComponent(id)}`;
@@ -268,6 +273,13 @@ export function createClient(options: ClientOptions) {
     updatePerson: (userId: string, input: { isInstallationAdmin: boolean }) => request<Person>('PATCH', person(userId), input),
     deactivatePerson: (userId: string) => request<Person>('POST', `${person(userId)}/deactivate`),
     reactivatePerson: (userId: string) => request<Person>('POST', `${person(userId)}/reactivate`),
+    listInvitations: () => get<Invitations>('/api/v1/admin/invitations'),
+    createInvitation: (input: PersonInput) => request<Invitation>('POST', '/api/v1/admin/invitations', input),
+    withdrawInvitation: (invitationId: string) => request<void>('DELETE', invitation(invitationId)),
+    resendInvitation: (invitationId: string) => request<Invitation>('POST', `${invitation(invitationId)}/resend`),
+    assignInvitation: (invitationId: string, workspaceId: string, input: PersonAssignment) => request<Invitation>('PUT', `${invitation(invitationId)}/workspaces/${encodeURIComponent(workspaceId)}`, input),
+    unassignInvitation: (invitationId: string, workspaceId: string) => request<Invitation>('DELETE', `${invitation(invitationId)}/workspaces/${encodeURIComponent(workspaceId)}`),
+    acceptInvitation: (token: string, password: string) => request<{ email: string }>('POST', '/api/v1/invitations/accept', { token, password }),
     assignPerson: (userId: string, workspaceId: string, input: PersonAssignment) => request<Person>('PUT', `${person(userId)}/workspaces/${encodeURIComponent(workspaceId)}`, input),
     unassignPerson: (userId: string, workspaceId: string) => request<Person>('DELETE', `${person(userId)}/workspaces/${encodeURIComponent(workspaceId)}`),
     listAdminWorkspaces: (input: { cursor?: string; limit?: number } = {}) => get<AdminWorkspaces>(`/api/v1/admin/workspaces${query(input)}`),

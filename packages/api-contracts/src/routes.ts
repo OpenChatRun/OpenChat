@@ -125,8 +125,11 @@ export const getSecurityTxtRoute = createRoute({
  *   pingWebhook, listWebhookAttempts and resendWebhookAttempt.
  * - 24: WhatsApp templates (ADR-0034): listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, `template` in a message's
  *   `whatsapp`, and `whatsappTemplates` in getAnalytics.
+ * - 25: invitations (OpenChat Cloud's private ADR-0003): listInvitations, createInvitation, withdrawInvitation,
+ *   resendInvitation, assignInvitation, unassignInvitation and acceptInvitation. A self-hosted installation answers
+ *   listInvitations with `available: false`, and the others with 404.
  */
-export const API_MINOR_VERSION = 24;
+export const API_MINOR_VERSION = 25;
 
 // ---------- Authentication ----------
 
@@ -2336,6 +2339,23 @@ export const PersonSchema = z
 
 export const AdminWorkspaceSchema = z.object({ id: z.string(), name: z.string() }).openapi('AdminWorkspace');
 
+/**
+ * Someone asked to join, before they have an account (OpenChat Cloud's private ADR-0003). It looks the same whatever
+ * the address, so that it does not tell whether the address already has an account.
+ */
+export const InvitationSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string(),
+    invitedAt: z.string(),
+    expiresAt: z.string(),
+    /** How many more times it can be sent again. */
+    resendsLeft: z.number().int(),
+    workspaces: z.array(z.object({ workspaceId: z.string(), workspaceName: z.string(), role: RoleSchema })),
+  })
+  .openapi('Invitation');
+
 const adminRoute = { tags: ['admin'], security: bearer };
 
 export const listPeopleRoute = createRoute({
@@ -2360,6 +2380,79 @@ export const createPersonRoute = createRoute({
   summary: 'Create an account and email a link that lasts seven days to choose a password. 409 if the address has an account.',
   request: { body: { required: true, ...json(z.strictObject({ name: SafeName, email: Email })) } },
   responses: { 201: { description: 'Created', ...json(PersonSchema) }, default: problemResponse },
+});
+
+const invitationParams = z.object({ invitationId: z.string() });
+const invitationWorkspaceParams = invitationParams.extend({ workspaceId: z.string() });
+
+export const listInvitationsRoute = createRoute({
+  ...adminRoute,
+  method: 'get',
+  path: '/api/v1/admin/invitations',
+  operationId: 'listInvitations',
+  summary: 'Invitations not yet accepted, withdrawn or expired. `available` is false where adding a person makes the account at once.',
+  responses: { 200: { description: 'Invitations', ...json(z.object({ available: z.boolean(), data: z.array(InvitationSchema) })) }, default: problemResponse },
+});
+
+export const createInvitationRoute = createRoute({
+  ...adminRoute,
+  method: 'post',
+  path: '/api/v1/admin/invitations',
+  operationId: 'createInvitation',
+  summary: 'Invite someone. The answer is the same whether or not the address has an account; only its owner is told. 409 if they are already a person here or invited.',
+  request: { body: { required: true, ...json(z.strictObject({ name: SafeName, email: Email })) } },
+  responses: { 201: { description: 'Invited', ...json(InvitationSchema) }, default: problemResponse },
+});
+
+export const withdrawInvitationRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/invitations/{invitationId}',
+  operationId: 'withdrawInvitation',
+  summary: 'Withdraw an invitation. Its link stops working.',
+  request: { params: invitationParams },
+  responses: { 204: { description: 'Withdrawn' }, default: problemResponse },
+});
+
+export const resendInvitationRoute = createRoute({
+  ...adminRoute,
+  method: 'post',
+  path: '/api/v1/admin/invitations/{invitationId}/resend',
+  operationId: 'resendInvitation',
+  summary: 'Send the invitation again, with a new link that lasts seven days. The old link stops working. 409 resend_limit after 3.',
+  request: { params: invitationParams },
+  responses: { 200: { description: 'Sent again', ...json(InvitationSchema) }, default: problemResponse },
+});
+
+export const assignInvitationRoute = createRoute({
+  ...adminRoute,
+  method: 'put',
+  path: '/api/v1/admin/invitations/{invitationId}/workspaces/{workspaceId}',
+  operationId: 'assignInvitation',
+  summary: 'Choose a workspace and role for someone invited. They join it when they accept.',
+  request: { params: invitationWorkspaceParams, body: { required: true, ...json(z.strictObject({ role: RoleSchema })) } },
+  responses: { 200: { description: 'Assigned', ...json(InvitationSchema) }, default: problemResponse },
+});
+
+export const unassignInvitationRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/invitations/{invitationId}/workspaces/{workspaceId}',
+  operationId: 'unassignInvitation',
+  summary: 'Take a workspace off an invitation.',
+  request: { params: invitationWorkspaceParams },
+  responses: { 200: { description: 'Removed', ...json(InvitationSchema) }, default: problemResponse },
+});
+
+export const acceptInvitationRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/invitations/accept',
+  tags: ['auth'],
+  operationId: 'acceptInvitation',
+  summary: 'Accept an invitation from its email link: makes the account with this password, in the workspaces chosen. 400 invalid_token for a link that is wrong, used, withdrawn or expired.',
+  security: [],
+  request: { body: { required: true, ...json(z.strictObject({ token: z.string().max(256), password: z.string().min(10).max(1024) })) } },
+  responses: { 200: { description: 'Accepted', ...json(z.object({ email: z.string() })) }, default: problemResponse },
 });
 
 export const updatePersonRoute = createRoute({

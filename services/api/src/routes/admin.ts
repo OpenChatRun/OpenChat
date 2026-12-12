@@ -1,4 +1,11 @@
 import {
+  acceptInvitationRoute,
+  assignInvitationRoute,
+  createInvitationRoute,
+  listInvitationsRoute,
+  resendInvitationRoute,
+  unassignInvitationRoute,
+  withdrawInvitationRoute,
   assignPersonRoute,
   createPersonRoute,
   createWebsiteRoute,
@@ -109,6 +116,23 @@ export function registerAdminRoutes(app: App) {
   app.openapi(createPersonRoute, async (c) => {
     const { deps, ctx } = await admin(c);
     return c.json(await createPerson(deps, ctx, c.req.valid('json')), 201);
+  });
+
+  // Invitations are OpenChat Cloud's (its private ADR-0003), where an admin must not learn whether an address has an
+  // account elsewhere. Here an installation admin sees every account, so adding a person makes the account at once.
+  app.openapi(listInvitationsRoute, async (c) => {
+    await admin(c);
+    return c.json({ available: false, data: [] }, 200);
+  });
+  const noInvitations = () => new AppError(404, 'not_found', 'Not found');
+  for (const route of [createInvitationRoute, withdrawInvitationRoute, resendInvitationRoute, assignInvitationRoute, unassignInvitationRoute]) {
+    app.openapi(route, async (c) => {
+      await admin(c);
+      throw noInvitations();
+    });
+  }
+  app.openapi(acceptInvitationRoute, () => {
+    throw noInvitations();
   });
 
   app.openapi(updatePersonRoute, async (c) => {
