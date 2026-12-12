@@ -100,8 +100,9 @@ describe('an overloaded database', () => {
     const text = await response.text();
     expect(JSON.parse(text)).toMatchObject({ code: 'overloaded' });
     // Without the request ID, which is random and can spell "D1" by chance.
-    const { requestId: _requestId, ...rest } = JSON.parse(text) as Record<string, unknown>;
-    expect(JSON.stringify(rest)).not.toContain('D1');
+    const body = JSON.parse(text) as Record<string, unknown>;
+    delete body.requestId;
+    expect(JSON.stringify(body)).not.toContain('D1');
   });
 });
 
