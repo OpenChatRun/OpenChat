@@ -26,6 +26,7 @@ export const ID_PREFIXES = {
   apiKey: 'akey',
   webhookEndpoint: 'whep',
   webhookAttempt: 'what',
+  whatsappTemplate: 'wtpl',
   pushSubscription: 'psub',
   emailDelivery: 'mail',
   automationRule: 'rule',

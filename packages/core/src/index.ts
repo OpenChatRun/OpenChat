@@ -62,3 +62,4 @@ export * from './messenger-outbound';
 export * from './whatsapp';
 export * from './whatsapp-inbound';
 export * from './whatsapp-outbound';
+export * from './whatsapp-templates';

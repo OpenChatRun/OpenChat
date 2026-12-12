@@ -145,6 +145,7 @@ export function whatsappAdminRepository(database: Database, ctx: AdminContext) {
             .prepare(
               `UPDATE whatsapp_connections SET
                  phone_number_id = COALESCE(?3, phone_number_id), business_account_id = COALESCE(?4, business_account_id),
+                 templates_synced_at = CASE WHEN ?4 IS NOT NULL AND ?4 <> business_account_id THEN NULL ELSE templates_synced_at END,
                  display_phone_number = CASE WHEN ?5 THEN ?6 ELSE display_phone_number END,
                  verified_name = CASE WHEN ?5 THEN ?7 ELSE verified_name END,
                  enabled = COALESCE(?8, enabled),
@@ -168,6 +169,13 @@ export function whatsappAdminRepository(database: Database, ctx: AdminContext) {
               sealed?.keyVersion ?? null,
               auditId,
             ),
+          // Another business account has other templates (ADR-0034): the copy goes, and is read again when next asked for.
+          d1
+            .prepare(
+              `DELETE FROM whatsapp_templates WHERE workspace_id = ?1 AND connection_id IN
+                 (SELECT id FROM whatsapp_connections WHERE workspace_id = ?1 AND website_id = ?2 AND templates_synced_at IS NULL)`,
+            )
+            .bind(workspaceId, websiteId),
         ]);
         if (allowed?.meta.changes !== 1) return 'not_found';
       } catch (error) {
