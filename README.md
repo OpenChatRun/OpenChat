@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4-0a57f5" alt="Version 1.4">
+  <img src="https://img.shields.io/badge/version-1.5-0a57f5" alt="Version 1.5">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -37,7 +37,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
 - **Greetings and visitors on the site.** Show a greeting on chosen pages after a few seconds, and, if you turn it on, see who has your website open now and write to them first. Nothing is stored about a visitor until they answer ([ADR-0032](docs/architecture/decisions/0032-greetings-and-visitors-on-the-site.md)).
 - **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules and automatic assignment, and tags, across several workspaces.
-- **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
+- **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. After WhatsApp's 24 hours, the team can still write with a template Meta approved ([guide](docs/guide/admin.md#message-templates)). Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
 - **Email to a support address.** Forward your support address to the address OpenChat gives a website, and each email becomes a conversation; your team's replies go back by email, with the customer's last message quoted. Email whose sender was not proven waits in a Spam view ([ADR-0030](docs/architecture/decisions/0030-email-channel.md)).
 - **The OpenChat app** for [iPhone](https://apps.apple.com/app/id6833420293) and [Android](https://play.google.com/store/apps/details?id=com.orangolabs.openchat), with notifications end-to-end encrypted to each phone, so the relay that carries them cannot read them. The app and the relay are not open source, but your installation works with them.
 - **Replies by email.** A reply a website visitor has not read is emailed to them, so leaving the page does not lose the answer, and with a reply address set up they can answer from their mail app, back into the same conversation. A supervisor can turn it off.
@@ -82,7 +82,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.4 on 11 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.5 on 12 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -109,7 +109,6 @@ OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Ente
 
 - **More languages**, including right-to-left ones such as Arabic and Hebrew.
 - **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
-- **Starting a WhatsApp conversation,** or writing after 24 hours, with message templates Meta has approved.
 - **Ready-made integrations**, such as Slack, Zapier and Make. Other tools can already hear about new conversations and messages through [webhooks](docs/guide/webhooks.md) and use the API with an API key.
 
 Ideas and requests are welcome in [issues](https://github.com/OpenChatRun/OpenChat/issues).
