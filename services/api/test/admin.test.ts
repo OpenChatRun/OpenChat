@@ -272,7 +272,7 @@ describe('managing workspaces and websites', () => {
       ['PATCH', `${W}/members/mem_agent`, { role: 'agent' }],
       ['DELETE', `${W}/members/mem_agent`],
       ['POST', `${W}/invitations`, { email: 'x@example.com', role: 'agent' }],
-      ['POST', '/api/v1/invitations/accept', { token: 'x' }],
+      ['POST', '/api/v1/invitations/accept', { token: 'x', password: 'correct horse battery' }],
     ] as const) {
       expect([method, path, (await call(method, path, tokens.boss, body)).status]).toEqual([method, path, 404]);
     }
@@ -302,6 +302,18 @@ describe('adding someone', () => {
     const response = await call('POST', PEOPLE, tokens.boss, { name: 'Twin', email: 'AGENT@example.com' });
     expect(response.status).toBe(409);
     expect(await code(response)).toBe('email_taken');
+    expect(queued).toEqual([]);
+  });
+});
+
+describe('invitations', () => {
+  it('are OpenChat Cloud\'s: here the list says so, and the other routes are not found', async () => {
+    const list = await call('GET', '/api/v1/admin/invitations', tokens.boss);
+    expect([list.status, await list.json()]).toEqual([200, { available: false, data: [] }]);
+    expect((await call('GET', '/api/v1/admin/invitations', tokens.agent)).status).toBe(404);
+    expect((await call('POST', '/api/v1/admin/invitations', tokens.boss, { name: 'New', email: 'new2@example.com' })).status).toBe(404);
+    expect((await call('POST', '/api/v1/admin/invitations/inv_1/resend', tokens.boss)).status).toBe(404);
+    expect((await call('POST', '/api/v1/invitations/accept', undefined, { token: 'x', password: PASSWORD })).status).toBe(404);
     expect(queued).toEqual([]);
   });
 });

@@ -10,6 +10,8 @@ Being an admin lets you change settings, not read conversations. To read a works
 
 **Add someone.** Enter their name and email, then **Add**. OpenChat emails them how to sign in: with a code by email, or with a password they choose from a link that lasts seven days. Then add them to a workspace, as an agent or a supervisor. Without a workspace they can sign in but see nothing.
 
+**On OpenChat Cloud, adding someone invites them.** They are listed under **Invited** until they accept, by choosing a password from the link in their email, which lasts seven days. Choose their workspaces and roles while they are invited: they join them when they accept. **Send again** sends a new link, up to three times; **Withdraw** stops the link working. An invitation that is not accepted ends after seven days. Cloud never says whether an address already has an account somewhere else: only the person invited is told.
+
 This needs email. Without it, run `pnpm oc recover --env <name> --email <address>` on the computer you deploy from, which prints a reset link to pass on yourself.
 
 **Find someone.** Search by part of a name or email, and use **All**, **Admins** and **Deactivated** to narrow the list. You come first. Click a person to see their workspaces and what you can change. A long list shows 100 at a time, with **Load more** below.

@@ -280,3 +280,39 @@ export function ResetPasswordPage({ token }: { token: string | null }) {
     </Frame>
   );
 }
+
+/** From an invitation's email (OpenChat Cloud's private ADR-0003). The account is made when it is accepted. */
+export function AcceptInvitationPage({ token }: { token: string | null }) {
+  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState<string | null>(null);
+  const { busy, error, run } = useSubmit();
+  if (!token) {
+    return (
+      <Frame title={t('acceptTitle')}>
+        <p className="error" role="alert">{t('linkIncomplete')}</p>
+      </Frame>
+    );
+  }
+  return (
+    <Frame title={t('acceptTitle')}>
+      {email ? (
+        <>
+          <p className="notice" role="status">{t('acceptDone', { email })}</p>
+          <button className="button w-full" onClick={() => go('/')}>{t('signIn')}</button>
+        </>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={run(async () => {
+            setEmail((await api.acceptInvitation(token, password)).email);
+          })}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t('acceptIntro')}</p>
+          <Field label={t('newPassword')} type="password" value={password} onChange={setPassword} autoComplete="new-password" minLength={10} maxLength={1024} />
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="button w-full" disabled={busy}>{t('acceptButton')}</button>
+        </form>
+      )}
+    </Frame>
+  );
+}
