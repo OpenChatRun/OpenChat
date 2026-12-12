@@ -104,7 +104,7 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
                 <input className="field" maxLength={1000} value={body[name] ?? ''} onChange={(event) => setBody({ ...body, [name]: event.target.value })} />
               </label>
               {/* Offered, never filled in on its own: the member knows which variable is the name. */}
-              {props.contactName && !body[name] && <button type="button" className="button-quiet text-xs" onClick={() => setBody({ ...body, [name]: props.contactName! })}>{t('useContactName', { name: props.contactName })}</button>}
+              {props.contactName && !body[name] && !Object.values(body).includes(props.contactName) && <button type="button" className="button-quiet text-xs" onClick={() => setBody({ ...body, [name]: props.contactName! })}>{t('useContactName', { name: props.contactName })}</button>}
             </div>
           ))}
           <figure className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950" aria-label={t('templatePreview')}>
