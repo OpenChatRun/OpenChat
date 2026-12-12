@@ -4213,6 +4213,121 @@
           "zh-Hant"
         ]
       },
+      "WhatsAppTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "Meta's language code, such as `en_US`."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "utility",
+              "marketing",
+              "authentication",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "Meta's status in lower case: `approved`, `pending`, `rejected`, `paused`, `disabled`, and others Meta may add."
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether OpenChat can send it: an approved utility template it can fill in."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "not_approved",
+              "category",
+              "media_header",
+              "link_variable",
+              "button",
+              "other",
+              null
+            ],
+            "description": "Why it is not offered: not approved by Meta; not a utility template; a header with media; a link with a variable; a button that needs a value; or something else OpenChat cannot fill in. Null when offered."
+          },
+          "header": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "footer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "quick_reply",
+                    "url",
+                    "phone_number",
+                    "other"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ]
+            }
+          },
+          "headerVariables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The variables in the header, such as `1` for `{{1}}` or `order` for `{{order}}`, in order."
+          },
+          "bodyVariables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "category",
+          "status",
+          "offered",
+          "reason",
+          "header",
+          "body",
+          "footer",
+          "buttons",
+          "headerVariables",
+          "bodyVariables"
+        ]
+      },
       "Health": {
         "type": "object",
         "properties": {
@@ -12021,6 +12136,96 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/websites/{websiteId}/whatsapp/templates": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listWhatsAppTemplates",
+        "summary": "The website's WhatsApp message templates (ADR-0034)",
+        "description": "A copy of the templates Meta lists for the connected WhatsApp Business Account, read again when it is more than 5 minutes old or with `refresh=true`. Templates are made in WhatsApp Manager. When Meta cannot be reached, the copy is returned with `stale: true`. 404 when the website has no WhatsApp connection turned on. Needs the right to reply.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false,
+            "name": "refresh",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Templates, by name and language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "syncedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When the copy was read from Meta."
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "templates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WhatsAppTemplate"
+                      }
+                    }
+                  },
+                  "required": [
+                    "syncedAt",
+                    "stale",
+                    "templates"
+                  ]
                 }
               }
             }

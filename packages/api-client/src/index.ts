@@ -37,6 +37,7 @@ import type {
   listFollowUpRulesRoute,
   getReplyEmailSettingsRoute,
   listSavedRepliesRoute,
+  listWhatsAppTemplatesRoute,
   listTeamsRoute,
   listRoutingRulesRoute,
   replaceRoutingRulesRoute,
@@ -96,6 +97,8 @@ export type PushGrant = Json201<typeof createPushGrantRoute>;
 export type PushSubscription = Json200<typeof listPushSubscriptionsRoute>['data'][number];
 export type PushSubscriptionInput = BodyOf<typeof recordPushSubscriptionRoute>;
 export type SavedReply = Json200<typeof listSavedRepliesRoute>['data'][number];
+export type WhatsAppTemplates = Json200<typeof listWhatsAppTemplatesRoute>;
+export type WhatsAppTemplate = WhatsAppTemplates['templates'][number];
 export type Team = Json200<typeof listTeamsRoute>['data'][number];
 export type RoutingRule = Json200<typeof listRoutingRulesRoute>['data'][number];
 export type RoutingRuleInput = BodyOf<typeof replaceRoutingRulesRoute>['rules'][number];
@@ -359,6 +362,7 @@ export function createClient(options: ClientOptions) {
     downloadAttachmentBytes: async (url: string): Promise<ArrayBuffer> => (await checked('GET', url)).arrayBuffer(),
     sendMessage: (workspaceId: string, id: string, input: MessageInput) => request<Message>('POST', `${conversation(workspaceId, id)}/messages`, input),
     /** Sends a failed WhatsApp reply again (ADR-0026). */
+    listWhatsAppTemplates: (workspaceId: string, websiteId: string, refresh = false) => get<WhatsAppTemplates>(`${workspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/whatsapp/templates${refresh ? '?refresh=true' : ''}`),
     retryWhatsAppMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/whatsapp-retry`),
     retryMessengerMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/messenger-retry`),
     retryEmailMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/email-retry`),

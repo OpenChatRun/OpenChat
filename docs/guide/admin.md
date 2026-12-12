@@ -97,6 +97,16 @@ Then tell Meta where to send messages. The tab shows a **Callback URL** and a **
 
 A number can be connected to one website at a time. **Receive messages from this number** turns it off without forgetting the keys. **Disconnect** deletes the keys. Each change is in the audit log.
 
+#### Message templates
+
+After 24 hours, WhatsApp lets a business write to a customer only with a **template**: a message Meta approved in advance ([ADR-0034](../architecture/decisions/0034-whatsapp-templates.md)). Templates are made in Meta's [WhatsApp Manager](https://business.facebook.com/wa/manage/message-templates/), not in OpenChat, and each language is approved separately, usually within minutes.
+
+1. In WhatsApp Manager, under **Message templates**, choose **Create template**, and the category **Utility**: a message about something the customer asked or did, such as "We have an answer to your question". OpenChat offers only utility templates.
+2. Write the text. A variable, such as `{{1}}` or `{{name}}`, is filled in by the member who sends it. Put variables only in a text header and the body. Buttons can be quick replies, a fixed link or a phone number.
+3. Submit it. Once Meta approves it, it appears in OpenChat within five minutes, or at once with **Refresh**.
+
+In a WhatsApp conversation whose 24 hours have passed, **Templates** under the composer lists the website's templates, with a box for each variable and the message as the customer will see it. Templates OpenChat cannot send are listed apart, each with the reason, such as a header with a photo, or a marketing template. Meta charges the business for each template it delivers, by category and country.
+
 ### Connecting Messenger
 
 A website can have one Facebook Page. People who message the Page on Messenger reach the inbox as that website's conversations, with its assistant, translation and opening hours, and the team replies to them there for 24 hours after their last message ([ADR-0027](../architecture/decisions/0027-messenger-channel.md)). Replies typed in Meta Business Suite show in the conversation too. Messenger is free: Meta does not charge for replies.

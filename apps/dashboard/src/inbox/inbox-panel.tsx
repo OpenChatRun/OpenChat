@@ -8,6 +8,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
 import { SavedReplies } from './saved-replies';
+import { WhatsAppTemplates } from './whatsapp-templates';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
 import { LANGUAGES } from '../i18n/locales';
 import { createRealtime, type Realtime, type RealtimeStatus, type ServerFrame } from '@openchat/api-client/realtime';
@@ -728,7 +729,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null } | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null; websiteId?: string } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -750,6 +751,9 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
   const box = useRef<HTMLTextAreaElement>(null);
   // Null: closed. Otherwise what is being searched for.
   const [saved, setSaved] = useState<string | null>(null);
+  // WhatsApp templates (ADR-0034), offered once Meta's window has closed.
+  const [templates, setTemplates] = useState(false);
+  const templateWebsite = channel === 'whatsapp' && notesOnly ? props.replyWindow?.websiteId : undefined;
   const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
   const supervisor = me.data?.memberships.some((m) => m.workspace.id === workspaceId && m.role === 'supervisor') === true;
   const upload = (picked: File[]) => {
@@ -810,8 +814,12 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           {replyWindow.open && replyWindow.until
             ? t(WINDOW_TEXT[channel].open, { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t(WINDOW_TEXT[channel].closed)}
+          {templateWebsite && !templates && (
+            <button type="button" className="ml-2 underline" onClick={() => setTemplates(true)}>{t('showTemplates')}</button>
+          )}
         </p>
       )}
+      {templateWebsite && templates && <WhatsAppTemplates workspaceId={workspaceId} websiteId={templateWebsite} onClose={() => setTemplates(false)} />}
       {saved !== null && (
         <SavedReplies
           workspaceId={workspaceId}
@@ -1219,7 +1227,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
       <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} replyWindow={
           conversation.data?.channel === 'whatsapp'
-            ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null }
+            ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null, websiteId: conversation.data.websiteId }
             : conversation.data?.channel === 'messenger'
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
               : conversation.data?.channel === 'instagram'

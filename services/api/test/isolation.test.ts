@@ -180,6 +180,7 @@ const CASES: Record<string, Case> = {
   translateMessage: { kind: 'workspace', body: { language: 'en' }, ownerStatus: 409 },
   // The owner's message is on the website, not WhatsApp or Messenger, so there is nothing to send again.
   retryWhatsAppMessage: { kind: 'workspace', ownerStatus: 409 },
+  listWhatsAppTemplates: { kind: 'workspace', ownerStatus: 200 },
   retryMessengerMessage: { kind: 'workspace', ownerStatus: 409 },
   retryEmailMessage: { kind: 'workspace', ownerStatus: 409 },
   sendMessage: { kind: 'workspace', body: { clientMessageId: 'isolation-1', type: 'text', content: 'Taken over' }, ownerStatus: 201 },
@@ -333,7 +334,7 @@ const request = async (method: string, path: string, token: string | null, body?
   return response;
 };
 
-const TABLES = ['webhook_attempts', 'webhook_endpoints', 'api_keys', 'automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
+const TABLES = ['whatsapp_templates', 'whatsapp_connections', 'webhook_attempts', 'webhook_endpoints', 'api_keys', 'automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
 
 /** Every row belonging to workspace A. A refused request must leave this exactly as it was. */
 async function snapshotOfA(): Promise<string> {
@@ -361,6 +362,9 @@ async function seed() {
       env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, settings_json, created_at, updated_at) VALUES (?1, ?2, 'Site', ?3, '{"showVisitors":true}', 1, 1)`).bind(`site_${w}`, `work_${w}`, `key_${w}`),
       // A second website, whose open Draft with AI run would otherwise stop the owner starting one on the first.
       env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES (?1, ?2, 'Docs', ?3, 1, 1)`).bind(`site_${w}_docs`, `work_${w}`, `key_${w}_docs`),
+      // Read from Meta far in the future, so the copy is used and Meta is never asked.
+      env.DB.prepare(`INSERT INTO whatsapp_connections (id, workspace_id, website_id, phone_number_id, business_account_id, access_token_sealed, app_secret_sealed, verify_token_sealed, key_version, templates_synced_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, '1', 'x', 'x', 'x', 1, 4102444800000, 1, 1)`).bind(`wcon_${w}`, `work_${w}`, `site_${w}`, `phone_${w}`),
+      env.DB.prepare(`INSERT INTO whatsapp_templates (id, workspace_id, connection_id, meta_id, name, language, category, status, parameter_format, components_json, synced_at) VALUES (?1, ?2, ?3, '1', 'hello', 'en_US', 'UTILITY', 'APPROVED', 'POSITIONAL', '[]', 1)`).bind(`wtpl_${w}`, `work_${w}`, `wcon_${w}`),
       env.DB.prepare(`INSERT INTO push_subscriptions (id, workspace_id, member_id, relay_id, relay_subscription_id, platform, created_at, updated_at) VALUES (?1, ?2, ?3, 'managed', ?4, 'ios', 1, 1)`).bind(`psub_${w}`, `work_${w}`, `mem_${w}_owner`, `sub_${w}`),
       env.DB.prepare(`INSERT INTO tags (id, workspace_id, name, created_at) VALUES (?1, ?2, 'existing', 1)`).bind(`tag_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO automation_rules (id, workspace_id, name, trigger_type, conditions_json, actions_json, created_at, updated_at) VALUES (?1, ?2, 'Rule', 'conversation_inactive', '{"inactiveMinutes":30}', '[]', 1, 1)`).bind(`rule_${w}`, `work_${w}`),

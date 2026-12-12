@@ -1,12 +1,13 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, retryMessengerMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
+import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, enforce, limitKey, retryMessengerMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
-import { authDeps, type App, type AppEnv } from '../context';
+import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
 import { dispatchOutboxRows, dispatchSoon, publishRead, socketUrl } from '../dispatch';
 import { shareOutWaiting } from '../auto-assign';
 import { translationDeps } from '../translation';
 import { siteVisitorsName } from '@openchat/realtime';
+import { dataKeysFor } from '../whatsapp';
 
 /** Authentication comes from the /api/v1/workspaces/* prefix in routes/workspaces.ts. */
 async function scoped(c: Context<AppEnv>, workspaceId: string) {
@@ -147,6 +148,16 @@ export function registerConversationRoutes(app: App) {
     // A replay too: if the first attempt died before dispatching, this finishes the job.
     dispatchSoon(c, workspaceId, [message.id]);
     return created ? c.json(message, 201) : c.json(message, 200);
+  });
+
+  app.openapi(listWhatsAppTemplatesRoute, async (c) => {
+    const { workspaceId, websiteId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    const refresh = c.req.valid('query').refresh === 'true';
+    // Each refresh reads the business's templates from Meta with its own token.
+    if (refresh) await enforce(limiterFor(c.env), await limitKey('whatsapp-templates-refresh', `${workspaceId}:${websiteId}`), { limit: 6, windowSeconds: 60 });
+    const templates = await listWhatsAppTemplates({ db, keys: await dataKeysFor(c.env), fetcher: (input, init) => fetch(input, init) }, ctx, websiteId, { refresh });
+    return c.json(templates, 200);
   });
 
   app.openapi(retryWhatsAppMessageRoute, async (c) => {

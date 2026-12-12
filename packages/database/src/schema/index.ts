@@ -283,6 +283,8 @@ export const whatsappConnections = sqliteTable(
     /** The DATA_ENCRYPTION_KEY version all three were sealed with. They are always sealed together. */
     keyVersion: integer('key_version').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** When the copy in `whatsapp_templates` was last read from Meta (ADR-0034). Null: never. */
+    templatesSyncedAt: integer('templates_synced_at'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -373,6 +375,42 @@ export const contacts = sqliteTable(
  * gives it, or both. Keyed by the number's Meta ID rather than the connection, so disconnecting and connecting the
  * number again finds the same contacts. It goes with its contact, so erasure and retention reach it.
  */
+/**
+ * A copy of a WhatsApp connection's message templates, as Meta lists them (ADR-0034). Templates are made in WhatsApp
+ * Manager; OpenChat only reads them. The copy is replaced whole on each read, with the connection's
+ * `templates_synced_at`, and goes with the connection.
+ */
+export const whatsappTemplates = sqliteTable(
+  'whatsapp_templates',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    connectionId: text('connection_id').notNull(),
+    /** Meta's ID for the template in this language. */
+    metaId: text('meta_id').notNull(),
+    name: text('name').notNull(),
+    language: text('language').notNull(),
+    /** As Meta says: `UTILITY`, `MARKETING` or `AUTHENTICATION`. */
+    category: text('category').notNull(),
+    /** As Meta says: `APPROVED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`... */
+    status: text('status').notNull(),
+    /** `POSITIONAL` ({{1}}) or `NAMED` ({{order}}). */
+    parameterFormat: text('parameter_format').notNull(),
+    /** Meta's components, as Meta gave them. */
+    componentsJson: text('components_json').notNull(),
+    syncedAt: integer('synced_at').notNull(),
+  },
+  (t) => [
+    unique('whatsapp_templates_tenant_uq').on(t.workspaceId, t.id),
+    unique('whatsapp_templates_name_uq').on(t.workspaceId, t.connectionId, t.name, t.language),
+    foreignKey({
+      name: 'whatsapp_templates_connection_fk',
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [whatsappConnections.workspaceId, whatsappConnections.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 export const whatsappIdentities = sqliteTable(
   'whatsapp_identities',
   {

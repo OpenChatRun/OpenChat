@@ -123,8 +123,9 @@ export const getSecurityTxtRoute = createRoute({
  *   works on its workspace's routes.
  * - 23: webhooks (ADR-0033 step 2): listWebhooks, createWebhook, updateWebhook, deleteWebhook, rollWebhookSecret,
  *   pingWebhook, listWebhookAttempts and resendWebhookAttempt.
+ * - 24: WhatsApp templates (ADR-0034 step 1): listWhatsAppTemplates.
  */
-export const API_MINOR_VERSION = 23;
+export const API_MINOR_VERSION = 24;
 
 // ---------- Authentication ----------
 
@@ -1336,6 +1337,46 @@ export const retryWhatsAppMessageRoute = createRoute({
   security: bearer,
   request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
   responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },
+});
+
+export const WhatsAppTemplateSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    language: z.string().openapi({ description: "Meta's language code, such as `en_US`." }),
+    category: z.enum(['utility', 'marketing', 'authentication', 'other']),
+    status: z.string().openapi({ description: "Meta's status in lower case: `approved`, `pending`, `rejected`, `paused`, `disabled`, and others Meta may add." }),
+    offered: z.boolean().openapi({ description: 'Whether OpenChat can send it: an approved utility template it can fill in.' }),
+    reason: z
+      .enum(['not_approved', 'category', 'media_header', 'link_variable', 'button', 'other'])
+      .nullable()
+      .openapi({ description: 'Why it is not offered: not approved by Meta; not a utility template; a header with media; a link with a variable; a button that needs a value; or something else OpenChat cannot fill in. Null when offered.' }),
+    header: z.string().nullable(),
+    body: z.string(),
+    footer: z.string().nullable(),
+    buttons: z.array(z.object({ type: z.enum(['quick_reply', 'url', 'phone_number', 'other']), text: z.string() })),
+    headerVariables: z.array(z.string()).openapi({ description: 'The variables in the header, such as `1` for `{{1}}` or `order` for `{{order}}`, in order.' }),
+    bodyVariables: z.array(z.string()),
+  })
+  .openapi('WhatsAppTemplate');
+
+export const listWhatsAppTemplatesRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/websites/{websiteId}/whatsapp/templates',
+  tags: ['conversations'],
+  operationId: 'listWhatsAppTemplates',
+  summary: "The website's WhatsApp message templates (ADR-0034)",
+  description:
+    "A copy of the templates Meta lists for the connected WhatsApp Business Account, read again when it is more than 5 minutes old or with `refresh=true`. Templates are made in WhatsApp Manager. When Meta cannot be reached, the copy is returned with `stale: true`. 404 when the website has no WhatsApp connection turned on. Needs the right to reply.",
+  security: bearer,
+  request: { params: websiteParams, query: z.object({ refresh: z.enum(['true', 'false']).optional() }) },
+  responses: {
+    200: {
+      description: 'Templates, by name and language',
+      ...json(z.object({ syncedAt: z.string().nullable().openapi({ description: 'When the copy was read from Meta.' }), stale: z.boolean(), templates: z.array(WhatsAppTemplateSchema) })),
+    },
+    default: problemResponse,
+  },
 });
 
 export const retryMessengerMessageRoute = createRoute({
