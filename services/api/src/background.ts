@@ -74,7 +74,7 @@ export interface BackgroundDeps {
   email: EmailProvider;
 }
 
-async function systemEmailDeps(env: Env, deps: BackgroundDeps) {
+export async function systemEmailDeps(env: Env, deps: BackgroundDeps) {
   const db = openDatabase(env.DB);
   const installation = await getInstallation(db);
   if (!installation) throw new Error('Installation is not initialised');
@@ -87,7 +87,7 @@ async function systemEmailDeps(env: Env, deps: BackgroundDeps) {
   };
 }
 
-type Handler = (job: JobEnvelope, env: Env, deps: BackgroundDeps) => Promise<void>;
+export type Handler = (job: JobEnvelope, env: Env, deps: BackgroundDeps) => Promise<void>;
 
 const HANDLERS: Record<string, Handler> = {
   [HEARTBEAT_JOB]: async (job, env) => {
@@ -141,7 +141,8 @@ function isEnvelope(body: unknown): body is JobEnvelope {
   return job?.v === 1 && typeof job.type === 'string' && typeof job.idempotencyKey === 'string';
 }
 
-export async function handleQueue(batch: MessageBatch, env: Env, deps: BackgroundDeps = { email: emailProviderFor(env) }): Promise<void> {
+/** `extra` adds job types of a deployment built on this one, such as OpenChat Cloud's. */
+export async function handleQueue(batch: MessageBatch, env: Env, deps: BackgroundDeps = { email: emailProviderFor(env) }, extra: Record<string, Handler> = {}): Promise<void> {
   const log = createLogger({ queue: batch.queue });
   const database = openDatabase(env.DB);
 
@@ -184,7 +185,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
       message.ack();
       continue;
     }
-    const handler = HANDLERS[job.type];
+    const handler = extra[job.type] ?? HANDLERS[job.type];
     if (!handler) {
       // Possibly from a newer Worker during a deploy, so retry rather than discard.
       log.warn('job_unknown_type', { jobType: job.type, attempts: message.attempts });
