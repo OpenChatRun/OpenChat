@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5-0a57f5" alt="Version 1.5">
+  <img src="https://img.shields.io/badge/version-1.6-0a57f5" alt="Version 1.6">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -82,7 +82,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.5 on 12 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.6 on 12 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
