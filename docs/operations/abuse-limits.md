@@ -123,6 +123,13 @@ The Visitors page ([ADR-0032](../architecture/decisions/0032-greetings-and-visit
 | Tabs listed at once, per website | 5,000 |
 | Tabs listed at once from one address (an IPv6 /64 counts as one), per website | 50 |
 
+A website's page changes reach the members watching its Visitors page at most 50 every 10 seconds, however many tabs
+send them (`HUB_UPDATES_PER_WINDOW` in `packages/realtime/src/site-visitors.ts`). Past that they are dropped until the
+window ends; the page reads the whole list again every minute.
+
+Webhooks have one more: a test event and **Send again** together go at most 10 times a minute for one webhook
+(`SENDS_PER_MINUTE` in `services/api/src/routes/webhooks.ts`), with 429 past it.
+
 The second stops one script from holding open every socket a website has, which would hide its real visitors. A load test from one machine therefore lists at most 50 tabs.
 
 A member's message written to a visitor on the site (part 3) comes with a token that can start a conversation at most 3 times in its hour, so that a retry still works but the token cannot be passed around.

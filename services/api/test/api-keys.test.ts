@@ -95,6 +95,17 @@ describe('API keys', () => {
     }
   });
 
+  it('a socket opened with a key is authorised for 2 minutes, so it ends soon after the key is revoked', async () => {
+    const key = (await json<Key>(await make(agent, { name: 'Socket', scope: 'write' }))).key;
+    const before = Date.now();
+    const withKey = await json<{ ticket: string }>(await call('POST', `${W}/realtime/tickets`, { token: key }));
+    const withSession = await json<{ ticket: string }>(await call('POST', `${W}/realtime/tickets`, { token: agent }));
+    const until = (ticket: string) => (JSON.parse(atob(ticket.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { until: number }).until - before;
+    expect(until(withKey.ticket)).toBeGreaterThanOrEqual(2 * 60 * 1000);
+    expect(until(withKey.ticket)).toBeLessThan(2 * 60 * 1000 + 5000);
+    expect(until(withSession.ticket)).toBeGreaterThanOrEqual(15 * 60 * 1000);
+  });
+
   it('a read key only reads', async () => {
     const key = (await json<Key>(await make(agent, { name: 'Reader', scope: 'read' }))).key;
     expect((await call('GET', `${W}/conversations`, { token: key })).status).toBe(200);

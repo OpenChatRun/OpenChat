@@ -67,8 +67,8 @@ export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) =
 };
 
 /** The API keys routes check this themselves as well, so no spelling of the path lets a key make or revoke keys. */
-export function refuseApiKey(c: Context<AppEnv>) {
-  if (c.get('apiKeyId')) throw new AppError(403, 'api_key_not_allowed', 'API keys are managed by a signed-in person');
+export function refuseApiKey(c: Context<AppEnv>, title = 'API keys are managed by a signed-in person') {
+  if (c.get('apiKeyId')) throw new AppError(403, 'api_key_not_allowed', title);
 }
 
 /** The cookie is sent automatically, so a cookie-based refresh must also prove it came from our own pages. */

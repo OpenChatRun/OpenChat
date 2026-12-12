@@ -68,6 +68,12 @@ const STALE_AFTER_MS = 90_000;
 const MAX_FRAME_BYTES = 1024;
 const FRAME_WINDOW_MS = 10_000;
 const MAX_FRAMES_PER_WINDOW = 20;
+/**
+ * Page changes passed to the hub, for the whole website, in a window. The cap per address bounds one script; this
+ * bounds many. Past it changes are dropped: the list is advisory, and the page reads it again every minute.
+ */
+const HUB_UPDATES_WINDOW_MS = 10_000;
+export const HUB_UPDATES_PER_WINDOW = 50;
 const PAGE = /^\/[^\s?#]*$/;
 
 const tabOf = (socket: WebSocket) => socket.deserializeAttachment() as SiteTab | null;
@@ -97,6 +103,9 @@ export function toRow(tab: SiteTab): SiteVisitorRow {
 export class SiteVisitors extends DurableObject<RealtimeEnv> {
   /** Read from storage once after each wake, so that most changes cost no storage read. */
   private watchedUntil: number | undefined;
+  /** In memory: lost when the object sleeps, which starts a new window. */
+  private updatesWindowStart = 0;
+  private updatesInWindow = 0;
 
   constructor(ctx: DurableObjectState, env: RealtimeEnv) {
     super(ctx, env);
@@ -157,6 +166,11 @@ export class SiteVisitors extends DurableObject<RealtimeEnv> {
     tab.onPageSince = now;
     tab.pages = Math.min(tab.pages + 1, 100_000);
     socket.serializeAttachment(tab);
+    if (now - this.updatesWindowStart >= HUB_UPDATES_WINDOW_MS) {
+      this.updatesWindowStart = now;
+      this.updatesInWindow = 0;
+    }
+    if (++this.updatesInWindow > HUB_UPDATES_PER_WINDOW) return;
     await this.tell({ type: 'site_visitor.updated', visitor: toRow(tab) });
   }
 

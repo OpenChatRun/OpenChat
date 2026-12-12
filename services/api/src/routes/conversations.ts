@@ -207,7 +207,7 @@ export function registerConversationRoutes(app: App) {
   app.openapi(createAgentTicketRoute, async (c) => {
     const deps = await authDeps(c.env);
     const ctx = await workspaceContext(deps.db, c.get('principal'), c.req.valid('param').workspaceId);
-    const { ticket, expiresAt } = await createAgentTicket(deps, ctx, c.req.header('origin'));
+    const { ticket, expiresAt } = await createAgentTicket(deps, ctx, c.req.header('origin'), c.get('apiKeyId') !== undefined);
     return c.json({ ticket, expiresAt, url: socketUrl(c, ticket) }, 201);
   });
 

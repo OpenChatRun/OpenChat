@@ -117,6 +117,7 @@ The hub filters by audience before sending. Agents can currently see every conve
 - **Revocation:** a role change or removal writes an outbox row (`member.access_changed`), and the sweep guarantees that `hub.revokeMember(memberId)` runs. It closes `member:<id>` sockets with 4403, and clients reconnect with fresh permissions.
 - **Account deletion** writes the same row inside the deletion, and relies on the sweep, so its sockets close within about two minutes.
 - **A password reset, recovery, or refresh token reuse** closes the member's sockets the same way, because each suggests theft. **Signing out** does not. Those sockets end at their expiry, at most 15 minutes for an agent.
+- **An API key revoked** gets no new ticket, and a socket opened with a key is authorised for 2 minutes at a time (`API_KEY_SOCKET_MS`; its ticket carries `key: true`), so it ends within 2 minutes.
 - **A conversation deleted or visitor blocked** will use the same mechanism on the room. Neither exists yet.
 
 ### Read positions

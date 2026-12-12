@@ -58,5 +58,12 @@ export const ASSISTANT_EMBEDDING_DIMENSIONS = 1024;
  */
 export const AGENT_SOCKET_MS = 15 * 60 * 1000;
 
+/**
+ * A socket opened with an API key (ADR-0033) is authorised for this long, and renewed with a new ticket as any other
+ * is. A revoked key gets no new ticket, so its sockets end within this time.
+ */
+export const API_KEY_SOCKET_MS = 2 * 60 * 1000;
+
 /** When a realtime ticket was issued, in milliseconds. */
-export const ticketIssuedAt = (claims: { kind: string; until: number; iat: number }) => (claims.kind === 'agent' ? claims.until - AGENT_SOCKET_MS : claims.iat * 1000);
+export const ticketIssuedAt = (claims: { kind: string; until: number; iat: number; key?: boolean }) =>
+  claims.kind === 'agent' ? claims.until - (claims.key ? API_KEY_SOCKET_MS : AGENT_SOCKET_MS) : claims.iat * 1000;
