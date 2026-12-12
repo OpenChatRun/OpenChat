@@ -64,7 +64,7 @@ The AGPL's section 13 asks that a modified server offer its source to everyone w
 - The discovery document, `/.well-known/openchat.json`, has a `software` field, with `version`, `license` and `source`. See [API conventions](../api/conventions.md#discovery-and-compatibility).
 - The dashboard's footer, on the sign-in page and every page after it, shows the version and links to that source and to the notices.
 
-By default, `source` is the project's repository at the deployed release, such as `https://github.com/OpenChatRun/OpenChat/tree/v1.4.1`. That is the right source only for an unchanged release. `oc deploy` passes the release version to the Worker as `OPENCHAT_VERSION`. A Worker deployed some other way publishes no version, and links to the repository.
+By default, `source` is the project's repository at the deployed release, such as `https://github.com/OpenChatRun/OpenChat/tree/v1.5.0`. That is the right source only for an unchanged release. `oc deploy` passes the release version to the Worker as `OPENCHAT_VERSION`. A Worker deployed some other way publishes no version, and links to the repository.
 
 **If you change the code,** publish your version somewhere your users can reach, and point the offer at it:
 

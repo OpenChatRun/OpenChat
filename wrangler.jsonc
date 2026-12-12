@@ -157,6 +157,6 @@
     "RELAY_URL": "https://openchat-relay.orangolabs.com",
     "RELAY_ID": "managed",
     "RELAY_BUNDLE_IDS": "com.orangolabs.openchat",
-    "OPENCHAT_VERSION": "1.4.1"
+    "OPENCHAT_VERSION": "1.5.0"
   }
 }
