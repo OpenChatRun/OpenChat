@@ -4,7 +4,7 @@
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
 import { adminRepository, memberIsActive, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
-import { AGENT_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
+import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
@@ -332,9 +332,13 @@ export async function sendMessage(
 
 const VISITOR_SOCKET_MS = 60 * 60 * 1000;
 
-/** The first half of a connection. The member was just authorised, so the ticket proves it. */
-export async function createAgentTicket(deps: Pick<AuthDeps, 'signingKey' | 'installationId'>, ctx: WorkspaceContext, origin: string | undefined) {
-  return issueTicket(deps, { kind: 'agent', sub: ctx.memberId, wid: ctx.workspaceId, role: ctx.role, until: Date.now() + AGENT_SOCKET_MS, ...(origin ? { org: origin } : {}), iss: deps.installationId });
+/**
+ * The first half of a connection. The member was just authorised, so the ticket proves it. With an API key, the socket
+ * is authorised for a shorter time, so that it ends soon after the key is revoked.
+ */
+export async function createAgentTicket(deps: Pick<AuthDeps, 'signingKey' | 'installationId'>, ctx: WorkspaceContext, origin: string | undefined, viaApiKey = false) {
+  const until = Date.now() + (viaApiKey ? API_KEY_SOCKET_MS : AGENT_SOCKET_MS);
+  return issueTicket(deps, { kind: 'agent', sub: ctx.memberId, wid: ctx.workspaceId, role: ctx.role, until, ...(viaApiKey ? { key: true } : {}), ...(origin ? { org: origin } : {}), iss: deps.installationId });
 }
 
 export async function issueTicket(deps: Pick<AuthDeps, 'signingKey'>, claims: Omit<TicketClaims, 'aud' | 'iat' | 'exp'>) {

@@ -91,10 +91,10 @@ A third review, by the same agent and with the same caveat. It covered what ship
 
 ### Still open
 
-- **A supervisor's API key can add a webhook**, with notes, that keeps sending after the key is revoked. ADR-0033 lets a key reach what the dashboard reaches; refusing keys on webhook, member and role routes, or telling supervisors of a new webhook, would close it.
-- **A socket opened with an API key** lives up to 15 minutes after the key is revoked.
-- **Sending a test event or a delivery again** has no rate limit.
-- **The webhook check against the installation's own host** knows only its public address.
-- **A page change from a tab** reaches the workspace's hub at once while someone watches the list. The cap per address bounds one script, not many.
+- ~~**A supervisor's API key can add a webhook**~~ that keeps sending after the key is revoked. Closed 2026-12-12: a key gets 403 `api_key_not_allowed` adding, changing or rolling the secret of a webhook.
+- ~~**A socket opened with an API key** lives up to 15 minutes after the key is revoked.~~ Closed 2026-12-12: such a socket is authorised 2 minutes at a time.
+- ~~**Sending a test event or a delivery again** has no rate limit.~~ Closed 2026-12-12: 10 a minute per webhook.
+- ~~**The webhook check against the installation's own host** knows only its public address.~~ Closed 2026-12-12: it also refuses the host the request came in on, such as the `workers.dev` address. A custom domain never used to reach the dashboard is still not known.
+- ~~**A page change from a tab** reaches the workspace's hub at once.~~ Closed 2026-12-12: at most 50 page changes every 10 seconds per website reach the hub; the rest are dropped, and the list is read again every minute.
 - **A member's message to a visitor** still goes in if the member was removed within the token's hour.
-- **Private repository:** an organisation's admin adding a person learns whether the address has an account anywhere on Cloud, which sign-up hides; Shopify's privacy webhooks trust the shop named in an unsigned header (needs a leaked signed body). The second pass's item about CI handing a token to `pnpm install` no longer applies: that workflow is gone.
+- **Private repository:** an organisation's admin adding a person learns whether the address has an account anywhere on Cloud, which sign-up hides. Hiding it needs invitations in place of making the account at once, since an account is in one organisation; an admin can try 30 addresses an hour. ~~Shopify's privacy webhooks trust the shop named in an unsigned header.~~ Closed 2026-12-12: they act only when the signed body names the same shop. The second pass's item about CI handing a token to `pnpm install` no longer applies: that workflow is gone.

@@ -27,10 +27,10 @@ const testEnv = {
 } as unknown as Env;
 
 let counter = 0;
-async function call(method: string, path: string, options: { token?: string; body?: unknown; origin?: string; env?: Env } = {}) {
+async function call(method: string, path: string, options: { token?: string; body?: unknown; origin?: string; env?: Env; base?: string } = {}) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
-    new Request(`${ORIGIN}${path}`, {
+    new Request(`${options.base ?? ORIGIN}${path}`, {
       method,
       headers: {
         'cf-connecting-ip': `198.51.100.${++counter % 250}`,
@@ -78,7 +78,7 @@ async function startConversation(content = 'Hello') {
 
 beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
-  await env.DB.batch(['webhook_attempts', 'webhook_endpoints', 'job_receipts', 'outbox', 'audit_log', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['api_keys', 'webhook_attempts', 'webhook_endpoints', 'job_receipts', 'outbox', 'audit_log', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', '${ORIGIN}', 1, 1)`),
     env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_1', 'One', 'one', 1, 1), ('work_2', 'Two', 'two', 1, 1)`),
@@ -120,6 +120,26 @@ describe('endpoints', () => {
       const response = await add({ url, events: ['message.created'] });
       expect([url, response.status, (await json(response)).code]).toEqual([url, 400, 'invalid_webhook_url']);
     }
+  });
+
+  it('refuses the address the installation was reached by, such as its workers.dev address', async () => {
+    const base = 'https://openchat.someone.workers.dev';
+    const response = await call('POST', `${W}/webhooks`, { token: boss, base, body: { url: `${base}/api/v1/auth/login`, events: ['message.created'] } });
+    expect([response.status, (await json(response)).code]).toEqual([400, 'invalid_webhook_url']);
+    expect((await call('POST', `${W}/webhooks`, { token: boss, base, body: { url: 'https://hooks.example.com/', events: ['message.created'] } })).status).toBe(201);
+  });
+
+  it('an API key cannot add, change or roll the secret of a webhook, so none outlives the key', async () => {
+    const key = (await json<{ key: string }>(await call('POST', `${W}/api-keys`, { token: boss, body: { name: 'Script', scope: 'write' } }))).key;
+    const made = await json<{ id: string }>(await add({ url: 'https://hooks.example.com/', events: ['message.created'] }));
+    const refused = [
+      await add({ url: 'https://hooks.example.com/key', events: ['message.created'], includeNotes: true }, { token: key }),
+      await call('PUT', `${W}/webhooks/${made.id}`, { token: key, body: { url: 'https://hooks.example.com/key', events: ['message.created'], websiteIds: null, includeNotes: true, enabled: true } }),
+      await call('POST', `${W}/webhooks/${made.id}/secret`, { token: key }),
+    ];
+    for (const response of refused) expect([response.status, (await json(response)).code]).toEqual([403, 'api_key_not_allowed']);
+    expect((await call('GET', `${W}/webhooks`, { token: key })).status).toBe(200);
+    expect((await call('DELETE', `${W}/webhooks/${made.id}`, { token: key })).status).toBe(204);
   });
 
   it('takes only its own websites, and at most 10 endpoints', async () => {
@@ -295,6 +315,14 @@ describe('delivery', () => {
     const [t, ...signatures] = received[0]!.headers.get('openchat-signature')!.split(',');
     const signed = `${t!.slice(2)}.${received[0]!.body}`;
     expect(signatures).toEqual([`v1=${await hmac(rolled.secret, signed)}`, `v1=${await hmac(hook.secret, signed)}`]);
+  });
+
+  it('sends at most 10 test events a minute to one webhook', async () => {
+    const hook = await json<{ id: string }>(await add({ url: 'https://hooks.example.com/', events: ['message.created'] }));
+    for (let i = 0; i < 10; i++) expect((await call('POST', `${W}/webhooks/${hook.id}/ping`, { token: boss })).status).toBe(202);
+    const limited = await call('POST', `${W}/webhooks/${hook.id}/ping`, { token: boss });
+    expect(limited.status).toBe(429);
+    expect(deliveries()).toHaveLength(10);
   });
 
   it('WEBHOOKS=off sends nothing, even what was queued before', async () => {

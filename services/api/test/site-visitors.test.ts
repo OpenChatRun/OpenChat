@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { SITE_VISITOR_LIMITS } from '@openchat/api-contracts';
+import { HUB_UPDATES_PER_WINDOW } from '@openchat/realtime';
 
 const ORIGIN = 'https://chat.example.com';
 const SITE = 'https://shop.example';
@@ -225,6 +226,24 @@ describe('changes through the hub', () => {
     expect(watcher.frames.find((f) => f.type === 'site_visitor.left')!.data).toEqual({ websiteId: 'site_listed', id: 'watched00001' });
 
     expect(bystander.frames.filter((f) => f.type.startsWith('site_visitor'))).toEqual([]);
+  });
+
+  it('pass on only so many page changes for one website, however many tabs send them', async () => {
+    const watcher = await agentSocket(agent);
+    watcher.socket.send(JSON.stringify({ v: 1, type: 'site_visitors.watch', data: {} }));
+    await list();
+    await sleep(50);
+    const tabs = [];
+    for (let i = 0; i < 4; i++) tabs.push(await openTab({ tab: `flood0000${i}0` }, `198.51.100.${200 + i}`));
+    for (let n = 0; n < 15; n++) for (const tab of tabs) tab.send(JSON.stringify({ v: 1, type: 'page', data: { page: `/p${n}` } }));
+    await until(() => watcher.frames.some((f) => f.type === 'site_visitor.updated'), 'updates');
+    await sleep(1500);
+    // 60 changes were sent. Earlier tests may have used some of this website's window, so it is at most the cap.
+    const passed = watcher.frames.filter((f) => f.type === 'site_visitor.updated').length;
+    expect(passed).toBeGreaterThan(0);
+    expect(passed).toBeLessThanOrEqual(HUB_UPDATES_PER_WINDOW);
+    // The list itself is not capped: a read shows every tab's latest page.
+    await until(async () => (await listed()).visitors.every((v) => v.page === '/p14'), 'latest pages');
   });
 });
 

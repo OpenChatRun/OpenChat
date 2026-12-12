@@ -203,8 +203,9 @@ export async function sendWebhookDisabledEmail(deps: DisabledNoticeDeps, job: Jo
 }
 
 /** For the routes: the database, the data keys and the installation's own host. */
-export async function webhookDeps(env: Env) {
+export async function webhookDeps(env: Env, requestHost?: string) {
   const db = openDatabase(env.DB);
   const installation = await getInstallation(db);
-  return { db, keys: await dataKeysFor(env), installationHost: new URL(installation?.publicBaseUrl ?? 'https://localhost').hostname };
+  const publicHost = new URL(installation?.publicBaseUrl ?? 'https://localhost').hostname;
+  return { db, keys: await dataKeysFor(env), installationHost: requestHost && requestHost !== publicHost ? [publicHost, requestHost] : publicHost };
 }

@@ -99,7 +99,10 @@ describe('an overloaded database', () => {
     expect(response.headers.get('retry-after')).toBe('2');
     const text = await response.text();
     expect(JSON.parse(text)).toMatchObject({ code: 'overloaded' });
-    expect(text).not.toContain('D1');
+    // Without the request ID, which is random and can spell "D1" by chance.
+    const body = JSON.parse(text) as Record<string, unknown>;
+    delete body.requestId;
+    expect(JSON.stringify(body)).not.toContain('D1');
   });
 });
 

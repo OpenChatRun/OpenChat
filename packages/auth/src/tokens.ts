@@ -199,6 +199,8 @@ export interface TicketClaims {
   org?: string;
   /** When the socket's authorisation ends, in milliseconds. */
   until: number;
+  /** Issued to an API key, whose sockets are authorised for a shorter time. */
+  key?: boolean;
   iss: string;
   iat: number;
   exp: number;

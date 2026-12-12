@@ -21,7 +21,7 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
  * HTTPS on port 443 to a host name, without a user name or password in it, and not this installation, which would
  * let an endpoint call the installation from inside. Returns the address as it will be used.
  */
-export function checkWebhookUrl(raw: string, installationHost: string): string {
+export function checkWebhookUrl(raw: string, installationHost: string | string[]): string {
   let url: URL;
   try {
     url = new URL(raw.trim());
@@ -35,8 +35,9 @@ export function checkWebhookUrl(raw: string, installationHost: string): string {
   if (host.startsWith('[') || IPV4.test(host)) throw invalidUrl('The address must use a host name, not an IP address');
   // A name without a dot, such as localhost or intranet, is one only a local network knows.
   if (!host.includes('.') || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) throw invalidUrl('The address must be on the internet');
-  const own = installationHost.toLowerCase();
-  if (host === own || host.endsWith(`.${own}`)) throw invalidUrl('The address must not be this installation');
+  // Its public address, and the one it was reached by, such as its workers.dev address.
+  const own = (Array.isArray(installationHost) ? installationHost : [installationHost]).map((name) => name.toLowerCase().replace(/\.$/, ''));
+  if (own.some((name) => host === name || host.endsWith(`.${name}`))) throw invalidUrl('The address must not be this installation');
   url.hash = '';
   return url.toString();
 }
@@ -73,11 +74,12 @@ const newSecret = () => `${WEBHOOK_SECRET_PREFIX}${toBase64Url(crypto.getRandomV
 export interface WebhookDeps {
   db: Database;
   keys: DataKeys | null;
-  installationHost: string;
+  /** The installation's own host names: its public address, and the one this request came in on. */
+  installationHost: string | string[];
 }
 
 /** Events in a fixed order and once each, website IDs once each. */
-function normalise(input: WebhookEndpointInput, installationHost: string): WebhookEndpointInput {
+function normalise(input: WebhookEndpointInput, installationHost: string | string[]): WebhookEndpointInput {
   const events = (['conversation.created', 'conversation.updated', 'message.created'] as const).filter((e) => input.events.includes(e));
   return { url: checkWebhookUrl(input.url, installationHost), events, websiteIds: input.websiteIds === null ? null : [...new Set(input.websiteIds)], includeNotes: input.includeNotes };
 }

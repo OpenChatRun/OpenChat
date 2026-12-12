@@ -5,7 +5,7 @@ it. Both were decided in [ADR-0033](../architecture/decisions/0033-webhooks-and-
 
 - **Webhooks** send a request to an address of your choosing when a conversation starts or changes, or a message is
   written. Use them to put new conversations in a CRM, post them to a Slack channel, or add rows to a spreadsheet.
-  A supervisor sets them up.
+  A supervisor sets them up, signed in: an API key cannot add or change one.
 - **API keys** let a script, or a service such as Zapier or Make, use the [OpenChat API](../api/conventions.md) as
   you. Anyone can make their own; see [the inbox guide](inbox.md).
 
@@ -14,7 +14,8 @@ it. Both were decided in [ADR-0033](../architecture/decisions/0033-webhooks-and-
 In **Settings**, under **Webhooks** (supervisors only), choose **Add a webhook** and give:
 
 - **Address.** HTTPS, on the usual port, with a host name, such as `https://hooks.example.com/openchat`. Addresses
-  on your own network, IP addresses and the installation's own address are refused.
+  on your own network, IP addresses and the installation's own addresses (its public one, and the one the dashboard
+  was opened on, such as its `workers.dev` address) are refused.
 - **Events.** Any of **New conversation** (`conversation.created`), **Conversation changed**
   (`conversation.updated`: its status, assignee, team, priority or tags changed, or the visitor rated it) and
   **New message** (`message.created`: from a visitor, a member or the AI assistant).
@@ -112,7 +113,7 @@ then on are not sent to it. When you turn it on again, under **Edit**, it starts
 
 **Recent attempts** lists the last 100 of the last 7 days: when, which event, the status code or what went wrong, and
 how long it took. The bodies are not kept. **Send again** sends that event once more, as it is now. **Send a test
-event** sends a `ping` with empty `data`.
+event** sends a `ping` with empty `data`. The two together go at most 10 times a minute for one webhook.
 
 ## Privacy
 
