@@ -46,6 +46,19 @@ export interface WhatsAppReply {
   lastCustomerMessageAt: number | null;
   /** Parts Meta accepted already, by an earlier run of the job. */
   sent: number[];
+  /** A message template (ADR-0034), sent as one part whatever the window. Null for a reply. */
+  template: WhatsAppTemplateSend | null;
+}
+
+/** What a template's message keeps in `metadata_json.whatsapp.template`, to send it and show it. */
+export interface WhatsAppTemplateSend {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  parameterFormat: 'POSITIONAL' | 'NAMED';
+  header: { name: string; value: string }[];
+  body: { name: string; value: string }[];
 }
 
 /** A reply still to send. Null once it is sent or failed, or if it is not one, or is gone. */
@@ -55,6 +68,7 @@ export async function whatsappReplyToSend(database: Database, workspaceId: strin
     d1
       .prepare(
         `SELECT m.workspace_id AS workspaceId, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
+                json_extract(m.metadata_json, '$.whatsapp.template') AS template,
                 ${WHATSAPP_LAST_CUSTOMER_MESSAGE} AS lastCustomerMessageAt,
                 (SELECT json_object('phoneNumberId', wi.phone_number_id, 'userId', wi.user_id, 'waId', wi.wa_id) FROM whatsapp_identities wi
                   WHERE wi.workspace_id = c.workspace_id AND wi.contact_id = c.contact_id ORDER BY wi.updated_at DESC LIMIT 1) AS recipient
@@ -71,10 +85,11 @@ export async function whatsappReplyToSend(database: Database, workspaceId: strin
       .bind(workspaceId, messageId),
     sentPartsStatement(d1, 'whatsapp', workspaceId, messageId),
   ]);
-  const row = main?.results[0] as (Omit<WhatsAppReply, 'files' | 'recipient' | 'sent'> & { recipient: string | null }) | undefined;
+  const row = main?.results[0] as (Omit<WhatsAppReply, 'files' | 'recipient' | 'sent' | 'template'> & { recipient: string | null; template: string | null }) | undefined;
   if (!row) return null;
   return {
     ...row,
+    template: row.template ? (JSON.parse(row.template) as WhatsAppTemplateSend) : null,
     recipient: row.recipient ? (JSON.parse(row.recipient) as WhatsAppReply['recipient']) : null,
     files: (files?.results ?? []) as unknown as WhatsAppReplyFile[],
     sent: ((sent?.results ?? []) as { part: number }[]).map((r) => r.part),

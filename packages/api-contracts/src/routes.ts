@@ -123,7 +123,8 @@ export const getSecurityTxtRoute = createRoute({
  *   works on its workspace's routes.
  * - 23: webhooks (ADR-0033 step 2): listWebhooks, createWebhook, updateWebhook, deleteWebhook, rollWebhookSecret,
  *   pingWebhook, listWebhookAttempts and resendWebhookAttempt.
- * - 24: WhatsApp templates (ADR-0034 step 1): listWhatsAppTemplates.
+ * - 24: WhatsApp templates (ADR-0034): listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, `template` in a message's
+ *   `whatsapp`, and `whatsappTemplates` in getAnalytics.
  */
 export const API_MINOR_VERSION = 24;
 
@@ -1134,6 +1135,10 @@ export const MessageSchema = z
           })
           .optional()
           .openapi({ description: 'Why a reply failed. It can be sent again with retryWhatsAppMessage.' }),
+        template: z
+          .object({ name: z.string(), language: z.string(), category: z.enum(['utility', 'marketing', 'authentication', 'other']) })
+          .optional()
+          .openapi({ description: 'A message template a member sent (ADR-0034, from API minor 24): `content` is its text as filled in.' }),
       })
       .optional()
       .openapi({ description: 'For a message on WhatsApp: what is not in `content` or `attachments`, and the delivery of a reply (ADR-0026). Absent otherwise.' }),
@@ -1321,6 +1326,55 @@ export const sendMessageRoute = createRoute({
   },
   responses: {
     201: { description: 'Committed', ...json(MessageSchema) },
+    200: { description: 'A replay of an existing clientMessageId. Returns the original.', ...json(MessageSchema) },
+    default: problemResponse,
+  },
+});
+
+const TemplateSendSchema = z.strictObject({
+  clientMessageId: z.string().min(8).max(64),
+  templateId: z.string().max(64),
+  header: z.record(z.string().max(40), z.string().trim().min(1).max(60)).optional().openapi({ description: "A value for each of the template's `headerVariables`, by name." }),
+  body: z.record(z.string().max(40), z.string().trim().min(1).max(1000)).optional().openapi({ description: "A value for each of its `bodyVariables`, by name." }),
+});
+
+export const sendWhatsAppTemplateRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/whatsapp/template',
+  tags: ['conversations'],
+  operationId: 'sendWhatsAppTemplate',
+  summary: 'Send a WhatsApp message template (ADR-0034)',
+  description:
+    "For writing to a WhatsApp customer after Meta's 24-hour window, or at any time. The template must be one listWhatsAppTemplates offers, for the conversation's website, with a value for each of its variables: 400 `template_not_offered` or `template_variables`. The message is committed as the member's, with the template's text filled in, then sent by a job, as a reply is: follow `whatsapp.delivery`. A resolved conversation is opened again, so that the customer's answer comes back to it. Meta charges the business for each template it delivers. 30 a minute for a member: 429 `rate_limited`; a workspace's daily allowance: 429 `whatsapp_template_limit`. Needs the right to reply.",
+  security: bearer,
+  request: {
+    params: conversationParams,
+    body: {
+      required: true,
+      ...json(
+        TemplateSendSchema,
+      ),
+    },
+  },
+  responses: {
+    201: { description: 'Committed', ...json(MessageSchema) },
+    200: { description: 'A replay of an existing clientMessageId. Returns the original.', ...json(MessageSchema) },
+    default: problemResponse,
+  },
+});
+
+export const startWhatsAppTemplateRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}/whatsapp/template',
+  tags: ['contacts'],
+  operationId: 'startWhatsAppTemplate',
+  summary: 'Write first to a WhatsApp contact with a template (ADR-0034)',
+  description:
+    "Starts a new WhatsApp conversation with a contact, assigned to the member, whose first message is the template; then as sendWhatsAppTemplate. Only for a contact who wrote to the business on WhatsApp, through the number they wrote to, while it is connected and on: 409 `no_whatsapp` otherwise. OpenChat never writes to a number typed in. The answer is the message; its `conversationId` is the new conversation. 409 `conversation_refused` when the installation allows no new conversation, as a Cloud plan's monthly allowance. Needs the right to reply.",
+  security: bearer,
+  request: { params: workspaceParams.extend({ contactId: z.string() }), body: { required: true, ...json(TemplateSendSchema) } },
+  responses: {
+    201: { description: 'Started', ...json(MessageSchema) },
     200: { description: 'A replay of an existing clientMessageId. Returns the original.', ...json(MessageSchema) },
     default: problemResponse,
   },
@@ -1786,6 +1840,10 @@ export const AnalyticsSchema = z
     greetings: z
       .array(z.object({ id: z.string(), started: z.number().int(), replied: z.number().int() }))
       .openapi({ description: "Those that opened with a website's greeting the visitor answered (ADR-0032), by greeting ID, most first. How often a greeting was shown is not recorded. From API minor 19." }),
+    whatsappTemplates: z
+      .object({ utility: z.number().int(), marketing: z.number().int(), authentication: z.number().int(), other: z.number().int() })
+      .optional()
+      .openapi({ description: "WhatsApp message templates members sent in the period (ADR-0034), whichever conversation they went in, by Meta's category, to compare with Meta's bill. Failed ones are not counted. From API minor 24." }),
   })
   .openapi('Analytics');
 

@@ -16,6 +16,7 @@ Nine settings apply to every website on an installation. The defaults suit most 
 | Pages the AI assistant reads from one website address | 50 | 1 to 500 | `--assistant-pages-per-source` | `LIMIT_ASSISTANT_PAGES_PER_SOURCE` |
 | Draft with AI runs one workspace starts in a day (UTC) | 5 | 1 to 1,000 | `--help-draft-runs-per-workspace-per-day` | `LIMIT_HELP_DRAFT_RUNS_PER_WORKSPACE_PER_DAY` |
 | Tabs one address puts on a website's Visitors page, per minute: one each page view ([ADR-0032](../architecture/decisions/0032-greetings-and-visitors-on-the-site.md) part 2). A tab past it is simply not listed | 120 | 1 to 100,000 | `--site-visitors-per-ip-per-minute` | `LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE` |
+| WhatsApp message templates members of one workspace send in a day ([ADR-0034](../architecture/decisions/0034-whatsapp-templates.md)). Meta charges for each. Past it, 429 `whatsapp_template_limit`. A member can also send at most 30 a minute, which cannot be changed | 500 | 1 to 100,000 | `--whatsapp-templates-per-workspace-per-day` | `LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY` |
 | Characters one workspace has translated in a day (UTC), once per language ([ADR-0024](../architecture/decisions/0024-automatic-translation.md)) | 200,000 | 1 to 100,000,000 | `--translation-chars-per-workspace-per-day` | `LIMIT_TRANSLATION_CHARS_PER_WORKSPACE_PER_DAY` |
 
 ## How to change a setting

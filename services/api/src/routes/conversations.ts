@@ -1,5 +1,5 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, enforce, limitKey, retryMessengerMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
+import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
@@ -158,6 +158,25 @@ export function registerConversationRoutes(app: App) {
     if (refresh) await enforce(limiterFor(c.env), await limitKey('whatsapp-templates-refresh', `${workspaceId}:${websiteId}`), { limit: 6, windowSeconds: 60 });
     const templates = await listWhatsAppTemplates({ db, keys: await dataKeysFor(c.env), fetcher: (input, init) => fetch(input, init) }, ctx, websiteId, { refresh });
     return c.json(templates, 200);
+  });
+
+  app.openapi(sendWhatsAppTemplateRoute, async (c) => {
+    const { workspaceId, conversationId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    const deps = await authDeps(c.env);
+    const result = await sendWhatsAppTemplate({ db, limiter: deps.limiter, limits: deps.limits }, ctx, conversationId, c.req.valid('json'));
+    // The message's outbox rows queue the send job; a conversation opened again tells the inbox. A replay too, as for a reply.
+    dispatchSoon(c, workspaceId, [result.message.id, conversationId]);
+    return c.json(result.message, result.created ? 201 : 200);
+  });
+
+  app.openapi(startWhatsAppTemplateRoute, async (c) => {
+    const { workspaceId, contactId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    const deps = await authDeps(c.env);
+    const result = await startWhatsAppTemplate({ db, limiter: deps.limiter, limits: deps.limits }, ctx, contactId, c.req.valid('json'));
+    dispatchSoon(c, workspaceId, [result.message.id, result.message.conversationId]);
+    return c.json(result.message, result.created ? 201 : 200);
   });
 
   app.openapi(retryWhatsAppMessageRoute, async (c) => {

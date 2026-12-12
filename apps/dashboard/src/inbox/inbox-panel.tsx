@@ -547,6 +547,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
       <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${look}`}>
         <div className="mb-1 text-xs opacity-85">
           {ai && <span className="mr-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>}
+          {message.whatsapp?.template && <span className="mr-1.5 rounded border border-current px-1 font-semibold" title={message.whatsapp.template.name}>{t('templateLabel')}</span>}
           {note ? t('internalNoteFrom', { name: sender }) : sender} · <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
         </div>
         {message.content && translation && message.sender.type === 'visitor' && message.type === 'text' ? (
@@ -729,7 +730,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null; websiteId?: string } | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -819,7 +820,20 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           )}
         </p>
       )}
-      {templateWebsite && templates && <WhatsAppTemplates workspaceId={workspaceId} websiteId={templateWebsite} onClose={() => setTemplates(false)} />}
+      {templateWebsite && templates && (
+        <WhatsAppTemplates
+          workspaceId={workspaceId}
+          websiteId={templateWebsite}
+          conversationId={conversationId}
+          contactName={props.replyWindow?.contactName ?? null}
+          onSent={(message) => {
+            client.setQueryData<Message[]>(threadKey(workspaceId, conversationId), (known) => mergeMessages(known ?? [], [message]));
+            void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
+            setTemplates(false);
+          }}
+          onClose={() => setTemplates(false)}
+        />
+      )}
       {saved !== null && (
         <SavedReplies
           workspaceId={workspaceId}
@@ -1227,7 +1241,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
       <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} replyWindow={
           conversation.data?.channel === 'whatsapp'
-            ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null, websiteId: conversation.data.websiteId }
+            ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null, websiteId: conversation.data.websiteId, contactName: conversation.data.contactName ?? null }
             : conversation.data?.channel === 'messenger'
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
               : conversation.data?.channel === 'instagram'

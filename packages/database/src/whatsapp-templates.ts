@@ -2,9 +2,11 @@
  * The copy of a WhatsApp connection's message templates (ADR-0034). Read by members of the connection's workspace,
  * replaced whole when it is read again from Meta. Every statement is bound to the workspace.
  */
-import { newId } from '@openchat/shared';
+import { deterministicId, newId } from '@openchat/shared';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
+import { messageStatements } from './internal/message-statements';
+import { MESSAGE_SELECT, type StoredMessage } from './repositories';
 import type { WhatsAppConnectionWithSecrets } from './whatsapp-repository';
 import { whatsappConnectionForWebsite } from './whatsapp-repository';
 
@@ -45,6 +47,96 @@ export function whatsappTemplatesRepository(database: Database, ctx: WorkspaceCo
 
     async get(templateId: string): Promise<(WhatsAppTemplateRow & { connectionId: string }) | null> {
       return d1.prepare(`SELECT ${COLUMNS}, connection_id AS connectionId FROM whatsapp_templates WHERE workspace_id = ?1 AND id = ?2`).bind(w, templateId).first();
+    },
+
+    /**
+     * A template's message, by this member, to go out by the send job as a reply does (`whatsapp.delivery`). A
+     * resolved conversation opens again, so the customer's answer comes back to it: its event and the inbox's notice
+     * are written only with the message, before the status changes. A replay of the client ID inserts nothing.
+     */
+    async sendTemplate(conversationId: string, input: { clientMessageId: string; content: string; metadata: Record<string, unknown> }): Promise<{ created: boolean; message: StoredMessage } | null> {
+      const id = newId('message');
+      const inserted = `EXISTS (SELECT 1 FROM messages WHERE id = ?3)`;
+      const [insert] = await d1.batch([
+        ...messageStatements(d1, { id, workspaceId: w, conversationId, clientMessageId: input.clientMessageId, sender: { type: 'member', id: ctx.memberId }, type: 'text', content: input.content, metadata: input.metadata }),
+        d1
+          .prepare(
+            `INSERT INTO conversation_events (id, workspace_id, conversation_id, event_type, actor_type, actor_id, metadata_json, created_at)
+             SELECT ?4, workspace_id, id, 'status_changed', 'member', ?5, json_object('status', 'open'), ${DB_NOW_MS}
+               FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND status <> 'open' AND ${inserted}`,
+          )
+          .bind(w, conversationId, id, newId('event'), ctx.memberId),
+        d1
+          .prepare(
+            `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+             SELECT ?4, workspace_id, 'conversation.updated', id, json_object('conversationId', id, 'version', version + 1, 'actorId', ?5), ${DB_NOW_MS}
+               FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND status <> 'open' AND ${inserted}`,
+          )
+          .bind(w, conversationId, id, newId('outbox'), ctx.memberId),
+        d1
+          .prepare(`UPDATE conversations SET status = 'open', version = version + 1, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND id = ?2 AND status <> 'open' AND ${inserted}`)
+          .bind(w, conversationId, id),
+      ]);
+      const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.client_message_id = ?3`).bind(w, conversationId, input.clientMessageId).first<StoredMessage>();
+      return message ? { created: insert?.meta.changes === 1, message } : null;
+    },
+
+    /**
+     * The website through which a member may write first to a contact (ADR-0034): the one whose WhatsApp number, still
+     * on, the contact wrote to. A contact who never wrote on WhatsApp has none, so OpenChat never writes to a typed number.
+     * With several, the newest identity.
+     */
+    async websiteForContact(contactId: string): Promise<string | null> {
+      const row = await d1
+        .prepare(
+          `SELECT c.website_id AS websiteId FROM whatsapp_identities i
+             JOIN whatsapp_connections c ON c.workspace_id = i.workspace_id AND c.phone_number_id = i.phone_number_id AND c.enabled = 1
+            WHERE i.workspace_id = ?1 AND i.contact_id = ?2 ORDER BY i.updated_at DESC, i.id LIMIT 1`,
+        )
+        .bind(w, contactId)
+        .first<{ websiteId: string }>();
+      return row?.websiteId ?? null;
+    },
+
+    /** A message this member sent to the contact before with this client ID, in whichever conversation: a replay. */
+    async sentToContact(contactId: string, clientMessageId: string): Promise<StoredMessage | null> {
+      return d1
+        .prepare(
+          `${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.client_message_id = ?3 AND m.sender_type = 'member' AND m.sender_id = ?4
+             AND m.conversation_id IN (SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2)`,
+        )
+        .bind(w, contactId, clientMessageId, ctx.memberId)
+        .first<StoredMessage>();
+    },
+
+    /**
+     * A new WhatsApp conversation with the contact, assigned to this member, whose first message is the template. Its ID
+     * comes from the client ID, so a retry finds the same one. No routing rule applies: the member chose to write. Null
+     * when the installation refused the conversation in SQL, as Cloud's plan allowance does, and nothing was written.
+     */
+    async startWithTemplate(contactId: string, websiteId: string, input: { clientMessageId: string; content: string; metadata: Record<string, unknown> }): Promise<{ created: boolean; message: StoredMessage } | null> {
+      const conversationId = await deterministicId('conversation', `whatsapp-template|${w}|${contactId}|${ctx.memberId}|${input.clientMessageId}`);
+      const id = newId('message');
+      const results = await d1.batch([
+        d1
+          .prepare(
+            `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel, assigned_member_id, last_message_at, created_at, updated_at)
+             SELECT ?1, ?2, ?3, ?4, 'whatsapp', ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+              WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?2 AND id = ?4)
+             ON CONFLICT (id) DO NOTHING`,
+          )
+          .bind(conversationId, w, websiteId, contactId, ctx.memberId),
+        ...messageStatements(d1, { id, workspaceId: w, conversationId, clientMessageId: input.clientMessageId, sender: { type: 'member', id: ctx.memberId }, type: 'text', content: input.content, metadata: input.metadata }),
+        d1
+          .prepare(
+            `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+             SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
+               FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND c.last_message_seq = 1 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
+          )
+          .bind(newId('outbox'), w, conversationId, id),
+      ]);
+      const message = await d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.client_message_id = ?3`).bind(w, conversationId, input.clientMessageId).first<StoredMessage>();
+      return message ? { created: results[1]?.meta.changes === 1, message } : null;
     },
 
     /**

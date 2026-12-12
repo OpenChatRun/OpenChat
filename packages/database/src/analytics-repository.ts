@@ -31,8 +31,8 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   return {
     /** One batch, so both answers are of the same moment. */
-    async period(from: number, to: number, team: string | null = null): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean }> {
-      const [conversations, members] = await d1.batch([
+    async period(from: number, to: number, team: string | null = null): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean; templates: { category: string; sent: number }[] }> {
+      const [conversations, members, templates] = await d1.batch([
         d1
           .prepare(
             `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
@@ -52,9 +52,26 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
               GROUP BY m.sender_id ORDER BY replies DESC, m.sender_id`,
           )
           .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS, team),
+        // WhatsApp templates sent in the period (ADR-0034), whichever conversation: what Meta bills for. Failed ones are not.
+        d1
+          .prepare(
+            `SELECT json_extract(m.metadata_json, '$.whatsapp.template.category') AS category, COUNT(*) AS sent
+               FROM messages m
+              WHERE m.workspace_id = ?1 AND m.created_at >= ?2 AND m.created_at < ?3
+                AND json_extract(m.metadata_json, '$.whatsapp.template.name') IS NOT NULL
+                AND COALESCE(json_extract(m.metadata_json, '$.whatsapp.delivery'), '') <> 'failed'
+                AND (?4 IS NULL OR EXISTS (SELECT 1 FROM conversations c WHERE c.workspace_id = m.workspace_id AND c.id = m.conversation_id AND c.team_id = ?4))
+              GROUP BY category`,
+          )
+          .bind(ctx.workspaceId, from, to, team),
       ]);
       const rows = conversations!.results as unknown as AnalyticsConversationRow[];
-      return { conversations: rows.slice(0, ANALYTICS_MAX_CONVERSATIONS), members: members!.results as unknown as AnalyticsMemberRow[], truncated: rows.length > ANALYTICS_MAX_CONVERSATIONS };
+      return {
+        conversations: rows.slice(0, ANALYTICS_MAX_CONVERSATIONS),
+        members: members!.results as unknown as AnalyticsMemberRow[],
+        truncated: rows.length > ANALYTICS_MAX_CONVERSATIONS,
+        templates: templates!.results as unknown as { category: string; sent: number }[],
+      };
     },
   };
 }

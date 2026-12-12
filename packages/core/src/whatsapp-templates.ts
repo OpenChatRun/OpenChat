@@ -5,10 +5,13 @@
  * Offered: an approved utility template whose variables are only in a text header and the body, with buttons that
  * need no value. Everything else is listed with the reason it is not offered, so nobody wonders where it went.
  */
-import { whatsappTemplatesRepository, type Database, type WhatsAppTemplateInput, type WhatsAppTemplateRow, type WorkspaceContext } from '@openchat/database';
+import { repositories, whatsappTemplatesRepository, type Database, type WhatsAppTemplateInput, type WhatsAppTemplateRow, type WhatsAppTemplateSend, type WorkspaceContext } from '@openchat/database';
+import type { AbuseLimits } from '@openchat/shared';
 import { AppError, notFound, toIso } from '@openchat/shared';
 import type { DataKeys } from '@openchat/auth';
 import { requireCapability } from './workspaces';
+import { enforce, limitKey, type RateLimiter } from './auth-flows';
+import { toMessage } from './messaging';
 import type { Fetcher } from './meta';
 import { graph, openWhatsAppSecret } from './whatsapp';
 
@@ -185,4 +188,96 @@ export async function listWhatsAppTemplates(deps: TemplateDeps, ctx: WorkspaceCo
   const rows = await repo.list(connection.id);
   const syncedAt = stale ? connection.templatesSyncedAt : ((await repo.connection(websiteId))?.templatesSyncedAt ?? null);
   return { syncedAt: syncedAt === null ? null : toIso(syncedAt), stale, templates: rows.map(toTemplateView) };
+}
+
+/** A member's sends a minute. The workspace's day is an abuse limit, LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY. */
+export const TEMPLATES_PER_MEMBER_PER_MINUTE = 30;
+const DAY_SECONDS = 24 * 60 * 60;
+
+const notOffered = () => new AppError(400, 'template_not_offered', 'This template cannot be sent from OpenChat. Choose one from the list, after Refresh if it is new');
+
+/** Exactly one non-empty value for each variable, and nothing else. */
+function filled(names: string[], given: Record<string, string> | undefined): { name: string; value: string }[] {
+  const values = given ?? {};
+  const extra = Object.keys(values).filter((name) => !names.includes(name));
+  const missing = names.filter((name) => !values[name]?.trim());
+  if (extra.length > 0 || missing.length > 0) throw new AppError(400, 'template_variables', 'Fill in every variable of the template, and nothing else', { missing, extra });
+  return names.map((name) => ({ name, value: values[name]!.trim() }));
+}
+
+export interface SendTemplateDeps {
+  db: Database;
+  limiter: RateLimiter;
+  limits: Pick<AbuseLimits, 'whatsappTemplatesPerWorkspacePerDay'>;
+}
+
+/**
+ * Sends a WhatsApp template in a conversation (ADR-0034 step 2): committed as the member's message with its text
+ * filled in, then sent by the WhatsApp send job, which does not wait for the window. Each one costs the business
+ * money with Meta, so a member and a workspace are limited, and a replay is answered before anything is counted.
+ */
+export async function sendWhatsAppTemplate(deps: SendTemplateDeps, ctx: WorkspaceContext, conversationId: string, input: TemplateInput) {
+  requireCapability(ctx, 'conversation.reply');
+  const repos = repositories(deps.db, ctx);
+  const conversation = await repos.conversations.get(conversationId);
+  if (!conversation) throw notFound();
+  if (conversation.channel !== 'whatsapp') throw new AppError(409, 'not_whatsapp', 'Templates are for WhatsApp conversations');
+  const sent = await repos.messages.byClientId(conversationId, input.clientMessageId);
+  if (sent) return { created: false, message: toMessage(sent) };
+  const message = await prepare(deps, ctx, conversation.websiteId, input);
+  const result = await whatsappTemplatesRepository(deps.db, ctx).sendTemplate(conversationId, message);
+  if (!result) throw notFound();
+  return { created: result.created, message: toMessage(result.message) };
+}
+
+/**
+ * Writes first to a contact who wrote on WhatsApp before (ADR-0034): a new conversation, assigned to the member, opened
+ * by the template. Only through the number the contact wrote to, while it is on; never to a typed number.
+ */
+export async function startWhatsAppTemplate(deps: SendTemplateDeps, ctx: WorkspaceContext, contactId: string, input: TemplateInput) {
+  requireCapability(ctx, 'conversation.reply');
+  const templates = whatsappTemplatesRepository(deps.db, ctx);
+  const sent = await templates.sentToContact(contactId, input.clientMessageId);
+  if (sent) return { created: false, message: toMessage(sent) };
+  const websiteId = await templates.websiteForContact(contactId);
+  if (!websiteId) {
+    if (!(await repositories(deps.db, ctx).contacts.get(contactId))) throw notFound();
+    throw new AppError(409, 'no_whatsapp', 'This contact has not written to a WhatsApp number that is connected and on');
+  }
+  const message = await prepare(deps, ctx, websiteId, input);
+  const result = await templates.startWithTemplate(contactId, websiteId, message);
+  // Nothing written: the contact was erased meanwhile, or the installation refused a new conversation, as Cloud's plan does.
+  if (!result) {
+    if (!(await repositories(deps.db, ctx).contacts.get(contactId))) throw notFound();
+    throw new AppError(409, 'conversation_refused', 'No new conversation can be started now, as the plan allows no more this month');
+  }
+  return { created: result.created, message: toMessage(result.message) };
+}
+
+type TemplateInput = { clientMessageId: string; templateId: string; header?: Record<string, string> | undefined; body?: Record<string, string> | undefined };
+
+/** Checks the template and its values against the website's copy, counts it against the limits, and fills it in. */
+async function prepare(deps: SendTemplateDeps, ctx: WorkspaceContext, websiteId: string, input: TemplateInput) {
+  const templates = whatsappTemplatesRepository(deps.db, ctx);
+  const [connection, row] = await Promise.all([templates.connection(websiteId), templates.get(input.templateId)]);
+  if (!connection) throw new AppError(409, 'whatsapp_not_connected', "This website's WhatsApp number is off or disconnected");
+  if (!row || row.connectionId !== connection.id) throw notOffered();
+  const view = toTemplateView(row);
+  if (!view.offered) throw notOffered();
+  const header = filled(view.headerVariables, input.header);
+  const body = filled(view.bodyVariables, input.body);
+
+  await enforce(deps.limiter, await limitKey('whatsapp-template-member', `${ctx.workspaceId}:${ctx.memberId}`), { limit: TEMPLATES_PER_MEMBER_PER_MINUTE, windowSeconds: 60 });
+  const day = await deps.limiter.consume(await limitKey('whatsapp-template-workspace', ctx.workspaceId), deps.limits.whatsappTemplatesPerWorkspacePerDay, DAY_SECONDS);
+  if (!day.allowed) throw new AppError(429, 'whatsapp_template_limit', 'This workspace has sent its WhatsApp templates for today. An admin can raise the limit', { retryAfterSeconds: day.retryAfterSeconds });
+
+  const values = (list: { name: string; value: string }[]) => Object.fromEntries(list.map(({ name, value }) => [name, value]));
+  const content = [view.header === null ? null : fillText(view.header, values(header)), fillText(view.body, values(body))].filter((part): part is string => part !== null && part.length > 0).join('\n\n');
+  const template: WhatsAppTemplateSend = { id: row.id, name: row.name, language: row.language, category: view.category, parameterFormat: row.parameterFormat === 'NAMED' ? 'NAMED' : 'POSITIONAL', header, body };
+  return { clientMessageId: input.clientMessageId, content, metadata: { whatsapp: { template } } };
+}
+
+/** The text with each variable replaced by its value. */
+export function fillText(text: string, values: Record<string, string>): string {
+  return text.replace(VARIABLE, (whole, name: string) => values[name] ?? whole);
 }

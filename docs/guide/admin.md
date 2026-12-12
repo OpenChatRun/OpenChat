@@ -105,7 +105,11 @@ After 24 hours, WhatsApp lets a business write to a customer only with a **templ
 2. Write the text. A variable, such as `{{1}}` or `{{name}}`, is filled in by the member who sends it. Put variables only in a text header and the body. Buttons can be quick replies, a fixed link or a phone number.
 3. Submit it. Once Meta approves it, it appears in OpenChat within five minutes, or at once with **Refresh**.
 
-In a WhatsApp conversation whose 24 hours have passed, **Templates** under the composer lists the website's templates, with a box for each variable and the message as the customer will see it. Templates OpenChat cannot send are listed apart, each with the reason, such as a header with a photo, or a marketing template. Meta charges the business for each template it delivers, by category and country.
+In a WhatsApp conversation whose 24 hours have passed, **Templates** under the composer lists the website's templates, with a box for each variable and the message as the customer will see it. Templates OpenChat cannot send are listed apart, each with the reason, such as a header with a photo, or a marketing template. Fill in every variable, check the preview, and **Send template**: it goes in as your message, marked **Template**, with Sent, Delivered and Read as for a reply, and the conversation opens again if it was resolved. When the customer answers, the 24 hours start again and you reply as usual. The contact's name is offered for a variable, but never filled in on its own.
+
+Meta charges the business for each template it delivers, by category and country. Analytics shows how many were sent in the period, to compare with Meta's bill. Each member can send 30 a minute, and a workspace 500 a day unless the installation changes it ([abuse limits](../operations/abuse-limits.md)). Only write to customers who expect to hear from you on WhatsApp: that is the business's responsibility under its contract with Meta.
+
+Through the API, `POST /workspaces/{id}/contacts/{contactId}/whatsapp/template` writes first to a contact who wrote on WhatsApp before, in a new conversation assigned to the sender. OpenChat never writes to a number typed in.
 
 ### Connecting Messenger
 

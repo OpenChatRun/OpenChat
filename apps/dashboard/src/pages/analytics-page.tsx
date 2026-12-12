@@ -152,6 +152,13 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
             {data.assistantAnswered > 0 && (
               <Tile label={t('analyticsAssistant')} value={number.format(data.assistantAnswered)} detail={t('analyticsAssistantOnly', { count: number.format(data.assistantOnly) })} />
             )}
+            {templatesSent(data.whatsappTemplates) > 0 && (
+              <Tile
+                label={t('analyticsWhatsAppTemplates')}
+                value={number.format(templatesSent(data.whatsappTemplates))}
+                detail={t('analyticsWhatsAppTemplatesDetail', { utility: number.format(data.whatsappTemplates!.utility), other: number.format(templatesSent(data.whatsappTemplates) - data.whatsappTemplates!.utility) })}
+              />
+            )}
           </div>
           <DailyChart days={data.days} />
           <div className="card space-y-2">
@@ -212,4 +219,9 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
       )}
     </section>
   );
+}
+
+/** WhatsApp templates sent in the period (ADR-0034), whatever Meta's category. An older server sends none. */
+function templatesSent(counts: { utility: number; marketing: number; authentication: number; other: number } | undefined): number {
+  return counts ? counts.utility + counts.marketing + counts.authentication + counts.other : 0;
 }
