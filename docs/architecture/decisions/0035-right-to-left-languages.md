@@ -1,6 +1,6 @@
 # ADR-0035: Right-to-left languages, starting with Arabic and Hebrew
 
-Status: Proposed, 2026-12-12. The owner asked for it ("let's do it"); the choices below are for them to accept.
+Status: Accepted, 2026-12-13, by the owner, as written.
 
 ## Context
 
