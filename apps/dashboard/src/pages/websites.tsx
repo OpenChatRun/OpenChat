@@ -143,7 +143,7 @@ function GreetingsFields({ greetings, setGreetings }: { greetings: Greeting[]; s
               </div>
               <label className="block text-sm font-medium">
                 {t('greetingMessage')}
-                <textarea className="field mt-1 font-normal" rows={2} required maxLength={300} value={greeting.message} onChange={(e) => change(index, { message: e.target.value })} />
+                <textarea dir="auto" className="field mt-1 font-normal" rows={2} required maxLength={300} value={greeting.message} onChange={(e) => change(index, { message: e.target.value })} />
               </label>
               <div className="flex flex-wrap items-end gap-3">
                 <label className="block text-sm font-medium">
@@ -199,7 +199,7 @@ function WidgetPreview({ name, color, welcome }: { name: string; color: string; 
       <div className="w-full max-w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
         <div className="px-4 py-3 text-sm font-semibold text-white" style={{ background: color }}>{name}</div>
         <div className="min-h-32 space-y-2 p-3">
-          {welcome.trim() && <p className="w-fit max-w-[90%] rounded-2xl rounded-tl-sm bg-slate-100 px-3 py-2 text-sm whitespace-pre-wrap break-words dark:bg-slate-800">{welcome.trim()}</p>}
+          {welcome.trim() && <p dir="auto" className="w-fit max-w-[90%] rounded-2xl rounded-ss-sm bg-slate-100 px-3 py-2 text-sm whitespace-pre-wrap break-words dark:bg-slate-800">{welcome.trim()}</p>}
         </div>
         <div className="mx-3 mb-3 h-9 rounded-full border border-slate-200 dark:border-slate-800" />
       </div>
@@ -472,7 +472,7 @@ function EmailForm({ website, workspaceId, channel, onChange }: { website: Websi
           )}
           <details className="text-sm">
             <summary className="cursor-pointer font-medium">{t('emailStepsTitle')}</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
+            <ul className="mt-2 list-disc space-y-1 ps-5">
               <li>{t('emailStepsGmail')}</li>
               <li>{t('emailStepsOutlook')}</li>
               <li>{t('emailStepsOther')}</li>
@@ -600,7 +600,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
   return (
     <section className="card space-y-4" aria-label={website.name}>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="button-quiet" onClick={onClose}>← {t('websiteAll')}</button>
+        <button type="button" className="button-quiet" onClick={onClose}><span className="inline-block rtl:-scale-x-100" aria-hidden="true">←</span> {t('websiteAll')}</button>
         <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">{website.name}</h3>
       </div>
       <div role="tablist" aria-label={website.name} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
@@ -641,7 +641,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
               </label>
               <label className="block text-sm font-medium">
                 {t('welcomeMessage')}
-                <textarea className="field mt-1 font-normal" rows={3} maxLength={500} value={welcomeMessage} onChange={(e) => setWelcome(e.target.value)} />
+                <textarea dir="auto" className="field mt-1 font-normal" rows={3} maxLength={500} value={welcomeMessage} onChange={(e) => setWelcome(e.target.value)} />
               </label>
               <label className="block text-sm font-medium">
                 {t('widgetLanguage')}
@@ -703,7 +703,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
             <label className="block text-sm font-medium">
               {t('allowedOrigins')}
-              <textarea className="field mt-1 font-normal" rows={3} value={origins} onChange={(e) => setOrigins(e.target.value)} />
+              <textarea dir="auto" className="field mt-1 font-normal" rows={3} value={origins} onChange={(e) => setOrigins(e.target.value)} />
             </label>
           </div>
         )}
@@ -748,7 +748,7 @@ function AddWebsite({ workspaceId, onDone }: { workspaceId: string; onDone: (id:
       </label>
       <label className="block text-sm font-medium">
         {t('allowedOrigins')}
-        <textarea className="field mt-1 font-normal" rows={2} placeholder="https://www.example.com" value={origins} onChange={(e) => setOrigins(e.target.value)} />
+        <textarea dir="auto" className="field mt-1 font-normal" rows={2} placeholder="https://www.example.com" value={origins} onChange={(e) => setOrigins(e.target.value)} />
       </label>
       <Failure error={create.error} />
       <div className="flex flex-wrap gap-2">

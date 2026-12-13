@@ -77,7 +77,7 @@ function WebhookForm({ workspaceId, initial, editing, busy, onSave, onCancel }: 
         </label>
         {draft.websiteIds !== null &&
           (websites.data?.data ?? []).map((site) => (
-            <label key={site.id} className="ml-6 flex items-center gap-2 text-sm">
+            <label key={site.id} className="ms-6 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={draft.websiteIds?.includes(site.id) ?? false} onChange={(e) => setDraft({ ...draft, websiteIds: toggle(draft.websiteIds ?? [], site.id, e.target.checked) })} />
               {site.name}
             </label>
@@ -125,7 +125,7 @@ function Attempts({ workspaceId, webhook }: { workspaceId: string; webhook: Webh
             <span>{t('webhookAttemptNumber', { n: String(a.attempt) })}</span>
             <span className={a.error ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400'}>{outcome(a)}</span>
             <span className="text-slate-500">{a.durationMs} ms</span>
-            {a.canResend && (resent === a.id ? <span>{t('webhookResent')}</span> : <button type="button" className="button-quiet ml-auto" disabled={resend.isPending} onClick={() => resend.mutate(a.id)}>{t('webhookResend')}</button>)}
+            {a.canResend && (resent === a.id ? <span>{t('webhookResent')}</span> : <button type="button" className="button-quiet ms-auto" disabled={resend.isPending} onClick={() => resend.mutate(a.id)}>{t('webhookResend')}</button>)}
           </li>
         ))}
       </ul>

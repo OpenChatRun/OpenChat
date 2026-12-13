@@ -81,7 +81,7 @@ function DraftCard({ workspaceId, help, language }: { workspaceId: string; help:
             {t('helpDraftReadWebsite')}
           </label>
           <label className="block text-sm">{t('helpDraftLinks')}
-            <textarea className="field min-h-20 font-mono text-xs" value={links} onChange={(event) => setLinks(event.target.value)} placeholder="https://" />
+            <textarea dir="auto" className="field min-h-20 font-mono text-xs" value={links} onChange={(event) => setLinks(event.target.value)} placeholder="https://" />
           </label>
           <div className="space-y-1 text-sm">
             <div>{t('helpDraftFiles')}</div>
@@ -312,7 +312,7 @@ function Editor({ workspaceId, help, articleId, canEdit, onClose }: { workspaceI
     <div className="space-y-6">
       <section className="card space-y-3" aria-label={draft.title || t('helpTitle')}>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="button-quiet" onClick={onClose}>← {t('helpAllArticles')}</button>
+          <button type="button" className="button-quiet" onClick={onClose}><span className="inline-block rtl:-scale-x-100" aria-hidden="true">←</span> {t('helpAllArticles')}</button>
           <span className="flex-1" />
           <span className={quiet}>{languageName(current.language)}</span>
           {current.aiDrafted && <AiBadge />}
@@ -325,7 +325,7 @@ function Editor({ workspaceId, help, articleId, canEdit, onClose }: { workspaceI
         {current.aiDrafted && (
           <div className="rounded-md border border-violet-200 bg-violet-50 p-3 text-sm dark:border-violet-900 dark:bg-violet-950/40">
             <p>{t('helpAiCheck')}</p>
-            <ul className="mt-1 list-disc pl-5">
+            <ul className="mt-1 list-disc ps-5">
               {current.aiSources.map((source) => (
                 <li key={`${source.title}-${source.url ?? ''}`} className="break-words">
                   {source.url ? <a className="underline" href={source.url} target="_blank" rel="noreferrer noopener">{source.title}</a> : source.title}
@@ -367,7 +367,7 @@ function Editor({ workspaceId, help, articleId, canEdit, onClose }: { workspaceI
                   </button>
                 ))}
               </div>
-              <textarea
+              <textarea dir="auto"
                 id="help-body"
                 ref={body}
                 className="field mt-0 min-h-80 rounded-t-none font-mono text-sm"
@@ -416,7 +416,7 @@ function Editor({ workspaceId, help, articleId, canEdit, onClose }: { workspaceI
               </span>
             )}
             {canEdit && missing.length > 0 && (
-              <label className="ml-auto flex items-center gap-2">{t('helpTranslate')}
+              <label className="ms-auto flex items-center gap-2">{t('helpTranslate')}
                 <select className="field w-auto" value="" disabled={translate.isPending} onChange={(event) => event.target.value && translate.mutate(event.target.value)}>
                   <option value="">…</option>
                   {missing.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
@@ -484,7 +484,7 @@ function ArticlesCard({ workspaceId, help, language, canEdit, onOpen }: { worksp
       <ul className="divide-y divide-slate-200 dark:divide-slate-800">
         {articles.map((article) => (
           <li key={article.id}>
-            <button type="button" className="flex w-full flex-wrap items-center gap-2 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-900" onClick={() => onOpen(article.id)}>
+            <button type="button" className="flex w-full flex-wrap items-center gap-2 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-900" onClick={() => onOpen(article.id)}>
               <span className="min-w-48 flex-1">
                 <span className="block font-medium break-words">{article.title}</span>
                 <span className={quiet}>
@@ -557,7 +557,7 @@ export function HelpPage({ workspaceId, isSupervisor }: { workspaceId: string; i
             </label>
           )}
           {help.data?.slug && (
-            <a className="button-quiet ml-auto self-end" href={publicUrl(help.data.slug)} target="_blank" rel="noreferrer">{t('helpOpenPublic')} ↗</a>
+            <a className="button-quiet ms-auto self-end" href={publicUrl(help.data.slug)} target="_blank" rel="noreferrer">{t('helpOpenPublic')} ↗</a>
           )}
         </div>
       )}

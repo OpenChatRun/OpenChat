@@ -316,7 +316,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
   });
   const rows = list.data?.pages.flatMap((page) => page.data) ?? [];
   return (
-    <section aria-label={t('conversations')} className={`min-w-0 flex-1 flex-col md:flex md:w-80 md:flex-none md:border-r md:border-slate-200 md:dark:border-slate-800 ${props.hidden ? 'hidden' : 'flex'}`}>
+    <section aria-label={t('conversations')} className={`min-w-0 flex-1 flex-col md:flex md:w-80 md:flex-none md:border-e md:border-slate-200 md:dark:border-slate-800 ${props.hidden ? 'hidden' : 'flex'}`}>
       <div className="px-3 pt-3">
         <input className="field w-full" type="search" aria-label={t('inboxSearch')} placeholder={t('inboxSearch')} maxLength={254} value={words} onChange={(e) => setWords(e.target.value)} />
       </div>
@@ -353,13 +353,13 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
           return (
             <li key={row.id}>
               <button
-                className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${selected === row.id ? 'bg-brand-50 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}`}
+                className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-colors ${selected === row.id ? 'bg-brand-50 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}`}
                 aria-current={selected === row.id ? 'true' : undefined}
                 onClick={() => onSelect(row.id)}
               >
                 <span className="relative" aria-hidden="true">
                   <span className="avatar"><Initials name={row.contactName ?? row.contactEmail} /></span>
-                  {visitorsOnline.has(row.id) && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />}
+                  {visitorsOnline.has(row.id) && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate ${unread > 0 ? 'font-semibold' : ''}`}>{label(row)}</span>
@@ -479,7 +479,7 @@ function TranslatedContent({ workspaceId, message, reader, from }: { workspaceId
   if (translated) {
     return (
       <>
-        <div className="break-words whitespace-pre-wrap" lang={original ? from : reader}>{original ? message.content : translated.content}</div>
+        <div dir="auto" className="break-words whitespace-pre-wrap" lang={original ? from : reader}>{original ? message.content : translated.content}</div>
         <p className="mt-1.5 text-xs opacity-75">
           {t('translatedFrom', { language: languageName(from) })} ·{' '}
           <button type="button" className="underline" onClick={() => setOriginal(!original)}>{t(original ? 'showTranslation' : 'showOriginal')}</button>
@@ -489,7 +489,7 @@ function TranslatedContent({ workspaceId, message, reader, from }: { workspaceId
   }
   return (
     <>
-      <div className="break-words whitespace-pre-wrap" lang={from}>{message.content}</div>
+      <div dir="auto" className="break-words whitespace-pre-wrap" lang={from}>{message.content}</div>
       <p className="mt-1.5 text-xs opacity-75">
         {waiting || ask.isPending ? (
           <span role="status">{t('translating')}</span>
@@ -507,7 +507,7 @@ function SentTranslated({ message, original }: { message: Message; original: { l
   const [sent, setSent] = useState(false);
   return (
     <>
-      <div className="break-words whitespace-pre-wrap" lang={sent ? undefined : original.language}>{sent ? message.content : original.content}</div>
+      <div dir="auto" className="break-words whitespace-pre-wrap" lang={sent ? undefined : original.language}>{sent ? message.content : original.content}</div>
       <p className="mt-1.5 text-xs opacity-75">
         {t('sentTranslated')} ·{' '}
         <button type="button" className="underline" onClick={() => setSent(!sent)}>{t(sent ? 'showYourWords' : 'showSent')}</button>
@@ -521,7 +521,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   if (message.assistant?.kind === 'handover') {
     return (
       <li className="text-center text-xs text-slate-600 dark:text-slate-400" data-seq={message.seq}>
-        <span className="mr-1.5 rounded border border-slate-400 px-1 font-semibold dark:border-slate-500">{t('aiLabel')}</span>
+        <span className="me-1.5 rounded border border-slate-400 px-1 font-semibold dark:border-slate-500">{t('aiLabel')}</span>
         {t('assistantHandedOver', { name: shown, reason: t(HANDOVER_REASON[message.assistant.reason ?? 'unsure']) })}
       </li>
     );
@@ -538,16 +538,16 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
     : ai || greeting
-      ? 'rounded-br-md border border-slate-300 bg-slate-100 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+      ? 'rounded-ee-md border border-slate-300 bg-slate-100 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
       : fromTeam
-        ? 'rounded-br-md bg-brand-600 text-white'
-        : 'rounded-bl-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100';
+        ? 'rounded-ee-md bg-brand-600 text-white'
+        : 'rounded-es-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100';
   return (
     <li className={`flex ${fromTeam ? 'justify-end' : 'justify-start'}`} data-seq={message.seq}>
       <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${look}`}>
         <div className="mb-1 text-xs opacity-85">
-          {ai && <span className="mr-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>}
-          {message.whatsapp?.template && <span className="mr-1.5 rounded border border-current px-1 font-semibold" title={message.whatsapp.template.name}>{t('templateLabel')}</span>}
+          {ai && <span className="me-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>}
+          {message.whatsapp?.template && <span className="me-1.5 rounded border border-current px-1 font-semibold" title={message.whatsapp.template.name}>{t('templateLabel')}</span>}
           {note ? t('internalNoteFrom', { name: sender }) : sender} · <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
         </div>
         {message.content && translation && message.sender.type === 'visitor' && message.type === 'text' ? (
@@ -555,7 +555,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
         ) : message.original ? (
           <SentTranslated message={message} original={message.original} />
         ) : (
-          message.content && <div className="break-words whitespace-pre-wrap">{message.content}</div>
+          message.content && <div dir="auto" className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
         {message.email && !message.email.delivery && <EmailNote state={message.email} />}
@@ -675,7 +675,7 @@ function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { w
   });
   const delivery = message[channel]?.delivery;
   if (!delivery) return null;
-  if (delivery !== 'failed') return <p className="mt-1 text-right text-xs opacity-85">{t(DELIVERY_TEXT[delivery])}</p>;
+  if (delivery !== 'failed') return <p className="mt-1 text-end text-xs opacity-85">{t(DELIVERY_TEXT[delivery])}</p>;
   const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : messengerFailure(message.messenger?.error, instagram);
   return (
     <div className="mt-1.5 text-xs" role="status">
@@ -697,7 +697,7 @@ function EmailDelivery({ workspaceId, message }: { workspaceId: string; message:
   });
   const delivery = message.email?.delivery;
   if (!delivery) return null;
-  if (delivery !== 'failed') return <p className="mt-1 text-right text-xs opacity-85">{t(delivery === 'sending' ? 'whatsappSending' : 'emailSent')}</p>;
+  if (delivery !== 'failed') return <p className="mt-1 text-end text-xs opacity-85">{t(delivery === 'sending' ? 'whatsappSending' : 'emailSent')}</p>;
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('emailNotSent', { reason: t(EMAIL_FAILURE[message.email?.error?.reason ?? 'unavailable']) })}</p>
@@ -816,7 +816,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
             ? t(WINDOW_TEXT[channel].open, { time: replyWindow.until.toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t(WINDOW_TEXT[channel].closed)}
           {templateWebsite && !templates && (
-            <button type="button" className="ml-2 underline" onClick={() => setTemplates(true)}>{t('showTemplates')}</button>
+            <button type="button" className="ms-2 underline" onClick={() => setTemplates(true)}>{t('showTemplates')}</button>
           )}
         </p>
       )}
@@ -851,7 +851,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           }}
         />
       )}
-      <textarea
+      <textarea dir="auto"
         ref={box}
         className="field resize-none"
         rows={3}
@@ -904,7 +904,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           <Icon name="send" className="size-4" />
           {t(note ? 'addNote' : 'sendReply')}
         </button>
-        <button type="button" className="button-quiet mr-auto border-transparent bg-transparent dark:bg-transparent" onClick={() => picker.current?.click()}>
+        <button type="button" className="button-quiet me-auto border-transparent bg-transparent dark:bg-transparent" onClick={() => picker.current?.click()}>
           <Icon name="attach" className="size-4" />
           {t('attachFile')}
         </button>
@@ -1170,7 +1170,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
                 <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
                   {t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : data.channel === 'email' ? 'onEmail' : 'onMessenger')}
                   {data.channel === 'email' && data.subject ? ` · ${data.subject}` : ''}
-                  {data.channel === 'email' && data.spamAt ? <span className="ml-2 rounded-full border border-red-300 px-2 py-0.5 font-medium text-red-700 dark:border-red-800 dark:text-red-400">{t('inSpam')}</span> : null}
+                  {data.channel === 'email' && data.spamAt ? <span className="ms-2 rounded-full border border-red-300 px-2 py-0.5 font-medium text-red-700 dark:border-red-800 dark:text-red-400">{t('inSpam')}</span> : null}
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-normal text-slate-600 dark:text-slate-400">
@@ -1187,7 +1187,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
               {data.rating && (
                 <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
                   <span className={`font-medium ${data.rating.value === 'good' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>{t(data.rating.value === 'good' ? 'ratedGood' : 'ratedBad')}</span>
-                  {data.rating.comment && <span className="ml-1 break-words">“{data.rating.comment}”</span>}
+                  {data.rating.comment && <span className="ms-1 break-words">“{data.rating.comment}”</span>}
                 </span>
               )}
             </h2>
@@ -1250,7 +1250,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         } />
     </section>
     {data && (
-      <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/40">
+      <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} onErased={props.onBack} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
       </aside>

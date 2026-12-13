@@ -76,7 +76,7 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
             <li key={template.id}>
               <button
                 type="button"
-                className="w-full py-1.5 text-left"
+                className="w-full py-1.5 text-start"
                 aria-pressed={template.id === chosen}
                 onClick={() => {
                   setChosen(template.id);
@@ -109,7 +109,7 @@ export function WhatsAppTemplates(props: { workspaceId: string; websiteId: strin
           ))}
           <figure className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950" aria-label={t('templatePreview')}>
             {picked.header && <p className="font-semibold">{fillTemplate(picked.header, header)}</p>}
-            <p className="whitespace-pre-wrap">{fillTemplate(picked.body, body)}</p>
+            <p dir="auto" className="whitespace-pre-wrap">{fillTemplate(picked.body, body)}</p>
             {picked.footer && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{picked.footer}</p>}
             {picked.buttons.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{picked.buttons.map((button) => button.text).join(' · ')}</p>}
           </figure>

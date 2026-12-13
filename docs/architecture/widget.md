@@ -103,5 +103,6 @@ The button's label is chosen by the loader, before the website's setting is know
 ### Adding a language
 
 1. Add it to `LOCALES` and `OPEN_LABEL` in `apps/widget/src/locale.ts`, and its strings to `apps/widget/src/strings.ts`.
-2. Add it to the `language` enum in `WidgetSettingsSchema`, run `pnpm contracts:generate`, and add it to the dashboard's `WIDGET_LANGUAGES`.
-3. Check the bundle budget with `pnpm verify`.
+2. Add it to the `language` enum in `WidgetSettingsSchema`, `AppLanguageSchema` and the help centre's languages (with `HELP_LANGUAGES`), run `pnpm contracts:generate`, and add it to the dashboard ([how](dashboard.md#adding-a-language)).
+3. A right-to-left language also goes in `dirOf` in `locale.ts` ([ADR-0035](decisions/0035-right-to-left-languages.md)).
+4. Check the bundle budget with `pnpm verify`.

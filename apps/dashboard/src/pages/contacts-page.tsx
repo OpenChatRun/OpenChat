@@ -42,7 +42,7 @@ export function ContactsPage({ workspaceId }: { workspaceId: string }) {
             <li key={contact.id}>
               <button
                 type="button"
-                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-neutral-900"
+                className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-slate-50 dark:hover:bg-neutral-900"
                 onClick={() => navigate({ section: 'inbox', adminPage: null, conversationId: contact.lastConversationId })}
               >
                 <span className="avatar" aria-hidden="true"><Initials name={contact.name} /></span>
@@ -50,7 +50,7 @@ export function ContactsPage({ workspaceId }: { workspaceId: string }) {
                   <span className="block truncate text-sm font-medium">{contact.name || t('visitor')}</span>
                   {contact.email && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{contact.email}</span>}
                 </span>
-                <span className="shrink-0 text-right text-xs text-slate-600 dark:text-slate-400">
+                <span className="shrink-0 text-end text-xs text-slate-600 dark:text-slate-400">
                   <span className="block tabular-nums">{tn('contactConversations', contact.conversationCount)}</span>
                   <time className="block" dateTime={contact.lastActivityAt}>{t('contactLastActive', { when: date.format(new Date(contact.lastActivityAt)) })}</time>
                 </span>

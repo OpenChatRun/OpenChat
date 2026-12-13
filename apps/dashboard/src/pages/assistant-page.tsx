@@ -124,10 +124,10 @@ function OwnWords({ id, label, help, max, rows, placeholder, value, onChange }: 
   return (
     <div className="max-w-xl text-sm">
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} className="field" rows={rows} maxLength={max} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} aria-describedby={`${id}-help`} />
+      <textarea dir="auto" id={id} className="field" rows={rows} maxLength={max} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} aria-describedby={`${id}-help`} />
       <p id={`${id}-help`} className={quiet}>
         {help}
-        {left <= max / 5 && <span className="ml-1 font-medium">{t('charactersLeft', { count: String(left) })}</span>}
+        {left <= max / 5 && <span className="ms-1 font-medium">{t('charactersLeft', { count: String(left) })}</span>}
       </p>
     </div>
   );
@@ -256,7 +256,7 @@ function SourcesCard({ workspaceId, websiteId, assistant }: { workspaceId: strin
             <input className="field" required autoFocus maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
           </label>
           <label className="block text-sm">{t('sourceText')}
-            <textarea className="field min-h-28" required maxLength={assistant.limits.textSourceChars} value={content} onChange={(event) => setContent(event.target.value)} />
+            <textarea dir="auto" className="field min-h-28" required maxLength={assistant.limits.textSourceChars} value={content} onChange={(event) => setContent(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
             <button className="button" disabled={addText.isPending}>{t('addText')}</button>
@@ -293,7 +293,7 @@ function LearnedItem({ workspaceId, item, onChanged }: { workspaceId: string; it
         <input className="field" required maxLength={300} value={question} onChange={(event) => setQuestion(event.target.value)} />
       </label>
       <label className="block">{t('learnedAnswer')}
-        <textarea className="field min-h-20" required maxLength={1200} value={answer} onChange={(event) => setAnswer(event.target.value)} />
+        <textarea dir="auto" className="field min-h-20" required maxLength={1200} value={answer} onChange={(event) => setAnswer(event.target.value)} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`${quiet} flex-1`}>
@@ -363,14 +363,14 @@ function UnansweredItem({ workspaceId, item, onChanged }: { workspaceId: string;
   return (
     <li className="space-y-2 py-3 text-sm">
       <Failure error={save.error ?? dismiss.error} />
-      {!answering && <p className="whitespace-pre-wrap break-words">{item.question.length > 300 ? `${item.question.slice(0, 300)}…` : item.question}</p>}
+      {!answering && <p dir="auto" className="whitespace-pre-wrap break-words">{item.question.length > 300 ? `${item.question.slice(0, 300)}…` : item.question}</p>}
       {answering && (
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
           <label className="block">{t('learnedQuestion')}
             <input className="field" required maxLength={300} value={question} onChange={(event) => setQuestion(event.target.value)} />
           </label>
           <label className="block">{t('learnedAnswer')}
-            <textarea className="field min-h-20" required maxLength={1200} autoFocus value={answer} onChange={(event) => setAnswer(event.target.value)} />
+            <textarea dir="auto" className="field min-h-20" required maxLength={1200} autoFocus value={answer} onChange={(event) => setAnswer(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
             <button className="button" disabled={busy || !question.trim() || !answer.trim()}>{t('unansweredSave')}</button>
@@ -497,10 +497,10 @@ function TestCard({ workspaceId, websiteId, assistant }: { workspaceId: string; 
     setRestarted((n) => n + 1);
   };
   const bubble = 'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm';
-  const fromAssistant = `${bubble} rounded-bl-md border border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100`;
+  const fromAssistant = `${bubble} rounded-es-md border border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100`;
   const label = (
     <div className="mb-1 text-xs opacity-85">
-      <span className="mr-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>
+      <span className="me-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>
       {name}
     </div>
   );
@@ -519,18 +519,18 @@ function TestCard({ workspaceId, websiteId, assistant }: { workspaceId: string; 
           {turns.map((turn, i) =>
             turn.from === 'visitor' ? (
               <li key={i} className="flex justify-end">
-                <div className={`${bubble} rounded-br-md bg-brand-600 text-white`}>{turn.content}</div>
+                <div dir="auto" className={`${bubble} rounded-ee-md bg-brand-600 text-white`}>{turn.content}</div>
               </li>
             ) : turn.from === 'assistant' ? (
               <li key={i} className="flex flex-col items-start gap-1">
-                <div className={fromAssistant}>
+                <div dir="auto" className={fromAssistant}>
                   {label}
                   {turn.content}
                 </div>
                 {turn.sources.length > 0 && (
                   <details className={`max-w-[85%] ${quiet}`}>
                     <summary className="cursor-pointer">{t('usedSources')}</summary>
-                    <ul className="list-disc pl-5">
+                    <ul className="list-disc ps-5">
                       {turn.sources.map((source, n) => (
                         <li key={n}>
                           {source.url ? <a className="underline" href={source.url} target="_blank" rel="noreferrer noopener">{source.title}</a> : source.title} ({source.score.toFixed(2)})
@@ -542,7 +542,7 @@ function TestCard({ workspaceId, websiteId, assistant }: { workspaceId: string; 
               </li>
             ) : (
               <li key={i} className="flex flex-col items-start gap-1">
-                <div className={fromAssistant}>
+                <div dir="auto" className={fromAssistant}>
                   {label}
                   {assistant.settings?.handoverMessage ?? t('assistantHandoverDefault')}
                 </div>
@@ -598,7 +598,7 @@ export function AssistantPage({ workspaceId, isSupervisor }: { workspaceId: stri
             onClick={() => setTab(item.tab)}
           >
             {t(item.label)}
-            {item.tab === 'knowledge' && data && data.learning.pending + data.unanswered > 0 && <span className="ml-2 rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{data.learning.pending + data.unanswered}</span>}
+            {item.tab === 'knowledge' && data && data.learning.pending + data.unanswered > 0 && <span className="ms-2 rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{data.learning.pending + data.unanswered}</span>}
           </button>
         ))}
       </div>

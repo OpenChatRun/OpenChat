@@ -55,7 +55,7 @@ export function SavedReplies(props: { workspaceId: string; supervisor: boolean; 
       <ul className="max-h-56 divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
         {found.map((reply) => (
           <li key={reply.id} className="flex items-start gap-2 py-1.5">
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => props.onPick(reply.content)}>
+            <button type="button" className="min-w-0 flex-1 text-start" onClick={() => props.onPick(reply.content)}>
               <span className="block truncate font-medium">{reply.title}</span>
               <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{reply.content}</span>
             </button>
@@ -76,7 +76,7 @@ export function SavedReplies(props: { workspaceId: string; supervisor: boolean; 
             <input className="field" maxLength={100} value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} />
           </label>
           <label className="block">{t('savedReplyText')}
-            <textarea className="field resize-none" rows={3} maxLength={4000} value={editing.content} onChange={(event) => setEditing({ ...editing, content: event.target.value })} />
+            <textarea dir="auto" className="field resize-none" rows={3} maxLength={4000} value={editing.content} onChange={(event) => setEditing({ ...editing, content: event.target.value })} />
           </label>
           <div className="flex gap-2">
             <button type="button" className="button" disabled={save.isPending || !editing.title.trim() || !editing.content.trim()} onClick={() => save.mutate({ id: editing.id, title: editing.title.trim(), content: editing.content.trim() })}>{t('save')}</button>

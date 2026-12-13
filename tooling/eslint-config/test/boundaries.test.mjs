@@ -28,6 +28,11 @@ const cases = [
   ['setTimeout in a Durable Object', 'setTimeout(() => {}, 1);', 'packages/realtime/src/hub.ts', 'no-restricted-globals'],
   ['setInterval in a Durable Object', 'setInterval(() => {}, 1);', 'packages/realtime/src/hub.ts', 'no-restricted-globals'],
   ['outbound WebSocket in a Durable Object', "new WebSocket('wss://x');", 'packages/realtime/src/hub.ts', 'no-restricted-syntax'],
+  ['a left margin in the dashboard', "export const c = 'flex ml-2 items-center';", 'apps/dashboard/src/a.tsx', 'no-restricted-syntax'],
+  ['right-aligned text after a variant', 'export const c = `md:text-right ${1}`;', 'apps/dashboard/src/a.tsx', 'no-restricted-syntax'],
+  ['a left border in the dashboard', "export const c = 'border-l border-slate-200';", 'apps/dashboard/src/a.tsx', 'no-restricted-syntax'],
+  ['a right offset in the widget', "export const css = '.x{position:fixed;right:20px}';", 'apps/widget/src/a.ts', 'no-restricted-syntax'],
+  ['a left padding in the widget', "export const css = '.x{padding-left:4px}';", 'apps/widget/src/a.ts', 'no-restricted-syntax'],
   ['server.accept() in a Durable Object', 'declare const server: { accept(): void };\nserver.accept();', 'packages/realtime/src/hub.ts', 'no-restricted-syntax'],
 ];
 
@@ -42,5 +47,13 @@ describe('architecture boundaries', () => {
     ['API importing repositories outside routes', "import { x } from '@openchat/database';\nexport { x };", 'services/api/src/a.ts'],
   ])('allows %s', async (_name, code, filePath) => {
     expect(await rulesFired(code, filePath)).not.toContain('no-restricted-imports');
+  });
+
+  it.each([
+    ['logical classes in the dashboard', "export const c = 'ms-2 pe-4 md:text-end border-s rounded-ee-md start-0';", 'apps/dashboard/src/a.tsx'],
+    ['words that only look like sides', "export const c = 'border-slate-200 text-red-600 bg-red-50 rounded-lg pl';", 'apps/dashboard/src/a.tsx'],
+    ['logical CSS in the widget', "export const css = '.x{inset-inline-end:0;padding-inline-start:4px;text-align:start}';", 'apps/widget/src/a.ts'],
+  ])('allows %s', async (_name, code, filePath) => {
+    expect(await rulesFired(code, filePath)).not.toContain('no-restricted-syntax');
   });
 });

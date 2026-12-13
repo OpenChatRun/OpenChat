@@ -44,7 +44,7 @@ function DailyChart({ days }: { days: Analytics['days'] }) {
         </p>
       </div>
       <div className="flex gap-2">
-        <div className="flex h-40 flex-col justify-between text-right text-xs text-slate-500 tabular-nums dark:text-slate-400" aria-hidden="true">
+        <div className="flex h-40 flex-col justify-between text-end text-xs text-slate-500 tabular-nums dark:text-slate-400" aria-hidden="true">
           <span>{number.format(top)}</span>
           <span>0</span>
         </div>
@@ -76,18 +76,18 @@ function DailyChart({ days }: { days: Analytics['days'] }) {
       </div>
       <details className="text-sm">
         <summary className="link cursor-pointer text-xs">{t('analyticsShowTable')}</summary>
-        <table className="mt-2 w-full max-w-sm text-left text-xs tabular-nums">
+        <table className="mt-2 w-full max-w-sm text-start text-xs tabular-nums">
           <thead>
             <tr className="text-slate-600 dark:text-slate-400">
               <th scope="col" className="py-1 font-medium">{t('analyticsDate')}</th>
-              <th scope="col" className="py-1 text-right font-medium">{t('analyticsStarted')}</th>
+              <th scope="col" className="py-1 text-end font-medium">{t('analyticsStarted')}</th>
             </tr>
           </thead>
           <tbody>
             {days.map((day) => (
               <tr key={day.date} className="border-t border-slate-200 dark:border-slate-800">
                 <td className="py-1">{dayLabel(day.date, { dateStyle: 'medium' })}</td>
-                <td className="py-1 text-right">{number.format(day.started)}</td>
+                <td className="py-1 text-end">{number.format(day.started)}</td>
               </tr>
             ))}
           </tbody>
@@ -166,12 +166,12 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
             {data.members.length === 0 ? (
               <p className="text-sm text-slate-600 dark:text-slate-400">{t('analyticsNoReplies')}</p>
             ) : (
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-start text-sm">
                 <thead>
                   <tr className="text-xs text-slate-600 dark:text-slate-400">
                     <th scope="col" className="py-1 font-medium">{t('name')}</th>
-                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsReplies')}</th>
-                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsStarted')}</th>
+                    <th scope="col" className="py-1 text-end font-medium">{t('analyticsReplies')}</th>
+                    <th scope="col" className="py-1 text-end font-medium">{t('analyticsStarted')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -183,8 +183,8 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
                           {nameOf(row.memberId) ?? t('analyticsFormerMember')}
                         </span>
                       </td>
-                      <td className="py-2 text-right tabular-nums">{number.format(row.replies)}</td>
-                      <td className="py-2 text-right tabular-nums">{number.format(row.conversations)}</td>
+                      <td className="py-2 text-end tabular-nums">{number.format(row.replies)}</td>
+                      <td className="py-2 text-end tabular-nums">{number.format(row.conversations)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,20 +194,20 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
           {data.greetings.length > 0 && (
             <div className="card space-y-2">
               <h2 className="text-sm font-semibold">{t('analyticsGreetings')}</h2>
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-start text-sm">
                 <thead>
                   <tr className="text-xs text-slate-600 dark:text-slate-400">
                     <th scope="col" className="py-1 font-medium">{t('greetingMessage')}</th>
-                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsStarted')}</th>
-                    <th scope="col" className="py-1 text-right font-medium">{t('analyticsReplied')}</th>
+                    <th scope="col" className="py-1 text-end font-medium">{t('analyticsStarted')}</th>
+                    <th scope="col" className="py-1 text-end font-medium">{t('analyticsReplied')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.greetings.map((row) => (
                     <tr key={row.id} className="border-t border-slate-200 dark:border-slate-800">
                       <td className="max-w-md py-2 break-words">{greetingText(row.id) ?? <span className="text-slate-600 dark:text-slate-400">{t('analyticsGreetingRemoved')}</span>}</td>
-                      <td className="py-2 text-right tabular-nums">{number.format(row.started)}</td>
-                      <td className="py-2 text-right tabular-nums">{number.format(row.replied)}</td>
+                      <td className="py-2 text-end tabular-nums">{number.format(row.started)}</td>
+                      <td className="py-2 text-end tabular-nums">{number.format(row.replied)}</td>
                     </tr>
                   ))}
                 </tbody>

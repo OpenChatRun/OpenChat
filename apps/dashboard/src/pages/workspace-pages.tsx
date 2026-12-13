@@ -185,7 +185,7 @@ export function WorkspaceApp() {
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
-      <aside className="flex shrink-0 items-center gap-2 bg-navy-deep px-3 py-2 dark:border-b dark:border-white/10 md:sticky md:top-0 md:h-dvh md:w-[72px] md:flex-col md:px-0 md:py-4 md:dark:border-r md:dark:border-b-0">
+      <aside className="flex shrink-0 items-center gap-2 bg-navy-deep px-3 py-2 dark:border-b dark:border-white/10 md:sticky md:top-0 md:h-dvh md:w-[72px] md:flex-col md:px-0 md:py-4 md:dark:border-e md:dark:border-b-0">
         <button type="button" className="shrink-0 cursor-pointer rounded-xl md:mb-4" aria-current={!adminPage && tab === 'home' ? 'page' : undefined} onClick={() => openSection('home')}>
           <img className="size-9 md:size-10" src="/brand/mark-96.png" width={40} height={40} alt={t('sectionHome')} />
         </button>

@@ -3,11 +3,18 @@
  * colour, rounded bubbles with the teammate's initial beside them, and a message box with round icon buttons.
  * Dark mode is black and neutral grey; only the website's colour stays coloured. See docs/architecture/design-system.md.
  */
-export const CHAT_CSS = `
+/**
+ * Where the panel and the greeting sit on the page: above the button, bottom right, in every language. The page is
+ * the website's, so they do not move to the left for Arabic or Hebrew; only what is inside them mirrors (ADR-0035).
+ */
+// eslint-disable-next-line no-restricted-syntax -- the one place a side is meant
+const ON_THE_PAGE = '.oc-panel,.oc-greet{right:20px}';
+
+export const CHAT_CSS = ON_THE_PAGE + `
 :host{--oc-bg:#fff;--oc-fg:#0b1437;--oc-muted:#4d5a80;--oc-line:#e6eaf2;--oc-soft:#f5f7fc;--oc-theirs:#eef1f7;--oc-error:#b42318;--oc-shadow:0 12px 48px rgba(14,26,79,.18),0 2px 8px rgba(14,26,79,.08)}
 @media (prefers-color-scheme:dark){:host{--oc-bg:#121214;--oc-fg:#f4f4f5;--oc-muted:#a1a1aa;--oc-line:#27272a;--oc-soft:#000;--oc-theirs:#27272a;--oc-error:#fda29b;--oc-shadow:0 12px 48px rgba(0,0,0,.6),0 0 0 1px #27272a}}
 *{box-sizing:border-box}
-.oc-panel{position:fixed;right:20px;bottom:96px;z-index:2147483000;width:376px;height:min(680px,calc(100vh - 116px));height:min(680px,calc(100dvh - 116px));display:flex;flex-direction:column;background:var(--oc-bg);color:var(--oc-fg);border-radius:16px;box-shadow:var(--oc-shadow);overflow:hidden;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}
+.oc-panel{position:fixed;bottom:96px;z-index:2147483000;width:376px;height:min(680px,calc(100vh - 116px));height:min(680px,calc(100dvh - 116px));display:flex;flex-direction:column;background:var(--oc-bg);color:var(--oc-fg);border-radius:16px;box-shadow:var(--oc-shadow);overflow:hidden;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:start}
 .oc-panel[hidden]{display:none}
 .oc-head{position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:20px 12px 26px 20px;background:var(--oc-primary);background-image:linear-gradient(135deg,rgba(255,255,255,.18),rgba(0,0,0,.12));color:var(--oc-on-primary);border-radius:0 0 50% 50%/0 0 16px 16px}
 .oc-face{position:relative;flex:none;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center}
@@ -97,7 +104,7 @@ export const CHAT_CSS = `
 .oc-still p{margin:0;font-weight:600}
 .oc-helpful{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;padding:10px 0;border-top:1px solid var(--oc-line);font-size:14px}
 .oc-helpful p{margin:0}
-.oc-greet{position:fixed;right:20px;bottom:92px;z-index:2147483000;display:flex;align-items:flex-start;max-width:min(300px,calc(100vw - 40px));background:var(--oc-bg);color:var(--oc-fg);border-radius:16px 16px 4px 16px;box-shadow:var(--oc-shadow);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}
+.oc-greet{position:fixed;bottom:92px;z-index:2147483000;display:flex;align-items:flex-start;max-width:min(300px,calc(100vw - 40px));background:var(--oc-bg);color:var(--oc-fg);border-radius:16px 16px 4px 16px;box-shadow:var(--oc-shadow);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:start}
 .oc-greet-text{flex:1;min-width:0;padding-block:14px;padding-inline:16px 4px;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere;border-start-start-radius:16px;border-end-start-radius:4px}
 .oc-greet-who{display:block;font-size:12px;color:var(--oc-muted);margin-bottom:2px}
 .oc-greet-text:focus-visible{outline:2px solid var(--oc-primary);outline-offset:-2px}

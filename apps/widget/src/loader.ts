@@ -13,7 +13,9 @@ declare global {
   }
 }
 
-// The default colour is OpenChat's blue, from its icon. A website's own colour replaces it.
+// The default colour is OpenChat's blue, from its icon. A website's own colour replaces it. The button is bottom
+// right on every page, whatever the page's direction: the page is the website's (ADR-0035).
+// eslint-disable-next-line no-restricted-syntax -- the button's place on the page
 const CSS = `:host{all:initial;--oc-primary:#0a57f5;--oc-on-primary:#fff}
 .oc-launcher{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:60px;height:60px;padding:0;border:0;border-radius:50%;background:var(--oc-primary);background-image:linear-gradient(135deg,rgba(255,255,255,.16),rgba(0,0,0,.1));color:var(--oc-on-primary);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(14,26,79,.3);font:600 12px/1 system-ui,sans-serif;transition:transform .2s ease}
 .oc-launcher:hover{transform:scale(1.06)}

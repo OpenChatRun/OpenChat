@@ -116,7 +116,7 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
               </span>
             </label>
             {editing.autoAssign && (
-              <label className="flex items-center gap-2 pl-6">
+              <label className="flex items-center gap-2 ps-6">
                 <span>{t('assignLimit')}</span>
                 <input
                   className="field w-20"
@@ -218,12 +218,12 @@ export function RoutingRulesPanel({ workspaceId, teams, isSupervisor }: { worksp
                 {rule.language && !VISITOR_LANGUAGES.some(([code]) => code === rule.language) && <option value={rule.language}>{rule.language}</option>}
                 {VISITOR_LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
               </select>
-              <span className="text-sm" aria-hidden="true">→</span>
+              <span className="text-sm rtl:-scale-x-100 inline-block" aria-hidden="true">→</span>
               <select className="field w-auto" aria-label={t('routingTeam')} value={rule.teamId} disabled={disabled} onChange={(e) => update(index, { teamId: e.target.value })}>
                 {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
               </select>
               {isSupervisor && (
-                <span className="ml-auto flex gap-1">
+                <span className="ms-auto flex gap-1">
                   <button type="button" className="button-quiet" aria-label={t('routingMoveUp', { n: index + 1 })} disabled={disabled || index === 0} onClick={() => move(index, -1)}>↑</button>
                   <button type="button" className="button-quiet" aria-label={t('routingMoveDown', { n: index + 1 })} disabled={disabled || index === shown.length - 1} onClick={() => move(index, 1)}>↓</button>
                   <button type="button" className="button-quiet" aria-label={t('routingRemove', { n: index + 1 })} disabled={disabled} onClick={() => change(shown.filter((_, i) => i !== index))}>{t('remove')}</button>
