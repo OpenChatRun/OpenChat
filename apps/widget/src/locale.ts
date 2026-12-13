@@ -2,8 +2,14 @@
  * Which language the widget speaks. Shared by the loader, so it stays tiny: the full strings are in strings.ts,
  * in the chat bundle. See docs/architecture/widget.md#languages.
  */
-export const LOCALES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
+export const LOCALES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he'] as const;
 export type Locale = (typeof LOCALES)[number];
+
+/** Written right to left (ADR-0035). The panel mirrors for these. */
+export const dirOf = (locale: Locale): 'rtl' | 'ltr' => (locale === 'ar' || locale === 'he' ? 'rtl' : 'ltr');
+
+/** The tag for Intl: Arabic with Western digits (0-9), as most Arabic websites write numbers (ADR-0035). */
+export const intlTag = (locale: Locale): string => (locale === 'ar' ? 'ar-u-nu-latn' : locale);
 
 /** Traditional script for Taiwan, Hong Kong and Macau, and when asked for by name. */
 const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/;
@@ -56,4 +62,6 @@ export const OPEN_LABEL: Record<Locale, string> = {
   ko: '채팅 열기',
   'zh-Hans': '打开聊天',
   'zh-Hant': '開啟聊天',
+  ar: 'فتح المحادثة',
+  he: 'פתיחת הצ׳אט',
 };

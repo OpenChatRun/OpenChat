@@ -17,6 +17,12 @@ export const LANGUAGES = [
 ] as const;
 
 export type Locale = (typeof LANGUAGES)[number][0];
+
+/**
+ * The languages OpenChat can serve visitors in: the widget's, the help centre's, and the API's AppLanguage. Arabic and
+ * Hebrew (ADR-0035) are here before the dashboard itself speaks them, so a website can be set to them.
+ */
+export const VISITOR_LANGUAGES = [...LANGUAGES, ['ar', 'العربية'], ['he', 'עברית']] as const;
 export const LOCALES: readonly Locale[] = LANGUAGES.map(([code]) => code);
 
 /** Traditional script for Taiwan, Hong Kong and Macau, and when asked for by name. */

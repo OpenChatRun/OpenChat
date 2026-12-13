@@ -128,8 +128,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 25: invitations (OpenChat Cloud's private ADR-0003): listInvitations, createInvitation, withdrawInvitation,
  *   resendInvitation, assignInvitation, unassignInvitation and acceptInvitation. A self-hosted installation answers
  *   listInvitations with `available: false`, and the others with 404.
+ * - 26: Arabic and Hebrew (ADR-0035): `ar` and `he` in a website's `language`, in AppLanguage, and as help centre
+ *   languages.
  */
-export const API_MINOR_VERSION = 25;
+export const API_MINOR_VERSION = 26;
 
 // ---------- Authentication ----------
 
@@ -162,7 +164,7 @@ export const RoleSchema = z.enum(['supervisor', 'agent']).openapi('Role');
 export const WorkspaceSchema = z.object({ id: z.string(), name: z.string(), slug: z.string(), createdAt: z.string() }).openapi('Workspace');
 
 /** The languages OpenChat itself speaks: the dashboard's, the apps' and the widget's. */
-export const AppLanguageSchema = z.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant']).openapi('AppLanguage');
+export const AppLanguageSchema = z.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he']).openapi('AppLanguage');
 /** A BCP 47 language tag, such as `de`, `pt-BR` or `zh-Hant`. */
 export const LanguageTagSchema = z
   .string()
@@ -542,7 +544,7 @@ export const WidgetSettingsSchema = z
     showAgentNames: z.boolean().optional(),
     openingHours: OpeningHoursSchema.optional().openapi({ description: 'When the team answers. Outside these hours the widget says the team is away, whoever is connected, and when it is back. Absent: no hours, so only `availabilityMode` decides.' }),
     language: z
-      .enum(['auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant'])
+      .enum(['auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he'])
       .optional()
       .openapi({ description: "The widget's language. auto, the default, follows the page and then the visitor's browser. A page can still ask for another with data-locale." }),
     greetings: z
@@ -3377,7 +3379,7 @@ export const setLearnedAutoApproveRoute = createRoute({
 
 // ---------- Help centre (ADR-0023) ----------
 
-const HELP_LANGUAGE = z.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant']);
+const HELP_LANGUAGE = z.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he']);
 const helpCollectionParams = workspaceParams.extend({ collectionId: z.string() });
 const helpArticleParams = workspaceParams.extend({ articleId: z.string() });
 const helpAssetParams = workspaceParams.extend({ assetId: z.string() });

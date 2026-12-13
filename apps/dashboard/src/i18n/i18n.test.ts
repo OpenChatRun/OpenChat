@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES as WIDGET_LOCALES } from '../../../widget/src/locale';
 import { en } from './en';
 import { CATALOGS, setLocale, startLocale, t, tn } from './index';
-import { LOCALES, matchLocale, pickLocale } from './locales';
+import { LOCALES, matchLocale, pickLocale, VISITOR_LANGUAGES } from './locales';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
 describe('dashboard languages', () => {
-  it('offers the same languages as the widget', () => {
-    expect([...LOCALES]).toEqual([...WIDGET_LOCALES]);
+  it('offers visitors the same languages as the widget, and speaks them all but Arabic and Hebrew itself (ADR-0035)', () => {
+    expect(VISITOR_LANGUAGES.map(([code]) => code)).toEqual([...WIDGET_LOCALES]);
+    expect([...LOCALES]).toEqual(WIDGET_LOCALES.filter((code) => code !== 'ar' && code !== 'he'));
   });
 
   it('matches browser tags to a language', () => {

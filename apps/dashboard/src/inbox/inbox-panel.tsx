@@ -10,7 +10,7 @@ import { Icon, Initials } from '../icons';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
-import { LANGUAGES } from '../i18n/locales';
+import { VISITOR_LANGUAGES } from '../i18n/locales';
 import { createRealtime, type Realtime, type RealtimeStatus, type ServerFrame } from '@openchat/api-client/realtime';
 import { sameLanguage } from '@openchat/shared';
 import {
@@ -128,14 +128,14 @@ function VisitorLanguage({ workspaceId, language, disabled, onChange }: { worksp
   const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
   const supervisor = me.data?.memberships.some((m) => m.workspace.id === workspaceId && m.role === 'supervisor') === true;
   if (!supervisor) return language ? <p className="text-xs text-slate-600 dark:text-slate-400">{t('visitorLanguage', { language: languageName(language) })}</p> : null;
-  const known = LANGUAGES.some(([code]) => code === language);
+  const known = VISITOR_LANGUAGES.some(([code]) => code === language);
   return (
     <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
       {t('visitorLanguageLabel')}
       <select className="field w-auto py-1 text-xs" value={language ?? ''} disabled={disabled} onChange={(e) => e.target.value && onChange(e.target.value)}>
         {!language && <option value="">{t('visitorLanguageUnknown')}</option>}
         {language && !known && <option value={language}>{languageName(language)}</option>}
-        {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+        {VISITOR_LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
       </select>
     </label>
   );

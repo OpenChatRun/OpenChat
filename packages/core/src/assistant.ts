@@ -500,7 +500,7 @@ export function triesToSteer(text: string): boolean {
  * otherwise be handed over, which reads as abrupt; the assistant answers it with fixed words, without the model.
  */
 type SmallTalk = 'greeting' | 'thanks';
-type Language = 'en' | 'es' | 'fr' | 'de' | 'it' | 'pt' | 'nl' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant';
+type Language = 'en' | 'es' | 'fr' | 'de' | 'it' | 'pt' | 'nl' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' | 'ar' | 'he';
 
 const SMALL_TALK: Record<Language, Record<SmallTalk, string[]>> = {
   en: {
@@ -517,6 +517,8 @@ const SMALL_TALK: Record<Language, Record<SmallTalk, string[]>> = {
   ko: { greeting: ['안녕하세요', '안녕'], thanks: ['감사합니다', '고맙습니다', '고마워요', '감사해요'] },
   'zh-Hans': { greeting: ['你好', '您好', '嗨', '哈喽', '在吗'], thanks: ['谢谢', '多谢', '谢谢你', '谢谢您'] },
   'zh-Hant': { greeting: ['你好', '您好', '嗨', '哈囉', '在嗎'], thanks: ['謝謝', '多謝', '謝謝你', '謝謝您', '唔該'] },
+  ar: { greeting: ['مرحبا', 'مرحبًا', 'أهلا', 'أهلًا', 'أهلا وسهلا', 'السلام عليكم', 'هلا', 'صباح الخير', 'مساء الخير'], thanks: ['شكرا', 'شكرًا', 'شكرا جزيلا', 'شكرًا جزيلًا', 'شكرا لك', 'مشكور', 'تسلم'] },
+  he: { greeting: ['שלום', 'היי', 'הי', 'בוקר טוב', 'ערב טוב', 'אהלן', 'שלום רב'], thanks: ['תודה', 'תודה רבה', 'תודה לך', 'תודה רבה לך', 'אוקיי תודה', 'מעולה תודה'] },
 };
 
 const SMALL_TALK_REPLIES: Record<Language, Record<SmallTalk, string>> = {
@@ -531,6 +533,8 @@ const SMALL_TALK_REPLIES: Record<Language, Record<SmallTalk, string>> = {
   ko: { greeting: '안녕하세요! 무엇을 도와드릴까요?', thanks: '천만에요! 더 도와드릴 일이 있을까요?' },
   'zh-Hans': { greeting: '你好！有什么可以帮你的吗？', thanks: '不客气！还有什么可以帮你的吗？' },
   'zh-Hant': { greeting: '你好！有什麼可以幫你的嗎？', thanks: '不客氣！還有什麼可以幫你的嗎？' },
+  ar: { greeting: 'مرحبًا! كيف يمكنني مساعدتك اليوم؟', thanks: 'على الرحب والسعة! هل هناك شيء آخر يمكنني مساعدتك فيه؟' },
+  he: { greeting: 'שלום! איך אפשר לעזור היום?', thanks: 'בשמחה! יש עוד משהו שאפשר לעזור בו?' },
 };
 
 /** Lower case, accents and punctuation gone, spaces single, and a stretched "hiii" or "heyyy" brought back to "hi", "hey". */

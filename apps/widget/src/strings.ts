@@ -3,7 +3,7 @@
  * key, which the type checks. The translations were written without a native speaker's review: see
  * docs/architecture/widget.md#languages before changing them.
  */
-import type { Locale } from './locale';
+import { intlTag, type Locale } from './locale';
 
 const en = {
   title: 'Chat',
@@ -789,20 +789,162 @@ const zhHant: Strings = {
   units: ['KB', 'MB'],
 };
 
-export const TRANSLATIONS: Record<Locale, Strings> = { en, es, fr, de, it, pt, nl, ja, ko, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
+const ar: Strings = {
+  title: 'المحادثة',
+  close: 'إغلاق المحادثة',
+  dismissGreeting: 'تجاهل الرسالة',
+  open: 'فتح المحادثة',
+  unread: (count: number) => `فتح المحادثة، رسائل غير مقروءة: ${count}`,
+  online: 'نحن متصلون الآن',
+  offline: 'نحن غير متاحين الآن. اترك رسالة',
+  backToday: (time: string) => `نعود عند ${time}. اترك رسالة`,
+  backLater: (day: string, time: string) => `نعود يوم ${day} عند ${time}. اترك رسالة`,
+  reconnecting: 'جارٍ إعادة الاتصال…',
+  messages: 'الرسائل',
+  earlier: 'عرض الرسائل السابقة',
+  you: 'أنت',
+  team: 'الدعم',
+  ai: 'ذكاء اصطناعي',
+  aiTitle: 'كتبها مساعد ذكاء اصطناعي',
+  translated: 'مترجمة تلقائيًا',
+  showOriginal: 'عرض النص الأصلي',
+  showTranslation: 'عرض الترجمة',
+  handover: 'سأحوّلك إلى الفريق. سيرد عليك أحدهم هنا في أقرب وقت ممكن.',
+  typing: (name: string | null) => (name ? `${name} يكتب…` : 'يكتب…'),
+  compose: 'رسالتك',
+  placeholder: 'اكتب رسالة…',
+  send: 'إرسال',
+  sending: 'جارٍ الإرسال…',
+  sent: 'أُرسلت',
+  seen: 'شوهدت',
+  failed: 'لم تُرسل.',
+  retry: 'حاول مرة أخرى',
+  rateLimited: 'أرسلت رسائل كثيرة. يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى.',
+  dailyLimit: 'لا تستقبل هذه المحادثة مزيدًا من الرسائل اليوم. يُرجى المحاولة لاحقًا.',
+  unavailable: 'تواجه المحادثة مشكلة في الاتصال.',
+  resolved: 'تم حل هذه المحادثة. اكتب مرة أخرى إذا احتجت إلى مزيد من المساعدة.',
+  profileTitleRequired: 'قبل أن نبدأ، كيف يمكننا التواصل معك؟',
+  profileTitleOffered: 'اترك بريدك الإلكتروني ويمكننا الرد عليك هناك أيضًا.',
+  name: 'الاسم',
+  email: 'البريد الإلكتروني',
+  followUpConsent: 'راسلوني بالبريد الإلكتروني بشأن هذه المحادثة إذا غادرت قبل انتهائها.',
+  replyByEmail: 'إذا غادرت قبل أن نرد، فسنرسل ردنا إلى بريدك الإلكتروني.',
+  save: 'حفظ',
+  start: 'ابدأ المحادثة',
+  notNow: 'ليس الآن',
+  profileFailed: 'لم يتم الحفظ. يُرجى المحاولة مرة أخرى.',
+  challengeFailed: 'لم نتمكن من التأكد من أنك شخص حقيقي. يُرجى المحاولة مرة أخرى.',
+  attach: 'إرفاق ملف',
+  fileToAttach: 'الملف المراد إرفاقه',
+  download: (name: string, size: string) => `تنزيل ⁨${name}⁩ (${size})`,
+  downloadFailed: 'لم يتم التنزيل. حاول مرة أخرى.',
+  badFile: 'لا يمكن إرسال هذا الملف. يمكن إرسال الصور وملفات PDF ومستندات Office وZIP والنصوص وCSV، بحجم يصل إلى 25 ميغابايت.',
+  chatTab: 'المحادثة',
+  helpTab: 'المساعدة',
+  helpSearch: 'ابحث عن إجابات',
+  helpEmpty: 'لا توجد مقالات بعد.',
+  helpNoResults: 'لم نعثر على شيء. جرّب كلمات أخرى، أو تحدث معنا.',
+  helpBack: 'كل المقالات',
+  helpStill: 'هل ما زلت تحتاج إلى مساعدة؟',
+  helpChat: 'تحدث معنا',
+  helpOpen: 'فتح في علامة تبويب جديدة',
+  helpFailed: 'لم يتم تحميل مقالات المساعدة. حاول مرة أخرى.',
+  helpHelpful: 'هل كان هذا مفيدًا؟',
+  helpYes: 'نعم',
+  helpNo: 'لا',
+  rateQuestion: 'كيف كانت خدمتنا؟',
+  rateGood: 'جيدة',
+  rateBad: 'سيئة',
+  rateComment: 'أخبرنا بالمزيد (اختياري)',
+  rateThanks: 'شكرًا لك على ملاحظاتك.',
+  units: ['ك.ب', 'م.ب'] as [string, string],
+};
+
+const he: Strings = {
+  title: 'צ׳אט',
+  close: 'סגירת הצ׳אט',
+  dismissGreeting: 'הסתרת ההודעה',
+  open: 'פתיחת הצ׳אט',
+  unread: (count: number) => `פתיחת הצ׳אט, ${count} שלא נקראו`,
+  online: 'אנחנו זמינים',
+  offline: 'אנחנו לא זמינים כרגע. השאירו הודעה',
+  backToday: (time: string) => `נחזור בשעה ${time}. השאירו הודעה`,
+  backLater: (day: string, time: string) => `נחזור ב${day} בשעה ${time}. השאירו הודעה`,
+  reconnecting: 'מתחברים מחדש…',
+  messages: 'הודעות',
+  earlier: 'הצגת הודעות קודמות',
+  you: 'את/ה',
+  team: 'תמיכה',
+  ai: 'AI',
+  aiTitle: 'נכתב על ידי עוזר AI',
+  translated: 'תורגם אוטומטית',
+  showOriginal: 'הצגת המקור',
+  showTranslation: 'הצגת התרגום',
+  handover: 'אני מעביר/ה אותך לצוות. מישהו יענה כאן בהקדם האפשרי.',
+  typing: (name: string | null) => (name ? `${name} מקליד/ה…` : 'מקלידים…'),
+  compose: 'ההודעה שלך',
+  placeholder: 'כתבו הודעה…',
+  send: 'שליחה',
+  sending: 'שולחים…',
+  sent: 'נשלחה',
+  seen: 'נראתה',
+  failed: 'לא נשלחה.',
+  retry: 'לנסות שוב',
+  rateLimited: 'נשלחו הרבה הודעות. המתינו רגע ונסו שוב.',
+  dailyLimit: 'הצ׳אט הזה לא יכול לקבל עוד הודעות היום. נסו שוב מאוחר יותר.',
+  unavailable: 'יש לצ׳אט בעיה בהתחברות.',
+  resolved: 'השיחה הזו טופלה. כתבו שוב אם צריך עוד עזרה.',
+  profileTitleRequired: 'לפני שנתחיל, איך נוכל ליצור איתך קשר?',
+  profileTitleOffered: 'השאירו כתובת אימייל ונוכל לענות גם שם.',
+  name: 'שם',
+  email: 'אימייל',
+  followUpConsent: 'שלחו לי אימייל על השיחה הזו אם אעזוב לפני שהיא תסתיים.',
+  replyByEmail: 'אם תעזבו לפני שנענה, נשלח את התשובה שלנו באימייל.',
+  save: 'שמירה',
+  start: 'להתחיל בצ׳אט',
+  notNow: 'לא עכשיו',
+  profileFailed: 'השמירה לא הצליחה. נסו שוב.',
+  challengeFailed: 'לא הצלחנו לוודא שאתם אדם. נסו שוב.',
+  attach: 'צירוף קובץ',
+  fileToAttach: 'קובץ לצירוף',
+  download: (name: string, size: string) => `הורדת ⁨${name}⁩ (${size})`,
+  downloadFailed: 'ההורדה לא הצליחה. נסו שוב.',
+  badFile: 'אי אפשר לשלוח את הקובץ הזה. אפשר לשלוח תמונות, קובצי PDF, מסמכי Office, ‏ZIP, טקסט ו‑CSV, עד 25 MB.',
+  chatTab: 'צ׳אט',
+  helpTab: 'עזרה',
+  helpSearch: 'חיפוש תשובות',
+  helpEmpty: 'עדיין אין מאמרים.',
+  helpNoResults: 'לא נמצא דבר. נסו מילים אחרות, או דברו איתנו.',
+  helpBack: 'כל המאמרים',
+  helpStill: 'עדיין צריכים עזרה?',
+  helpChat: 'דברו איתנו',
+  helpOpen: 'פתיחה בכרטיסייה חדשה',
+  helpFailed: 'מאמרי העזרה לא נטענו. נסו שוב.',
+  helpHelpful: 'האם זה עזר?',
+  helpYes: 'כן',
+  helpNo: 'לא',
+  rateQuestion: 'איך היה השירות שלנו?',
+  rateGood: 'טוב',
+  rateBad: 'לא טוב',
+  rateComment: 'ספרו לנו עוד (לא חובה)',
+  rateThanks: 'תודה על המשוב.',
+  units: ['KB', 'MB'] as [string, string],
+};
+
+export const TRANSLATIONS: Record<Locale, Strings> = { en, es, fr, de, it, pt, nl, ja, ko, 'zh-Hans': zhHans, 'zh-Hant': zhHant, ar, he };
 
 /** A file size in the language's own units and number format. */
 export function formatSize(bytes: number, locale: Locale, strings: Strings): string {
   const [kb, mb] = strings.units;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} ${kb}`;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(bytes / (1024 * 1024))} ${mb}`;
+  return `${new Intl.NumberFormat(intlTag(locale), { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(bytes / (1024 * 1024))} ${mb}`;
 }
 
 /** What the header says while the team is away: when the website opens, on the visitor's own clock, if it has hours. */
 export function awayText(opensAt: string | null, locale: Locale, S: Strings, now = Date.now()): string {
   const at = opensAt ? Date.parse(opensAt) : NaN;
   if (!(at > now)) return S.offline;
-  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(at);
+  const time = new Intl.DateTimeFormat(intlTag(locale), { hour: 'numeric', minute: '2-digit' }).format(at);
   if (new Date(at).toDateString() === new Date(now).toDateString()) return S.backToday(time);
-  return S.backLater(new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(at), time);
+  return S.backLater(new Intl.DateTimeFormat(intlTag(locale), { weekday: 'long' }).format(at), time);
 }

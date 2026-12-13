@@ -208,7 +208,44 @@ const STRINGS: Record<string, ReplyEmailStrings> = {
     notMe: '不是你發起的對話？可能有人填寫了你的電子郵件地址。',
     report: '檢舉並不再接收這些電子郵件',
   },
+  ar: {
+    subject: 'رد جديد من {workspace}',
+    intro: 'ردّ {workspace} في محادثتك:',
+    assistant: 'مساعد الذكاء الاصطناعي',
+    attachments: 'ملفات أُرسلت مع هذه الرسالة، ويمكنك فتحها في المحادثة: {names}',
+    back: 'للرد، عُد إلى المحادثة: {url}',
+    backLink: 'العودة إلى المحادثة',
+    noAnswerByEmail: 'لا تتم قراءة الردود على هذه الرسالة.',
+    answerByEmail: 'يمكنك أيضًا الرد مباشرةً على هذه الرسالة.',
+    why: 'تصلك هذه الرسالة لأنك كتبت بريدك الإلكتروني في هذه المحادثة.',
+    stop: 'إيقاف هذه الرسائل',
+    notMe: 'لم تبدأ هذه المحادثة؟ ربما كتب أحدهم بريدك الإلكتروني.',
+    report: 'الإبلاغ عن ذلك وإيقاف هذه الرسائل',
+  },
+  he: {
+    subject: 'תשובה חדשה מ־{workspace}',
+    intro: '{workspace} ענו לך בצ׳אט:',
+    assistant: 'עוזר AI',
+    attachments: 'קבצים שנשלחו עם ההודעה, שאפשר לפתוח בצ׳אט: {names}',
+    back: 'כדי לענות, חזרו לצ׳אט: {url}',
+    backLink: 'חזרה לצ׳אט',
+    noAnswerByEmail: 'תשובות לאימייל הזה לא נקראות.',
+    answerByEmail: 'אפשר גם לענות ישירות לאימייל הזה.',
+    why: 'קיבלת את האימייל הזה כי השארת את כתובת האימייל שלך בצ׳אט הזה.',
+    stop: 'הפסקת האימיילים האלה',
+    notMe: 'לא פתחת את הצ׳אט הזה? ייתכן שמישהו הקליד את כתובת האימייל שלך.',
+    report: 'דיווח והפסקת האימיילים האלה',
+  },
 };
+
+/** Whether the language is written right to left (ADR-0035): Arabic and Hebrew, which OpenChat speaks. */
+export function rightToLeft(language: string | null): boolean {
+  const base = (language ?? '').trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+  return base === 'ar' || base === 'he';
+}
+
+/** The tag for Intl: Arabic with Western digits, as the widget writes numbers (ADR-0035). */
+export const intlLanguage = (language: string | null) => (rightToLeft(language) && (language ?? '').toLowerCase().startsWith('ar') ? 'ar-u-nu-latn' : (language ?? 'en'));
 
 const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/;
 
@@ -264,12 +301,15 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
     `${s.notMe} ${s.report}: ${reportUrl}`,
   ];
   const small = 'color:#666;font-size:13px';
+  const rtl = rightToLeft(input.language);
+  // Inline styles, because many mail apps drop <style>; so the rule's side is chosen here rather than with CSS.
+  const rule = rtl ? 'padding:0 12px 0 0;border-right:3px solid #ccc' : 'padding:0 0 0 12px;border-left:3px solid #ccc';
   const html = [
     `<p>${escapeHtml(intro)}</p>`,
     ...blocks.map(
       (b) =>
-        `<div style="margin:16px 0;padding:0 0 0 12px;border-left:3px solid #ccc"><p style="margin:0 0 4px"><strong>${escapeHtml(b.heading)}</strong></p>` +
-        (b.content ? `<p style="margin:0">${escapeHtml(b.content).replace(/\r?\n/g, '<br>')}</p>` : '') +
+        `<div style="margin:16px 0;${rule}"><p style="margin:0 0 4px"><strong dir="auto">${escapeHtml(b.heading)}</strong></p>` +
+        (b.content ? `<p style="margin:0" dir="auto">${escapeHtml(b.content).replace(/\r?\n/g, '<br>')}</p>` : '') +
         (b.files ? `<p style="margin:4px 0 0;${small}">${escapeHtml(b.files)}</p>` : '') +
         `</div>`,
     ),
@@ -278,5 +318,6 @@ export function replyEmail(input: { workspaceName: string; language: string | nu
     `<p style="${small}">${escapeHtml(s.why)} <a href="${escapeHtml(input.unsubscribeUrl)}">${escapeHtml(s.stop)}</a></p>`,
     `<p style="${small}">${escapeHtml(s.notMe)} <a href="${escapeHtml(reportUrl)}">${escapeHtml(s.report)}</a></p>`,
   ];
-  return { subject: fill(s.subject, { workspace }), text: text.filter(Boolean).join('\n\n'), html: html.join('') };
+  const body = html.join('');
+  return { subject: fill(s.subject, { workspace }), text: text.filter(Boolean).join('\n\n'), html: rtl ? `<div dir="rtl" style="text-align:right">${body}</div>` : body };
 }

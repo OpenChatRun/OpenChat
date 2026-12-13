@@ -3193,7 +3193,9 @@
               "ja",
               "ko",
               "zh-Hans",
-              "zh-Hant"
+              "zh-Hant",
+              "ar",
+              "he"
             ],
             "description": "The widget's language. auto, the default, follows the page and then the visitor's browser. A page can still ask for another with data-locale."
           },
@@ -4260,7 +4262,9 @@
           "ja",
           "ko",
           "zh-Hans",
-          "zh-Hant"
+          "zh-Hant",
+          "ar",
+          "he"
         ]
       },
       "WhatsAppTemplate": {
@@ -17893,7 +17897,9 @@
                       "ja",
                       "ko",
                       "zh-Hans",
-                      "zh-Hant"
+                      "zh-Hant",
+                      "ar",
+                      "he"
                     ]
                   },
                   "name": {
@@ -18113,7 +18119,9 @@
                       "ja",
                       "ko",
                       "zh-Hans",
-                      "zh-Hant"
+                      "zh-Hant",
+                      "ar",
+                      "he"
                     ]
                   },
                   "title": {
@@ -18581,7 +18589,9 @@
                       "ja",
                       "ko",
                       "zh-Hans",
-                      "zh-Hant"
+                      "zh-Hant",
+                      "ar",
+                      "he"
                     ]
                   },
                   "collectionId": {

@@ -12,10 +12,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { applyHelpFormat, type HelpFormat } from '../help-format';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
-import { LANGUAGES } from '../i18n/locales';
+import { VISITOR_LANGUAGES } from '../i18n/locales';
 
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
-const languageName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
+const languageName = (code: string) => VISITOR_LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
 
 function Failure({ error }: { error: unknown }) {
   return error ? <p className="error" role="alert">{errorMessage(error)}</p> : null;

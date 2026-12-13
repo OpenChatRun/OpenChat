@@ -378,7 +378,7 @@ describe('the email', () => {
     const mail = replyEmail({ ...base, language: null, replies: [] });
     expect(mail.text).toContain("Didn't start this chat? Someone may have typed your email address. Report it and stop these emails: https://chat.example.com/u?token=t&report=1");
     expect(mail.html).toContain('href="https://chat.example.com/u?token=t&amp;report=1"');
-    for (const language of ['es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    for (const language of ['es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he']) {
       const translated = replyEmail({ ...base, language, replies: [] });
       expect(translated.text).toContain('&report=1');
       expect(translated.text).not.toContain("Didn't start this chat?");
@@ -391,5 +391,18 @@ describe('the email', () => {
     expect(subject('zh-HK')).toBe('Acme 有新回覆');
     expect(subject('zh')).toBe('Acme 有新回复');
     expect(subject('ru')).toBe('New reply from Acme');
+    expect(subject('ar-EG')).toBe('رد جديد من Acme');
+    expect(subject('he')).toBe('תשובה חדשה מ־Acme');
+  });
+
+  it('is laid out right to left in Arabic and Hebrew, with each reply in its own direction (ADR-0035)', () => {
+    const reply = { senderName: 'Ava', fromAssistant: false, content: 'Your order is on its way.', attachmentNames: [] };
+    const arabic = replyEmail({ ...base, language: 'ar', replies: [reply] });
+    expect(arabic.html.startsWith('<div dir="rtl"')).toBe(true);
+    expect(arabic.html).toContain('border-right:3px');
+    expect(arabic.html).toContain('<p style="margin:0" dir="auto">Your order is on its way.</p>');
+    const english = replyEmail({ ...base, language: 'en', replies: [reply] });
+    expect(english.html).not.toContain('dir="rtl"');
+    expect(english.html).toContain('border-left:3px');
   });
 });

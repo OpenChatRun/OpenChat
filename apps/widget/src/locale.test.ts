@@ -1,7 +1,7 @@
 // eslint-disable-next-line no-restricted-imports -- A test, never bundled: it keeps the widget's languages in step with the API's.
 import { WidgetSettingsSchema } from '@openchat/api-contracts';
 import { describe, expect, it } from 'vitest';
-import { LOCALES, matchLocale, OPEN_LABEL, pickLocale, visitorLanguage } from './locale';
+import { LOCALES, matchLocale, OPEN_LABEL, pickLocale, visitorLanguage, dirOf, intlTag } from './locale';
 import { awayText, formatSize, TRANSLATIONS } from './strings';
 
 describe('choosing a language', () => {
@@ -18,7 +18,10 @@ describe('choosing a language', () => {
     ['zh-HK', 'zh-Hant'],
     ['zh-Hant', 'zh-Hant'],
     ['zh-Hant-HK', 'zh-Hant'],
-    ['ar', null],
+    ['ar', 'ar'],
+    ['ar-SA', 'ar'],
+    ['he-IL', 'he'],
+    ['fa', null],
     ['', null],
     [undefined, null],
   ])('%s is %s', (tag, locale) => {
@@ -26,8 +29,14 @@ describe('choosing a language', () => {
   });
 
   it('takes the first language it speaks, and English when there is none', () => {
-    expect(pickLocale([undefined, 'ar', 'de-AT', 'fr'])).toBe('de');
-    expect(pickLocale(['ar', 'he'])).toBe('en');
+    expect(pickLocale([undefined, 'fa', 'de-AT', 'fr'])).toBe('de');
+    expect(pickLocale(['fa', 'ur'])).toBe('en');
+  });
+
+  it('writes Arabic and Hebrew right to left, and Arabic numbers with Western digits (ADR-0035)', () => {
+    expect(LOCALES.filter((locale) => dirOf(locale) === 'rtl')).toEqual(['ar', 'he']);
+    expect(new Intl.NumberFormat(intlTag('ar')).format(1234)).toMatch(/1.?234/);
+    expect(intlTag('he')).toBe('he');
     expect(pickLocale([])).toBe('en');
   });
 

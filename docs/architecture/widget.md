@@ -80,7 +80,7 @@ A team reply translated automatically (ADR-0024) carries `original`, what the te
 
 ## Languages
 
-The widget speaks English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, Simplified Chinese, and Traditional Chinese. It chooses the first of these that it speaks:
+The widget speaks English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, Simplified Chinese, Traditional Chinese, Arabic, and Hebrew. It chooses the first of these that it speaks:
 
 1. `data-locale` on the script tag, or `OpenChatConfig.locale`. A site in several languages sets it per page.
 2. The website's **Widget language** setting, under Workspaces, unless it is Automatic.
@@ -96,7 +96,7 @@ The button's label is chosen by the loader, before the website's setting is know
 
 **Not translated:** the welcome message, which is shown as the site owner wrote it, and agents' replies. Follow-up emails are in English. The dashboard has [its own language choice](dashboard.md#languages).
 
-**Right-to-left languages,** such as Arabic and Hebrew, are not supported yet. They need the panel's layout mirrored as well as its strings.
+**Right-to-left languages** ([ADR-0035](decisions/0035-right-to-left-languages.md)). In Arabic and Hebrew the panel and the greeting bubble carry `dir="rtl"`, and mirror: the styles use logical properties (`inset-inline-start`, `padding-inline-start`, `border-end-start-radius`, `text-align:start`) rather than left and right, the send arrow and the help tab's back arrow point the other way, and the visitor's bubbles are on the left. The button stays where the page puts it, bottom right, since the page is the site's. Messages keep `dir="auto"`, so each reads in its own direction whatever the panel's. A file name in a translated sentence is wrapped in Unicode isolates, so its direction cannot reorder the words around it. Arabic writes numbers and times with Western digits (`ar-u-nu-latn`), as most Arabic websites do. New styles must keep to logical properties, or they break one direction.
 
 **The translations have not been reviewed by native speakers.** They were written with care and are checked for completeness by `apps/widget/src/locale.test.ts`, which also keeps the list in step with the API's `language` setting. Corrections are welcome: change `apps/widget/src/strings.ts`, where English is the source and every language must have every key.
 

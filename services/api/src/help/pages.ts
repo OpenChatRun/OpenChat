@@ -37,6 +37,8 @@ const STRINGS: Record<HelpLanguage, Strings> = {
   ja: { helpCentre: 'ヘルプセンター', search: '検索', searchPlaceholder: '記事を検索', resultsFor: '「{q}」の検索結果', noResults: '検索に一致する記事はありません。', otherArticles: 'その他の記事', alsoIn: 'ほかの言語', allArticles: 'すべての記事', notFound: 'このページは存在しません。', empty: 'まだ記事がありません。', updated: '更新日: {date}', helpful: 'この記事は役に立ちましたか？', yes: 'はい', no: 'いいえ', thanks: 'ご意見ありがとうございます。', backToArticle: '記事に戻る' },
   ko: { helpCentre: '도움말 센터', search: '검색', searchPlaceholder: '문서 검색', resultsFor: '‘{q}’ 검색 결과', noResults: '검색과 일치하는 문서가 없습니다.', otherArticles: '기타 문서', alsoIn: '다른 언어', allArticles: '모든 문서', notFound: '이 페이지는 존재하지 않습니다.', empty: '아직 문서가 없습니다.', updated: '업데이트: {date}', helpful: '이 문서가 도움이 되었나요?', yes: '예', no: '아니요', thanks: '의견을 보내 주셔서 감사합니다.', backToArticle: '문서로 돌아가기' },
   'zh-Hans': { helpCentre: '帮助中心', search: '搜索', searchPlaceholder: '搜索文章', resultsFor: '“{q}”的搜索结果', noResults: '没有与搜索匹配的文章。', otherArticles: '其他文章', alsoIn: '其他语言', allArticles: '所有文章', notFound: '此页面不存在。', empty: '还没有文章。', updated: '更新于 {date}', helpful: '这篇文章有帮助吗？', yes: '有', no: '没有', thanks: '感谢你的反馈。', backToArticle: '返回文章' },
+  ar: { helpCentre: 'مركز المساعدة', search: 'بحث', searchPlaceholder: 'ابحث في المقالات', resultsFor: 'نتائج البحث عن «{q}»', noResults: 'لا توجد مقالات تطابق بحثك.', otherArticles: 'مقالات أخرى', alsoIn: 'متوفر أيضًا بـ', allArticles: 'كل المقالات', notFound: 'هذه الصفحة غير موجودة.', empty: 'لا توجد مقالات بعد.', updated: 'آخر تحديث: {date}', helpful: 'هل كانت هذه المقالة مفيدة؟', yes: 'نعم', no: 'لا', thanks: 'شكرًا لك على ملاحظاتك.', backToArticle: 'العودة إلى المقالة' },
+  he: { helpCentre: 'מרכז העזרה', search: 'חיפוש', searchPlaceholder: 'חיפוש מאמרים', resultsFor: 'תוצאות עבור „{q}”', noResults: 'אין מאמרים שתואמים לחיפוש.', otherArticles: 'מאמרים נוספים', alsoIn: 'זמין גם ב', allArticles: 'כל המאמרים', notFound: 'הדף הזה לא קיים.', empty: 'עדיין אין מאמרים.', updated: 'עודכן ב־{date}', helpful: 'האם המאמר הזה עזר?', yes: 'כן', no: 'לא', thanks: 'תודה על המשוב.', backToArticle: 'חזרה למאמר' },
   'zh-Hant': { helpCentre: '說明中心', search: '搜尋', searchPlaceholder: '搜尋文章', resultsFor: '「{q}」的搜尋結果', noResults: '沒有符合搜尋的文章。', otherArticles: '其他文章', alsoIn: '其他語言', allArticles: '所有文章', notFound: '此頁面不存在。', empty: '尚無文章。', updated: '更新於 {date}', helpful: '這篇文章有幫助嗎？', yes: '有', no: '沒有', thanks: '感謝你的意見。', backToArticle: '返回文章' },
 };
 
@@ -53,7 +55,12 @@ export const LANGUAGE_NAMES: Record<HelpLanguage, string> = {
   ko: '한국어',
   'zh-Hans': '简体中文',
   'zh-Hant': '繁體中文',
+  ar: 'العربية',
+  he: 'עברית',
 };
+
+/** Written right to left (ADR-0035). */
+export const helpDir = (language: string) => (language === 'ar' || language === 'he' ? 'rtl' : 'ltr');
 
 export const helpStrings = (language: string): Strings => STRINGS[language as HelpLanguage] ?? STRINGS.en;
 const languageName = (language: string) => LANGUAGE_NAMES[language as HelpLanguage] ?? language;
@@ -103,7 +110,7 @@ function page(frame: Frame): string {
           .join(' · ')}</nav>`
       : '';
   return `<!doctype html>
-<html lang="${escapeHtml(language)}">
+<html lang="${escapeHtml(language)}" dir="${helpDir(language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -143,11 +150,11 @@ article img{max-width:100%;height:auto;border-radius:8px}
 article pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto}
 article code{background:var(--code);padding:1px 4px;border-radius:4px}
 article pre code{padding:0}
-article blockquote{margin:16px 0;padding:4px 16px;border-left:4px solid var(--line);color:var(--muted)}
+article blockquote{margin:16px 0;padding:4px 16px;border-inline-start:4px solid var(--line);color:var(--muted)}
 article hr{border:0;border-top:1px solid var(--line);margin:24px 0}
 .back{display:inline-block;margin-bottom:8px;font-size:14px}
 .helpful{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);align-items:center;flex-wrap:wrap}
-.helpful p{margin:0 8px 0 0}
+.helpful p{margin:0;margin-inline-end:8px}
 .helpful button{padding:8px 18px;background:var(--card);color:var(--fg);border:1px solid var(--line)}
 .helpful button:hover{background:var(--code)}
 footer{max-width:760px;margin:0 auto;padding:0 16px 32px;font-size:13px;color:var(--muted)}
@@ -211,7 +218,7 @@ export function homePage(input: {
 export function articlePage(input: { site: HelpSite; language: string; languages: string[]; origin: string; article: PublicHelpArticlePage }): string {
   const { site, language, article } = input;
   const s = helpStrings(language);
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(article.updatedAt));
+  const date = new Intl.DateTimeFormat(language === 'ar' ? 'ar-u-nu-latn' : language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(article.updatedAt));
   return page({
     site,
     language,
@@ -220,7 +227,7 @@ export function articlePage(input: { site: HelpSite; language: string; languages
     description: article.summary || undefined,
     canonical: `${input.origin}${helpArticlePath(site, language, article.slug)}`,
     alternates: article.translations.map((t) => ({ language: t.language, href: `${input.origin}${helpArticlePath(site, t.language, t.slug)}` })),
-    body: `<a class="back" href="${escapeHtml(helpHomePath(site, language))}">← ${escapeHtml(s.allArticles)}</a>
+    body: `<a class="back" href="${escapeHtml(helpHomePath(site, language))}">${helpDir(language) === 'rtl' ? '→' : '←'} ${escapeHtml(s.allArticles)}</a>
 <article>
 <h1>${escapeHtml(article.title)}</h1>
 <p class="muted">${escapeHtml(s.updated.replace('{date}', date))}</p>
