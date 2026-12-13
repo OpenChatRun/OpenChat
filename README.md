@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6-0a57f5" alt="Version 1.6">
+  <img src="https://img.shields.io/badge/version-1.7-0a57f5" alt="Version 1.7">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -82,7 +82,7 @@ Orango Labs, which makes OpenChat, is part of the Cloudflare for Startups progra
 
 ## How it compares
 
-A summary, checked in November 2026 and updated for OpenChat 1.6 on 12 December 2026. Prices and plans change, so check each product's own pages.
+A summary, checked in November 2026 and updated for OpenChat 1.7 on 13 December 2026. Prices and plans change, so check each product's own pages.
 
 | | OpenChat | [Chatwoot](https://www.chatwoot.com), self-hosted | [Tidio](https://www.tidio.com) | [Intercom](https://www.intercom.com) | [Crisp](https://crisp.chat) |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -107,7 +107,7 @@ OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Ente
 
 **Planned.** These have no dates yet, and each gets a design before it is built.
 
-- **More languages**, including right-to-left ones such as Arabic and Hebrew.
+- **More languages**, such as Persian and Urdu. Arabic and Hebrew, right to left, are already there.
 - **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
 - **Ready-made integrations**, such as Slack, Zapier and Make. Other tools can already hear about new conversations and messages through [webhooks](docs/guide/webhooks.md) and use the API with an API key.
 
