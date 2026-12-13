@@ -213,7 +213,7 @@ Installation admins read it on the dashboard's **Audit log** page (`GET /api/v1/
 ### Languages
 
 - **A visitor's language is a well-formed BCP 47 tag of at most 35 characters,** checked by the contract and stored in its canonical spelling. Only the conversation's first one is kept, so a visitor cannot change what the team sees after it is set; only a supervisor can (`conversation.language`), and that is recorded as a conversation event.
-- **A member's language** is one of OpenChat's eleven, and each person can change only their own.
+- **A member's language** is one of OpenChat's thirteen, and each person can change only their own.
 
 ### Automatic translation
 

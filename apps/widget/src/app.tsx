@@ -7,7 +7,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import type { HelpArticle, HelpList } from './api';
 import type { ChatState, Controller } from './controller';
 import { hasOlder, unreadCount, type ChatMessage } from './state';
-import { pickLocale, visitorLanguage, type Locale } from './locale';
+import { dirOf, pickLocale, visitorLanguage, type Locale } from './locale';
 import { awayText, formatSize, TRANSLATIONS, type Strings } from './strings';
 
 /** The language every part of the panel speaks, chosen once in App. */
@@ -105,9 +105,9 @@ function MemberMessage({ name, text }: { name: string | null; text: string }) {
 
 /** A greeting above the button while the panel is closed. Choosing it opens the chat, where the visitor can answer. */
 function FloatingGreeting({ controller, message, from, button }: { controller: Controller; message: string; from: string | null; button: HTMLButtonElement }) {
-  const { S } = useContext(Language);
+  const { S, locale } = useContext(Language);
   return (
-    <div class="oc-greet" role="status">
+    <div class="oc-greet" role="status" dir={dirOf(locale)}>
       <button type="button" class="oc-greet-text" dir="auto" onClick={() => controller.setOpen(true)}>
         {from !== null && <b class="oc-greet-who">{from}</b>}
         {message}
@@ -361,7 +361,7 @@ function HelpFeedback({ controller, articleId, S }: { controller: Controller; ar
 }
 
 function HelpView({ controller, language }: { controller: Controller; language: string }) {
-  const { S } = useContext(Language);
+  const { S, locale } = useContext(Language);
   const [query, setQuery] = useState('');
   const [searched, setSearched] = useState('');
   const [list, setList] = useState<HelpList | null>(null);
@@ -393,7 +393,7 @@ function HelpView({ controller, language }: { controller: Controller; language: 
   if (article) {
     return (
       <div class="oc-help">
-        <button type="button" class="oc-link oc-back" onClick={() => setArticle(null)}>← {S.helpBack}</button>
+        <button type="button" class="oc-link oc-back" onClick={() => setArticle(null)}>{dirOf(locale) === 'rtl' ? '→' : '←'} {S.helpBack}</button>
         <article lang={article.language} tabIndex={-1} ref={body} class="oc-article">
           <h3>{article.title}</h3>
           <div dangerouslySetInnerHTML={{ __html: article.bodyHtml }} />
@@ -533,6 +533,7 @@ export function App({
     <div
       ref={panel}
       lang={locale}
+      dir={dirOf(locale)}
       class="oc-panel"
       role="dialog"
       aria-label={S.title}

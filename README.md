@@ -34,7 +34,7 @@
 
 A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
-- **Website widget.** About 2 KB to load, in eleven languages, with optional consent mode and Cloudflare Turnstile.
+- **Website widget.** About 2 KB to load, in thirteen languages including Arabic and Hebrew, with optional consent mode and Cloudflare Turnstile.
 - **Greetings and visitors on the site.** Show a greeting on chosen pages after a few seconds, and, if you turn it on, see who has your website open now and write to them first. Nothing is stored about a visitor until they answer ([ADR-0032](docs/architecture/decisions/0032-greetings-and-visitors-on-the-site.md)).
 - **Team inbox.** In the same eleven languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules and automatic assignment, and tags, across several workspaces.
 - **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. After WhatsApp's 24 hours, the team can still write with a template Meta approved ([guide](docs/guide/admin.md#message-templates)). Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).

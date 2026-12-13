@@ -44,7 +44,7 @@ Choose **Settings** beside a website to open it. **Install** has the code to pas
 | Welcome message | Up to 500 characters, shown as written, in any language |
 | Colour | The chat button, the panel's header, and the visitor's messages. Without one, OpenChat's blue, `#0a57f5` |
 | Ask for an email | **Never**, **Offer it, after the first message**, or **Before the first message**. A new website starts on **Before the first message** |
-| Widget language | **Automatic**, or one of eleven languages |
+| Widget language | **Automatic**, or one of thirteen languages, including Arabic and Hebrew, which read right to left |
 | Show agents' names to visitors | Off by default, so visitors see "Support", in their language |
 | Ask visitors to rate a resolved conversation | On by default. The widget asks for a thumbs up or down, and a comment if they wish |
 | Opening hours | Off by default. A time zone, and for each day of the week either closed or one period, such as 09:00 to 17:00. See below |

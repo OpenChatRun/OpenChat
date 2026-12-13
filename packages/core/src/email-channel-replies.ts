@@ -9,7 +9,7 @@ import { AppError, notFound } from '@openchat/shared';
 import { toMessage } from './messaging';
 import { requireCapability } from './workspaces';
 import { escapeHtml } from './auth-flows';
-import { assistantLabel } from './reply-emails';
+import { assistantLabel, intlLanguage, rightToLeft } from './reply-emails';
 
 const WROTE: Record<string, string> = {
   en: 'On {date}, {name} wrote:',
@@ -23,6 +23,8 @@ const WROTE: Record<string, string> = {
   ko: '{date}에 {name}님이 작성:',
   'zh-Hans': '{name} 于 {date} 写道：',
   'zh-Hant': '{name} 於 {date} 寫道：',
+  ar: 'في {date}، كتب {name}:',
+  he: 'ב־{date}, {name} כתב/ה:',
 };
 
 function wroteFor(language: string | null): string {
@@ -35,7 +37,7 @@ const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').t
 
 function when(at: number, language: string | null): string {
   try {
-    return `${new Intl.DateTimeFormat(language ?? 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(at))} UTC`;
+    return `${new Intl.DateTimeFormat(intlLanguage(language), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(at))} UTC`;
   } catch {
     return new Date(at).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
   }
@@ -71,15 +73,16 @@ export function channelReplyEmail(input: ChannelReplyInput): { text: string; htm
     : null;
   const text = [content, `-- \n${signature}`, quote ? `${quote.heading}\n${quote.lines.map((l) => `> ${l}`).join('\n')}` : null].filter(Boolean).join('\n\n');
   const paragraph = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
+  const rtl = rightToLeft(input.language);
   const html = [
-    content ? `<div>${paragraph(content)}</div>` : '',
+    content ? `<div dir="auto">${paragraph(content)}</div>` : '',
     `<p style="color:#666">${escapeHtml(signature)}</p>`,
     quote
       ? `<div style="margin-top:16px"><p style="margin:0 0 4px;color:#666">${escapeHtml(quote.heading)}</p>` +
-        `<blockquote style="margin:0;padding:0 0 0 12px;border-left:3px solid #ccc;color:#444">${paragraph(quote.lines.join('\n'))}</blockquote></div>`
+        `<blockquote dir="auto" style="margin:0;${rtl ? 'padding:0 12px 0 0;border-right' : 'padding:0 0 0 12px;border-left'}:3px solid #ccc;color:#444">${paragraph(quote.lines.join('\n'))}</blockquote></div>`
       : '',
   ].join('');
-  return { text, html };
+  return { text, html: rtl ? `<div dir="rtl">${html}</div>` : html };
 }
 
 // ---------- Try again ----------

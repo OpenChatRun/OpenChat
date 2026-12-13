@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { intlLocale, t, tNode, type MessageKey } from '../i18n';
-import { LANGUAGES } from '../i18n/locales';
+import { VISITOR_LANGUAGES } from '../i18n/locales';
 
 const parseOrigins = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
@@ -59,7 +59,7 @@ function CopyCode({ website, primary = false }: { website: Website; primary?: bo
 }
 
 /** The widget's languages are the dashboard's, each named in itself, as a visitor would look for it. */
-const WIDGET_LANGUAGES = LANGUAGES;
+const WIDGET_LANGUAGES = VISITOR_LANGUAGES;
 
 /** What a colour input must show when nothing has been chosen. Saved only if someone chooses it. */
 const DEFAULT_WIDGET_COLOR = '#0a57f5';

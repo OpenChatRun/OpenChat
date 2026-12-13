@@ -159,6 +159,11 @@ describe('small talk', () => {
     expect(smallTalkReply('안녕하세요')).toBe('안녕하세요! 무엇을 도와드릴까요?');
     expect(smallTalkReply('谢谢')).toBe('不客气！还有什么可以帮你的吗？');
     expect(smallTalkReply('謝謝')).toBe('不客氣！還有什麼可以幫你的嗎？');
+    expect(smallTalkReply('مرحباً!')).toBe('مرحبًا! كيف يمكنني مساعدتك اليوم؟');
+    expect(smallTalkReply('أهلاً وسهلاً')).toBe('مرحبًا! كيف يمكنني مساعدتك اليوم؟');
+    expect(smallTalkReply('شكراً جزيلاً')).toBe('على الرحب والسعة! هل هناك شيء آخر يمكنني مساعدتك فيه؟');
+    expect(smallTalkReply('שלום')).toBe('שלום! איך אפשר לעזור היום?');
+    expect(smallTalkReply('תודה רבה!')).toBe('בשמחה! יש עוד משהו שאפשר לעזור בו?');
   });
 
   it("uses the visitor's language for words languages share", () => {

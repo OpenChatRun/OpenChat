@@ -248,7 +248,17 @@ describe('the public help centre', () => {
 
     const shown = await page(`/help/shop/en/${english.slug}`);
     expect(shown.html).toContain(`<link rel="alternate" hreflang="de" href="https://chat.example.com/help/shop/de/${german.slug}">`);
-    expect((await page(`/help/shop/de/${encodeURIComponent(german.slug)}`)).html).toContain('lang="de"');
+    expect((await page(`/help/shop/de/${encodeURIComponent(german.slug)}`)).html).toContain('lang="de" dir="ltr"');
+  });
+
+  it('writes an Arabic or Hebrew help centre right to left (ADR-0035)', async () => {
+    await turnOn('shop');
+    const arabic = await publish(await write({ language: 'ar', title: 'سياسة الإرجاع', bodyMarkdown: 'يمكنك إرجاع الطلب خلال 30 يومًا.' }));
+    const shown = await page(`/help/shop/ar/${encodeURIComponent(arabic.slug)}`);
+    expect(shown.html).toContain('<html lang="ar" dir="rtl">');
+    expect(shown.html).toContain('→ كل المقالات');
+    expect(shown.html).not.toMatch(/[٠-٩]/);
+    expect((await call('GET', '/help/shop', { headers: { 'accept-language': 'ar-SA,ar;q=0.9' } })).headers.get('location')).toBe('/help/shop/ar');
   });
 
   it('finds articles by words, without accents or capitals, and only published ones', async () => {

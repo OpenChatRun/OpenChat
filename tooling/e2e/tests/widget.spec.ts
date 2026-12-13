@@ -732,6 +732,25 @@ test.describe('languages', () => {
     await context.close();
   });
 
+  test('in Arabic the panel reads right to left, with the visitor’s messages on the left (ADR-0035)', async ({ browser }) => {
+    const context = await visitorContext(browser, undefined, 'ar-SA');
+    const page = await shop(context, WEBSITE_KEY, { lang: 'ar' });
+    await expect(launcher(page)).toHaveAttribute('aria-label', 'فتح المحادثة');
+    const button = await launcher(page).boundingBox();
+    await launcher(page).click();
+    const dialog = page.getByRole('dialog', { name: 'المحادثة' });
+    await expect(dialog).toHaveAttribute('dir', 'rtl');
+    await expect(dialog).toHaveAttribute('lang', 'ar');
+    // The button stays where the page puts it.
+    expect(button!.x).toBeGreaterThan(page.viewportSize()!.width / 2);
+    await page.getByRole('textbox', { name: 'رسالتك' }).fill('مرحبا، أين طلبي؟');
+    await page.getByRole('button', { name: 'إرسال', exact: true }).click();
+    const panel = (await dialog.boundingBox())!;
+    const bubble = (await dialog.getByText('مرحبا، أين طلبي؟').boundingBox())!;
+    expect(bubble.x - panel.x).toBeLessThan(panel.width / 2 - bubble.width / 2);
+    await context.close();
+  });
+
   test('a visitor whose language the widget does not speak is known to the team by their own (ADR-0024)', async ({ browser }) => {
     const context = await visitorContext(browser, undefined, 'ru-RU');
     const page = await shop(context, WEBSITE_KEY, { lang: '' });

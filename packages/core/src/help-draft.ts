@@ -59,6 +59,8 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ko: 'Korean',
   'zh-Hans': 'Simplified Chinese',
   'zh-Hant': 'Traditional Chinese',
+  ar: 'Arabic',
+  he: 'Hebrew',
 };
 
 /** How much of the material the model reads: excerpts for the outline, and the sources of one article. */

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { t, tn } from '../i18n';
-import { LANGUAGES } from '../i18n/locales';
+import { VISITOR_LANGUAGES } from '../i18n/locales';
 import { teamsKey } from '../inbox/inbox-panel';
 
 interface Draft {
@@ -215,8 +215,8 @@ export function RoutingRulesPanel({ workspaceId, teams, isSupervisor }: { worksp
               </select>
               <select className="field w-auto" aria-label={t('routingLanguage')} value={rule.language} disabled={disabled} onChange={(e) => update(index, { language: e.target.value })}>
                 <option value="">{t('routingAnyLanguage')}</option>
-                {rule.language && !LANGUAGES.some(([code]) => code === rule.language) && <option value={rule.language}>{rule.language}</option>}
-                {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+                {rule.language && !VISITOR_LANGUAGES.some(([code]) => code === rule.language) && <option value={rule.language}>{rule.language}</option>}
+                {VISITOR_LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
               </select>
               <span className="text-sm" aria-hidden="true">→</span>
               <select className="field w-auto" aria-label={t('routingTeam')} value={rule.teamId} disabled={disabled} onChange={(e) => update(index, { teamId: e.target.value })}>

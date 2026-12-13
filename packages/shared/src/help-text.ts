@@ -178,5 +178,5 @@ export function helpSlug(title: string): string {
 export const HELP_SLUG_PATTERN = /^[\p{Ll}\p{Lo}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{N}]+)*$/u;
 
 /** The languages a help centre can be written in: the dashboard's and the widget's. */
-export const HELP_LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
+export const HELP_LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'ar', 'he'] as const;
 export type HelpLanguage = (typeof HELP_LANGUAGES)[number];
