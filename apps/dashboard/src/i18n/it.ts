@@ -754,7 +754,7 @@ export const it: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: 'Collega il numero WhatsApp Business di questo sito. I clienti che gli scrivono arrivano nella tua casella, con l’assistente, la traduzione e gli orari di questo sito.',
-  whatsappPreview: 'I clienti che scrivono a questo numero arrivano nella tua casella, e puoi rispondere su WhatsApp entro 24 ore dal loro ultimo messaggio. Scrivere per primi, con i modelli di messaggio di Meta, non è ancora disponibile.',
+  whatsappPreview: 'I clienti che scrivono a questo numero arrivano nella tua casella, e puoi rispondere su WhatsApp entro 24 ore dal loro ultimo messaggio.',
   onWhatsApp: 'Su WhatsApp',
   byEmail: 'Inviato via email',
   byEmailFrom: 'Inviato via email, da {address}',

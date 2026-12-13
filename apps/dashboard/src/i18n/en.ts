@@ -766,7 +766,7 @@ export const en = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: 'Connect this website’s WhatsApp Business number. Customers who write to it reach your inbox, with this website’s assistant, translation and opening hours.',
-  whatsappPreview: 'Customers who write to this number reach your inbox, and you can reply on WhatsApp for 24 hours after their last message. Writing to them first, with Meta’s message templates, is not available yet.',
+  whatsappPreview: 'Customers who write to this number reach your inbox, and you can reply on WhatsApp for 24 hours after their last message.',
   onWhatsApp: 'On WhatsApp',
   byEmail: 'Sent by email',
   byEmailFrom: 'Sent by email, from {address}',

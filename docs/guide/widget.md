@@ -171,7 +171,7 @@ The widget never sends the query of the page's address to your installation by i
 
 ## Languages
 
-The widget speaks English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, and Simplified and Traditional Chinese. It uses, in order: `data-locale`, the website's **Widget language** setting, the page's `<html lang>`, the visitor's browser languages, then English.
+The widget speaks English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, Simplified and Traditional Chinese, Arabic, and Hebrew. In Arabic and Hebrew the chat window reads right to left; the button stays bottom right. It uses, in order: `data-locale`, the website's **Widget language** setting, the page's `<html lang>`, the visitor's browser languages, then English.
 
 Your welcome message, and your team's replies, are shown as written. The translations have not yet been checked by native speakers, and right-to-left languages are not supported; see [known issues](../known-issues.md).
 

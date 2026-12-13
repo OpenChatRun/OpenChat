@@ -754,7 +754,7 @@ export const ja: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: 'このウェブサイトの WhatsApp Business 番号を接続します。この番号にメッセージを送った顧客は、このウェブサイトのアシスタント、翻訳、営業時間とともに受信トレイに届きます。',
-  whatsappPreview: 'この番号にメッセージを送ったお客様は受信箱に届き、最後のメッセージから24時間以内であればWhatsAppで返信できます。Metaのメッセージテンプレートを使ってこちらから先に送ることは、まだできません。',
+  whatsappPreview: 'この番号にメッセージを送ったお客様は受信箱に届き、最後のメッセージから24時間以内であればWhatsAppで返信できます。',
   onWhatsApp: 'WhatsApp から',
   byEmail: 'メールで送信',
   byEmailFrom: 'メールで送信（送信元: {address}）',
