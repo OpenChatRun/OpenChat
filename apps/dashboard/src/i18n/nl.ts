@@ -754,7 +754,7 @@ export const nl: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: 'Koppel het WhatsApp Business-nummer van deze website. Klanten die het een bericht sturen komen in je inbox, met de assistent, vertaling en openingstijden van deze website.',
-  whatsappPreview: 'Klanten die dit nummer een bericht sturen, komen in je inbox, en je kunt tot 24 uur na hun laatste bericht via WhatsApp antwoorden. Hen als eerste schrijven, met de berichtsjablonen van Meta, is nog niet mogelijk.',
+  whatsappPreview: 'Klanten die dit nummer een bericht sturen, komen in je inbox, en je kunt tot 24 uur na hun laatste bericht via WhatsApp antwoorden.',
   onWhatsApp: 'Op WhatsApp',
   byEmail: 'Verzonden per e-mail',
   byEmailFrom: 'Verzonden per e-mail, vanaf {address}',

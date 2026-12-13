@@ -754,7 +754,7 @@ export const ko: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: '이 웹사이트의 WhatsApp Business 번호를 연결합니다. 이 번호로 메시지를 보낸 고객은 이 웹사이트의 어시스턴트, 번역, 운영 시간과 함께 받은편지함에 표시됩니다.',
-  whatsappPreview: '이 번호로 메시지를 보낸 고객은 받은편지함에 표시되며, 고객의 마지막 메시지 후 24시간 동안 WhatsApp으로 답장할 수 있습니다. Meta의 메시지 템플릿으로 먼저 연락하는 기능은 아직 제공되지 않습니다.',
+  whatsappPreview: '이 번호로 메시지를 보낸 고객은 받은편지함에 표시되며, 고객의 마지막 메시지 후 24시간 동안 WhatsApp으로 답장할 수 있습니다.',
   onWhatsApp: 'WhatsApp에서',
   byEmail: '이메일로 보냄',
   byEmailFrom: '이메일로 보냄 (보낸 주소: {address})',

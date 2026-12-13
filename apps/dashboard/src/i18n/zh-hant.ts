@@ -754,7 +754,7 @@ export const zhHant: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: '連接此網站的 WhatsApp Business 號碼。傳訊息給該號碼的客戶會進入你的收件匣，並使用此網站的助理、翻譯和營業時間。',
-  whatsappPreview: '傳訊息到此號碼的客戶會進入你的收件匣，你可以在客戶最後一則訊息後的 24 小時內透過 WhatsApp 回覆。使用 Meta 訊息範本主動聯絡客戶的功能尚未提供。',
+  whatsappPreview: '傳訊息到此號碼的客戶會進入你的收件匣，你可以在客戶最後一則訊息後的 24 小時內透過 WhatsApp 回覆。',
   onWhatsApp: '來自 WhatsApp',
   byEmail: '透過電子郵件傳送',
   byEmailFrom: '透過電子郵件傳送，來自 {address}',

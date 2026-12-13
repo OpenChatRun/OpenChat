@@ -754,7 +754,7 @@ export const zhHans: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: '连接此网站的 WhatsApp Business 号码。给该号码发消息的客户会进入你的收件箱，并使用此网站的助手、翻译和营业时间。',
-  whatsappPreview: '给此号码发消息的客户会进入你的收件箱，你可以在客户最后一条消息后的 24 小时内通过 WhatsApp 回复。使用 Meta 消息模板主动联系客户的功能尚未提供。',
+  whatsappPreview: '给此号码发消息的客户会进入你的收件箱，你可以在客户最后一条消息后的 24 小时内通过 WhatsApp 回复。',
   onWhatsApp: '来自 WhatsApp',
   byEmail: '通过电子邮件发送',
   byEmailFrom: '通过电子邮件发送，来自 {address}',

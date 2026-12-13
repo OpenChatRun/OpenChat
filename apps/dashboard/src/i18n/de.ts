@@ -754,7 +754,7 @@ export const de: Messages = {
   // WhatsApp (ADR-0026)
   whatsappTab: 'WhatsApp',
   whatsappIntro: 'Verbinden Sie die WhatsApp-Business-Nummer dieser Website. Kunden, die ihr schreiben, landen in Ihrem Posteingang, mit dem Assistenten, der Übersetzung und den Öffnungszeiten dieser Website.',
-  whatsappPreview: 'Kundinnen und Kunden, die dieser Nummer schreiben, landen in Ihrem Posteingang, und Sie können bis 24 Stunden nach ihrer letzten Nachricht auf WhatsApp antworten. Sie zuerst anzuschreiben, mit Metas Nachrichtenvorlagen, ist noch nicht möglich.',
+  whatsappPreview: 'Kundinnen und Kunden, die dieser Nummer schreiben, landen in Ihrem Posteingang, und Sie können bis 24 Stunden nach ihrer letzten Nachricht auf WhatsApp antworten.',
   onWhatsApp: 'Auf WhatsApp',
   byEmail: 'Per E-Mail gesendet',
   byEmailFrom: 'Per E-Mail gesendet, von {address}',
