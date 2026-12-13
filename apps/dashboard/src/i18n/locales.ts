@@ -14,15 +14,17 @@ export const LANGUAGES = [
   ['ko', '한국어'],
   ['zh-Hans', '简体中文'],
   ['zh-Hant', '繁體中文'],
+  ['ar', 'العربية'],
+  ['he', 'עברית'],
 ] as const;
 
 export type Locale = (typeof LANGUAGES)[number][0];
 
-/**
- * The languages OpenChat can serve visitors in: the widget's, the help centre's, and the API's AppLanguage. Arabic and
- * Hebrew (ADR-0035) are here before the dashboard itself speaks them, so a website can be set to them.
- */
-export const VISITOR_LANGUAGES = [...LANGUAGES, ['ar', 'العربية'], ['he', 'עברית']] as const;
+/** The languages OpenChat can serve visitors in: the widget's, the help centre's, and the API's AppLanguage. Since ADR-0035 step 2, the dashboard's own. */
+export const VISITOR_LANGUAGES = LANGUAGES;
+
+/** Written right to left (ADR-0035): the page mirrors. */
+export const dirOf = (locale: string): 'rtl' | 'ltr' => (locale === 'ar' || locale === 'he' ? 'rtl' : 'ltr');
 export const LOCALES: readonly Locale[] = LANGUAGES.map(([code]) => code);
 
 /** Traditional script for Taiwan, Hong Kong and Macau, and when asked for by name. */

@@ -26,7 +26,16 @@ const clientPaths = importError(SERVER_ONLY, 'Server code must not reach clients
 const routePaths = importError(['@openchat/database'], 'Route handlers call modules, not repositories.');
 const portablePatterns = [{ group: ['node:*', 'cloudflare:*'], message: 'This package must run in Workers, browsers, and React Native.' }];
 
-export const boundaries = [
+export // Tailwind classes, alone or after a variant such as md:, that name a side of the screen.
+const DASHBOARD_SIDES = String.raw`(^|[\s:])(-?(m[lr]|p[lr]|left|right|scroll-[mp][lr])-[\w.\[]|(rounded-[lr]|rounded-[tb][lr]|border-[lr])(-|\s|$)|text-(left|right)(\s|$))`;
+// CSS in the widget's style strings.
+const WIDGET_SIDES = String.raw`((margin|padding|border)-(left|right)\b|[;{](left|right):|text-align:(left|right))`;
+const physicalSides = (pattern, message) => [
+  { selector: `Literal[value=/${pattern}/]`, message },
+  { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+];
+
+const boundaries = [
   {
     // Raw database access exists only inside packages/database. The package's exports map also
     // hides internal files, so this adds the rule for the ORM and driver themselves.
@@ -61,6 +70,21 @@ export const boundaries = [
         },
         { name: 'zod', message: 'Zod is too large for the widget.' },
       ]),
+    },
+  },
+  {
+    // Right-to-left languages (ADR-0035): one stylesheet serves both directions only if nothing says left or right.
+    files: ['apps/dashboard/src/**/*.{ts,tsx}'],
+    ignores: ['apps/dashboard/src/i18n/**', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...physicalSides(DASHBOARD_SIDES, 'Use a logical class (ms-, me-, ps-, pe-, start-, end-, text-start, text-end, border-s, rounded-s…), so the layout mirrors in Arabic and Hebrew.')],
+    },
+  },
+  {
+    files: ['apps/widget/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...physicalSides(WIDGET_SIDES, 'Use a logical property (margin-inline-start, inset-inline-end, text-align:start…), so the panel mirrors in Arabic and Hebrew.')],
     },
   },
   {

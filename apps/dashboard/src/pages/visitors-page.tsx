@@ -50,7 +50,7 @@ function WriteToVisitor({ workspaceId, websiteId, tabId, onClose }: { workspaceI
       }}
     >
       <label htmlFor={id} className="sr-only">{t('visitorsWriteLabel')}</label>
-      <textarea id={id} className="field min-h-20" autoFocus maxLength={WRITE_MAX} placeholder={t('visitorsWriteLabel')} value={content} onChange={(event) => setContent(event.target.value)} aria-describedby={`${id}-help`} />
+      <textarea dir="auto" id={id} className="field min-h-20" autoFocus maxLength={WRITE_MAX} placeholder={t('visitorsWriteLabel')} value={content} onChange={(event) => setContent(event.target.value)} aria-describedby={`${id}-help`} />
       <p id={`${id}-help`} className="text-xs text-slate-600 dark:text-slate-400">{t('visitorsWriteHint')}</p>
       {result && (
         <p className={result === 'sent' ? 'text-sm' : 'error'} role="status">
@@ -180,11 +180,11 @@ export function VisitorsPage({ workspaceId }: { workspaceId: string }) {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
                           <span className="font-mono">{tab.page}</span>
-                          {tabs.length > 1 && <span className={`ml-2 font-normal ${quiet}`}>{tn('visitorsTabs', tabs.length)}</span>}
+                          {tabs.length > 1 && <span className={`ms-2 font-normal ${quiet}`}>{tn('visitorsTabs', tabs.length)}</span>}
                         </span>
                         <span className={`block truncate ${quiet}`}>{[name, ...details].filter(Boolean).join(' · ')}</span>
                       </span>
-                      <span className={`shrink-0 text-right tabular-nums ${quiet}`}>
+                      <span className={`shrink-0 text-end tabular-nums ${quiet}`}>
                         <span className="block">{t('visitorsOnSite', { time: since(tab.onSiteSince, now) })}</span>
                         <span className="block">{gone ? t('visitorsLeft') : tn('visitorsPages', tab.pages)}</span>
                       </span>
@@ -196,7 +196,7 @@ export function VisitorsPage({ workspaceId }: { workspaceId: string }) {
                   return (
                     <li key={key} className={gone ? 'opacity-50' : undefined}>
                       {tab.conversationId ? (
-                        <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-neutral-900" onClick={() => navigate({ section: 'inbox', adminPage: null, conversationId: tab.conversationId })}>
+                        <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-slate-50 dark:hover:bg-neutral-900" onClick={() => navigate({ section: 'inbox', adminPage: null, conversationId: tab.conversationId })}>
                           {body}
                         </button>
                       ) : (

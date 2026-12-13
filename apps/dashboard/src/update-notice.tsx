@@ -41,7 +41,7 @@ export function UpdateNotice() {
       </a>
       <button
         type="button"
-        className="ml-auto underline"
+        className="ms-auto underline"
         onClick={() => {
           preference.set(DISMISSED_PREFERENCE, latest);
           setDismissed(latest);

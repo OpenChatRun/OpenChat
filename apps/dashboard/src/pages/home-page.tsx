@@ -13,7 +13,7 @@ type Membership = Me['memberships'][number];
 
 function Tile({ label, value, detail, onClick }: { label: string; value: string; detail?: string | undefined; onClick: () => void }) {
   return (
-    <button type="button" className="card flex cursor-pointer flex-col items-start justify-start text-left transition-colors hover:border-brand-300 dark:hover:border-slate-600" onClick={onClick}>
+    <button type="button" className="card flex cursor-pointer flex-col items-start justify-start text-start transition-colors hover:border-brand-300 dark:hover:border-slate-600" onClick={onClick}>
       <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">{label}</span>
       <span className="mt-1 block text-2xl font-semibold tabular-nums">{value}</span>
       {detail && <span className="mt-0.5 block text-xs text-slate-600 dark:text-slate-400">{detail}</span>}

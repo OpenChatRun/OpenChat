@@ -1,15 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LOCALES as WIDGET_LOCALES } from '../../../widget/src/locale';
 import { en } from './en';
-import { CATALOGS, setLocale, startLocale, t, tn } from './index';
+import { CATALOGS, intlLocale, setLocale, startLocale, t, tn } from './index';
 import { LOCALES, matchLocale, pickLocale, VISITOR_LANGUAGES } from './locales';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
 describe('dashboard languages', () => {
-  it('offers visitors the same languages as the widget, and speaks them all but Arabic and Hebrew itself (ADR-0035)', () => {
+  it('offers the same languages as the widget, for itself and for visitors', () => {
+    expect([...LOCALES]).toEqual([...WIDGET_LOCALES]);
     expect(VISITOR_LANGUAGES.map(([code]) => code)).toEqual([...WIDGET_LOCALES]);
-    expect([...LOCALES]).toEqual(WIDGET_LOCALES.filter((code) => code !== 'ar' && code !== 'he'));
+  });
+
+  it('turns the page right to left in Arabic and Hebrew, and isolates what it fills in (ADR-0035)', () => {
+    // The tests run without a browser: a stand-in for the page's root element.
+    const root = { lang: '', dir: '' };
+    vi.stubGlobal('document', { documentElement: root });
+    expect(startLocale('ar', [])).toBe('ar');
+    expect(root.dir).toBe('rtl');
+    expect(intlLocale()).toBe('ar-u-nu-latn');
+    expect(t('workspaceNamed', { name: 'Acme' })).toContain('\u2068Acme\u2069');
+    expect(startLocale('he', [])).toBe('he');
+    expect(root.dir).toBe('rtl');
+    expect(startLocale('en', [])).toBe('en');
+    expect(root.dir).toBe('ltr');
+    expect(t('workspaceNamed', { name: 'Acme' })).toBe('Workspace Acme');
+    vi.unstubAllGlobals();
   });
 
   it('matches browser tags to a language', () => {

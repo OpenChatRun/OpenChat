@@ -192,7 +192,7 @@ function PersonRow(props: { person: Person; isMe: boolean; workspaces: { id: str
     <li aria-label={person.name} className={person.deactivated ? 'bg-slate-50/70 dark:bg-slate-950/40' : undefined}>
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={props.onToggle}
@@ -362,7 +362,7 @@ function InvitationRow(props: { invitation: Invitation; workspaces: { id: string
     <li aria-label={invitation.name}>
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={props.onToggle}

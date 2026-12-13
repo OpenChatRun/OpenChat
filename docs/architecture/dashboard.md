@@ -4,13 +4,15 @@ The team inbox and its settings pages, in `apps/dashboard`: a React single-page 
 
 ## Languages
 
-The dashboard speaks the same languages as the [widget](widget.md#languages) and the iPhone app: English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, Simplified Chinese, and Traditional Chinese. It chooses:
+The dashboard speaks the same languages as the [widget](widget.md#languages) and the iPhone app: English, Spanish, French, German, Italian, Portuguese, Dutch, Japanese, Korean, Simplified Chinese, Traditional Chinese, Arabic, and Hebrew. It chooses:
 
 1. The language picked in the dashboard, under the sign-in card or, signed in, in Settings. It is kept in this browser (`openchat.language` in local storage) and, when signed in, in the account (`users.language`), because it is the language translation is into ([ADR-0024](decisions/0024-automatic-translation.md)). A browser that has never been given one takes the account's at sign-in. Otherwise, at sign-in the account is told the language this browser shows, so the device used last wins.
 2. The browser's languages, in order. Tags match as they do for the widget, so `zh-HK` is Traditional Chinese.
 3. English.
 
 Choosing a language reloads the page, so that everything changes at once. The page's `<html lang>` follows the choice, for screen readers. Dates and times use the language's format.
+
+**Right to left** ([ADR-0035](decisions/0035-right-to-left-languages.md)). In Arabic and Hebrew, `<html dir="rtl">` is set with the language, and the whole dashboard mirrors: the rail runs down the right, and the inbox's panes, bubbles and menus swap sides. This works because no class names a side: margins, padding, offsets, borders, corners and alignment use Tailwind's logical classes (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `border-s`, `rounded-ee-`, `text-start`, `text-end`), and `styles.css` uses logical properties. A lint rule refuses `ml-`, `mr-`, `pl-`, `pr-`, `left-`, `right-`, `text-left`, `text-right`, `border-l`, `border-r` and `rounded-l…`/`rounded-r…` in `apps/dashboard/src` outside `i18n/`. Icons that point along a line (back, send, sign out, and the arrows in team rules and editors' back links) flip with `rtl:-scale-x-100`; others do not. What people write, in messages, notes and every text area, carries `dir="auto"`, so each reads in its own direction. In those languages `t()` wraps each value it fills in with Unicode isolates, so a name, address or number written left to right keeps its place in the sentence. Arabic writes numbers with Western digits (`intlLocale()` gives `ar-u-nu-latn`). Arabic has six plural forms and `tn()` chooses between two, so its `…Other` texts are worded to read correctly with any count, usually as a label and a number.
 
 **Not translated:** what the server says, such as error messages and the names of audit actions it does not know; what people write, such as tag names, workspace names and messages; and email sent to visitors.
 
@@ -25,4 +27,4 @@ Choosing a language reloads the page, so that everything changes at once. The pa
 
 ### Adding a language
 
-Add it to the widget first ([how](widget.md#adding-a-language)), then to `LANGUAGES` in `apps/dashboard/src/i18n/locales.ts`, with a catalog beside `en.ts` and an entry in `CATALOGS`. The test fails until the dashboard and widget offer the same languages.
+Add it to the widget first ([how](widget.md#adding-a-language)), then to `LANGUAGES` in `apps/dashboard/src/i18n/locales.ts`, with a catalog beside `en.ts` and an entry in `CATALOGS`. The test fails until the dashboard and widget offer the same languages. A right-to-left language also goes in `dirOf` there.

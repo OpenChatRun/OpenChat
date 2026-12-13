@@ -8,10 +8,12 @@ import { de } from './de';
 import { en, type Messages } from './en';
 import { es } from './es';
 import { fr } from './fr';
+import { he } from './he';
 import { it } from './it';
 import { ja } from './ja';
 import { ko } from './ko';
-import { pickLocale, type Locale } from './locales';
+import { ar } from './ar';
+import { dirOf, pickLocale, type Locale } from './locales';
 import { nl } from './nl';
 import { pt } from './pt';
 import { zhHans } from './zh-hans';
@@ -20,7 +22,7 @@ import { zhHant } from './zh-hant';
 export type MessageKey = keyof typeof en;
 type Plural = { [K in MessageKey]: K extends `${infer Base}One` ? (`${Base}Other` extends MessageKey ? Base : never) : never }[MessageKey];
 
-export const CATALOGS: Record<Locale, Messages> = { en, es, fr, de, it, pt, nl, ja, ko, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
+export const CATALOGS: Record<Locale, Messages> = { en, es, fr, de, it, pt, nl, ja, ko, 'zh-Hans': zhHans, 'zh-Hant': zhHant, ar, he };
 
 export const LANGUAGE_PREFERENCE = 'openchat.language';
 
@@ -35,11 +37,21 @@ export const getLocale = (): Locale => current;
 /** At start: the language chosen here before, or the browser's. Also tells the page, for screen readers. */
 export function startLocale(saved: string | null, browser: readonly string[]): Locale {
   setLocale(pickLocale([saved, ...browser]));
-  if (typeof document !== 'undefined') document.documentElement.lang = current;
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = current;
+    document.documentElement.dir = dirOf(current);
+  }
   return current;
 }
 
-const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+/**
+ * In a right-to-left language each value is wrapped in Unicode isolates (FSI … PDI), so that a name, an address or a
+ * number written left to right keeps its place in the sentence (ADR-0035).
+ */
+const fill = (text: string, values: Record<string, string | number>) => {
+  const rtl = dirOf(current) === 'rtl';
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? (rtl ? `\u2068${String(values[name])}\u2069` : String(values[name])) : whole));
+};
 
 /** One message, with `{name}` placeholders filled in. */
 export function t(key: MessageKey, values?: Record<string, string | number>): string {
@@ -60,4 +72,5 @@ export function tNode(key: MessageKey, values: Record<string, ReactNode>): React
 }
 
 /** For Intl: dates and times read the way the words around them do. */
-export const intlLocale = (): string => current;
+/** The tag for Intl: Arabic with Western digits (0-9), as most Arabic software writes numbers (ADR-0035). */
+export const intlLocale = (): string => (current === 'ar' ? 'ar-u-nu-latn' : current);
