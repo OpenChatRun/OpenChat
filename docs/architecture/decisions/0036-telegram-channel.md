@@ -1,7 +1,8 @@
 # ADR-0036: Telegram as a channel
 
-**Status:** Proposed, 2026-12-15. Choices for the owner are listed under [Open questions](#open-questions); the
-Decision below gives the recommended answer to each.
+**Status:** Accepted, 2026-12-15, by the owner, with the recommended answer to each [open
+question](#open-questions): a bot only, with Telegram Business later; an edit shown as a line that keeps the original;
+included in Cloud's free plan.
 
 ## Context
 
@@ -137,7 +138,7 @@ costs nothing and takes a minute to make, so no step waits on anyone outside the
 
 ## Open questions
 
-The owner decides these before step 1. The Decision assumes the first answer to each.
+The owner chose the first answer to each on 15 December 2026.
 
 1. **Bot only, or Telegram Business as well?** Recommended: bot only now. Business, where a bot answers a person's own
    chats, needs Telegram Premium and different updates, and can be added later on the same tables.
