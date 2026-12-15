@@ -45,7 +45,7 @@ export async function deleteTeam(db: Database, ctx: WorkspaceContext, id: string
 }
 
 const toRule = (row: RoutingRuleRow) => ({ id: row.id, websiteId: row.websiteId, channel: row.channel as RoutingChannel | null, language: row.language, teamId: row.teamId });
-type RoutingChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email';
+type RoutingChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'telegram';
 
 /** Routing rules (ADR-0031 step 2). Every member reads them; supervisors replace them. */
 export async function listRoutingRules(db: Database, ctx: WorkspaceContext) {

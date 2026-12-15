@@ -569,10 +569,10 @@ export const conversations = sqliteTable(
     channel: text('channel', { enum: ['web', 'whatsapp'] }).notNull().default('web'),
     /**
      * A channel `channel`'s CHECK cannot take, which SQLite cannot change without rebuilding this table (ADR-0027):
-     * 'messenger', 'instagram' (ADR-0028) or 'email' (ADR-0030), with `channel` left 'web'. Null otherwise. Validated
-     * in code, with no CHECK. Read the two together as COALESCE(channel_kind, channel).
+     * 'messenger', 'instagram' (ADR-0028), 'email' (ADR-0030) or 'telegram' (ADR-0036), with `channel` left 'web'. Null
+     * otherwise. Validated in code, with no CHECK. Read the two together as COALESCE(channel_kind, channel).
      */
-    channelKind: text('channel_kind', { enum: ['messenger', 'instagram', 'email'] }),
+    channelKind: text('channel_kind', { enum: ['messenger', 'instagram', 'email', 'telegram'] }),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -935,6 +935,73 @@ export const teamMembers = sqliteTable(
 );
 
 /**
+ * Telegram bots connected to websites (ADR-0036). The bot token is the only credential; it and the webhook's secret are
+ * sealed with DATA_ENCRYPTION_KEY, as Meta's keys are, and never returned.
+ */
+export const telegramConnections = sqliteTable(
+  'telegram_connections',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    websiteId: text('website_id').notNull(),
+    /** Telegram's ID for the bot, the number before the colon in its token. A bot belongs to one website. */
+    botId: text('bot_id').notNull().unique(),
+    /** What Telegram says of the bot when it was last checked. */
+    botUsername: text('bot_username').notNull(),
+    botName: text('bot_name'),
+    tokenSealed: text('token_sealed').notNull(),
+    /** The secret Telegram sends back in X-Telegram-Bot-Api-Secret-Token on every webhook request. */
+    secretSealed: text('secret_sealed').notNull(),
+    /** The DATA_ENCRYPTION_KEY version both were sealed with. They are always sealed together. */
+    keyVersion: integer('key_version').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('telegram_connections_tenant_uq').on(t.workspaceId, t.id),
+    unique('telegram_connections_website_uq').on(t.workspaceId, t.websiteId),
+    foreignKey({
+      name: 'telegram_connections_website_fk',
+      columns: [t.workspaceId, t.websiteId],
+      foreignColumns: [websites.workspaceId, websites.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
+ * A Telegram customer of one bot (ADR-0036): their user ID, which every bot sees alike. Keyed by the bot rather than the
+ * connection, so connecting the bot again finds the same contacts. It goes with its contact, so erasure and retention
+ * reach it.
+ */
+export const telegramIdentities = sqliteTable(
+  'telegram_identities',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    contactId: text('contact_id').notNull(),
+    botId: text('bot_id').notNull(),
+    userId: text('user_id').notNull(),
+    /** Their @username, without the @, as their last message gave it. */
+    username: text('username'),
+    /** They blocked the bot: Telegram refuses replies until they start it again. */
+    blocked: integer('blocked', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('telegram_identities_tenant_uq').on(t.workspaceId, t.id),
+    unique('telegram_identities_user_uq').on(t.workspaceId, t.botId, t.userId),
+    foreignKey({
+      name: 'telegram_identities_contact_fk',
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contacts.workspaceId, contacts.id],
+    }).onDelete('cascade'),
+    index('telegram_identities_contact_idx').on(t.workspaceId, t.contactId),
+  ],
+);
+
+/**
  * Routing rules (ADR-0031 step 2): in order, the first that matches a new conversation puts it in its team. A null
  * condition matches anything. Deleting the team, or the website, deletes the rule.
  */
@@ -947,7 +1014,7 @@ export const routingRules = sqliteTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
     websiteId: text('website_id'),
-    /** web, whatsapp, messenger, instagram or email, as a conversation's channel. */
+    /** web, whatsapp, messenger, instagram, email or telegram, as a conversation's channel. */
     channel: text('channel'),
     /** A language tag. It matches that language and its regional forms, so en matches en-GB. */
     language: text('language'),
@@ -968,7 +1035,7 @@ export const routingRules = sqliteTable(
       columns: [t.workspaceId, t.websiteId],
       foreignColumns: [websites.workspaceId, websites.id],
     }).onDelete('cascade'),
-    check('routing_rules_channel_ck', sql`${t.channel} IS NULL OR ${t.channel} IN ('web','whatsapp','messenger','instagram','email')`),
+    check('routing_rules_channel_ck', sql`${t.channel} IS NULL OR ${t.channel} IN ('web','whatsapp','messenger','instagram','email','telegram')`),
   ],
 );
 

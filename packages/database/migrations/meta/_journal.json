@@ -386,6 +386,13 @@
       "when": 1797033976007,
       "tag": "0054_whatsapp_template_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1797349650682,
+      "tag": "0055_telegram",
+      "breakpoints": true
     }
   ]
 }

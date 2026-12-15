@@ -47,6 +47,15 @@ documentation in December 2026:
   sent to that person (`business_connection` and `business_message` updates). That answers customers who write to a
   person rather than to a bot, but it needs a paid subscription and its updates differ. It is left for later.
 
+**Step 1 note, 15 December 2026.** Built as decided, with these details the Decision did not settle. The shared code
+that puts a customer's message into a conversation moved out of Messenger's into `channel-inbound`, which Telegram
+uses too. Start is a visitor message with empty content and `telegram.started`, and its link's payload is kept on that
+message as `telegram.start`, rather than on the conversation. A block or unblock is a system message with
+`telegram.event`. The `@username` is kept on the identity and is in the contact's export; the dashboard does not show
+it yet. `routing_rules` was rebuilt in migration 0055 so that its CHECK takes `telegram`. The connection's view reads
+`getWebhookInfo` each time, so the admin sees whether Telegram is delivering. Until step 2 the composer takes notes
+only on a Telegram conversation, and the assistant does not answer there.
+
 ## Decision
 
 Telegram is a channel of a **website**, as WhatsApp, Messenger and Instagram are: one bot connected to one website, by

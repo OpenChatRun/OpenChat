@@ -3,7 +3,7 @@
  * install; an installation admin also adds websites and changes them, here for their own workspace and on the
  * Workspaces page for any workspace.
  */
-import { ApiError, type EmailChannel, type MessengerConnection, type Website, type WhatsAppConnection } from '@openchat/api-client';
+import { ApiError, type EmailChannel, type MessengerConnection, type TelegramConnection, type Website, type WhatsAppConnection } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -433,6 +433,108 @@ function MessengerForm({ website, workspaceId, connection, onChange }: { website
 }
 
 /**
+ * The website's Telegram bot (ADR-0036), saved on its own like Messenger's Page. The token goes to the server, which
+ * checks it with Telegram and sets the bot's webhook, and never comes back.
+ */
+function TelegramSettings({ website, workspaceId }: { website: Website; workspaceId: string }) {
+  const client = useQueryClient();
+  const key = ['telegram', workspaceId, website.id];
+  const current = useQuery({ queryKey: key, queryFn: () => api.getTelegram(workspaceId, website.id) });
+  if (current.isPending) return <p className={quiet}>{t('loading')}</p>;
+  if (current.error) return <Failure error={current.error} />;
+  return <TelegramForm key={current.data?.id ?? 'new'} website={website} workspaceId={workspaceId} connection={current.data} onChange={(next) => client.setQueryData(key, next)} />;
+}
+
+function TelegramForm({ website, workspaceId, connection, onChange }: { website: Website; workspaceId: string; connection: TelegramConnection | null; onChange: (next: TelegramConnection | null) => void }) {
+  const [token, setToken] = useState('');
+  const [enabled, setEnabled] = useState(connection?.enabled ?? true);
+  const save = useMutation({
+    mutationFn: (replaceWebhook: boolean) =>
+      api.saveTelegram(workspaceId, website.id, {
+        ...(token.trim() ? { token: token.trim() } : {}),
+        ...(connection ? { enabled } : {}),
+        ...(replaceWebhook ? { replaceWebhook: true } : {}),
+      }),
+    onSuccess: (next) => {
+      // A saved token is never shown again, so the field goes back to empty.
+      setToken('');
+      onChange(next);
+    },
+  });
+  const remove = useMutation({ mutationFn: () => api.deleteTelegram(workspaceId, website.id), onSuccess: () => onChange(null) });
+  // A bot has one webhook. The admin chooses whether to take it from wherever it points now.
+  const inUse = save.error instanceof ApiError && save.error.code === 'telegram_webhook_in_use';
+  const webhook = connection?.webhook;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">{t('telegramIntro')}</p>
+      <p className="notice">{t('telegramPreview')}</p>
+      {connection && (
+        <p className="text-sm font-medium" role="status">
+          {t('telegramConnectedTo', { bot: connection.botName ? `${connection.botName} (@${connection.botUsername})` : `@${connection.botUsername}` })}
+        </p>
+      )}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate(false);
+        }}
+      >
+        <p className={quiet}>{t('telegramKeysHelp')}</p>
+        <label className="block text-sm font-medium md:w-1/2">
+          {t('telegramToken')}
+          <input className="field mt-1 font-normal" type="password" autoComplete="off" required={!connection} placeholder={connection ? t('whatsappSecretKept') : '123456789:AA…'} value={token} onChange={(e) => setToken(e.target.value)} />
+        </label>
+        {connection && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {t('telegramEnabled')}
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="button" disabled={save.isPending}>{t(connection ? 'saveChanges' : 'whatsappConnect')}</button>
+          {save.isPending && <p className={quiet} role="status">{t('telegramChecking')}</p>}
+          {save.isSuccess && <p className={quiet} role="status">{t('widgetSaved')}</p>}
+          {!inUse && <Failure error={save.error} />}
+        </div>
+        {inUse && (
+          <div className="notice space-y-2" role="alert">
+            <p>{t('telegramInUse')}</p>
+            <button type="button" className="button-quiet" disabled={save.isPending} onClick={() => save.mutate(true)}>
+              {t('telegramReplace')}
+            </button>
+          </div>
+        )}
+      </form>
+      {connection && (
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <CopyField label={t('telegramLinkLabel')} value={connection.link} />
+          {connection.enabled && (
+            <p className={quiet} role="status">
+              {!webhook
+                ? t('telegramWebhookUnknown')
+                : !webhook.connected
+                  ? t('telegramWebhookMoved')
+                  : webhook.lastErrorAt
+                    ? t('telegramWebhookError', { time: new Date(webhook.lastErrorAt).toLocaleString(intlLocale()) })
+                    : t('telegramWebhookOk')}
+              {webhook && webhook.pendingUpdates > 0 ? ` ${t('telegramWebhookPending', { count: String(webhook.pendingUpdates) })}` : ''}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button type="button" className="button-quiet" disabled={remove.isPending} onClick={() => window.confirm(t('telegramDisconnectConfirm')) && remove.mutate()}>
+              {t('whatsappDisconnect')}
+            </button>
+            <Failure error={remove.error} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * The website's address for email forwarded from its support address (ADR-0030). It has no keys: turning it on makes an
  * address, which the company forwards its support address to.
  */
@@ -555,7 +657,7 @@ function InstagramSettings({ website, workspaceId, connection, onChange }: { web
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'greetings' | 'hours' | 'whatsapp' | 'messenger' | 'email' | 'details';
+type Tab = 'install' | 'appearance' | 'chat' | 'greetings' | 'hours' | 'whatsapp' | 'messenger' | 'telegram' | 'email' | 'details';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
@@ -564,6 +666,7 @@ const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'hours', label: 'openingHours' },
   { tab: 'whatsapp', label: 'whatsappTab' },
   { tab: 'messenger', label: 'messengerTab' },
+  { tab: 'telegram', label: 'telegramTab' },
   { tab: 'email', label: 'emailTab' },
   { tab: 'details', label: 'websiteTabDetails' },
 ];
@@ -707,7 +810,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             </label>
           </div>
         )}
-        {tab !== 'install' && tab !== 'whatsapp' && tab !== 'messenger' && tab !== 'email' && (
+        {tab !== 'install' && tab !== 'whatsapp' && tab !== 'messenger' && tab !== 'telegram' && tab !== 'email' && (
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <button className="button" disabled={save.isPending}>{t('saveChanges')}</button>
             {save.isSuccess && <p className="text-sm text-slate-600 dark:text-slate-400" role="status">{t('widgetSaved')}</p>}
@@ -717,6 +820,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
       </form>
       {tab === 'whatsapp' && <WhatsAppSettings website={website} workspaceId={workspaceId} />}
       {tab === 'messenger' && <MessengerSettings website={website} workspaceId={workspaceId} />}
+      {tab === 'telegram' && <TelegramSettings website={website} workspaceId={workspaceId} />}
       {tab === 'email' && <EmailSettings website={website} workspaceId={workspaceId} />}
     </section>
   );

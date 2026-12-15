@@ -14,7 +14,7 @@ import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 
 
 /** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026), Messenger (ADR-0027) or Instagram (ADR-0028). */
-export type ConversationChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email';
+export type ConversationChannel = 'web' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'telegram';
 /** A conversation's channel. Messenger's and Instagram's are in `channel_kind`, since `channel`'s CHECK cannot take them (ADR-0027). */
 const CHANNEL = 'COALESCE(c.channel_kind, c.channel)';
 
@@ -112,6 +112,8 @@ export interface StoredMessage {
   whatsappJson: string | null;
   /** What Messenger needs said (ADR-0027): a file on its way, or what cannot be shown. */
   messengerJson: string | null;
+  /** What Telegram needs said (ADR-0036): a file on its way, an edit, a reaction, Start, a block, or what cannot be shown. */
+  telegramJson?: string | null;
   /** Set when the visitor sent it by answering a reply email (ADR-0029): `{}`, or `{from}` when it came from another address than theirs. */
   emailJson?: string | null;
   /** The website's greeting that the visitor answered (ADR-0032), by its ID in the website's settings. */
@@ -174,6 +176,7 @@ export interface ContactExportRows {
   whatsapp: { phoneNumberId: string; userId: string | null; waId: string | null; createdAt: number }[];
   /** Messenger's and Instagram's (ADR-0028), told apart by `channel`. */
   messenger: { pageId: string; psid: string; channel: 'messenger' | 'instagram'; createdAt: number }[];
+  telegram: { botId: string; userId: string; username: string | null; createdAt: number }[];
   conversations: { id: string; websiteId: string; channel: ConversationChannel; status: string; subject: string | null; createdAt: number; visitorPageUrl: string | null; visitorPageAt: number | null; visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }[];
   messages: { id: string; conversationId: string; senderType: 'visitor' | 'member' | 'system'; type: string; visibility: 'public' | 'internal'; content: string; createdAt: number; translationsJson: string; originalLanguage: string | null; originalContent: string | null }[];
   files: { messageId: string; filename: string; contentType: string; size: number }[];
@@ -292,6 +295,7 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
       WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
     json_extract(m.metadata_json, '$.whatsapp') AS whatsappJson,
     json_extract(m.metadata_json, '$.messenger') AS messengerJson,
+    json_extract(m.metadata_json, '$.telegram') AS telegramJson,
     json_extract(m.metadata_json, '$.email') AS emailJson,
     CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.greeting.id') END AS greetingId
   FROM messages m
@@ -458,7 +462,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       /** Read in one batch, so that it is one consistent view. Internal notes only when asked for. */
       async exportData(contactId: string, includeNotes: boolean): Promise<ContactExportRows | null> {
         const notes = includeNotes ? '' : `AND m.visibility = 'public'`;
-        const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions] = await d1.batch([
+        const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions, telegram] = await d1.batch([
           d1
             .prepare(
               `SELECT id, name, email, phone, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
@@ -494,6 +498,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                 WHERE s.workspace_id = ?1 AND s.email = (SELECT email FROM contacts WHERE workspace_id = ?1 AND id = ?2)`,
             )
             .bind(w, contactId),
+          d1.prepare(`SELECT bot_id AS botId, user_id AS userId, username, created_at AS createdAt FROM telegram_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
         ]);
         const row = contact?.results[0] as ContactExportRows['contact'] | undefined;
         if (!row) return null;
@@ -503,6 +508,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           browsers: browsers?.results as ContactExportRows['browsers'],
           whatsapp: whatsapp?.results as ContactExportRows['whatsapp'],
           messenger: messenger?.results as ContactExportRows['messenger'],
+          telegram: telegram?.results as ContactExportRows['telegram'],
           conversations: conversations?.results as ContactExportRows['conversations'],
           messages: messages?.results as ContactExportRows['messages'],
           files: files?.results as ContactExportRows['files'],

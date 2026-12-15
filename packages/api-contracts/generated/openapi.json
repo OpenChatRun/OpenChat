@@ -45,6 +45,10 @@
     {
       "name": "messenger",
       "description": "Meta's webhook for a website's Facebook Page on Messenger (ADR-0027). Connecting one is under admin."
+    },
+    {
+      "name": "telegram",
+      "description": "Telegram's webhook for a website's bot (ADR-0036). Connecting one is under admin."
     }
   ],
   "servers": [
@@ -2530,6 +2534,36 @@
             },
             "description": "How Instagram knows them, per connected Instagram account: Meta's Instagram-scoped ID (ADR-0028, from API minor 12)."
           },
+          "telegram": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "botId": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "firstSeenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "botId",
+                "userId",
+                "username",
+                "firstSeenAt"
+              ]
+            },
+            "description": "How Telegram knows them, per bot: their Telegram user ID and @username (ADR-0036, from API minor 27)."
+          },
           "conversations": {
             "type": "array",
             "items": {
@@ -2716,9 +2750,10 @@
           "whatsapp",
           "messenger",
           "instagram",
-          "email"
+          "email",
+          "telegram"
         ],
-        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), or `email`, email forwarded from a support address (ADR-0030, from API minor 14)."
+        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), `email`, email forwarded from a support address (ADR-0030, from API minor 14), or `telegram`, a Telegram bot (ADR-0036, from API minor 27)."
       },
       "ConversationRating": {
         "type": [
@@ -3049,6 +3084,7 @@
               "messenger",
               "instagram",
               "email",
+              "telegram",
               null
             ],
             "description": "Only conversations from this channel. Null for any."
@@ -4171,6 +4207,57 @@
               }
             },
             "description": "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Also on Instagram conversations (ADR-0028, from API minor 12), where `unsupported` can also be `story_mention`, `story_reply`, `share`, `ephemeral` (view-once media), `unsent` (the customer unsent a message) or `unsupported` (Meta does not say what). Absent otherwise."
+          },
+          "telegram": {
+            "type": "object",
+            "properties": {
+              "media": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "description": "`pending` while the file is fetched from Telegram, and `failed` when it could not be kept. Absent once the file is among `attachments`."
+              },
+              "unsupported": {
+                "type": "string",
+                "description": "What was sent when OpenChat cannot show it, such as `location`, `venue`, `contact`, `poll`, `dice`, `sticker` (an animated one, whose emoji is the content), `large_file` (over the 20 MB a bot may download) or `unsupported`. It can be seen in Telegram."
+              },
+              "edited": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "The customer edited an earlier message, and `content` is its new text. The original is kept as it was."
+              },
+              "reaction": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "The customer reacted to a message, and `content` is the emoji."
+              },
+              "started": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "The customer tapped Start, which begins a chat with a bot. `content` is empty."
+              },
+              "start": {
+                "type": "string",
+                "description": "The payload of the t.me link they came by (`t.me/<bot>?start=<payload>`), so a business can tell where they came from."
+              },
+              "event": {
+                "type": "string",
+                "enum": [
+                  "blocked",
+                  "unblocked"
+                ],
+                "description": "On a system message: the customer blocked the bot, or started it again."
+              }
+            },
+            "description": "For a message on Telegram (ADR-0036, from API minor 27): what is not in `content` or `attachments`. Absent otherwise."
           }
         },
         "required": [
@@ -5121,6 +5208,81 @@
           "updatedAt"
         ],
         "description": "A website's address for email forwarded from its support address (ADR-0030)."
+      },
+      "TelegramConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "botId": {
+            "type": "string"
+          },
+          "botUsername": {
+            "type": "string",
+            "description": "The bot's username, without the @, as Telegram gave it when it was last checked."
+          },
+          "botName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "type": "string",
+            "description": "The link customers open to write to the bot, `https://t.me/<username>`."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "webhook": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "connected": {
+                "type": "boolean",
+                "description": "Whether the bot's webhook points at this connection. False if it was changed elsewhere: saving again sets it back."
+              },
+              "pendingUpdates": {
+                "type": "integer",
+                "description": "Updates Telegram holds, not yet delivered."
+              },
+              "lastErrorAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When Telegram last failed to deliver one, if it did."
+              }
+            },
+            "required": [
+              "connected",
+              "pendingUpdates",
+              "lastErrorAt"
+            ],
+            "description": "What Telegram says of the webhook just now. Null when the bot is off, or Telegram did not answer."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "botId",
+          "botUsername",
+          "botName",
+          "link",
+          "enabled",
+          "webhook",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "A Telegram bot connected to a website. Its token is never returned."
       },
       "RelayStatus": {
         "type": "object",
@@ -10080,6 +10242,7 @@
                             "messenger",
                             "instagram",
                             "email",
+                            "telegram",
                             null
                           ]
                         },
@@ -15977,6 +16140,233 @@
           },
           "403": {
             "description": "The signature does not match"
+          },
+          "404": {
+            "description": "No such connection, or it is turned off"
+          },
+          "413": {
+            "description": "Over 1 MB"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/telegram": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getTelegram",
+        "summary": "A website's Telegram bot. 404 when it has none",
+        "description": "From API minor 27.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "saveTelegram",
+        "summary": "Connect a website's Telegram bot, or change it",
+        "description": "The token, from @BotFather, is checked with Telegram before anything is kept: 400 `telegram_token_invalid` when Telegram does not accept it. OpenChat then sets the bot's webhook itself. A bot has one webhook: when it already points elsewhere, connecting is refused with 409 `telegram_webhook_in_use` unless `replaceWebhook` is true. To connect, `token` is required; afterwards it is given only to replace it, with a new token for the same bot (400 `telegram_other_bot` otherwise). Turning the bot off removes its webhook. 409 `telegram_bot_taken` when another website has the bot. From API minor 27.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "replaceWebhook": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "deleteTelegram",
+        "summary": "Disconnect a website's Telegram bot. Its token is deleted",
+        "description": "The bot's webhook is removed first, when Telegram answers. The token is deleted either way. The conversations it brought stay. From API minor 27.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telegram/webhook/{connectionId}": {
+      "post": {
+        "tags": [
+          "telegram"
+        ],
+        "operationId": "receiveTelegramWebhook",
+        "summary": "An update from Telegram for a connected bot",
+        "description": "The body is one of Telegram's updates, at most 1 MB. It is not described here, because it is read only after the secret is checked.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-telegram-bot-api-secret-token",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The secret does not match"
           },
           "404": {
             "description": "No such connection, or it is turned off"

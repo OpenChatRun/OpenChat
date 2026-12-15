@@ -11,7 +11,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
-import { routeNewConversationStatement } from './internal/routing';
+import { receiveChannelMessage, type ChannelReceiveResult } from './channel-inbound';
 
 /** Which of Meta's inboxes a customer writes to. Instagram's IDs never collide with a Page's. */
 export type MetaInboxChannel = 'messenger' | 'instagram';
@@ -89,102 +89,20 @@ export interface MessengerMessageInput {
   messenger?: { media?: MessengerMediaRef; unsupported?: string } | undefined;
 }
 
-export type MessengerReceiveResult =
-  | {
-      outcome: 'created' | 'replayed';
-      conversationId: string;
-      messageId: string;
-      conversationCreated: boolean;
-    }
-  /** No new conversation could be made, because the installation refused it in SQL, as Cloud's free allowance does. */
-  | { outcome: 'refused' };
+export type MessengerReceiveResult = ChannelReceiveResult;
 
 /** Into the customer's newest open or pending conversation on this channel and website, or a new one. A resolved one is not reopened. */
-export async function receiveMessengerMessage(database: Database, page: MessengerPageRef, customer: Omit<MessengerCustomer, 'created'>, input: MessengerMessageInput): Promise<MessengerReceiveResult> {
-  const d1 = rawHandle(database);
-  const w = page.workspaceId;
-  const channel = channelOf(page);
-
-  const seen = await d1
-    .prepare(
-      `SELECT m.id, m.conversation_id AS conversationId FROM messages m
-        WHERE m.workspace_id = ?1 AND m.conversation_id IN (SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2) AND m.client_message_id = ?3 LIMIT 1`,
-    )
-    .bind(w, customer.contactId, input.mid)
-    .first<{ id: string; conversationId: string }>();
-  if (seen)
-    return {
-      outcome: 'replayed',
-      conversationId: seen.conversationId,
-      messageId: seen.id,
-      conversationCreated: false,
-    };
-
-  const [open, newest] = await d1.batch<{ id: string }>([
-    d1
-      .prepare(
-        `SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = ?4 AND status IN ('open', 'pending')
-          ORDER BY last_message_at DESC, id DESC LIMIT 1`,
-      )
-      .bind(w, customer.contactId, page.websiteId, channel),
-    d1.prepare(`SELECT id FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 AND website_id = ?3 AND channel_kind = ?4 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(w, customer.contactId, page.websiteId, channel),
-  ]);
-  const current = open?.results[0]?.id;
-  const conversationId = current ?? (await deterministicId('conversation', `${channel}|${page.websiteId}|${customer.contactId}|${newest?.results[0]?.id ?? '-'}`));
-  const messageId = newId('message');
-  const createdOutboxId = newId('outbox');
-
-  const statements = [
-    ...(current
-      ? []
-      : [
-          d1
-            .prepare(
-              `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
-            )
-            .bind(conversationId, w, page.websiteId, customer.contactId, channel),
-        ]),
-    ...messageStatements(d1, {
-      id: messageId,
-      workspaceId: w,
-      conversationId,
-      clientMessageId: input.mid,
-      sender: { type: 'visitor', id: customer.identityId },
-      type: 'text',
-      content: input.content,
-      ownerContactId: customer.contactId,
-      ...(input.messenger ? { metadata: { messenger: input.messenger } } : {}),
-    }),
-    ...(current
-      ? []
-      : [
-          d1
-            .prepare(
-              `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
-               SELECT ?1, c.workspace_id, 'conversation.created', c.id, json_object('conversationId', c.id), ${DB_NOW_MS}
-                 FROM conversations c WHERE c.workspace_id = ?2 AND c.id = ?3 AND c.last_message_seq = 1 AND EXISTS (SELECT 1 FROM messages m WHERE m.id = ?4)`,
-            )
-            .bind(createdOutboxId, w, conversationId, messageId),
-          // Last, so that the outbox row, which says whether the conversation was created, is the one before it.
-          routeNewConversationStatement(d1, w, conversationId, createdOutboxId),
-        ]),
-  ];
-  const results = await d1.batch(statements);
-  const inserted = results[current ? 0 : 1]?.meta.changes === 1;
-  if (inserted)
-    return {
-      outcome: 'created',
-      conversationId,
-      messageId,
-      conversationCreated: !current && results[results.length - 2]?.meta.changes === 1,
-    };
-  const again = await d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, conversationId, input.mid).first<{ id: string }>();
-  if (!again) {
-    if (!current && !(await d1.prepare(`SELECT 1 AS found FROM conversations WHERE workspace_id = ?1 AND id = ?2`).bind(w, conversationId).first())) return { outcome: 'refused' };
-    throw new Error(`A ${channel} message was neither written nor found`);
-  }
-  return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
+export function receiveMessengerMessage(database: Database, page: MessengerPageRef, customer: Omit<MessengerCustomer, 'created'>, input: MessengerMessageInput): Promise<MessengerReceiveResult> {
+  return receiveChannelMessage(database, {
+    workspaceId: page.workspaceId,
+    websiteId: page.websiteId,
+    channel: channelOf(page),
+    contactId: customer.contactId,
+    identityId: customer.identityId,
+    clientMessageId: input.mid,
+    content: input.content,
+    ...(input.messenger ? { metadata: { messenger: input.messenger } } : {}),
+  });
 }
 
 // ---------- Echoes ----------

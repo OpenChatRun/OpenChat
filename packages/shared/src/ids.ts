@@ -49,6 +49,8 @@ export const ID_PREFIXES = {
   messengerConnection: 'fbc',
   whatsappIdentity: 'wai',
   messengerIdentity: 'fbi',
+  telegramConnection: 'tgc',
+  telegramIdentity: 'tgi',
   emailChannel: 'emc',
 } as const;
 

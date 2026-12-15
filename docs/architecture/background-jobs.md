@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -100,6 +100,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `messenger.media` | As `whatsapp.media`, under `messenger.media` in the message's metadata | None |
 | `messenger.profile` | Only a contact with no name is named, so a second run, or a name a member gave since, changes nothing | One request to Meta |
 | `messenger.send` | As `whatsapp.send`, with `messenger_sent` rows | As `whatsapp.send` |
+| `telegram.media` | As `whatsapp.media`, under `telegram.media` in the message's metadata | Two requests to Telegram |
 | `whatsapp.send` | Only a message whose delivery is `sending` is sent, and each part Meta takes is a `whatsapp_sent` row, which a retry skips | One part, if the job stops between Meta's answer and the row: Meta's API has no idempotency key |
 | Internal state | SQL conditions per the [write patterns](data-model.md#write-patterns), or `job_receipts` | None |
 
@@ -210,6 +211,10 @@ The job asks the Graph API for the file's link, which lasts five minutes, and do
 ## Messenger's files and names
 
 A Messenger message ([ADR-0027](decisions/0027-messenger-channel.md), step 2) carries its file as a link on Meta's CDN, signed by Meta. The webhook stores the message at once, with the link under `messenger.media` in its metadata, status `pending`, one message per file, and queues **`messenger.media`** with the message ID only. The job downloads the link with no token, from Meta's hosts only (`fbcdn.net`, `fbsbx.com`, `facebook.com`, `cdninstagram.com`), and keeps the file or marks it `failed` as for WhatsApp; the link itself never leaves the server. A customer's first message also queues **`messenger.profile`** with the identity's ID, which asks the Graph API for their first and last name with the Page token and names the contact if it has no name yet. Meta refusing is not retried. Instagram direct messages ([ADR-0028](decisions/0028-instagram-channel.md)) use the same two jobs: files come from Instagram's CDN too (`cdninstagram.com`), and the profile asks for `name` and `username`, naming the contact with the name, else `@username`. An Instagram reply goes by `messenger.send` too, to the customer's Instagram-scoped ID with the Page's token, in parts of at most 1,000 bytes of UTF-8. Instagram sends reads, each naming one message, which mark everything sent before the read's time as read, and no deliveries.
+
+## Telegram's files
+
+A Telegram message ([ADR-0036](decisions/0036-telegram-channel.md)) carries its file as a file ID, with its type and size. The webhook stores the message at once, with them under `telegram.media` in its metadata, status `pending`, and queues **`telegram.media`** with the message ID only. The job asks the Bot API's `getFile` for the file's path and downloads it from `api.telegram.org` with the bot's token, which is in the address and so never logged. Telegram's file server answers every file as `application/octet-stream`, so the type kept is the one the update gave, and the file is kept only if its first bytes match it, within 25 MB. A file over 20 MB, which Telegram does not let a bot download, is a line saying so and queues nothing. Telegram refusing `getFile`, or the bot no longer being connected, marks the file `failed` at once; Telegram being unreachable is retried, and the dead-letter consumer marks it `failed` when the queue gives up.
 
 ## WhatsApp replies
 

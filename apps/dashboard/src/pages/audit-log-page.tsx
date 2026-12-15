@@ -68,6 +68,12 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditMessengerUpdated', { target }];
     case 'messenger.disconnected':
       return ['auditMessengerDisconnected', { target }];
+    case 'telegram.connected':
+      return ['auditTelegramConnected', { target }];
+    case 'telegram.updated':
+      return ['auditTelegramUpdated', { target }];
+    case 'telegram.disconnected':
+      return ['auditTelegramDisconnected', { target }];
     case 'relay.disconnected':
       return ['auditRelayDisconnected', {}];
     case 'relay.reconnected':

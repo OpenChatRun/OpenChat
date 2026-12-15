@@ -63,6 +63,8 @@ import type {
   getWhatsAppRoute,
   saveWhatsAppRoute,
   getMessengerRoute,
+  getTelegramRoute,
+  saveTelegramRoute,
   getEmailChannelRoute,
   saveEmailChannelRoute,
   saveMessengerRoute,
@@ -114,6 +116,8 @@ export type WhatsAppConnection = Json200<typeof getWhatsAppRoute>;
 export type WhatsAppInput = BodyOf<typeof saveWhatsAppRoute>;
 export type MessengerConnection = Json200<typeof getMessengerRoute>;
 export type MessengerInput = BodyOf<typeof saveMessengerRoute>;
+export type TelegramConnection = Json200<typeof getTelegramRoute>;
+export type TelegramInput = BodyOf<typeof saveTelegramRoute>;
 export type EmailChannel = Json200<typeof getEmailChannelRoute>;
 export type EmailChannelInput = BodyOf<typeof saveEmailChannelRoute>;
 export type Person = Json201<typeof createPersonRoute>;
@@ -310,6 +314,17 @@ export function createClient(options: ClientOptions) {
     },
     saveMessenger: (workspaceId: string, websiteId: string, input: MessengerInput) => request<MessengerConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`, input),
     deleteMessenger: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/messenger`),
+    /** Null when the website has no Telegram bot (ADR-0036). */
+    getTelegram: async (workspaceId: string, websiteId: string) => {
+      try {
+        return await get<TelegramConnection>(`${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/telegram`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    saveTelegram: (workspaceId: string, websiteId: string, input: TelegramInput) => request<TelegramConnection>('PUT', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/telegram`, input),
+    deleteTelegram: (workspaceId: string, websiteId: string) => request<void>('DELETE', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/telegram`),
     /** Null when the website has no address for forwarded email (ADR-0030). */
     getEmailChannel: async (workspaceId: string, websiteId: string) => {
       try {

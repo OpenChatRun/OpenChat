@@ -381,6 +381,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                 {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
                 {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
                 {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
+                {row.channel === 'telegram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Telegram</span>}
                 {row.channel === 'email' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('channelEmail')}</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
@@ -562,6 +563,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
         {message.email?.delivery && <EmailDelivery workspaceId={workspaceId} message={message} />}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
         {message.messenger && (instagram ? <InstagramNote state={message.messenger} /> : <MessengerNote state={message.messenger} />)}
+        {message.telegram && <TelegramNote state={message.telegram} />}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
         {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" instagram={instagram} />}
       </div>
@@ -642,6 +644,31 @@ function InstagramNote({ state }: { state: NonNullable<Message['messenger']> }) 
   return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
 }
 
+/** The same for a Telegram message (ADR-0036): a file, an edit, a reaction, Start, a block, or what only Telegram shows. */
+function TelegramNote({ state }: { state: NonNullable<Message['telegram']> }) {
+  const text =
+    state.media === 'pending'
+      ? t('telegramMediaPending')
+      : state.media === 'failed'
+        ? t('telegramMediaFailed')
+        : state.started
+          ? state.start
+            ? t('telegramStartedFrom', { payload: state.start })
+            : t('telegramStarted')
+          : state.event
+            ? t(state.event === 'blocked' ? 'telegramBlocked' : 'telegramUnblocked')
+            : state.edited
+              ? t('telegramEdited')
+              : state.reaction
+                ? t('telegramReaction')
+                : state.unsupported === 'large_file'
+                  ? t('telegramLargeFile')
+                  : state.unsupported
+                    ? t('telegramUnsupported', { kind: state.unsupported })
+                    : null;
+  return text ? <p className="mt-1 text-xs italic opacity-85">{text}</p> : null;
+}
+
 const DELIVERY_TEXT = { sending: 'whatsappSending', sent: 'whatsappSent', delivered: 'whatsappDelivered', read: 'whatsappRead' } as const;
 
 /** Why a reply did not reach the customer, in the member's words. Meta's codes for the common cases, its number otherwise. */
@@ -712,6 +739,8 @@ const WINDOW_TEXT = {
   whatsapp: { open: 'whatsappWindowOpen', closed: 'whatsappWindowClosed' },
   messenger: { open: 'messengerWindowOpen', closed: 'messengerWindowClosed' },
   instagram: { open: 'instagramWindowOpen', closed: 'instagramWindowClosed' },
+  // Telegram has no window. Until replies are built (ADR-0036 step 2), the composer takes notes only.
+  telegram: { open: 'telegramRepliesUnavailable', closed: 'telegramRepliesUnavailable' },
 } as const;
 
 /** A reply that could not be translated is not sent (ADR-0024): the member chooses what happens. */
@@ -730,7 +759,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram' | 'telegram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -1166,9 +1195,9 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             <span className="avatar size-10 text-sm" aria-hidden="true"><Initials name={data.contactName ?? data.contactEmail} /></span>
             <h2 className="min-w-0 font-semibold">
               <span className="block truncate">{label(data)}</span>
-              {data.channel === 'whatsapp' || data.channel === 'messenger' || data.channel === 'instagram' || data.channel === 'email' ? (
+              {data.channel === 'whatsapp' || data.channel === 'messenger' || data.channel === 'instagram' || data.channel === 'email' || data.channel === 'telegram' ? (
                 <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
-                  {t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : data.channel === 'email' ? 'onEmail' : 'onMessenger')}
+                  {t(data.channel === 'whatsapp' ? 'onWhatsApp' : data.channel === 'instagram' ? 'onInstagram' : data.channel === 'email' ? 'onEmail' : data.channel === 'telegram' ? 'onTelegram' : 'onMessenger')}
                   {data.channel === 'email' && data.subject ? ` · ${data.subject}` : ''}
                   {data.channel === 'email' && data.spamAt ? <span className="ms-2 rounded-full border border-red-300 px-2 py-0.5 font-medium text-red-700 dark:border-red-800 dark:text-red-400">{t('inSpam')}</span> : null}
                 </span>
@@ -1246,7 +1275,9 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
               : conversation.data?.channel === 'instagram'
                 ? { channel: 'instagram', endsAt: conversation.data.messengerWindowEndsAt ?? null }
-                : undefined
+                : conversation.data?.channel === 'telegram'
+                  ? { channel: 'telegram', endsAt: null }
+                  : undefined
         } />
     </section>
     {data && (
