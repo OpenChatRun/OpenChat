@@ -46,7 +46,7 @@ The email on a contact comes only from the visitor, through the widget's own for
 
 [ADR-0023](decisions/0023-help-centre.md), step 3. When the website has published help articles, the bootstrap lists their languages in `helpLanguages`, and the panel shows **Chat** and **Help** tabs. It opens on Help until the visitor has a conversation.
 
-- **Reading needs no session.** `GET /api/v1/widget/help` (list, or search with `q`) and `GET /api/v1/widget/help/articles/{id}` take the website key, check the Origin as the bootstrap does, and are limited per IP with the public help centre (300 a minute). A visitor who only reads never becomes a visitor row or a contact.
+- **Reading needs no session.** `GET /api/v1/widget/help` (list, or search with `q`) and `GET /api/v1/widget/help/articles/{id}` take the website key, check the Origin as the bootstrap does, and are limited per IP with the public help centre (300 a minute). Opening an article counts a view once an hour per address. A visitor who only reads never becomes a visitor row or a contact.
 - **Language.** The widget asks in its own language. The server answers in that language if it has articles, else English, else the language with most.
 - **The list** is the first 100 published articles by position, grouped by collection, as on the help centre's home page; not the most read. Search reaches the rest. The list and articles are cached for 30 seconds by website key, as the bootstrap is; searches are not cached.
 - **An article is the one HTML the panel sets.** It is `body_html`, rendered from an allow-list on save, with `/help-assets/` images and `/help/` links made absolute on the installation, and help links opening in a new tab.

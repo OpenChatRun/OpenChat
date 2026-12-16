@@ -37,7 +37,7 @@ import {
   replyEmailsOn,
   acceptHelpFeedback,
   countHelpFeedback,
-  countHelpView,
+  countHelpViewOnce,
   helpReaderIsPerson,
   websiteForWidget,
   setVisitorPage,
@@ -273,7 +273,11 @@ export function registerWidgetRoutes(app: App) {
     );
     if (!article) throw notFound();
     // Counted whether or not the article came from the cache. Never delays or fails the answer.
-    if (helpReaderIsPerson(c.req.header('user-agent'))) c.executionCtx.waitUntil(countHelpView(publicDatabase(c.env), websiteId, { id: articleId }));
+    // Once an hour per address and article, as on the public page.
+    if (helpReaderIsPerson(c.req.header('user-agent'))) {
+      const deps = { db: publicDatabase(c.env), limiter: limiterFor(c.env), limits: readAbuseLimits(c.env) };
+      c.executionCtx.waitUntil(countHelpViewOnce(deps, clientIp(c), websiteId, { id: articleId }).catch(() => undefined));
+    }
     return c.json(article, 200);
   });
 

@@ -35,7 +35,7 @@ None of these was found to be exploitable now. They are listed for later hardeni
 
 - **Continue with Google** matches the account by email address only. An old Google account on a reused address that is not Gmail or Google Workspace could sign in.
 - **Learned answers that are approved automatically** can be steered by a visitor. They hold text only, as links and personal data are removed.
-- **Sessions** have no absolute lifetime, signing out does not close open sockets, and a visitor's refresh token does not expire.
+- **Sessions** have no absolute lifetime, and a visitor's refresh token does not expire. ~~Signing out does not close open sockets.~~ Closed 2026-12-16: see the second pass.
 - **Fetching:** media from Messenger and WhatsApp, and the crawler, follow redirects without checking the new host again, and some bodies are read whole before their size is checked.
 - **Other:** the `oc_refresh` cookie has no `__Host-` prefix. Turnstile does not check the hostname. Reply-address tokens do not expire. The console email provider is not refused outside development. Backups are not encrypted. CI actions are not pinned to commits.
 
@@ -67,9 +67,9 @@ A second review, by the same agent and with the same caveat, three days later. I
 
 ### Still open
 
-- **The public help centre** reads D1 before its per-address limit, and a cached article still writes a view, so a script can make D1 work without limit.
+- ~~**The public help centre** reads D1 before its per-address limit, and a cached article still writes a view, so a script can make D1 work without limit.~~ Closed 2026-12-16: every request, cached pages, 304s, unknown websites and images included, counts against the 300 a minute per address before D1 is read, and a reader is counted once an hour per article, on the page and in the widget.
 - **Signing in to the phone app with Google** takes the PKCE challenge from the start link, so a link someone else wrote, opened on a phone where another app claims the app's scheme, can give that app the session. Claimed HTTPS return addresses, or a challenge the app registers first, would close it.
-- **Signing out** does not close the session's open sockets (already listed above).
+- ~~**Signing out** does not close the session's open sockets (already listed above).~~ Closed 2026-12-16: signing out closes the sockets that session opened, through the outbox, and a ticket from the ended session is refused. The person's other devices stay connected.
 - **Fifteen wrong sign-in codes** turn off code sign-in for an address for a day, even when no code was asked for.
 - **One visitor** can use up a workspace's daily assistant and translation allowance.
 - **With auto-approval on,** a visitor message laid out as a team line can become a learned answer.

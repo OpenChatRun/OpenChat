@@ -115,11 +115,42 @@ export async function rotateRefreshToken(database: Database, presentedHash: stri
   return revoked && revoked.meta.changes > 0 ? { outcome: 'reused' } : { outcome: 'invalid' };
 }
 
-export async function revokeSession(database: Database, sessionId: string): Promise<void> {
-  await rawHandle(database)
-    .prepare(`UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS} WHERE id = ?1 AND revoked_at IS NULL`)
+/** Tells each of the user's workspace hubs to close the sockets this session opened. Payload: `{ sessionId }`. */
+export const SESSION_ENDED_TOPIC = 'session.ended';
+
+/**
+ * Signing out. The session's open sockets close too, through the outbox, so that they close even if the isolate dies
+ * right after the commit. Only this session's: the person's other devices stay connected. Returns the rows to
+ * dispatch now, none if the session had already ended.
+ */
+export async function revokeSession(database: Database, sessionId: string): Promise<{ workspaceId: string; memberId: string }[]> {
+  const d1 = rawHandle(database);
+  const [queued] = await d1.batch([
+    // Before the revoke below, while the same condition finds the session.
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+         SELECT ?2 || '_' || m.id, m.workspace_id, '${SESSION_ENDED_TOPIC}', m.id, json_object('sessionId', ?1), ${DB_NOW_MS}
+           FROM workspace_members m
+          WHERE m.user_id = (SELECT user_id FROM auth_sessions WHERE id = ?1 AND revoked_at IS NULL)
+         RETURNING workspace_id AS workspaceId, aggregate_id AS memberId`,
+      )
+      .bind(sessionId, newId('outbox')),
+    d1.prepare(`UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS} WHERE id = ?1 AND revoked_at IS NULL`).bind(sessionId),
+  ]);
+  return (queued?.results ?? []) as { workspaceId: string; memberId: string }[];
+}
+
+/** Whether a sign-in session can still be used. A realtime ticket names its session, which may end in the ticket's 30 seconds. */
+export async function sessionIsLive(database: Database, sessionId: string): Promise<boolean> {
+  const row = await rawHandle(database)
+    .prepare(
+      `SELECT 1 AS ok FROM auth_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.id = ?1 AND s.revoked_at IS NULL AND s.expires_at > ${DB_NOW_MS} AND u.disabled_at IS NULL`,
+    )
     .bind(sessionId)
-    .run();
+    .first<{ ok: number }>();
+  return row !== null;
 }
 
 export interface Principal {

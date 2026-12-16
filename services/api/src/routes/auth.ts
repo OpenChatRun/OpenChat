@@ -12,6 +12,7 @@ import {
 } from '@openchat/api-contracts';
 import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
 import { sendsEmail } from '../background';
+import { dispatchSoon } from '../dispatch';
 import { AppError } from '@openchat/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -126,7 +127,11 @@ export function registerAuthRoutes(app: App) {
 
   app.use(logoutRoute.path, requireAuth);
   app.openapi(logoutRoute, async (c) => {
-    await logout(await authDeps(c.env), c.get('principal').sessionId);
+    // The session's open sockets close now, or at the next sweep if this isolate dies first.
+    const ended = await logout(await authDeps(c.env), c.get('principal').sessionId);
+    for (const workspaceId of new Set(ended.map((row) => row.workspaceId))) {
+      dispatchSoon(c, workspaceId, ended.filter((row) => row.workspaceId === workspaceId).map((row) => row.memberId));
+    }
     deleteCookie(c, REFRESH_COOKIE, { path: COOKIE_PATH, secure: true });
     return c.body(null, 204);
   });

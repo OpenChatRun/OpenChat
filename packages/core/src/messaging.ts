@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, memberIsActive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { adminRepository, memberIsActive, sessionIsLive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -376,11 +376,18 @@ const VISITOR_SOCKET_MS = 60 * 60 * 1000;
 
 /**
  * The first half of a connection. The member was just authorised, so the ticket proves it. With an API key, the socket
- * is authorised for a shorter time, so that it ends soon after the key is revoked.
+ * is authorised for a shorter time, so that it ends soon after the key is revoked. Signed in, the ticket names the
+ * session, so that signing out closes the socket.
  */
-export async function createAgentTicket(deps: Pick<AuthDeps, 'signingKey' | 'installationId'>, ctx: WorkspaceContext, origin: string | undefined, viaApiKey = false) {
+export async function createAgentTicket(
+  deps: Pick<AuthDeps, 'signingKey' | 'installationId'>,
+  ctx: WorkspaceContext,
+  origin: string | undefined,
+  via: { apiKey: true } | { sessionId: string },
+) {
+  const viaApiKey = 'apiKey' in via;
   const until = Date.now() + (viaApiKey ? API_KEY_SOCKET_MS : AGENT_SOCKET_MS);
-  return issueTicket(deps, { kind: 'agent', sub: ctx.memberId, wid: ctx.workspaceId, role: ctx.role, until, ...(viaApiKey ? { key: true } : {}), ...(origin ? { org: origin } : {}), iss: deps.installationId });
+  return issueTicket(deps, { kind: 'agent', sub: ctx.memberId, wid: ctx.workspaceId, role: ctx.role, until, ...(viaApiKey ? { key: true } : { sid: via.sessionId }), ...(origin ? { org: origin } : {}), iss: deps.installationId });
 }
 
 export async function issueTicket(deps: Pick<AuthDeps, 'signingKey'>, claims: Omit<TicketClaims, 'aud' | 'iat' | 'exp'>) {
@@ -395,8 +402,12 @@ export async function verifyConnection(deps: Pick<AuthDeps, 'db' | 'verification
   const verified = await verifyTicket(ticket, deps.verificationKeys, deps.installationId);
   if (!verified.ok) throw new AppError(401, 'invalid_ticket', 'Ask for a new ticket');
   if (origin !== verified.claims.org) throw new AppError(403, 'bad_origin', 'This ticket was issued to another page');
-  // A ticket can outlive the member's access by its 30 seconds, so the membership is read again here.
-  if (verified.claims.kind === 'agent' && !(await memberIsActive(deps.db, verified.claims.wid, verified.claims.sub))) throw new AppError(403, 'forbidden', 'Access revoked');
+  // A ticket can outlive the member's access, or their session, by its 30 seconds, so both are read again here.
+  if (verified.claims.kind === 'agent') {
+    const { wid, sub, sid } = verified.claims;
+    const [member, session] = await Promise.all([memberIsActive(deps.db, wid, sub), sid === undefined ? true : sessionIsLive(deps.db, sid)]);
+    if (!member || !session) throw new AppError(403, 'forbidden', 'Access revoked');
+  }
   return verified.claims;
 }
 

@@ -133,11 +133,15 @@ describe('views and "Was this helpful?" in the widget', () => {
   const answer = (id: string, helpful: unknown, options: { ip?: string; origin?: string; websiteKey?: string } = {}) =>
     call('POST', `/api/v1/widget/help/articles/${id}/feedback`, { body: { websiteKey: options.websiteKey ?? key, helpful }, origin: options.origin, headers: { 'cf-connecting-ip': options.ip ?? '203.0.113.7' } });
 
-  it('counts each time a reader opens an article, though the article is cached', async () => {
+  it('counts a reader once an hour per article, though the article is cached', async () => {
     const { id } = await article({ title: 'Returns' });
     for (let i = 0; i < 2; i += 1) expect((await call('GET', `/api/v1/widget/help/articles/${id}?websiteKey=${key}`, { headers: BROWSER })).status).toBe(200);
     await call('GET', `/api/v1/widget/help/articles/${id}?websiteKey=${key}`);
     expect(await stats(id)).toEqual({ views: 2, helpful: 0, notHelpful: 0 });
+    // The same reader again: not counted twice.
+    const reader = { ...BROWSER, 'cf-connecting-ip': '198.51.100.61' };
+    for (let i = 0; i < 3; i += 1) expect((await call('GET', `/api/v1/widget/help/articles/${id}?websiteKey=${key}`, { headers: reader })).status).toBe(200);
+    expect(await stats(id)).toEqual({ views: 3, helpful: 0, notHelpful: 0 });
   });
 
   it('counts one answer per reader and article, of this website only, from an allowed page only', async () => {

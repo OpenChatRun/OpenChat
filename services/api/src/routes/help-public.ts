@@ -3,16 +3,17 @@
  * These are pages, not API, so they are not in the OpenAPI contract. No sign-in, no cookie.
  *
  * Pages are cached with the Cache API under the website's help_version, which every visible change bumps, so a
- * change shows at once. Browsers revalidate with an ETag of that version. Requests that reach the database are
- * rate-limited per IP.
+ * change shows at once. Browsers revalidate with an ETag of that version. Every request is rate-limited per IP before
+ * it reads the database, since even a cached page looks the website up first.
  *
- * An article counts its views, and has a form, "Was this article helpful?", that posts here. Both store a number
- * and nothing about the reader. The form needs no script: the answer redirects to a page of thanks.
+ * An article counts its views, once an hour per address, and has a form, "Was this article helpful?", that posts
+ * here. Both store a number and nothing about the reader. The form needs no script: the answer redirects to a page
+ * of thanks.
  */
 import {
   acceptHelpFeedback,
   countHelpFeedback,
-  countHelpView,
+  countHelpViewOnce,
   enforce,
   findHelpSite,
   helpArticlePage,
@@ -34,7 +35,7 @@ import { HSTS } from '../app-headers';
 import { limiterFor, publicDatabase, type App, type AppEnv } from '../context';
 import { articlePage, helpArticlePath, helpHomePath, HELP_PAGE_CSP, homePage, notFoundPage, searchPage, sitemapXml, thanksPage } from '../help/pages';
 
-/** Requests per IP per minute that reach the database. Cached pages do not count. */
+/** Requests per IP per minute, cached pages and images included: each one reads the database to find the website. */
 export const HELP_PAGE_LIMIT = { limit: 300, windowSeconds: 60 };
 /** How long the edge keeps a page. Any change makes a new key, so this only bounds storage. */
 const EDGE_SECONDS = 7 * 24 * 60 * 60;
@@ -77,7 +78,6 @@ async function cachedPage(c: Context<AppEnv>, site: HelpSite, build: () => Promi
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return new Response(hit.body, { status: hit.status, headers: pageHeaders(site, { etag, 'cache-control': 'no-cache' }) });
 
-  await limit(c);
   const { status, html } = await build();
   if (cache && status === 200) {
     waitUntil(c, cache.put(key, new Response(html, { status, headers: pageHeaders(site, { 'cache-control': `public, s-maxage=${EDGE_SECONDS}` }) })));
@@ -93,15 +93,19 @@ const fallbackLanguage = (c: Context<AppEnv>) => pickHelpLanguage(c.req.header('
 export function registerHelpPublicRoutes(app: App) {
   const db = (c: Context<AppEnv>) => publicDatabase(c.env);
 
+  /** The limit comes first: finding the website reads D1, for an address that does not exist as for one that does. */
   async function siteOr404(c: Context<AppEnv>): Promise<HelpSite | null> {
+    await limit(c);
     return findHelpSite(db(c), c.req.param('slug') ?? '');
   }
+
+  const countView = (c: Context<AppEnv>, site: HelpSite, language: string, slug: string) =>
+    countHelpViewOnce({ db: db(c), limiter: limiterFor(c.env), limits: readAbuseLimits(c.env) }, c.req.header('cf-connecting-ip') ?? 'unknown', site.websiteId, { language, slug });
 
   /** Chooses the visitor's language. Not cached: it depends on the browser. */
   app.get('/help/:slug', async (c) => {
     const site = await siteOr404(c);
     if (!site) return notFoundText(c);
-    await limit(c);
     const languages = await helpLanguages(db(c), site);
     const language = pickHelpLanguage(c.req.header('accept-language'), languages);
     if (language) return c.redirect(helpHomePath(site, language), 302);
@@ -112,7 +116,6 @@ export function registerHelpPublicRoutes(app: App) {
   app.get('/help/:slug/sitemap.xml', async (c) => {
     const site = await siteOr404(c);
     if (!site || site.helpNoindex) return notFoundText(c);
-    await limit(c);
     const [articles, languages] = await Promise.all([helpSitemap(db(c), site), helpLanguages(db(c), site)]);
     return c.body(sitemapXml(new URL(c.req.url).origin, site, articles, languages), 200, {
       'content-type': 'application/xml; charset=utf-8',
@@ -137,7 +140,6 @@ export function registerHelpPublicRoutes(app: App) {
     const site = await siteOr404(c);
     const language = helpLanguageFromPath(c.req.param('lang'));
     if (!site || !language) return notFoundText(c);
-    await limit(c);
     const query = (c.req.query('q') ?? '').slice(0, 200).trim();
     const [languages, results] = await Promise.all([helpLanguages(db(c), site), searchHelp(db(c), site, language, query)]);
     return new Response(searchPage({ site, language, languages, query, results }), {
@@ -157,9 +159,10 @@ export function registerHelpPublicRoutes(app: App) {
       return { status: 200, html: articlePage({ site, language, languages, origin: new URL(c.req.url).origin, article }) };
     });
     // After the answer, and whether or not the page came from the cache. A browser that still had the page (304) is
-    // a reader too. Programs that fetch pages are left out by their name.
+    // a reader too, but one counted within the hour is not counted again. Programs that fetch pages are left out by
+    // their name.
     if ((response.status === 200 || response.status === 304) && helpReaderIsPerson(c.req.header('user-agent'))) {
-      waitUntil(c, countHelpView(db(c), site.websiteId, { language, slug }));
+      waitUntil(c, countView(c, site, language, slug));
     }
     return response;
   });
@@ -176,7 +179,6 @@ export function registerHelpPublicRoutes(app: App) {
     const origin = c.req.header('origin');
     if (origin !== undefined && origin !== url.origin) return c.text('Forbidden', 403, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (Number(c.req.header('content-length') ?? '0') > 1024) return c.text('Bad request', 400, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-    await limit(c);
     const answer = (await c.req.parseBody().catch(() => ({}) as Record<string, unknown>))['helpful'];
     if (answer !== 'yes' && answer !== 'no') return c.text('Bad request', 400, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const slug = c.req.param('article');
@@ -194,7 +196,6 @@ export function registerHelpPublicRoutes(app: App) {
     const site = await siteOr404(c);
     const language = helpLanguageFromPath(c.req.param('lang'));
     if (!site || !language) return notFoundText(c);
-    await limit(c);
     const languages = await helpLanguages(db(c), site);
     return new Response(thanksPage({ site, language, languages, articleSlug: c.req.param('article') }), {
       status: 200,
@@ -204,6 +205,7 @@ export function registerHelpPublicRoutes(app: App) {
 
   /** Images in articles. Immutable: an image is never replaced under the same ID. */
   app.get('/help-assets/:id', async (c) => {
+    await limit(c);
     const asset = await helpAssetInfo(db(c), c.req.param('id'));
     if (!asset) return notFoundText(c);
     const object = await c.env.ATTACHMENTS.get(helpAssetKey(asset.id));

@@ -139,6 +139,16 @@ export type HelpArticleRef = { id: string } | { language: string; slug: string }
 export const countHelpView = (db: Database, websiteId: string, article: HelpArticleRef) =>
   publicHelpRepository(db).count(websiteId, article, 'view').catch(() => false);
 
+/** A reader is counted once in this time per article, so reloading, or a script, cannot write a view each time. */
+export const HELP_VIEW_ONCE = { limit: 1, windowSeconds: 60 * 60 };
+
+/** Counts a view unless this address was counted for the article within the hour. The public page and the widget count alike. */
+export async function countHelpViewOnce(deps: { db: Database; limiter: RateLimiter; limits: AbuseLimits }, ip: string, websiteId: string, article: HelpArticleRef): Promise<void> {
+  const which = 'id' in article ? article.id : `${article.language}/${article.slug}`;
+  const once = await deps.limiter.consume(await limitKeyForIp(deps, `help-view-once:${websiteId}:${which}`, ip), HELP_VIEW_ONCE.limit, HELP_VIEW_ONCE.windowSeconds);
+  if (once.allowed) await countHelpView(deps.db, websiteId, article);
+}
+
 /** Counts an answer to "Was this helpful?". False if there is no such published article. */
 export const countHelpFeedback = (db: Database, websiteId: string, article: HelpArticleRef, helpful: boolean) =>
   publicHelpRepository(db).count(websiteId, article, helpful ? 'helpful' : 'notHelpful');
