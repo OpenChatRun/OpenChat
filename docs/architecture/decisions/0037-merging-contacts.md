@@ -1,6 +1,8 @@
 # ADR-0037: Merging contacts
 
-**Status:** Proposed, 2026-12-16.
+**Status:** Accepted, 2026-12-16, by the owner, with the recommended answer to each [open
+question](#open-questions): no undo; a merge refused when both contacts have an identity on the same channel;
+supervisors only.
 
 ## Context
 
@@ -131,6 +133,8 @@ Each step is tested on real Cloudflare: for step 1, a website visitor, a Telegra
 the same person, merged into one, then each writing again; and the widget checked to show only its website's chats.
 
 ## Open questions
+
+The owner chose the first answer to each on 16 December 2026.
 
 1. **Undo.** Recommended: no undo, with a clear confirmation and the audit row. An undo would have to remember which
    conversation, browser and identity came from where, and what each field was, and would still be wrong for any
