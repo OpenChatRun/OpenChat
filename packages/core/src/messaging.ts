@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, memberIsActive, mergeContacts, repositories, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { adminRepository, memberIsActive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -537,6 +537,34 @@ export async function mergeContact(db: Database, ctx: WorkspaceContext, contactI
   const row = await repositories(db, ctx).contacts.get(contactId);
   if (!row) throw notFound();
   return { contact: toContact(row), movedConversations: result.conversations };
+}
+
+/**
+ * Possible duplicates (ADR-0037 step 2), for supervisors. The contact a merge keeps is the one with more conversations,
+ * then the one seen first, so that the older history keeps its contact.
+ */
+export async function listContactDuplicates(db: Database, ctx: WorkspaceContext) {
+  requireCapability(ctx, 'contact.merge');
+  const rows = await possibleDuplicates(db, ctx, 50);
+  const side = (s: PossibleDuplicateSide) => ({ ...s, firstSeenAt: toIso(s.firstSeenAt), lastSeenAt: toIso(s.lastSeenAt) });
+  return {
+    data: rows.map((row) => {
+      const aKept = row.a.conversationCount > row.b.conversationCount || (row.a.conversationCount === row.b.conversationCount && row.a.firstSeenAt <= row.b.firstSeenAt);
+      const [kept, other] = aKept ? [row.a, row.b] : [row.b, row.a];
+      return { kept: side(kept), other: side(other), reason: row.reason, refusal: row.refusal === null ? null : MERGE_REFUSALS[row.refusal][0] as 'contact_merge_email_conflict' | 'contact_merge_channel_conflict' };
+    }),
+  };
+}
+
+/** Two contacts are not one person (ADR-0037 step 2): the pair leaves the possible duplicates list. */
+export async function markContactsNotDuplicate(db: Database, ctx: WorkspaceContext, contactId: string, otherId: string): Promise<void> {
+  requireCapability(ctx, 'contact.merge');
+  if (contactId === otherId) {
+    // Another workspace's contact is 404 first, as everywhere.
+    if (!(await repositories(db, ctx).contacts.get(contactId))) throw notFound();
+    throw new AppError(409, 'contact_merge_same', 'A contact is always the same person as itself');
+  }
+  if (!(await markNotDuplicates(db, ctx, contactId, otherId))) throw notFound();
 }
 
 export async function exportContact(db: Database, ctx: WorkspaceContext, contactId: string, includeNotes: boolean) {

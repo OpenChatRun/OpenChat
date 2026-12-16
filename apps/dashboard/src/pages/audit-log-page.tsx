@@ -112,6 +112,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditContactErased', { target }];
     case 'contact.merged':
       return ['auditContactMerged', { target }];
+    case 'contact.not_duplicate':
+      return ['auditContactNotDuplicate', { target }];
     case 'conversations.expired':
       return ['auditConversationsExpired', { count: String(m.conversations ?? t('some')), period: period(m.retentionDays) }];
     case 'contacts.expired':

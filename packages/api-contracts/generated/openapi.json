@@ -2883,6 +2883,102 @@
           "movedConversations"
         ]
       },
+      "ContactDuplicateList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactDuplicate"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ContactDuplicate": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "$ref": "#/components/schemas/ContactDuplicateSide"
+          },
+          "other": {
+            "$ref": "#/components/schemas/ContactDuplicateSide"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "email",
+              "phone"
+            ],
+            "description": "What they share. A pair sharing both is listed by email."
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "contact_merge_email_conflict",
+              "contact_merge_channel_conflict",
+              null
+            ]
+          }
+        },
+        "required": [
+          "kept",
+          "other",
+          "reason",
+          "refusal"
+        ]
+      },
+      "ContactDuplicateSide": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "conversationCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "firstSeenAt",
+          "lastSeenAt",
+          "conversationCount"
+        ]
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -8358,6 +8454,123 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/contact-duplicates": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listContactDuplicates",
+        "summary": "List possible duplicate contacts",
+        "description": "For supervisors (ADR-0037 step 2, from API minor 30). Pairs of contacts with a conversation that share an email, or a phone number of at least seven digits once spaces, dashes, brackets, dots and a plus are left out, most recently seen first, at most 50. Pairs marked not duplicates are left out. `kept` is the contact a merge would keep: the one with more conversations, then the older. `refusal` names why merging them would be refused, or is null. Nothing is merged automatically.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Possible duplicates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDuplicateList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/contacts/{contactId}/not-duplicate": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "markContactsNotDuplicate",
+        "summary": "Say two contacts are not one person",
+        "description": "For supervisors (ADR-0037 step 2, from API minor 30). The pair leaves the possible duplicates list for good. It can still be merged by hand. Saying it again changes nothing. Recorded in the audit log.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "contactId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "The other contact."
+                  }
+                },
+                "required": [
+                  "contactId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
           },
           "default": {
             "description": "RFC 9457 problem details",

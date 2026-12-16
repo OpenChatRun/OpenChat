@@ -367,6 +367,38 @@ export const contacts = sqliteTable(
     // For the retention sweep, across workspaces.
     index('contacts_stale_idx').on(t.lastSeenAt),
     index('contacts_merged_idx').on(t.workspaceId, t.mergedIntoContactId).where(sql`${t.mergedIntoContactId} IS NOT NULL`),
+    // Possible duplicates by phone (ADR-0037 step 2): the number without spaces, dashes, brackets, dots or a plus.
+    // Queries must use CONTACT_PHONE_KEY's expression exactly, or SQLite will not use this index.
+    index('contacts_phone_key_idx').on(t.workspaceId, sql`replace(replace(replace(replace(replace(replace(${t.phone}, ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', '')`).where(sql`${t.phone} IS NOT NULL`),
+  ],
+);
+
+/**
+ * Two contacts a supervisor said are not the same person (ADR-0037 step 2), so the Possible duplicates list leaves
+ * them out. One row a pair, the smaller ID first. It goes with either contact.
+ */
+export const contactNotDuplicates = sqliteTable(
+  'contact_not_duplicates',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    contactId: text('contact_id').notNull(),
+    otherContactId: text('other_contact_id').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.contactId, t.otherContactId] }),
+    foreignKey({
+      name: 'contact_not_duplicates_contact_fk',
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contacts.workspaceId, contacts.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'contact_not_duplicates_other_fk',
+      columns: [t.workspaceId, t.otherContactId],
+      foreignColumns: [contacts.workspaceId, contacts.id],
+    }).onDelete('cascade'),
+    index('contact_not_duplicates_other_idx').on(t.workspaceId, t.otherContactId),
+    check('contact_not_duplicates_order_ck', sql`${t.contactId} < ${t.otherContactId}`),
   ],
 );
 

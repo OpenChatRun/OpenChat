@@ -45,7 +45,7 @@ const login = async (email: string) => (await json<{ accessToken: string }>(awai
 
 const TABLES = [
   'webhook_endpoints', 'audit_log', 'outbox', 'conversation_read_cursors', 'attachments', 'messages', 'conversation_events', 'contact_tags', 'tags', 'conversations',
-  'visitors', 'whatsapp_identities', 'messenger_identities', 'telegram_identities', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation',
+  'visitors', 'whatsapp_identities', 'messenger_identities', 'telegram_identities', 'contact_not_duplicates', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation',
 ];
 
 beforeAll(async () => {
@@ -291,5 +291,88 @@ describe('the contact.merged webhook', () => {
     expect(await webhookEndpointsForContact(openDatabase(env.DB), { workspaceId: 'work_1', contactId: 'cont_bob', type: 'contact.merged' })).toEqual(['wh_all']);
     expect((await merge('cont_web', 'cont_tg')).status).toBe(200);
     expect((await webhookEndpointsForContact(openDatabase(env.DB), { workspaceId: 'work_1', contactId: 'cont_web', type: 'contact.merged' })).sort()).toEqual(['wh_all', 'wh_shop']);
+  });
+});
+
+describe('possible duplicates (ADR-0037 step 2)', () => {
+  type Pair = { kept: { id: string; conversationCount: number }; other: { id: string }; reason: string; refusal: string | null };
+  const list = async (token = tokens.supervisor) => {
+    const response = await call('GET', `${W}/contact-duplicates`, token);
+    return { status: response.status, pairs: response.status === 200 ? (await json<{ data: Pair[] }>(response)).data : [] };
+  };
+  const ids = (pairs: Pair[]) => pairs.map((p) => `${p.kept.id}+${p.other.id}:${p.reason}:${p.refusal ?? 'ok'}`).sort();
+  const notDuplicate = (a: string, b: string, token = tokens.supervisor) => call('POST', `${W}/contacts/${a}/not-duplicate`, token, { contactId: b });
+
+  beforeEach(async () => {
+    // Ann again, by email in another case, and by phone written another way; Ann's Telegram twin shares her number;
+    // a short number; and a merged contact and one with no conversation, which are never listed.
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO contacts (id, workspace_id, name, email, phone, attributes_json, first_seen_at, last_seen_at, created_at, updated_at) VALUES
+         ('cont_mail2', 'work_1', NULL, 'ANN@example.com', NULL, '{}', 500, 9500, 1, 1),
+         ('cont_ph', 'work_1', 'Ann P', 'ann.p@example.com', '+44 (7700) 900-123', '{}', 2500, 6000, 1, 1),
+         ('cont_short1', 'work_1', NULL, NULL, '123', '{}', 1, 1, 1, 1),
+         ('cont_short2', 'work_1', NULL, NULL, '1-2-3', '{}', 1, 1, 1, 1),
+         ('cont_silent', 'work_1', NULL, 'ann@example.com', NULL, '{}', 1, 1, 1, 1),
+         ('cont_x2', 'work_2', NULL, 'ann@example.com', NULL, '{}', 1, 1, 1, 1)`,
+      ),
+      env.DB.prepare(`UPDATE contacts SET phone = '447700900123' WHERE id = 'cont_tg2'`),
+      env.DB.prepare(`INSERT INTO contacts (id, workspace_id, email, attributes_json, merged_into_contact_id, first_seen_at, last_seen_at, created_at, updated_at) VALUES ('cont_bobm', 'work_1', 'bob@example.com', '{}', 'cont_bob', 1, 1, 1, 1)`),
+      env.DB.prepare(
+        `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel, channel_kind, last_message_at, created_at, updated_at) VALUES
+         ('conv_mail2', 'work_1', 'site_1', 'cont_mail2', 'web', NULL, 9500, 9500, 9500),
+         ('conv_ph', 'work_1', 'site_1', 'cont_ph', 'web', NULL, 6000, 6000, 6000),
+         ('conv_tg2', 'work_1', 'site_1', 'cont_tg2', 'web', 'telegram', 2000, 2000, 2000),
+         ('conv_s1', 'work_1', 'site_1', 'cont_short1', 'web', NULL, 1, 1, 1),
+         ('conv_s2', 'work_1', 'site_1', 'cont_short2', 'web', NULL, 1, 1, 1),
+         ('conv_x2', 'work_2', 'site_x', 'cont_x2', 'web', NULL, 1, 1, 1),
+         ('conv_bobm', 'work_1', 'site_1', 'cont_bobm', 'web', NULL, 1, 1, 1)`,
+      ),
+    ]);
+  });
+
+  it('pairs a shared email or phone number, says which is kept, and names what a merge would refuse', async () => {
+    const { status, pairs } = await list();
+    expect(status).toBe(200);
+    // The one with more conversations is kept, then the one seen first. Ann T has no email, so Ann P's is no conflict.
+    expect(ids(pairs)).toEqual([
+      'cont_mail2+cont_mail:email:ok',
+      'cont_tg+cont_ph:phone:ok',
+      'cont_tg+cont_tg2:phone:contact_merge_channel_conflict',
+      'cont_tg2+cont_ph:phone:ok',
+    ]);
+    // Most recently seen first.
+    expect(pairs[0]!.kept.id).toBe('cont_mail2');
+  });
+
+  it('names an email conflict on a pair sharing only a phone', async () => {
+    await env.DB.prepare(`UPDATE contacts SET email = 'tg@example.com' WHERE id = 'cont_tg'`).run();
+    expect(ids((await list()).pairs)).toContain('cont_tg+cont_ph:phone:contact_merge_email_conflict');
+  });
+
+  it('leaves out pairs said not to be duplicates, once, and pairs already merged', async () => {
+    expect((await notDuplicate('cont_ph', 'cont_tg')).status).toBe(204);
+    expect((await notDuplicate('cont_tg', 'cont_ph')).status).toBe(204);
+    expect(await count(`contact_not_duplicates`)).toBe(1);
+    expect(await count(`audit_log WHERE action = 'contact.not_duplicate'`)).toBe(1);
+    expect((await merge('cont_mail2', 'cont_mail')).status).toBe(200);
+    expect(ids((await list()).pairs)).toEqual(['cont_tg+cont_tg2:phone:contact_merge_channel_conflict', 'cont_tg2+cont_ph:phone:ok']);
+    // Merging by hand is still allowed.
+    expect((await merge('cont_tg', 'cont_ph')).status).toBe(200);
+  });
+
+  it('is for supervisors, and only in their workspace', async () => {
+    expect((await list(tokens.agent)).status).toBe(403);
+    expect((await notDuplicate('cont_ph', 'cont_tg', tokens.agent)).status).toBe(403);
+    expect((await notDuplicate('cont_ph', 'cont_x2')).status).toBe(404);
+    expect((await notDuplicate('cont_ph', 'cont_ph')).status).toBe(409);
+    expect(await count(`contact_not_duplicates`)).toBe(0);
+  });
+
+  it('goes when either contact is erased', async () => {
+    expect((await notDuplicate('cont_ph', 'cont_tg')).status).toBe(204);
+    await env.DB.prepare(`DELETE FROM conversations WHERE contact_id = 'cont_ph'`).run();
+    await env.DB.prepare(`DELETE FROM contacts WHERE id = 'cont_ph'`).run();
+    expect(await count(`contact_not_duplicates`)).toBe(0);
   });
 });

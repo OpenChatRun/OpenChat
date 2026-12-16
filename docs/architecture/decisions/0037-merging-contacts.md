@@ -16,6 +16,13 @@ of a conversation, follows the pointer, so a webhook that read its contact just 
 message under the kept contact. No migration was needed: the existing index on a contact's conversations serves the
 widget's filter. API minor 29.
 
+**Step 2 note, 16 December 2026.** Built as decided, with one change to phone numbers. The list is `GET …/contact-duplicates` (a path of its own, since
+`/contacts/{contactId}` would take `duplicates` as an ID) and Not a duplicate `POST …/contacts/{id}/not-duplicate`,
+API minor 30, migration 0057. Phone numbers are compared with spaces, dashes, brackets, dots and a plus removed and at
+least seven characters left, rather than put in a single form with a leading +: a number with and without its country
+code is not paired, which needs knowing the country. The API names the contact a merge would keep (more conversations,
+then seen first), and the dashboard asks once more before merging.
+
 ## Context
 
 The original brief asks to "allow agents to merge duplicate contacts with appropriate permission checks"

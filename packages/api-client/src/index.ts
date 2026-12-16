@@ -19,6 +19,7 @@ import type {
   listConversationsRoute,
   listContactsRoute,
   mergeContactRoute,
+  listContactDuplicatesRoute,
   listSiteVisitorsRoute,
   writeToSiteVisitorRoute,
   listApiKeysRoute,
@@ -185,6 +186,7 @@ export type ContactListItem = ContactPage['data'][number];
 export type ContactUpdate = BodyOf<typeof updateContactRoute>;
 export type ContactExport = Json200<typeof exportContactRoute>;
 export type ContactMerge = Json200<typeof mergeContactRoute>;
+export type ContactDuplicate = Json200<typeof listContactDuplicatesRoute>['data'][number];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -406,6 +408,8 @@ export function createClient(options: ClientOptions) {
     eraseContact: (workspaceId: string, id: string) => request<void>('DELETE', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
     /** Merges `duplicateId` into `id`, which is kept (ADR-0037). Supervisors only. */
     mergeContact: (workspaceId: string, id: string, duplicateId: string) => request<ContactMerge>('POST', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/merge`, { contactId: duplicateId }),
+    listContactDuplicates: (workspaceId: string) => request<{ data: ContactDuplicate[] }>('GET', `${workspace(workspaceId)}/contact-duplicates`),
+    markContactsNotDuplicate: (workspaceId: string, id: string, otherId: string) => request<void>('POST', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/not-duplicate`, { contactId: otherId }),
     listTags: (workspaceId: string) => get<{ data: Tag[] }>(`${workspace(workspaceId)}/tags`),
     createTag: (workspaceId: string, name: string) => request<Tag>('POST', `${workspace(workspaceId)}/tags`, { name }),
     setConversationTags: (workspaceId: string, id: string, tagIds: string[]) => request<void>('PUT', `${conversation(workspaceId, id)}/tags`, { tagIds }),

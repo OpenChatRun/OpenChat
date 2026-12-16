@@ -1059,6 +1059,21 @@ ADR-0036 step 2, on the same installation and bot:
   reply. No job failed.
 - Not tried live: the assistant and translation, which need Workers AI; their Telegram path is the other channels'.
 
+## Possible duplicates on real Cloudflare (2026-12-16)
+
+ADR-0037 step 2, on a throwaway installation, since torn down:
+
+- D1 applied migration 0057, including the expression index `contacts_phone_key_idx`, which drizzle-kit could not
+  write; `sqlite_master` held it as written. In SQLite's plan, both sides of each pair come through the email or phone
+  index once the compared IDs carry a `+`; without it, one side walked every contact with a greater ID.
+- Seeded pairs came back as expected: the same email in another case; `+44 7700 900123`, `(44) 7700-900.123` and
+  `447700900123` as one number; two Telegram customers with one number, marked `contact_merge_channel_conflict`; a
+  phone pair with two emails marked `contact_merge_email_conflict`; and `123` with `1 2 3` not paired, being short.
+- Not a duplicate answered 204 twice and wrote one row and one audit row; an unknown contact answered 404. A merged
+  pair left the list.
+- In the dashboard, in headless Chromium, the list showed the kept contact first, Merge asked once more and then
+  merged, Not a duplicate removed its pair, and the list hid itself once empty.
+
 ## Merging contacts on real Cloudflare (2026-12-16)
 
 ADR-0037 step 1, on a throwaway installation, since torn down. Two real widget browsers on one website, and a Telegram
