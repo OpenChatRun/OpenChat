@@ -67,6 +67,10 @@ carries `telegramBlocked` so the composer closes. Telegram's 429 waits its `retr
 leaves Start and reactions alone. Files go as a photo when JPEG or PNG up to 10 MB, otherwise as a document; a link in
 a reply gets no preview. API minor 28; migration 0056 adds `telegram_sent`.
 
+**Step 2 tested on real Cloudflare, 16 December 2026**, with the same bot: replies with splitting and files, a block,
+Telegram's own 403, and Try again after the customer restarted the bot, as in
+[Cloudflare validation](../cloudflare-validation.md#telegram-replies-on-real-cloudflare-2026-12-16).
+
 ## Decision
 
 Telegram is a channel of a **website**, as WhatsApp, Messenger and Instagram are: one bot connected to one website, by
