@@ -51,8 +51,8 @@ Deleted data stays in the database's Time Travel history for 30 days, and in any
 
 An installation admin who is a member of the workspace sees, on the visitor's contact card in the inbox:
 
-- **Export data** downloads everything the workspace holds about them, as JSON: their details, conversations and messages, and the names and sizes of their files. Colleagues are shown only as "a colleague". Internal notes are left out, unless you tick **Export with notes**, because the export usually goes to the person it is about.
-- **Erase contact** deletes them, their conversations, messages and files, and their follow-up records, at once. It cannot be undone. If their address is on the list of addresses not to email, it stays there, so that they get no more email. The audit log records that an erasure happened, by ID only.
+- **Export data** downloads everything the workspace holds about them, as JSON: their details, conversations and messages, and the names and sizes of their files. Colleagues are shown only as "a colleague". Internal notes are left out, unless you tick **Export with notes**, because the export usually goes to the person it is about. If other contacts were [merged into this one](inbox.md#contacts-and-tags), their details as they were when merged are included, and their conversations are listed with this contact's.
+- **Erase contact** deletes them, their conversations, messages and files, and their follow-up records, at once. It cannot be undone. Contacts merged into this one are erased with it; a contact that was merged into another cannot be erased alone, so erase the one it was merged into. If their address is on the list of addresses not to email, it stays there, so that they get no more email. The audit log records that an erasure happened, by ID only.
 
 A person may have written from several browsers, or to several workspaces, each of which is a separate contact. Search each one.
 
