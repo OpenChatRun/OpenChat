@@ -56,6 +56,10 @@ it yet. `routing_rules` was rebuilt in migration 0055 so that its CHECK takes `t
 `getWebhookInfo` each time, so the admin sees whether Telegram is delivering. Until step 2 the composer takes notes
 only on a Telegram conversation, and the assistant does not answer there.
 
+**Step 1 tested on real Cloudflare, 16 December 2026**, with a real bot and the owner's Telegram account: connecting,
+Start, text, a photo, a video, a location, an edit, a reaction, and a block then unblock all arrived as described in
+[Cloudflare validation](../cloudflare-validation.md#telegram-on-real-cloudflare-2026-12-16).
+
 ## Decision
 
 Telegram is a channel of a **website**, as WhatsApp, Messenger and Instagram are: one bot connected to one website, by
