@@ -1,5 +1,5 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, mergeContact, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
+import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listContactDuplicatesRoute, markContactsNotDuplicateRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, mergeContact, listContactDuplicates, markContactsNotDuplicate, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
@@ -99,6 +99,18 @@ export function registerConversationRoutes(app: App) {
     // Tells webhooks (ADR-0037) now, and the sweep retries if this fails.
     dispatchSoon(c, workspaceId, [contactId]);
     return c.json(merged, 200);
+  });
+
+  app.openapi(listContactDuplicatesRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await listContactDuplicates(db, ctx), 200);
+  });
+
+  app.openapi(markContactsNotDuplicateRoute, async (c) => {
+    const { workspaceId, contactId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    await markContactsNotDuplicate(db, ctx, contactId, c.req.valid('json').contactId);
+    return c.body(null, 204);
   });
 
   app.openapi(listTagsRoute, async (c) => {

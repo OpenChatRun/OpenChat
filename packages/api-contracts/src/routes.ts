@@ -138,8 +138,9 @@ export const getSecurityTxtRoute = createRoute({
  *   export, 409 `contact_merged`, `contact_merge_same`, `contact_merge_email_conflict` and
  *   `contact_merge_channel_conflict`, `q` in listContacts also matching phone numbers, and the `contact.merged`
  *   webhook event.
+ * - 30: possible duplicates (ADR-0037 step 2): listContactDuplicates and markContactsNotDuplicate.
  */
-export const API_MINOR_VERSION = 29;
+export const API_MINOR_VERSION = 30;
 
 // ---------- Authentication ----------
 
@@ -2104,6 +2105,68 @@ export const mergeContactRoute = createRoute({
     },
     default: problemResponse,
   },
+});
+
+const DuplicateSideSchema = z
+  .object({
+    id: z.string(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+    phone: z.string().nullable(),
+    firstSeenAt: z.string().datetime(),
+    lastSeenAt: z.string().datetime(),
+    conversationCount: z.number().int(),
+  })
+  .openapi('ContactDuplicateSide');
+
+export const listContactDuplicatesRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/contact-duplicates',
+  tags: ['conversations'],
+  operationId: 'listContactDuplicates',
+  summary: 'List possible duplicate contacts',
+  description:
+    "For supervisors (ADR-0037 step 2, from API minor 30). Pairs of contacts with a conversation that share an email, or a phone number of at least seven digits once spaces, dashes, brackets, dots and a plus are left out, most recently seen first, at most 50. Pairs marked not duplicates are left out. `kept` is the contact a merge would keep: the one with more conversations, then the older. `refusal` names why merging them would be refused, or is null. Nothing is merged automatically.",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: {
+    200: {
+      description: 'Possible duplicates',
+      ...json(
+        z
+          .object({
+            data: z.array(
+              z
+                .object({
+                  kept: DuplicateSideSchema,
+                  other: DuplicateSideSchema,
+                  reason: z.enum(['email', 'phone']).openapi({ description: 'What they share. A pair sharing both is listed by email.' }),
+                  refusal: z.enum(['contact_merge_email_conflict', 'contact_merge_channel_conflict']).nullable(),
+                })
+                .openapi('ContactDuplicate'),
+            ),
+          })
+          .openapi('ContactDuplicateList'),
+      ),
+    },
+    default: problemResponse,
+  },
+});
+
+export const markContactsNotDuplicateRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}/not-duplicate',
+  tags: ['conversations'],
+  operationId: 'markContactsNotDuplicate',
+  summary: 'Say two contacts are not one person',
+  description:
+    'For supervisors (ADR-0037 step 2, from API minor 30). The pair leaves the possible duplicates list for good. It can still be merged by hand. Saying it again changes nothing. Recorded in the audit log.',
+  security: bearer,
+  request: {
+    params: contactParams,
+    body: { required: true, ...json(z.strictObject({ contactId: z.string().min(1).max(64).openapi({ description: 'The other contact.' }) })) },
+  },
+  responses: { 204: { description: 'Recorded' }, default: problemResponse },
 });
 
 export const listTagsRoute = createRoute({

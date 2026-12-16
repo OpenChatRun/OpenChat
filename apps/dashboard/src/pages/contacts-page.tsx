@@ -4,14 +4,16 @@ import { api, errorMessage } from '../app-context';
 import { Initials } from '../icons';
 import { intlLocale, t, tn } from '../i18n';
 import { navigate } from '../routes';
+import { ContactDuplicates } from './contact-duplicates';
 
 const SEARCH_DELAY_MS = 250;
 
 /**
  * Everyone who has written to this workspace, the most recently active first. A row opens their latest conversation,
- * where the contact card is. For every member: it shows nothing the inbox does not.
+ * where the contact card is. For every member: it shows nothing the inbox does not. Supervisors also see possible
+ * duplicates (ADR-0037 step 2).
  */
-export function ContactsPage({ workspaceId }: { workspaceId: string }) {
+export function ContactsPage({ workspaceId, isSupervisor }: { workspaceId: string; isSupervisor: boolean }) {
   const [search, setSearch] = useState('');
   // Once typing has stopped for a moment, so that a name sends one request, not one a letter.
   const [q, setQ] = useState('');
@@ -33,6 +35,7 @@ export function ContactsPage({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="space-y-4" aria-label={t('sectionContacts')}>
       {contacts.error && <p className="error" role="alert">{errorMessage(contacts.error)}</p>}
+      {isSupervisor && !q && <ContactDuplicates workspaceId={workspaceId} />}
       <input className="field w-full" type="search" aria-label={t('peopleSearch')} placeholder={t('peopleSearch')} value={search} onChange={(e) => setSearch(e.target.value)} />
       {contacts.isPending && <p className="text-sm" role="status">{t('loading')}</p>}
       {rows && rows.length === 0 && <p className="card text-center text-sm text-slate-600 dark:text-slate-400">{t(q ? 'noPeopleMatch' : 'noContactsYet')}</p>}

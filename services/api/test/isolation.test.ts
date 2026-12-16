@@ -138,6 +138,9 @@ const CASES: Record<string, Case> = {
   eraseContact: { kind: 'workspace', ownerStatus: 403 },
   // 409: the owner's contact merged with itself, which changes nothing. contact-merge.test.ts covers a real merge.
   mergeContact: { kind: 'workspace', body: { contactId: 'cont_a' }, ownerStatus: 409 },
+  listContactDuplicates: { kind: 'workspace', ownerStatus: 200 },
+  // 409 for the same reason. contact-merge.test.ts covers two contacts.
+  markContactsNotDuplicate: { kind: 'workspace', body: { contactId: 'cont_a' }, ownerStatus: 409 },
   listTags: { kind: 'workspace', ownerStatus: 200 },
   createTag: { kind: 'workspace', body: { name: 'taken-over' }, ownerStatus: 201 },
   deleteTag: { kind: 'workspace', ownerStatus: 204 },
