@@ -4,6 +4,18 @@
 question](#open-questions): no undo; a merge refused when both contacts have an identity on the same channel;
 supervisors only.
 
+**Step 1 note, 16 December 2026.** Built as decided, with these details the Decision did not settle or changed. No
+socket event announces a merge: moved conversations get a new `version`, and members' clients show the kept contact
+once they read them again, as for a contact's corrected name; a new kind of hub frame would need every app version to
+accept it. The confirmation shows each contact's conversation count rather than conversations by channel, which the
+list of contacts does not carry. A merged contact is also refused for export (409 `contact_merged`), as for erasure. A
+member's search in Merge with… uses the Contacts page's search, which now also matches phone numbers, and so finds only
+contacts who have written. An installation admin's erasure of a merged contact, for a request that reaches the
+installation, erases the contact it was merged into. The owner check of a customer's message, as well as each insert
+of a conversation, follows the pointer, so a webhook that read its contact just before a merge still files its
+message under the kept contact. No migration was needed: the existing index on a contact's conversations serves the
+widget's filter. API minor 29.
+
 ## Context
 
 The original brief asks to "allow agents to merge duplicate contacts with appropriate permission checks"

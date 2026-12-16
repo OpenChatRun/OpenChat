@@ -14,6 +14,7 @@ const EVENTS: [Event, MessageKey][] = [
   ['conversation.created', 'webhookEventConversationCreated'],
   ['conversation.updated', 'webhookEventConversationUpdated'],
   ['message.created', 'webhookEventMessageCreated'],
+  ['contact.merged', 'webhookEventContactMerged'],
 ];
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });

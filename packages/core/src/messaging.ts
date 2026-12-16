@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, memberIsActive, repositories, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { adminRepository, memberIsActive, mergeContacts, repositories, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -422,7 +422,7 @@ function contactAttributes(json: string | null): Record<string, string | number 
   return attributes;
 }
 
-const toContact = (row: ContactRow) => ({
+export const toContact = (row: ContactRow) => ({
   id: row.id,
   name: row.name,
   email: row.email,
@@ -430,6 +430,7 @@ const toContact = (row: ContactRow) => ({
   attributes: contactAttributes(row.attributesJson),
   firstSeenAt: toIso(row.firstSeenAt),
   lastSeenAt: toIso(row.lastSeenAt),
+  mergedIntoContactId: row.mergedIntoContactId,
 });
 
 export async function getContact(db: Database, ctx: WorkspaceContext, contactId: string) {
@@ -501,12 +502,41 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
-/** 404 when the contact is not here, and 403 for a member who is not an installation admin (ADR-0016). */
+/**
+ * 404 when the contact is not here, and 403 for a member who is not an installation admin (ADR-0016). A contact merged
+ * into another (ADR-0037) is 409: its data is the other's now, so that is the one to export or erase.
+ */
 async function requireContactAdmin(contacts: ReturnType<typeof repositories>['contacts'], contactId: string): Promise<ContactRow> {
   const row = await contacts.get(contactId);
   if (!row) throw notFound();
   if (!(await contacts.callerIsAdmin())) throw new AppError(403, 'forbidden', 'Only an installation admin who is a member of this workspace can do this');
+  if (row.mergedIntoContactId !== null) throw new AppError(409, 'contact_merged', 'This contact was merged into another. Use that contact instead');
   return row;
+}
+
+const MERGE_REFUSALS: Record<Exclude<ContactMergeRefusal, 'not_found'>, [string, string]> = {
+  same: ['contact_merge_same', 'A contact cannot be merged with itself'],
+  already_merged: ['contact_merged', 'One of these contacts was already merged into another'],
+  email_conflict: ['contact_merge_email_conflict', 'These contacts have different email addresses'],
+  channel_conflict: ['contact_merge_channel_conflict', 'Both contacts write from the same channel, so replies could go to the wrong one'],
+  changed: ['conflict', 'One of these contacts changed. Try again'],
+};
+
+/**
+ * Merges `duplicateId` into `contactId`, which is kept (ADR-0037). Its conversations, browsers and channel
+ * identities move to the kept contact, which fills its empty fields from it. Cannot be undone.
+ */
+export async function mergeContact(db: Database, ctx: WorkspaceContext, contactId: string, duplicateId: string): Promise<{ contact: ReturnType<typeof toContact>; movedConversations: number }> {
+  requireCapability(ctx, 'contact.merge');
+  const result = await mergeContacts(db, ctx, contactId, duplicateId);
+  if (result.outcome === 'not_found') throw notFound();
+  if (result.outcome !== 'merged') {
+    const [code, message] = MERGE_REFUSALS[result.outcome];
+    throw new AppError(409, code, message);
+  }
+  const row = await repositories(db, ctx).contacts.get(contactId);
+  if (!row) throw notFound();
+  return { contact: toContact(row), movedConversations: result.conversations };
 }
 
 export async function exportContact(db: Database, ctx: WorkspaceContext, contactId: string, includeNotes: boolean) {
@@ -559,6 +589,17 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
       })),
     })),
     emailSuppressions: rows.suppressions.map((s) => ({ email: s.email, reason: s.reason, createdAt: toIso(s.createdAt) })),
+    // Contacts merged into this one (ADR-0037), as they were when merged.
+    mergedFrom: rows.mergedFrom.map((m) => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      phone: m.phone,
+      attributes: contactAttributes(m.attributesJson),
+      firstSeenAt: toIso(m.firstSeenAt),
+      lastSeenAt: toIso(m.lastSeenAt),
+      mergedAt: toIso(m.mergedAt),
+    })),
   };
 }
 
@@ -581,8 +622,9 @@ export async function eraseContact(db: Database, ctx: WorkspaceContext, contactI
  */
 export async function eraseContactAsInstallationAdmin(db: Database, ctx: AdminContext, workspaceId: string, contactId: string): Promise<void> {
   const admin = adminRepository(db, ctx);
+  // A contact merged into another (ADR-0037) is erased by erasing that one, which holds their data now.
   const row = await admin.contactAddress(workspaceId, contactId);
   if (!row) throw notFound();
   const emailHash = row.email === null ? null : await emailRecipientHash(row.email);
-  if (!(await admin.eraseContact(workspaceId, contactId, { email: row.email, emailHash }))) throw notFound();
+  if (!(await admin.eraseContact(workspaceId, row.id, { email: row.email, emailHash }))) throw notFound();
 }

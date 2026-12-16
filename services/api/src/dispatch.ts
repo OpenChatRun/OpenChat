@@ -21,6 +21,7 @@ import {
   LEARNED_CHANGED_TOPIC,
   HELP_DRAFT_TOPIC,
   CONVERSATION_RATED_TOPIC,
+  CONTACT_MERGED_TOPIC,
   HELP_ASSISTANT_SYNC_TOPIC,
   HELP_DRAFT_LIMITS,
   stopStaleHelpDraftRuns,
@@ -51,7 +52,7 @@ import { telegramSendJob } from './telegram';
 import { emailChannelReplyJob } from './email/channel-replies';
 import { isLocalHost } from './app-headers';
 import { assignConversation } from './auto-assign';
-import { queueWebhooks } from './webhooks';
+import { queueContactWebhooks, queueWebhooks } from './webhooks';
 
 const SWEEP_AGE_MS = 60_000;
 const SWEEP_LIMIT = 200;
@@ -143,6 +144,10 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
     case CONVERSATION_RATED_TOPIC:
       // Only webhooks hear of a rating (ADR-0033); members' clients read it when they open the conversation.
       await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: 'conversation.updated' });
+      return;
+    case CONTACT_MERGED_TOPIC:
+      // Only webhooks hear of a merge (ADR-0037). Members' clients read the moved conversations, whose versions moved.
+      await queueContactWebhooks(env, db, row);
       return;
     case 'member.access_changed':
       // The member reconnects with fresh permissions, or fails to.

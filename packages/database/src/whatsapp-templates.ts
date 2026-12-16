@@ -9,6 +9,7 @@ import { messageStatements } from './internal/message-statements';
 import { MESSAGE_SELECT, type StoredMessage } from './repositories';
 import type { WhatsAppConnectionWithSecrets } from './whatsapp-repository';
 import { whatsappConnectionForWebsite } from './whatsapp-repository';
+import { liveContactSql } from './contact-merge';
 
 export interface WhatsAppTemplateRow {
   id: string;
@@ -121,7 +122,7 @@ export function whatsappTemplatesRepository(database: Database, ctx: WorkspaceCo
         d1
           .prepare(
             `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel, assigned_member_id, last_message_at, created_at, updated_at)
-             SELECT ?1, ?2, ?3, ?4, 'whatsapp', ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+             SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'whatsapp', ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
               WHERE EXISTS (SELECT 1 FROM contacts WHERE workspace_id = ?2 AND id = ?4)
              ON CONFLICT (id) DO NOTHING`,
           )

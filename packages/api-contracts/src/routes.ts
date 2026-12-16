@@ -134,8 +134,12 @@ export const getSecurityTxtRoute = createRoute({
  *   `channel` and in routing rules, `telegram` on a message, and `telegram` in contact export.
  * - 28: replies on Telegram (ADR-0036 step 2): `telegramBlocked` on a conversation, `telegram.delivery` and
  *   `telegram.error` on a message, 409 `telegram_blocked`, and retryTelegramMessage.
+ * - 29: merging contacts (ADR-0037 step 1): mergeContact, `mergedIntoContactId` on a contact, `mergedFrom` in contact
+ *   export, 409 `contact_merged`, `contact_merge_same`, `contact_merge_email_conflict` and
+ *   `contact_merge_channel_conflict`, `q` in listContacts also matching phone numbers, and the `contact.merged`
+ *   webhook event.
  */
-export const API_MINOR_VERSION = 28;
+export const API_MINOR_VERSION = 29;
 
 // ---------- Authentication ----------
 
@@ -1871,6 +1875,7 @@ export const ContactSchema = z
     attributes: VisitorAttributesSchema.openapi({ description: "What the website's page said about this visitor, through the widget. Never verified: a visitor can send anything from their own browser. Empty when the page sent nothing." }),
     firstSeenAt: z.string(),
     lastSeenAt: z.string(),
+    mergedIntoContactId: z.string().nullable().openapi({ description: 'The contact this one was merged into (ADR-0037, from API minor 29), which holds its conversations now. Null for a contact that was not merged.' }),
   })
   .openapi('Contact');
 
@@ -1927,7 +1932,7 @@ export const listContactsRoute = createRoute({
   request: {
     params: workspaceParams,
     query: PaginationQuery.extend({
-      q: z.string().trim().min(1).max(254).optional().openapi({ description: 'Only contacts whose name or email contains this, ignoring case for the letters A to Z.' }),
+      q: z.string().trim().min(1).max(254).optional().openapi({ description: 'Only contacts whose name, email or phone number contains this, ignoring case for the letters A to Z. Phone numbers from API minor 29.' }),
     }),
   },
   responses: {
@@ -2034,6 +2039,21 @@ export const ContactExportSchema = z
       }),
     ),
     emailSuppressions: z.array(z.object({ email: z.string(), reason: z.string(), createdAt: z.string() })),
+    mergedFrom: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string().nullable(),
+          email: z.string().nullable(),
+          phone: z.string().nullable(),
+          attributes: VisitorAttributesSchema,
+          firstSeenAt: z.string(),
+          lastSeenAt: z.string(),
+          mergedAt: z.string(),
+        }),
+      )
+      .optional()
+      .openapi({ description: 'Contacts merged into this one, with their own details as they were when merged (ADR-0037, from API minor 29). Their conversations are listed with this contact\'s.' }),
   })
   .openapi('ContactExport', { description: 'Everything this workspace holds about one contact, for a request from that person. Files are listed, not included.' });
 
@@ -2062,6 +2082,28 @@ export const eraseContactRoute = createRoute({
   security: bearer,
   request: { params: contactParams },
   responses: { 204: { description: 'Erased' }, default: problemResponse },
+});
+
+export const mergeContactRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}/merge',
+  tags: ['conversations'],
+  operationId: 'mergeContact',
+  summary: 'Merge another contact into this one',
+  description:
+    "For supervisors (ADR-0037, from API minor 29). The other contact's conversations, browsers and WhatsApp, Messenger, Instagram and Telegram identities move to this one, and its tags are added. This contact's name, email, phone and attributes win; empty ones are filled from the other. The other contact stays, with `mergedIntoContactId` set, and leaves every list. Cannot be undone. Recorded in the audit log. 409 `contact_merge_same` for the same contact, `contact_merged` if either was already merged, `contact_merge_email_conflict` if both have an email and they differ, and `contact_merge_channel_conflict` if both write from the same channel.",
+  security: bearer,
+  request: {
+    params: contactParams,
+    body: { required: true, ...json(z.strictObject({ contactId: z.string().min(1).max(64).openapi({ description: 'The contact to merge into this one.' }) })) },
+  },
+  responses: {
+    200: {
+      description: 'Merged',
+      ...json(z.object({ contact: ContactSchema, movedConversations: z.number().int().openapi({ description: 'How many conversations moved to this contact.' }) }).openapi('ContactMerge')),
+    },
+    default: problemResponse,
+  },
 });
 
 export const listTagsRoute = createRoute({
@@ -2162,7 +2204,7 @@ export const revokeApiKeyRoute = createRoute({
 
 // ---------- Webhooks (ADR-0033 step 2) ----------
 
-export const WEBHOOK_EVENTS = ['conversation.created', 'conversation.updated', 'message.created'] as const;
+export const WEBHOOK_EVENTS = ['conversation.created', 'conversation.updated', 'message.created', 'contact.merged'] as const;
 export const WEBHOOK_LIMITS = { endpoints: 10, urlChars: 2000 } as const;
 const webhookParams = workspaceParams.extend({ webhookId: z.string().max(64) });
 const webhookAttemptParams = webhookParams.extend({ attemptId: z.string().max(64) });

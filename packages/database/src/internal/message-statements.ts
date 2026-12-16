@@ -1,5 +1,6 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS } from './handle';
+import { liveContactSql } from '../contact-merge';
 
 /** The shortest wait in the workspace, in the update below. NULL with no rule enabled, which clears the time. */
 const SHORTEST_FOLLOW_UP_WAIT_MS = `(SELECT MIN(json_extract(r.conditions_json, '$.inactiveMinutes')) * 60000 FROM automation_rules r
@@ -20,6 +21,11 @@ export interface MessageStatementsInput {
   content: string;
   /** Set for a visitor, so that the insert only applies to a conversation of theirs. */
   ownerContactId?: string;
+  /**
+   * Set for a widget visitor with `ownerContactId`: the insert also needs a website conversation of this website, so
+   * that a merged contact's other channels and websites stay out of reach of their browser (ADR-0037).
+   */
+  ownerWebsiteId?: string;
   /** Unique. Files this sender uploaded to this conversation, and not yet on a message. */
   attachmentIds?: string[];
   /**
@@ -89,7 +95,8 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                      -- And by email, in an email conversation (ADR-0030).
                      WHEN c.channel_kind = 'email' THEN json_set(COALESCE(?13, '{}'), '$.email.delivery', 'sending')
                      ELSE COALESCE(?13, '{}') END, ?15
-           FROM conversations c WHERE c.workspace_id = ?8 AND c.id = ?9 AND (?10 IS NULL OR c.contact_id = ?10)
+           FROM conversations c WHERE c.workspace_id = ?8 AND c.id = ?9 AND (?10 IS NULL OR c.contact_id = ${liveContactSql('?8', '?10')})
+            AND (?17 IS NULL OR (c.website_id = ?17 AND COALESCE(c.channel_kind, c.channel) = 'web'))
             AND (SELECT COUNT(*) FROM attachments a WHERE ${claimable}) = json_array_length(?11)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL
                  AND (c.assistant_state IS NULL OR c.assistant_state = 'answering')
@@ -114,6 +121,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
         input.assistant?.answersSeq ?? null,
         input.original?.language ?? null,
         input.onlyWhenClosed ? 1 : null,
+        input.ownerWebsiteId ?? null,
       ),
     // Only with the message just inserted: a replay's ID matches nothing.
     d1

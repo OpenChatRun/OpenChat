@@ -115,15 +115,14 @@ async function expireChosen(
     d1.prepare(`DELETE FROM conversations WHERE workspace_id = ?1 AND id IN ${expired}`).bind(...binds),
     ...(input.contactsLeft
       ? [
+          // Contacts merged into one that goes (ADR-0037) go with it, first, since they point at it.
           d1
             .prepare(
-              `DELETE FROM contacts WHERE workspace_id = ?1 AND email_trusted_at IS NULL
-                  AND id IN (SELECT value FROM json_each((SELECT payload_json FROM outbox WHERE id = ?3), '$.contactIds'))
-                  AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.workspace_id = contacts.workspace_id AND v.contact_id = contacts.id)
-                  AND NOT EXISTS (SELECT 1 FROM visitors v WHERE v.workspace_id = contacts.workspace_id AND v.contact_id = contacts.id)
-                  AND NOT EXISTS (SELECT 1 FROM contacts m WHERE m.workspace_id = contacts.workspace_id AND m.merged_into_contact_id = contacts.id)`,
+              `DELETE FROM contacts WHERE workspace_id = ?1 AND merged_into_contact_id IN (
+                 SELECT k.id FROM contacts k WHERE k.workspace_id = ?1 AND ${contactLeft('k')})`,
             )
             .bind(...binds),
+          d1.prepare(`DELETE FROM contacts WHERE workspace_id = ?1 AND ${contactLeft('contacts')}`).bind(...binds),
         ]
       : []),
   ]);
@@ -133,7 +132,17 @@ async function expireChosen(
 }
 
 /**
- * Deletes contacts by ID, only while `condition` holds for each, after clearing merge pointers to them. The
+ * A contact whose conversations all expired, with no browser and no Not spam mark. ?1 is the workspace and ?3 the
+ * outbox row that lists the contacts.
+ */
+const contactLeft = (k: string) => `${k}.email_trusted_at IS NULL AND ${k}.merged_into_contact_id IS NULL
+  AND ${k}.id IN (SELECT value FROM json_each((SELECT payload_json FROM outbox WHERE id = ?3), '$.contactIds'))
+  AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.workspace_id = ${k}.workspace_id AND v.contact_id = ${k}.id)
+  AND NOT EXISTS (SELECT 1 FROM visitors v WHERE v.workspace_id = ${k}.workspace_id AND v.contact_id = ${k}.id)`;
+
+/**
+ * Deletes contacts by ID, only while `condition` holds for each, after the contacts merged into them (ADR-0037), which
+ * hold their own fields as they were and go with them. The
  * condition may use ?1 and ?2, given in `binds`; the IDs are ?3.
  */
 async function deleteContacts(database: Database, ids: string[], condition: string, binds: [unknown, unknown]): Promise<number> {
@@ -141,14 +150,15 @@ async function deleteContacts(database: Database, ids: string[], condition: stri
   const d1 = rawHandle(database);
   const chosen = `(SELECT x.id FROM contacts x WHERE x.id IN (SELECT value FROM json_each(?3)) AND ${condition})`;
   const [, deleted] = await d1.batch([
-    d1.prepare(`UPDATE contacts SET merged_into_contact_id = NULL WHERE merged_into_contact_id IN ${chosen}`).bind(...binds, JSON.stringify(ids)),
+    d1.prepare(`DELETE FROM contacts WHERE merged_into_contact_id IN ${chosen}`).bind(...binds, JSON.stringify(ids)),
     // Counted by RETURNING, because D1's change count includes rows removed by cascade.
     d1.prepare(`DELETE FROM contacts WHERE id IN ${chosen} RETURNING id`).bind(...binds, JSON.stringify(ids)),
   ]);
   return deleted?.results.length ?? 0;
 }
 
-const noConversations = `NOT EXISTS (SELECT 1 FROM conversations v WHERE v.workspace_id = x.workspace_id AND v.contact_id = x.id)`;
+/** Also not merged into another (ADR-0037): such a contact goes with the one it was merged into. */
+const noConversations = `x.merged_into_contact_id IS NULL AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.workspace_id = x.workspace_id AND v.contact_id = x.id)`;
 
 /**
  * Contacts of a workspace with retention who have no conversations left and have not been seen within it, with

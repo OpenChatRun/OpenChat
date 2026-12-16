@@ -8,6 +8,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { routeNewConversationStatement } from './internal/routing';
+import { liveContactSql } from './contact-merge';
 
 export type InboundChannelKind = 'messenger' | 'instagram' | 'telegram';
 
@@ -68,7 +69,7 @@ export async function receiveChannelMessage(database: Database, input: ChannelMe
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')}, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
             )
             .bind(conversationId, w, input.websiteId, input.contactId, channel),
         ]),

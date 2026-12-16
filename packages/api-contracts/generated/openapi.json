@@ -1989,6 +1989,13 @@
           },
           "lastSeenAt": {
             "type": "string"
+          },
+          "mergedIntoContactId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The contact this one was merged into (ADR-0037, from API minor 29), which holds its conversations now. Null for a contact that was not merged."
           }
         },
         "required": [
@@ -1998,7 +2005,8 @@
           "phone",
           "attributes",
           "firstSeenAt",
-          "lastSeenAt"
+          "lastSeenAt",
+          "mergedIntoContactId"
         ]
       },
       "SiteVisitorList": {
@@ -2244,7 +2252,8 @@
               "enum": [
                 "conversation.created",
                 "conversation.updated",
-                "message.created"
+                "message.created",
+                "contact.merged"
               ]
             }
           },
@@ -2728,6 +2737,65 @@
                 "createdAt"
               ]
             }
+          },
+          "mergedFrom": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "attributes": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/VisitorAttributes"
+                    },
+                    {
+                      "description": "Up to 20 entries. A name has up to 40 characters, and a value is text of up to 255 characters, a number, or true or false."
+                    }
+                  ]
+                },
+                "firstSeenAt": {
+                  "type": "string"
+                },
+                "lastSeenAt": {
+                  "type": "string"
+                },
+                "mergedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "phone",
+                "attributes",
+                "firstSeenAt",
+                "lastSeenAt",
+                "mergedAt"
+              ]
+            },
+            "description": "Contacts merged into this one, with their own details as they were when merged (ADR-0037, from API minor 29). Their conversations are listed with this contact's."
           }
         },
         "required": [
@@ -2797,6 +2865,22 @@
         "required": [
           "language",
           "content"
+        ]
+      },
+      "ContactMerge": {
+        "type": "object",
+        "properties": {
+          "contact": {
+            "$ref": "#/components/schemas/Contact"
+          },
+          "movedConversations": {
+            "type": "integer",
+            "description": "How many conversations moved to this contact."
+          }
+        },
+        "required": [
+          "contact",
+          "movedConversations"
         ]
       },
       "Tag": {
@@ -6880,10 +6964,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 254,
-              "description": "Only contacts whose name or email contains this, ignoring case for the letters A to Z."
+              "description": "Only contacts whose name, email or phone number contains this, ignoring case for the letters A to Z. Phone numbers from API minor 29."
             },
             "required": false,
-            "description": "Only contacts whose name or email contains this, ignoring case for the letters A to Z.",
+            "description": "Only contacts whose name, email or phone number contains this, ignoring case for the letters A to Z. Phone numbers from API minor 29.",
             "name": "q",
             "in": "query"
           }
@@ -7367,11 +7451,12 @@
                       "enum": [
                         "conversation.created",
                         "conversation.updated",
-                        "message.created"
+                        "message.created",
+                        "contact.merged"
                       ]
                     },
                     "minItems": 1,
-                    "maxItems": 3
+                    "maxItems": 4
                   },
                   "websiteIds": {
                     "type": [
@@ -7476,11 +7561,12 @@
                       "enum": [
                         "conversation.created",
                         "conversation.updated",
-                        "message.created"
+                        "message.created",
+                        "contact.merged"
                       ]
                     },
                     "minItems": 1,
-                    "maxItems": 3
+                    "maxItems": 4
                   },
                   "websiteIds": {
                     "type": [
@@ -8192,6 +8278,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContactExport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/contacts/{contactId}/merge": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "mergeContact",
+        "summary": "Merge another contact into this one",
+        "description": "For supervisors (ADR-0037, from API minor 29). The other contact's conversations, browsers and WhatsApp, Messenger, Instagram and Telegram identities move to this one, and its tags are added. This contact's name, email, phone and attributes win; empty ones are filled from the other. The other contact stays, with `mergedIntoContactId` set, and leaves every list. Cannot be undone. Recorded in the audit log. 409 `contact_merge_same` for the same contact, `contact_merged` if either was already merged, `contact_merge_email_conflict` if both have an email and they differ, and `contact_merge_channel_conflict` if both write from the same channel.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "contactId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "The contact to merge into this one."
+                  }
+                },
+                "required": [
+                  "contactId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Merged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactMerge"
                 }
               }
             }

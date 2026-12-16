@@ -11,6 +11,7 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
 import { routeNewConversationStatement } from './internal/routing';
+import { liveContactSql } from './contact-merge';
 
 export interface WhatsAppNumberRef {
   workspaceId: string;
@@ -188,7 +189,7 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, 'whatsapp', ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'whatsapp', ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
             )
             .bind(conversationId, w, number.websiteId, customer.contactId),
         ]),

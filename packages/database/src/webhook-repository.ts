@@ -5,6 +5,7 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import type { WorkspaceContext } from './context';
+import type { ContactRow } from './repositories';
 
 export const MAX_WEBHOOK_ENDPOINTS = 10;
 export const WEBHOOK_ATTEMPTS_KEPT = 100;
@@ -215,6 +216,41 @@ export async function webhookEndpointsFor(database: Database, input: { workspace
     .bind(input.workspaceId, input.conversationId, input.type, input.internal ? 1 : 0)
     .all<{ id: string }>();
   return results.map((r) => r.id);
+}
+
+/**
+ * For a contact's event (ADR-0037): endpoints that want it, for every website or for one where the contact has a
+ * conversation.
+ */
+export async function webhookEndpointsForContact(database: Database, input: { workspaceId: string; contactId: string; type: string }): Promise<string[]> {
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT e.id FROM webhook_endpoints e
+        WHERE e.workspace_id = ?1 AND e.enabled = 1
+          AND EXISTS (SELECT 1 FROM json_each(e.events_json) WHERE value = ?3)
+          AND (e.website_ids_json IS NULL OR EXISTS (SELECT 1 FROM json_each(e.website_ids_json) w JOIN conversations c ON c.workspace_id = e.workspace_id AND c.website_id = w.value
+                                                      WHERE c.contact_id = ?2))`,
+    )
+    .bind(input.workspaceId, input.contactId, input.type)
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
+/** A contact as a webhook sends it, with the contacts merged into it (ADR-0037). Null if it is gone. */
+export async function contactForWebhook(database: Database, workspaceId: string, contactId: string) {
+  const d1 = rawHandle(database);
+  const [contact, merged] = await d1.batch([
+    d1
+      .prepare(
+        `SELECT id, name, email, phone, attributes_json AS attributesJson, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, merged_into_contact_id AS mergedIntoContactId
+           FROM contacts WHERE workspace_id = ?1 AND id = ?2`,
+      )
+      .bind(workspaceId, contactId),
+    d1.prepare(`SELECT id FROM contacts WHERE workspace_id = ?1 AND merged_into_contact_id = ?2 ORDER BY updated_at, id`).bind(workspaceId, contactId),
+  ]);
+  const row = contact?.results[0] as ContactRow | undefined;
+  if (!row) return null;
+  return { contact: row, mergedContactIds: (merged?.results as { id: string }[]).map((r) => r.id) };
 }
 
 export async function webhookEndpointForDelivery(database: Database, workspaceId: string, endpointId: string): Promise<WebhookDeliveryEndpoint | null> {

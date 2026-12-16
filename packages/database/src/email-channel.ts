@@ -13,6 +13,7 @@ import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { routeNewConversationStatement } from './internal/routing';
+import { liveContactSql } from './contact-merge';
 
 export interface EmailChannelRow {
   id: string;
@@ -197,20 +198,28 @@ export function emailConversationContact(database: Database, workspaceId: string
 /**
  * The contact for an address that wrote to the workspace by email. It is a contact of its own, never one a widget
  * visitor made by typing the same address, which nothing proved: joining them would let anyone who typed an address
- * see what its owner emails. Its ID comes from the address, so that two deliveries make one.
+ * see what its owner emails. Its ID comes from the address, so that two deliveries make one. Once a member has merged
+ * it into another contact (ADR-0037), that one is returned, so the new thread joins the merged history.
  */
 export async function emailCustomer(database: Database, workspaceId: string, address: string, name: string | null): Promise<string> {
   const d1 = rawHandle(database);
   const contactId = await deterministicId('contact', `email|${workspaceId}|${address.toLowerCase()}`);
-  await d1
-    .prepare(
-      `INSERT INTO contacts (id, workspace_id, name, email, first_seen_at, last_seen_at, created_at, updated_at)
-       VALUES (?2, ?1, ?3, ?4, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS})
-       ON CONFLICT (id) DO UPDATE SET last_seen_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS}, name = COALESCE(contacts.name, excluded.name)`,
-    )
-    .bind(workspaceId, contactId, name, address.toLowerCase())
-    .run();
-  return contactId;
+  const [, kept] = await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO contacts (id, workspace_id, name, email, first_seen_at, last_seen_at, created_at, updated_at)
+         VALUES (?2, ?1, ?3, ?4, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS})
+         ON CONFLICT (id) DO UPDATE SET last_seen_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS}, name = COALESCE(contacts.name, excluded.name)`,
+      )
+      .bind(workspaceId, contactId, name, address.toLowerCase()),
+    d1
+      .prepare(
+        `UPDATE contacts SET last_seen_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS}
+          WHERE workspace_id = ?1 AND id = ${liveContactSql('?1', '?2')} RETURNING id`,
+      )
+      .bind(workspaceId, contactId),
+  ]);
+  return (kept?.results[0] as { id: string } | undefined)?.id ?? contactId;
 }
 
 export interface ChannelEmailFile {
@@ -275,8 +284,8 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, subject, spam_at, last_message_at, created_at, updated_at)
-               SELECT ?1, ?2, ?3, ?4, 'email', ?5,
-                      CASE WHEN ?6 = 0 AND NOT EXISTS (SELECT 1 FROM contacts k WHERE k.workspace_id = ?2 AND k.id = ?4 AND k.email_trusted_at IS NOT NULL) THEN ${DB_NOW_MS} END,
+               SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'email', ?5,
+                      CASE WHEN ?6 = 0 AND NOT EXISTS (SELECT 1 FROM contacts k WHERE k.workspace_id = ?2 AND k.id = ${liveContactSql('?2', '?4')} AND k.email_trusted_at IS NOT NULL) THEN ${DB_NOW_MS} END,
                       ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
                ON CONFLICT (id) DO NOTHING`,
             )

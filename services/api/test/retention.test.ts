@@ -62,7 +62,8 @@ async function seed() {
       `INSERT INTO contacts (id, workspace_id, email, merged_into_contact_id, first_seen_at, last_seen_at, created_at, updated_at) VALUES
        ('cont_gone', 'work_1', 'gone@example.com', NULL, 1, ?1, 1, 1),
        ('cont_open', 'work_1', 'open@example.com', NULL, 1, ?1, 1, 1),
-       ('cont_recent', 'work_1', 'recent@example.com', 'cont_gone', 1, ?2, 1, 1),
+       ('cont_recent', 'work_1', 'recent@example.com', NULL, 1, ?2, 1, 1),
+       ('cont_merged', 'work_1', 'merged@example.com', 'cont_gone', 1, ?2, 1, 1),
        ('cont_quiet', 'work_1', 'quiet@example.com', NULL, 1, ?3, 1, 1),
        ('cont_other', 'work_2', 'other@example.com', NULL, 1, ?1, 1, 1),
        ('cont_anon_old', 'work_2', NULL, NULL, 1, ?1, 1, 1),
@@ -133,7 +134,8 @@ describe('the retention sweep', () => {
     // cont_gone lost its conversations. cont_quiet has none, but was seen within 30 days.
     expect((await ids('contacts')).filter((id) => id !== 'cont_anon_new')).toEqual(['cont_named_old', 'cont_open', 'cont_other', 'cont_quiet', 'cont_recent']);
     expect(await ids('visitors')).toEqual([]);
-    expect(await env.DB.prepare(`SELECT merged_into_contact_id AS m FROM contacts WHERE id = 'cont_recent'`).first('m')).toBeNull();
+    // A contact merged into cont_gone (ADR-0037) went with it, though seen recently: its data was cont_gone's.
+    expect(await ids('contacts')).not.toContain('cont_merged');
     expect(await ids('email_unsubscribe_links')).toEqual(['t_new', 't_open', 't_other']);
     expect(await ids('email_deliveries')).toEqual(['ed_new', 'ed_other']);
   });

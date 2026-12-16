@@ -8,6 +8,7 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { ATTACHMENTS_JSON, messageStatements } from './internal/message-statements';
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
 import { routeNewConversationStatement } from './internal/routing';
+import { liveContactSql } from './contact-merge';
 
 declare const visitorBrand: unique symbol;
 
@@ -85,6 +86,7 @@ const greetingStatements = (d1: D1Database, ctx: VisitorContext, conversationId:
     type: 'text',
     content: greeting.message,
     ownerContactId: ctx.contactId,
+    ownerWebsiteId: ctx.websiteId,
     metadata: { greeting: { id: greeting.id } },
     onlyWhenClosed,
   });
@@ -119,6 +121,7 @@ const inviteStatements = (d1: D1Database, ctx: VisitorContext, conversationId: s
       type: 'text',
       content: invite.content,
       ownerContactId: ctx.contactId,
+      ownerWebsiteId: ctx.websiteId,
       metadata: { invite: { id: invite.id } },
     }),
     d1
@@ -149,7 +152,13 @@ export type VisitorSendResult =
   /** A named file is not one this visitor can put on a message. */
   | { outcome: 'invalid_attachments' };
 
-/** Public rows only, in the visitor's own sequence, for conversations of this contact. ?1 is the contact. */
+/**
+ * A website conversation of this contact on this website: what a browser may see and change. A merged contact
+ * (ADR-0037) can hold conversations of other channels and websites, which their browser must never reach.
+ */
+const own = (c: string, contact: string, website: string) => `${c}contact_id = ${contact} AND ${c}website_id = ${website} AND COALESCE(${c}channel_kind, ${c}channel) = 'web'`;
+
+/** Public rows only, in the visitor's own sequence, for conversations of this contact. ?1 is the contact and ?6 the website. */
 const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.conversation_id AS conversationId, m.public_seq AS seq,
     CASE WHEN m.sender_type = 'visitor' THEN m.client_message_id END AS clientMessageId,
     m.sender_type AS senderType, m.message_type AS type, m.content, m.created_at AS createdAt, COALESCE(u.name, ct.name, asst.name) AS senderName,
@@ -160,7 +169,7 @@ const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.c
       WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
     CASE WHEN m.sender_type = 'system' AND json_extract(m.metadata_json, '$.greeting.id') IS NOT NULL THEN 1 END AS greeting
   FROM messages m
-  JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id AND c.contact_id = ?1
+  JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id AND ${own('c.', '?1', '?6')}
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
   LEFT JOIN users u ON u.id = sm.user_id
   LEFT JOIN visitors sv ON m.sender_type = 'visitor' AND sv.workspace_id = m.workspace_id AND sv.id = m.sender_id
@@ -245,15 +254,15 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
 
   const findOwn = (conversationId: string) =>
     d1
-      .prepare(`SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE c.workspace_id = ?1 AND c.id = ?2 AND c.contact_id = ?4`)
-      .bind(w, conversationId, ctx.visitorId, ctx.contactId)
+      .prepare(`SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE c.workspace_id = ?1 AND c.id = ?2 AND ${own('c.', '?4', '?5')}`)
+      .bind(w, conversationId, ctx.visitorId, ctx.contactId, ctx.websiteId)
       .first<VisitorConversationRow>();
 
   /** Only their own message, so that a client ID cannot be used to read anything else. */
   const findSent = (conversationId: string, clientMessageId: string) =>
     d1
       .prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?2 AND m.conversation_id = ?3 AND m.client_message_id = ?4 AND m.visibility = 'public' AND m.sender_type = 'visitor' AND m.sender_id = ?5`)
-      .bind(ctx.contactId, w, conversationId, clientMessageId, ctx.visitorId)
+      .bind(ctx.contactId, w, conversationId, clientMessageId, ctx.visitorId, ctx.websiteId)
       .first<VisitorMessageRow>();
 
   return {
@@ -274,8 +283,8 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
 
       async list(): Promise<VisitorConversationRow[]> {
         const { results } = await d1
-          .prepare(`SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE c.workspace_id = ?1 AND c.contact_id = ?2 ORDER BY c.last_message_at DESC LIMIT 50`)
-          .bind(w, ctx.contactId, ctx.visitorId)
+          .prepare(`SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE c.workspace_id = ?1 AND ${own('c.', '?2', '?4')} ORDER BY c.last_message_at DESC LIMIT 50`)
+          .bind(w, ctx.contactId, ctx.visitorId, ctx.websiteId)
           .all<VisitorConversationRow>();
         return results;
       },
@@ -295,7 +304,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, help_article_id, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4,
+               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')},
                        (SELECT id FROM help_articles WHERE workspace_id = ?2 AND website_id = ?3 AND id = ?5 AND status = 'published'),
                        ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
             )
@@ -310,6 +319,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             type: 'text',
             content: input.content,
             ownerContactId: ctx.contactId,
+            ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
           }),
           d1
@@ -334,9 +344,9 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
         const result = await d1
           .prepare(
             `INSERT INTO attachments (id, workspace_id, conversation_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
-             SELECT ?1, workspace_id, id, ?2, ?3, ?4, ?5, 'pending', 'visitor', ?6, ${DB_NOW_MS} FROM conversations WHERE workspace_id = ?7 AND id = ?8 AND contact_id = ?9`,
+             SELECT ?1, workspace_id, id, ?2, ?3, ?4, ?5, 'pending', 'visitor', ?6, ${DB_NOW_MS} FROM conversations WHERE workspace_id = ?7 AND id = ?8 AND ${own('', '?9', '?10')}`,
           )
-          .bind(input.id, attachmentKey(w, input.conversationId, input.id), input.filename, input.contentType, input.size, ctx.visitorId, w, input.conversationId, ctx.contactId)
+          .bind(input.id, attachmentKey(w, input.conversationId, input.id), input.filename, input.contentType, input.size, ctx.visitorId, w, input.conversationId, ctx.contactId, ctx.websiteId)
           .run();
         return result.meta.changes === 1;
       },
@@ -355,9 +365,9 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
           .prepare(
             `${ATTACHMENT_SELECT} WHERE workspace_id = ?1 AND id = ?2 AND status = 'ready' AND EXISTS (
                SELECT 1 FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
-                WHERE m.workspace_id = attachments.workspace_id AND m.id = attachments.message_id AND m.visibility = 'public' AND c.contact_id = ?3)`,
+                WHERE m.workspace_id = attachments.workspace_id AND m.id = attachments.message_id AND m.visibility = 'public' AND ${own('c.', '?3', '?4')})`,
           )
-          .bind(w, id, ctx.contactId)
+          .bind(w, id, ctx.contactId, ctx.websiteId)
           .first<AttachmentRow>();
       },
     },
@@ -378,6 +388,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             type: 'text',
             content: input.content,
             ownerContactId: ctx.contactId,
+            ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
             ...(input.attachmentIds ? { attachmentIds: input.attachmentIds } : {}),
           }),
@@ -399,7 +410,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             `${MESSAGE_SELECT} WHERE m.workspace_id = ?2 AND m.conversation_id = ?3 AND m.visibility = 'public'
                AND ${backward ? 'm.public_seq < ?4 ORDER BY m.public_seq DESC' : 'm.public_seq > ?4 ORDER BY m.public_seq'} LIMIT ?5`,
           )
-          .bind(ctx.contactId, w, conversationId, backward ? input.beforeSeq : (input.afterSeq ?? 0), Math.min(input.limit, 100))
+          .bind(ctx.contactId, w, conversationId, backward ? input.beforeSeq : (input.afterSeq ?? 0), Math.min(input.limit, 100), ctx.websiteId)
           .all<VisitorMessageRow>();
         return backward ? results.reverse() : results;
       },
@@ -410,12 +421,12 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
           .prepare(
             `INSERT INTO conversation_read_cursors (workspace_id, conversation_id, reader_type, reader_id, delivered_seq, read_seq, updated_at)
              SELECT c.workspace_id, c.id, 'visitor', ?1, MIN(MAX(?2, ?3), c.last_public_seq), MIN(?3, c.last_public_seq), ${DB_NOW_MS}
-               FROM conversations c WHERE c.workspace_id = ?4 AND c.id = ?5 AND c.contact_id = ?6
+               FROM conversations c WHERE c.workspace_id = ?4 AND c.id = ?5 AND ${own('c.', '?6', '?7')}
              ON CONFLICT (workspace_id, conversation_id, reader_type, reader_id) DO UPDATE
                SET delivered_seq = MAX(delivered_seq, excluded.delivered_seq), read_seq = MAX(read_seq, excluded.read_seq), updated_at = excluded.updated_at
              RETURNING delivered_seq AS deliveredSeq, read_seq AS readSeq`,
           )
-          .bind(ctx.visitorId, input.deliveredSeq, input.readSeq, w, conversationId, ctx.contactId)
+          .bind(ctx.visitorId, input.deliveredSeq, input.readSeq, w, conversationId, ctx.contactId, ctx.websiteId)
           .first<{ deliveredSeq: number; readSeq: number }>();
       },
     },
@@ -430,10 +441,10 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
         const result = await d1
           .prepare(
             `UPDATE conversations SET visitor_page_url = ?1, visitor_page_at = ${DB_NOW_MS}
-              WHERE workspace_id = ?2 AND id = ?3 AND contact_id = ?4
+              WHERE workspace_id = ?2 AND id = ?3 AND ${own('', '?4', '?6')}
                 AND EXISTS (SELECT 1 FROM websites s, json_each(s.allowed_origins_json) o WHERE s.workspace_id = ?2 AND s.id = conversations.website_id AND o.value = ?5)`,
           )
-          .bind(url, w, conversationId, ctx.contactId, origin)
+          .bind(url, w, conversationId, ctx.contactId, origin, ctx.websiteId)
           .run();
         return result.meta.changes > 0;
       },
@@ -451,11 +462,11 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
           d1
             .prepare(
               `UPDATE conversations SET visitor_rating = ?1, visitor_rating_comment = ?2, visitor_rated_at = ${DB_NOW_MS}, last_mutation_id = ?6
-                WHERE workspace_id = ?3 AND id = ?4 AND contact_id = ?5 AND status = 'resolved'
+                WHERE workspace_id = ?3 AND id = ?4 AND ${own('', '?5', '?7')} AND status = 'resolved'
                   AND EXISTS (SELECT 1 FROM websites s WHERE s.workspace_id = ?3 AND s.id = conversations.website_id
                                AND COALESCE(json_extract(s.settings_json, '$.askForRating'), 1) <> 0)`,
             )
-            .bind(rating, comment, w, conversationId, ctx.contactId, mutation),
+            .bind(rating, comment, w, conversationId, ctx.contactId, mutation, ctx.websiteId),
           // For webhooks only (ADR-0033): members' clients read the rating when they open the conversation.
           d1
             .prepare(
