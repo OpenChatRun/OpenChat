@@ -1059,6 +1059,29 @@ ADR-0036 step 2, on the same installation and bot:
   reply. No job failed.
 - Not tried live: the assistant and translation, which need Workers AI; their Telegram path is the other channels'.
 
+## Merging contacts on real Cloudflare (2026-12-16)
+
+ADR-0037 step 1, on a throwaway installation, since torn down. Two real widget browsers on one website, and a Telegram
+customer, an email sender, a second Telegram customer and Bob, written into D1:
+
+- Merging the Telegram customer, the email sender, then the second browser into the first browser answered 200 each
+  time. The kept contact took the Telegram customer's name and phone, the email with its follow-up consent and Not spam
+  mark, and the tag; attributes kept its own keys first. Each moved conversation's `version` went up by one, and each
+  merge wrote one `contact.merged` audit row with the count. `UPDATE … FROM` and `json_patch` behave in D1 as in the
+  tests.
+- Bob (another email) answered 409 `contact_merge_email_conflict`, the second Telegram customer
+  `contact_merge_channel_conflict`, the contact with itself `contact_merge_same`, and a merged contact `contact_merged`.
+- The second browser's widget then listed both browsers' website chats and nothing else. It got 404 for the Telegram
+  and email conversations, reading and writing, and 201 writing in the first browser's chat.
+- A webhook for `contact.merged` to httpbin.org got all three, each 200 at the first attempt.
+- Export of the kept contact listed 4 conversations, 2 browsers, the Telegram identity, and the three merged contacts
+  under `mergedFrom`. Erasing a merged contact answered 409 `contact_merged`; erasing the kept contact answered 204 and
+  removed it, the four contacts merged into it by then, their conversations, browsers and Telegram identity, with the
+  foreign keys enforced.
+- In the dashboard, in headless Chromium: Merge with… on an anonymous browser's chat found the named contact, Keep the
+  other one swapped the two, and Merge moved the chat to the named contact, whose card then showed. A refused merge
+  showed the dashboard's own sentence for it.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:

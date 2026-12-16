@@ -19,7 +19,8 @@ const REFUSALS: Record<string, MessageKey> = {
 
 const labelOf = (contact: Pick<Contact, 'name' | 'email' | 'phone'>) => contact.name ?? contact.email ?? contact.phone ?? t('visitor');
 
-export function ContactMerge({ workspaceId, contact }: { workspaceId: string; contact: Contact }) {
+/** `shownAs` is how the inbox names this contact, for one with no name, email or phone. */
+export function ContactMerge({ workspaceId, contact, shownAs }: { workspaceId: string; contact: Contact; shownAs: string }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -78,7 +79,7 @@ export function ContactMerge({ workspaceId, contact }: { workspaceId: string; co
   );
 
   if (other) {
-    const mine = { label: labelOf(contact), email: contact.email, phone: contact.phone };
+    const mine = { label: contact.name ?? contact.email ?? contact.phone ?? shownAs, email: contact.email, phone: contact.phone };
     const theirs = { label: labelOf(other), email: other.email, phone: other.phone, count: other.conversationCount };
     const kept = swapped ? theirs : mine;
     const merged = swapped ? mine : theirs;

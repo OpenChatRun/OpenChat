@@ -973,7 +973,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
   );
 }
 
-function ContactCard({ workspaceId, contactId, byEmail = false, onErased }: { workspaceId: string; contactId: string; byEmail?: boolean; onErased: () => void }) {
+function ContactCard({ workspaceId, contactId, byEmail = false, shownAs, onErased }: { workspaceId: string; contactId: string; byEmail?: boolean; shownAs: string; onErased: () => void }) {
   const client = useQueryClient();
   const contact = useQuery({ queryKey: ['contact', workspaceId, contactId], queryFn: () => api.getContact(workspaceId, contactId) });
   const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
@@ -1037,7 +1037,7 @@ function ContactCard({ workspaceId, contactId, byEmail = false, onErased }: { wo
         </section>
       )}
       {data && <p className={muted}>{t('firstSeen', { date: new Date(data.firstSeenAt).toLocaleDateString(intlLocale()) })}</p>}
-      {data && supervisor && <ContactMerge workspaceId={workspaceId} contact={data} />}
+      {data && supervisor && <ContactMerge workspaceId={workspaceId} contact={data} shownAs={shownAs} />}
       {data && <ContactRights workspaceId={workspaceId} contactId={contactId} label={data.name ?? data.email ?? t('thisVisitor')} onErased={onErased} />}
     </form>
   );
@@ -1302,7 +1302,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
     </section>
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
-        <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} onErased={props.onBack} />
+        <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
       </aside>
     )}
