@@ -82,6 +82,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.originalLanguage && row.originalContent !== null ? { original: { language: row.originalLanguage, content: row.originalContent } } : {}),
   ...whatsappState(row.whatsappJson),
   ...messengerState(row.messengerJson),
+  ...telegramState(row.telegramJson ?? null),
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
   ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
 });
@@ -154,6 +155,24 @@ function messengerState(json: string | null): { messenger?: MessengerState } {
     if (typeof state.error?.code === 'number' && Number.isInteger(state.error.code)) messenger.error.code = state.error.code;
   }
   return Object.keys(messenger).length > 0 ? { messenger } : {};
+}
+
+/** Only the fields the API names: the stored metadata also holds Telegram's file ID, which stays on the server. */
+type TelegramState = { media?: 'pending' | 'failed'; unsupported?: string; edited?: true; reaction?: true; started?: true; start?: string; event?: 'blocked' | 'unblocked' };
+
+function telegramState(json: string | null): { telegram?: TelegramState } {
+  if (!json) return {};
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown; edited?: unknown; reaction?: unknown; started?: unknown; start?: unknown; event?: unknown };
+  const telegram: TelegramState = {};
+  const status = state.media?.status;
+  if (status === 'pending' || status === 'failed') telegram.media = status;
+  if (typeof state.unsupported === 'string') telegram.unsupported = state.unsupported;
+  if (state.edited === true) telegram.edited = true;
+  if (state.reaction === true) telegram.reaction = true;
+  if (state.started === true) telegram.started = true;
+  if (typeof state.start === 'string') telegram.start = state.start;
+  if (state.event === 'blocked' || state.event === 'unblocked') telegram.event = state.event;
+  return Object.keys(telegram).length > 0 ? { telegram } : {};
 }
 
 const SYNC = 'sync';
@@ -316,6 +335,8 @@ export async function sendMessage(
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
     if (conversation.channel === 'instagram' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw instagramWindowClosed();
+    // Until replies are built (ADR-0036 step 2), a reply would be stored as sent and never reach the customer.
+    if (conversation.channel === 'telegram') throw new AppError(409, 'telegram_replies_unavailable', 'Replies on Telegram are not available yet. Add an internal note instead');
     // An email reply carries its files, and the customer has no other way to get them (ADR-0030).
     if (conversation.channel === 'email' && input.attachmentIds?.length && (await repos.attachments.totalSize([...new Set(input.attachmentIds)])) > EMAIL_FILES_MAX_BYTES) {
       throw new AppError(413, 'email_files_too_large', 'Files on an email reply can be at most 10 MB together');
@@ -491,6 +512,8 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     messenger: rows.messenger.filter((i) => i.channel !== 'instagram').map((i) => ({ pageId: i.pageId, psid: i.psid, firstSeenAt: toIso(i.createdAt) })),
     // How Instagram knows them (ADR-0028): per connected account, Meta's Instagram-scoped ID.
     instagram: rows.messenger.filter((i) => i.channel === 'instagram').map((i) => ({ accountId: i.pageId, igsid: i.psid, firstSeenAt: toIso(i.createdAt) })),
+    // How Telegram knows them (ADR-0036): per bot, their user ID and @username.
+    telegram: rows.telegram.map((i) => ({ botId: i.botId, userId: i.userId, username: i.username, firstSeenAt: toIso(i.createdAt) })),
     conversations: rows.conversations.map((c) => ({
       id: c.id,
       websiteId: c.websiteId,

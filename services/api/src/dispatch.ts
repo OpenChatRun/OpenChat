@@ -109,7 +109,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: message.conversationId, type: 'message.created', internal: shown.visibility === 'internal' });
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
-      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent' && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
+      // On Telegram it does not answer until replies are built (ADR-0036 step 2).
+      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent' && message.channel !== 'telegram' && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));

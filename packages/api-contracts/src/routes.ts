@@ -130,8 +130,10 @@ export const getSecurityTxtRoute = createRoute({
  *   listInvitations with `available: false`, and the others with 404.
  * - 26: Arabic and Hebrew (ADR-0035): `ar` and `he` in a website's `language`, in AppLanguage, and as help centre
  *   languages.
+ * - 27: Telegram (ADR-0036 step 1): getTelegram, saveTelegram and deleteTelegram, `telegram` as a conversation's
+ *   `channel` and in routing rules, `telegram` on a message, and `telegram` in contact export.
  */
-export const API_MINOR_VERSION = 26;
+export const API_MINOR_VERSION = 27;
 
 // ---------- Authentication ----------
 
@@ -932,7 +934,7 @@ export const RoutingRuleSchema = z
   .object({
     id: z.string(),
     websiteId: z.string().nullable().openapi({ description: 'Only conversations of this website. Null for any.' }),
-    channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email']).nullable().openapi({ description: 'Only conversations from this channel. Null for any.' }),
+    channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email', 'telegram']).nullable().openapi({ description: 'Only conversations from this channel. Null for any.' }),
     language: z.string().nullable().openapi({ description: "Only conversations whose visitor's language is this one or a regional form of it, so `en` matches `en-GB`. Null for any. A conversation whose language is not known when it starts matches only rules without one." }),
     teamId: z.string(),
   })
@@ -940,7 +942,7 @@ export const RoutingRuleSchema = z
 
 const RoutingRuleInput = z.strictObject({
   websiteId: z.string().max(64).nullable().optional(),
-  channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email']).nullable().optional(),
+  channel: z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email', 'telegram']).nullable().optional(),
   language: LanguageTagSchema.nullable().optional(),
   teamId: z.string().max(64),
 });
@@ -1025,10 +1027,10 @@ export const ConversationRatingSchema = z
   .openapi('ConversationRating');
 
 export const ConversationChannelSchema = z
-  .enum(['web', 'whatsapp', 'messenger', 'instagram', 'email'])
+  .enum(['web', 'whatsapp', 'messenger', 'instagram', 'email', 'telegram'])
   .openapi('ConversationChannel', {
     description:
-      'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), or `email`, email forwarded from a support address (ADR-0030, from API minor 14).',
+      'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), `email`, email forwarded from a support address (ADR-0030, from API minor 14), or `telegram`, a Telegram bot (ADR-0036, from API minor 27).',
   });
 
 export const ConversationSchema = z
@@ -1170,6 +1172,20 @@ export const MessageSchema = z
         description:
           "For a message on Messenger: what is not in `content` or `attachments`, the delivery of a reply, and whether it was sent from Messenger itself (ADR-0027, from API minor 9). Also on Instagram conversations (ADR-0028, from API minor 12), where `unsupported` can also be `story_mention`, `story_reply`, `share`, `ephemeral` (view-once media), `unsent` (the customer unsent a message) or `unsupported` (Meta does not say what). Absent otherwise.",
       }),
+    telegram: z
+      .object({
+        media: z.enum(['pending', 'failed']).optional().openapi({ description: '`pending` while the file is fetched from Telegram, and `failed` when it could not be kept. Absent once the file is among `attachments`.' }),
+        unsupported: z.string().optional().openapi({
+          description: 'What was sent when OpenChat cannot show it, such as `location`, `venue`, `contact`, `poll`, `dice`, `sticker` (an animated one, whose emoji is the content), `large_file` (over the 20 MB a bot may download) or `unsupported`. It can be seen in Telegram.',
+        }),
+        edited: z.literal(true).optional().openapi({ description: 'The customer edited an earlier message, and `content` is its new text. The original is kept as it was.' }),
+        reaction: z.literal(true).optional().openapi({ description: 'The customer reacted to a message, and `content` is the emoji.' }),
+        started: z.literal(true).optional().openapi({ description: 'The customer tapped Start, which begins a chat with a bot. `content` is empty.' }),
+        start: z.string().optional().openapi({ description: "The payload of the t.me link they came by (`t.me/<bot>?start=<payload>`), so a business can tell where they came from." }),
+        event: z.enum(['blocked', 'unblocked']).optional().openapi({ description: 'On a system message: the customer blocked the bot, or started it again.' }),
+      })
+      .optional()
+      .openapi({ description: 'For a message on Telegram (ADR-0036, from API minor 27): what is not in `content` or `attachments`. Absent otherwise.' }),
   })
   .openapi('Message');
 
@@ -1957,6 +1973,10 @@ export const ContactExportSchema = z
       .array(z.object({ accountId: z.string(), igsid: z.string(), firstSeenAt: z.string() }))
       .optional()
       .openapi({ description: "How Instagram knows them, per connected Instagram account: Meta's Instagram-scoped ID (ADR-0028, from API minor 12)." }),
+    telegram: z
+      .array(z.object({ botId: z.string(), userId: z.string(), username: z.string().nullable(), firstSeenAt: z.string() }))
+      .optional()
+      .openapi({ description: 'How Telegram knows them, per bot: their Telegram user ID and @username (ADR-0036, from API minor 27).' }),
     conversations: z.array(
       z.object({
         id: z.string(),
@@ -2834,6 +2854,90 @@ export const receiveMessengerWebhookRoute = createRoute({
   responses: {
     200: { description: 'Accepted', content: { 'text/plain': { schema: z.string() } } },
     403: { description: 'The signature does not match' },
+    404: { description: 'No such connection, or it is turned off' },
+    413: { description: 'Over 1 MB' },
+  },
+});
+
+// ---------- Telegram (ADR-0036) ----------
+
+export const TelegramConnectionSchema = z
+  .object({
+    id: z.string(),
+    botId: z.string(),
+    botUsername: z.string().openapi({ description: "The bot's username, without the @, as Telegram gave it when it was last checked." }),
+    botName: z.string().nullable(),
+    link: z.string().openapi({ description: 'The link customers open to write to the bot, `https://t.me/<username>`.' }),
+    enabled: z.boolean(),
+    webhook: z
+      .object({
+        connected: z.boolean().openapi({ description: "Whether the bot's webhook points at this connection. False if it was changed elsewhere: saving again sets it back." }),
+        pendingUpdates: z.number().int().openapi({ description: 'Updates Telegram holds, not yet delivered.' }),
+        lastErrorAt: z.string().nullable().openapi({ description: 'When Telegram last failed to deliver one, if it did.' }),
+      })
+      .nullable()
+      .openapi({ description: 'What Telegram says of the webhook just now. Null when the bot is off, or Telegram did not answer.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('TelegramConnection', { description: 'A Telegram bot connected to a website. Its token is never returned.' });
+
+export const getTelegramRoute = createRoute({
+  ...adminRoute,
+  method: 'get',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/telegram',
+  operationId: 'getTelegram',
+  summary: "A website's Telegram bot. 404 when it has none",
+  description: 'From API minor 27.',
+  request: { params: websiteParams },
+  responses: { 200: { description: 'Connected', ...json(TelegramConnectionSchema) }, default: problemResponse },
+});
+
+export const saveTelegramRoute = createRoute({
+  ...adminRoute,
+  method: 'put',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/telegram',
+  operationId: 'saveTelegram',
+  summary: "Connect a website's Telegram bot, or change it",
+  description:
+    "The token, from @BotFather, is checked with Telegram before anything is kept: 400 `telegram_token_invalid` when Telegram does not accept it. OpenChat then sets the bot's webhook itself. A bot has one webhook: when it already points elsewhere, connecting is refused with 409 `telegram_webhook_in_use` unless `replaceWebhook` is true. To connect, `token` is required; afterwards it is given only to replace it, with a new token for the same bot (400 `telegram_other_bot` otherwise). Turning the bot off removes its webhook. 409 `telegram_bot_taken` when another website has the bot. From API minor 27.",
+  request: {
+    params: websiteParams,
+    body: {
+      required: true,
+      ...json(z.strictObject({ token: z.string().max(120).optional(), enabled: z.boolean().optional(), replaceWebhook: z.boolean().optional() })),
+    },
+  },
+  responses: { 200: { description: 'Saved', ...json(TelegramConnectionSchema) }, default: problemResponse },
+});
+
+export const deleteTelegramRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/workspaces/{workspaceId}/websites/{websiteId}/telegram',
+  operationId: 'deleteTelegram',
+  summary: "Disconnect a website's Telegram bot. Its token is deleted",
+  description: "The bot's webhook is removed first, when Telegram answers. The token is deleted either way. The conversations it brought stay. From API minor 27.",
+  request: { params: websiteParams },
+  responses: { 204: { description: 'Disconnected' }, default: problemResponse },
+});
+
+/**
+ * Telegram's webhook for a connection. Public: Telegram sends the connection's secret in
+ * `X-Telegram-Bot-Api-Secret-Token`, which is checked before the body is read. Not for other clients.
+ */
+export const receiveTelegramWebhookRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/telegram/webhook/{connectionId}',
+  tags: ['telegram'],
+  operationId: 'receiveTelegramWebhook',
+  summary: 'An update from Telegram for a connected bot',
+  description: "The body is one of Telegram's updates, at most 1 MB. It is not described here, because it is read only after the secret is checked.",
+  security: [],
+  request: { params: z.object({ connectionId: z.string() }), headers: z.object({ 'x-telegram-bot-api-secret-token': z.string().optional() }) },
+  responses: {
+    200: { description: 'Accepted', content: { 'text/plain': { schema: z.string() } } },
+    403: { description: 'The secret does not match' },
     404: { description: 'No such connection, or it is turned off' },
     413: { description: 'Over 1 MB' },
   },

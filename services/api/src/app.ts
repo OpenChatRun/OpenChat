@@ -24,6 +24,7 @@ import { registerHelpRoutes } from './routes/help';
 import { registerHelpPublicRoutes } from './routes/help-public';
 import { registerEmailChannelRoutes } from './routes/email-channel';
 import { registerMessengerRoutes } from './routes/messenger';
+import { registerTelegramRoutes } from './routes/telegram';
 import { registerWhatsAppRoutes } from './routes/whatsapp';
 import { discoveryRelay } from './push/relay-client';
 import { HSTS, isLocalHost } from './app-headers';
@@ -143,6 +144,7 @@ export function createApp() {
   registerAdminRoutes(app);
   registerWhatsAppRoutes(app);
   registerMessengerRoutes(app);
+  registerTelegramRoutes(app);
   registerEmailChannelRoutes(app);
   registerHealthRoutes(app);
   registerConversationRoutes(app);

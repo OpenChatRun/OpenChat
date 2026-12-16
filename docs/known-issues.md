@@ -58,6 +58,15 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **GIFs and stickers a customer sends will never reach OpenChat:** Meta sends no webhook for them.
 - **Its dashboard text was machine-translated**, like the rest.
 
+## Telegram
+
+- **Step 1 of [ADR-0036](architecture/decisions/0036-telegram-channel.md) is built:** a bot connects, and customers' messages and files reach the inbox. Replies, and the assistant, come in step 2; until then a reply on a Telegram conversation is refused and the composer takes notes only. The apps show Telegram conversations without Telegram's mark until step 3.
+- **A bot has one webhook.** Connecting a bot that already sends its messages elsewhere moves them to OpenChat, after the admin confirms.
+- **No Delivered or Read.** Telegram tells a bot neither, so a reply, once replies exist, will only ever show **Sent**.
+- **Files up to 20 MB.** Telegram does not let a bot download larger ones; they are a line saying so.
+- **A customer's later change of name is not followed.** The contact keeps the name of their first message; their `@username` is updated with each message.
+- **Its dashboard text was machine-translated**, like the rest.
+
 ## WhatsApp
 
 - **All four steps of [ADR-0026](architecture/decisions/0026-whatsapp-channel.md) are built:** an installation admin can connect a website's number, customers' messages reach the inbox, members and the assistant reply on WhatsApp, and the apps show it all.

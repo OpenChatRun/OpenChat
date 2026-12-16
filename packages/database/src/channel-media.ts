@@ -1,5 +1,5 @@
 /**
- * A customer's file on a WhatsApp (ADR-0026) or Messenger (ADR-0027) message, from the webhook to an attachment. The
+ * A customer's file on a WhatsApp (ADR-0026), Messenger (ADR-0027) or Telegram (ADR-0036) message, from the webhook to an attachment. The
  * message is stored at once with the file described under `<channel>.media` in its metadata, status `pending`; a job
  * fetches it into R2 and attaches it, or marks it `failed`. Each channel keeps its own description of where the file
  * is, which only its job reads.
@@ -8,7 +8,7 @@ import { deterministicId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { attachmentKey } from './repositories';
 
-export type MediaChannel = 'whatsapp' | 'messenger';
+export type MediaChannel = 'whatsapp' | 'messenger' | 'telegram';
 
 export interface PendingChannelMedia<Ref> {
   workspaceId: string;
@@ -30,7 +30,7 @@ export interface ChannelMediaFile {
 }
 
 /** The JSON path of a channel's file in a message's metadata. Fixed strings, never input. */
-const path = (channel: MediaChannel) => (channel === 'whatsapp' ? '$.whatsapp.media' : '$.messenger.media');
+const path = (channel: MediaChannel) => (channel === 'whatsapp' ? '$.whatsapp.media' : channel === 'telegram' ? '$.telegram.media' : '$.messenger.media');
 
 /** Null once the file is attached or has failed, or if the message is gone: there is nothing left to do. */
 export async function pendingChannelMedia<Ref>(database: Database, channel: MediaChannel, workspaceId: string, messageId: string): Promise<PendingChannelMedia<Ref> | null> {

@@ -150,6 +150,24 @@ Replies from OpenChat use the Page's token, so it needs no more permissions than
 
 An Instagram account can be connected to one website at a time. **Turn off Instagram** stops its messages without forgetting the account. Messenger cannot be turned off while Instagram is on.
 
+### Connecting Telegram
+
+A website can have one Telegram bot. People who write to the bot reach the inbox as that website's conversations, marked **Telegram**, with its translation, teams and opening hours ([ADR-0036](../architecture/decisions/0036-telegram-channel.md)). Telegram needs no business verification or review, so this takes a few minutes.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and choose a name and a username ending in `bot`. BotFather answers with a token such as `123456789:AA…`. Keep it secret: whoever has it controls the bot.
+2. Still in BotFather, send `/setjoingroups` and choose **Disable**, so nobody adds the bot to a group. OpenChat reads only one-to-one chats. You can also give the bot a description, a picture and a privacy policy (`/setdescription`, `/setuserpic`, `/setprivacypolicy`); without a privacy policy of your own, Telegram's standard one for bots applies.
+3. In OpenChat, open the website's **Telegram** tab, paste the token, and choose **Connect**. OpenChat checks it with Telegram and points the bot's webhook at your installation. There is nothing to paste back into Telegram.
+
+A bot sends its messages to one place only. If yours already sends them somewhere else, such as another tool, OpenChat says so and connects only when you choose **Connect anyway**; the other place then stops receiving them. To keep both, make a new bot for OpenChat.
+
+The tab shows the bot's link, `https://t.me/<username>`, to put on your website or in emails, and says whether Telegram is delivering the bot's messages. A link with `?start=` and a word of your own, such as `https://t.me/shop_help_bot?start=pricing`, tells you where a customer came from: the conversation shows it when they tap **Start**.
+
+Each customer becomes a contact named as on Telegram. Telegram does not share their email or phone number, unless they send you their own contact card, whose number then goes on the contact. Their app's language sets the conversation's language for [translation](#automatic-translation). An edit they make shows as a new line with the new text, and the original stays. Locations, polls, animated stickers and other things OpenChat cannot show are a line saying so, to be seen in Telegram. A file is kept up to 20 MB, which is all a bot may download.
+
+**Replying on Telegram comes in a later step.** For now, customers' messages reach the inbox and the team can add internal notes, and the assistant does not answer there.
+
+Turning **Receive messages from this bot** off removes the webhook, and Telegram keeps the customers' messages for up to 24 hours, delivering them when it is turned on again. **Disconnect** deletes the token. If you think someone else has the token, send `/revoke` to BotFather and paste the new token into the tab.
+
 ### Email to your support address
 
 A website can take the email your customers send to your support address, such as `support@company.com`. Each email becomes a conversation in the inbox, marked **Email**, with its subject, and gets the website's assistant, translation and opening hours. Your replies go to the customer by email. You keep your mail host: you forward the support address to an address OpenChat gives the website.

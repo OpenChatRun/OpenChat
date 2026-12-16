@@ -144,10 +144,10 @@ export function TeamsPanel({ workspaceId, members, isSupervisor }: { workspaceId
   );
 }
 
-const CHANNELS = ['web', 'whatsapp', 'messenger', 'instagram', 'email'] as const;
+const CHANNELS = ['web', 'whatsapp', 'messenger', 'instagram', 'email', 'telegram'] as const;
 type Channel = (typeof CHANNELS)[number];
 const channelName = (channel: Channel) =>
-  channel === 'web' ? t('channelWeb') : channel === 'email' ? t('sectionEmail') : channel === 'whatsapp' ? 'WhatsApp' : channel === 'messenger' ? 'Messenger' : 'Instagram';
+  channel === 'web' ? t('channelWeb') : channel === 'email' ? t('sectionEmail') : channel === 'whatsapp' ? 'WhatsApp' : channel === 'messenger' ? 'Messenger' : channel === 'telegram' ? 'Telegram' : 'Instagram';
 
 interface RuleDraft {
   key: string;

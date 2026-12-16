@@ -21,6 +21,7 @@ import { ASSISTANT_INDEX_LEARNED_JOB, ASSISTANT_LEARN_JOB, runIndexLearnedJob, r
 import { ASSISTANT_REPLY_JOB, runReplyJob } from './assistant/reply';
 import { runTranslationJob, TRANSLATE_MESSAGE_JOB } from './translation';
 import { giveUpMessengerJob, MESSENGER_MEDIA_JOB, MESSENGER_PROFILE_JOB, MESSENGER_SEND_JOB, runMessengerMediaJob, runMessengerProfileJob, runMessengerSendJob } from './messenger';
+import { giveUpTelegramJob, runTelegramMediaJob, TELEGRAM_MEDIA_JOB } from './telegram';
 import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob, WHATSAPP_MEDIA_JOB, WHATSAPP_SEND_JOB } from './whatsapp';
 import { RelayError } from './push/relay-client';
 import { runWebhookJob, sendWebhookDisabledEmail, WEBHOOK_DELIVER_JOB, WEBHOOK_DISABLED_EMAIL_JOB } from './webhooks';
@@ -125,6 +126,7 @@ const HANDLERS: Record<string, Handler> = {
   [MESSENGER_MEDIA_JOB]: (job, env) => runMessengerMediaJob(job, env),
   [MESSENGER_PROFILE_JOB]: (job, env) => runMessengerProfileJob(job, env),
   [MESSENGER_SEND_JOB]: (job, env) => runMessengerSendJob(job, env),
+  [TELEGRAM_MEDIA_JOB]: (job, env) => runTelegramMediaJob(job, env),
   [WEBHOOK_DELIVER_JOB]: (job, env) => runWebhookJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.
@@ -157,6 +159,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
         // A WhatsApp message would otherwise wait for ever: it says it failed, and can be tried again. Safe to repeat.
         if (job && (job.type === WHATSAPP_SEND_JOB || job.type === WHATSAPP_MEDIA_JOB)) await giveUpWhatsAppJob(job, env);
         if (job && (job.type === MESSENGER_SEND_JOB || job.type === MESSENGER_MEDIA_JOB)) await giveUpMessengerJob(job, env);
+        if (job?.type === TELEGRAM_MEDIA_JOB) await giveUpTelegramJob(job, env);
         if (job?.type === EMAIL_CHANNEL_REPLY_JOB) await giveUpEmailChannelReply(job, env);
         await recordFailedJob(database, {
           queue: batch.queue,

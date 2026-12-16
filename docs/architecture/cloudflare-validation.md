@@ -1030,6 +1030,21 @@ ADR-0033 step 1, on a temporary installation (`preview-ak`, Workers Paid), from 
 - 130 requests at once with one key: 119 succeeded and 11 got 429, the limit of 120 a minute counting one earlier
   request.
 
+## Telegram on real Cloudflare (2026-12-16)
+
+ADR-0036 step 1, on a throwaway installation with a real bot made with BotFather and the owner's own Telegram account:
+
+- A Worker reaches `api.telegram.org`: a made-up token got 400 `telegram_token_invalid`, and the real token connected
+  and set the webhook with no step in Telegram.
+- Start, text, a photo, a video, a location, an edit and a reaction each arrived as one message in one conversation,
+  with `channel_kind = 'telegram'` and the app's language as the visitor's language. The location was kept as
+  unsupported; the edit was a new line with `edit:<id>:<edit_date>` as its key.
+- The photo (51 KB, `image/jpeg`) and the video (624 KB, `video/mp4`) were downloaded by the `telegram.media` job and
+  stored in R2 within about 10 seconds of arriving, though Telegram's file server sends `application/octet-stream`.
+- Blocking and unblocking the bot each came as `my_chat_member` and made one system message; the identity was marked
+  blocked and then not.
+- No job failed.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:
