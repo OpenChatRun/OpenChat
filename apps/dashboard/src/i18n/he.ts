@@ -894,7 +894,6 @@ export const he: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'ב־Telegram',
   telegramIntro: 'חברו בוט Telegram לאתר הזה. אנשים ששולחים הודעה לבוט יגיעו לתיבת השיחות שלכם, עם התרגום, הצוותים ושעות הפעילות של האתר הזה.',
-  telegramPreview: 'מענה ב־Telegram יגיע בגרסה מאוחרת יותר. עד אז, הודעות של לקוחות מגיעות לתיבת השיחות ואפשר להוסיף הערות פנימיות.',
   telegramKeysHelp: 'ב־Telegram, פתחו את @BotFather, שלחו /newbot ופעלו לפי השלבים. תקבלו אסימון: הדביקו אותו כאן. OpenChat מגדיר את ה־Webhook של הבוט בעצמו. המדריך למנהלים מראה כל שלב.',
   telegramToken: 'אסימון הבוט',
   telegramChecking: 'בודקים מול Telegram…',

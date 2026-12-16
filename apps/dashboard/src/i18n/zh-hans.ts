@@ -883,7 +883,6 @@ export const zhHans: Messages = {
   telegramTab: 'Telegram',
   onTelegram: '来自 Telegram',
   telegramIntro: '将 Telegram 机器人连接到此网站。给机器人发消息的人将进入你的收件箱，并使用此网站的翻译、团队和营业时间。',
-  telegramPreview: '通过 Telegram 回复将在后续版本中推出。在此之前，客户的消息会进入收件箱，你可以添加内部备注。',
   telegramKeysHelp: '在 Telegram 中打开 @BotFather，发送 /newbot 并按步骤操作。它会给你一个令牌：粘贴到这里。OpenChat 会自行设置机器人的 Webhook。管理员指南列出了每一步。',
   telegramToken: '机器人令牌',
   telegramChecking: '正在向 Telegram 核实…',

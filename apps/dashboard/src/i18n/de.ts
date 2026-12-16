@@ -883,7 +883,6 @@ export const de: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'Auf Telegram',
   telegramIntro: 'Verbinden Sie einen Telegram-Bot mit dieser Website. Wer dem Bot schreibt, landet in Ihrem Posteingang, mit der Übersetzung, den Teams und den Öffnungszeiten dieser Website.',
-  telegramPreview: 'Antworten auf Telegram kommen in einer späteren Version. Bis dahin erreichen die Nachrichten der Kunden den Posteingang, und Sie können interne Notizen hinzufügen.',
   telegramKeysHelp: 'Öffnen Sie in Telegram @BotFather, senden Sie /newbot und folgen Sie den Schritten. Sie erhalten ein Token: Fügen Sie es hier ein. OpenChat richtet den Webhook des Bots selbst ein. Die Admin-Anleitung zeigt jeden Schritt.',
   telegramToken: 'Bot-Token',
   telegramChecking: 'Wird bei Telegram geprüft…',

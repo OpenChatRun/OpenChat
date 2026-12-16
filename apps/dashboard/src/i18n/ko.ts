@@ -883,7 +883,6 @@ export const ko: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'Telegram에서',
   telegramIntro: '이 웹사이트에 Telegram 봇을 연결하세요. 봇에 메시지를 보낸 사람은 이 웹사이트의 번역, 팀, 운영 시간과 함께 받은편지함에 도착합니다.',
-  telegramPreview: 'Telegram 답장은 이후 버전에서 제공됩니다. 그때까지 고객 메시지는 받은편지함에 도착하며 내부 메모를 추가할 수 있습니다.',
   telegramKeysHelp: 'Telegram에서 @BotFather를 열고 /newbot을 보낸 다음 안내를 따르세요. 발급된 토큰을 여기에 붙여넣으세요. 봇의 웹훅은 OpenChat이 직접 설정합니다. 관리자 가이드에서 각 단계를 확인할 수 있습니다.',
   telegramToken: '봇 토큰',
   telegramChecking: 'Telegram에서 확인하는 중…',

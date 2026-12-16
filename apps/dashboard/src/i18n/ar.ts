@@ -894,7 +894,6 @@ export const ar: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'عبر Telegram',
   telegramIntro: 'اربط بوت Telegram بهذا الموقع الإلكتروني. سيصل الأشخاص الذين يراسلون البوت إلى صندوق الوارد لديك، مع الترجمة والفرق وساعات العمل الخاصة بهذا الموقع.',
-  telegramPreview: 'سيتوفر الرد عبر Telegram في إصدار لاحق. وحتى ذلك الحين، تصل رسائل العملاء إلى صندوق الوارد ويمكنك إضافة ملاحظات داخلية.',
   telegramKeysHelp: 'في Telegram، افتح @BotFather وأرسل /newbot واتبع الخطوات. ستحصل على رمز: الصقه هنا. يُعدّ OpenChat عنوان Webhook الخاص بالبوت بنفسه. يوضح دليل المسؤول كل خطوة.',
   telegramToken: 'رمز البوت',
   telegramChecking: 'جارٍ التحقق مع Telegram…',

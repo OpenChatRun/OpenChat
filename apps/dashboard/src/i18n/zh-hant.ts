@@ -883,7 +883,6 @@ export const zhHant: Messages = {
   telegramTab: 'Telegram',
   onTelegram: '來自 Telegram',
   telegramIntro: '將 Telegram 機器人連接到此網站。傳訊息給機器人的人會進入你的收件匣，並使用此網站的翻譯、團隊和營業時間。',
-  telegramPreview: '透過 Telegram 回覆將在後續版本推出。在此之前，客戶的訊息會進入收件匣，你可以新增內部備註。',
   telegramKeysHelp: '在 Telegram 中開啟 @BotFather，傳送 /newbot 並依照步驟操作。它會給你一個權杖：貼到這裡。OpenChat 會自行設定機器人的 Webhook。管理員指南列出了每一步。',
   telegramToken: '機器人權杖',
   telegramChecking: '正在向 Telegram 確認…',

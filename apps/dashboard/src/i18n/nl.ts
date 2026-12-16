@@ -883,7 +883,6 @@ export const nl: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'Op Telegram',
   telegramIntro: 'Koppel een Telegram-bot aan deze website. Wie de bot een bericht stuurt, komt in je inbox terecht, met de vertaling, teams en openingstijden van deze website.',
-  telegramPreview: 'Antwoorden via Telegram komt in een latere versie. Tot die tijd komen berichten van klanten in de inbox en kun je interne notities toevoegen.',
   telegramKeysHelp: 'Open in Telegram @BotFather, stuur /newbot en volg de stappen. Je krijgt een token: plak het hier. OpenChat stelt de webhook van de bot zelf in. De beheerdershandleiding toont elke stap.',
   telegramToken: 'Bottoken',
   telegramChecking: 'Controleren bij Telegram…',

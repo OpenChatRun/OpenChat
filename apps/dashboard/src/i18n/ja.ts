@@ -883,7 +883,6 @@ export const ja: Messages = {
   telegramTab: 'Telegram',
   onTelegram: 'Telegram から',
   telegramIntro: 'このウェブサイトに Telegram ボットを接続します。ボットにメッセージを送った人は、このウェブサイトの翻訳、チーム、営業時間とともに受信トレイに届きます。',
-  telegramPreview: 'Telegram での返信は今後のバージョンで対応予定です。それまでは、お客様のメッセージは受信トレイに届き、社内メモを追加できます。',
   telegramKeysHelp: 'Telegram で @BotFather を開き、/newbot を送信して手順に従ってください。発行されたトークンをここに貼り付けます。ボットの Webhook は OpenChat が自動で設定します。管理者ガイドで各手順を確認できます。',
   telegramToken: 'ボットトークン',
   telegramChecking: 'Telegram で確認しています…',

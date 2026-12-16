@@ -896,7 +896,6 @@ export const en = {
   telegramTab: 'Telegram',
   onTelegram: 'On Telegram',
   telegramIntro: 'Connect a Telegram bot to this website. People who write to the bot reach your inbox, with this website’s translation, teams and opening hours.',
-  telegramPreview: 'Replying on Telegram comes in a later version. Until then, customers’ messages reach the inbox and you can add internal notes.',
   telegramKeysHelp: 'In Telegram, open @BotFather, send /newbot and follow its steps. It gives you a token: paste it here. OpenChat sets up the bot’s webhook itself. The admin guide shows each step.',
   telegramToken: 'Bot token',
   telegramChecking: 'Checking with Telegram…',

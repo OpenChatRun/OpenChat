@@ -468,7 +468,6 @@ function TelegramForm({ website, workspaceId, connection, onChange }: { website:
   return (
     <div className="space-y-4">
       <p className="text-sm">{t('telegramIntro')}</p>
-      <p className="notice">{t('telegramPreview')}</p>
       {connection && (
         <p className="text-sm font-medium" role="status">
           {t('telegramConnectedTo', { bot: connection.botName ? `${connection.botName} (@${connection.botUsername})` : `@${connection.botUsername}` })}
