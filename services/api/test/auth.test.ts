@@ -686,17 +686,48 @@ describe('sign-in codes (ADR-0025)', () => {
     expect((await verify('123456')).status).toBe(429);
   });
 
-  it('allows an account only so many code tries a day, however many codes it asks for', async () => {
+  it('allows an account only so many tries at its codes a day, however many codes it asks for', async () => {
     await createUser();
     // As if 15 tries had already been spent today, across several codes and 15-minute windows.
     const day = env.AUTH_GUARD.getByName(await limitKey('code-account-day', email));
     for (let i = 0; i < LIMITS.codeAccountDay.limit; i++) await day.consume(LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds);
     const { code } = await codeFor();
-    // Even the right code: past the limit, nothing is checked.
-    expect((await verify(code)).status).toBe(429);
+    // Even the right code: past the limit, nothing is checked. Answered as a wrong code, so it tells nothing more.
+    const refused = await verify(code);
+    expect(refused.status).toBe(401);
+    expect(((await refused.json()) as { code: string }).code).toBe('invalid_code');
     // The next day, it works again.
     await day.reset();
     expect((await verify(code)).status).toBe(200);
+  });
+
+  it('counts only tries at a live code towards the day, so nobody can turn off code sign-in for an address', async () => {
+    await createUser();
+    const day = env.AUTH_GUARD.getByName(await limitKey('code-account-day', email));
+    const login = env.AUTH_GUARD.getByName(await limitKey('login-account', email));
+    // Guesses with no code asked for, well past a day's allowance, over several 15-minute windows.
+    for (let window = 0; window < 2; window++) {
+      for (let i = 0; i < LIMITS.loginAccount.limit; i++) expect((await verify('123456')).status).toBe(401);
+      await login.reset();
+    }
+    expect((await day.consume(LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds)).allowed).toBe(true);
+    await day.reset();
+    // The owner's code still works.
+    const { code } = await codeFor();
+    const wrong = code === '000000' ? '000001' : '000000';
+    expect((await verify(wrong)).status).toBe(401);
+    expect((await verify(code)).status).toBe(200);
+  });
+
+  it('counts a try at a live code, and stops counting once the code is out of tries', async () => {
+    await createUser();
+    const { code } = await codeFor();
+    const wrong = code === '000000' ? '000001' : '000000';
+    for (let i = 0; i < 7; i++) expect((await verify(wrong)).status).toBe(401);
+    const day = env.AUTH_GUARD.getByName(await limitKey('code-account-day', email));
+    // Five tries counted, the code's own: 10 left of 15.
+    for (let i = 0; i < LIMITS.codeAccountDay.limit - 5; i++) expect((await day.consume(LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds)).allowed).toBe(true);
+    expect((await day.consume(LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds)).allowed).toBe(false);
   });
 
   it('is refused where the installation sends no email', async () => {
