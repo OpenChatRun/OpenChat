@@ -1002,6 +1002,35 @@ export const telegramIdentities = sqliteTable(
 );
 
 /**
+ * The parts of a reply that went to a customer on Telegram (ADR-0036 step 2), as messenger_sent does for Messenger, so
+ * that a retried job sends no part twice. Telegram has no receipts, so a part stays `sent`, or is `failed`.
+ */
+export const telegramSent = sqliteTable(
+  'telegram_sent',
+  {
+    /** `<bot ID>:<chat ID>:<message ID>`: Telegram numbers messages per chat. */
+    telegramId: text('telegram_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    messageId: text('message_id').notNull(),
+    /** 0 and on for the text, in Telegram's 4,096 characters at most, then one per file, in order. */
+    part: integer('part').notNull(),
+    status: text('status', { enum: ['sent', 'delivered', 'read', 'failed'] }).notNull().default('sent'),
+    /** Why it failed: `blocked`, a reason of OpenChat's, or `telegram:<code>:<Telegram's description>`. */
+    error: text('error'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [
+    unique('telegram_sent_part_uq').on(t.workspaceId, t.messageId, t.part),
+    foreignKey({
+      name: 'telegram_sent_message_fk',
+      columns: [t.workspaceId, t.messageId],
+      foreignColumns: [messages.workspaceId, messages.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
  * Routing rules (ADR-0031 step 2): in order, the first that matches a new conversation puts it in its team. A null
  * condition matches anything. Deleting the team, or the website, deletes the rule.
  */

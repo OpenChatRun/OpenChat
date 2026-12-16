@@ -195,6 +195,7 @@ const CASES: Record<string, Case> = {
   sendWhatsAppTemplate: { kind: 'workspace', body: { clientMessageId: 'tpl-isolation', templateId: 'wtpl_a' }, ownerStatus: 409 },
   startWhatsAppTemplate: { kind: 'workspace', body: { clientMessageId: 'tpl-isolation', templateId: 'wtpl_a' }, ownerStatus: 409 },
   retryMessengerMessage: { kind: 'workspace', ownerStatus: 409 },
+  retryTelegramMessage: { kind: 'workspace', ownerStatus: 409 },
   retryEmailMessage: { kind: 'workspace', ownerStatus: 409 },
   sendMessage: { kind: 'workspace', body: { clientMessageId: 'isolation-1', type: 'text', content: 'Taken over' }, ownerStatus: 201 },
   markConversationRead: { kind: 'workspace', body: { deliveredSeq: 0, readSeq: 0 }, ownerStatus: 204 },

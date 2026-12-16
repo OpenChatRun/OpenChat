@@ -61,6 +61,7 @@ export * from './instagram-inbound';
 export * from './messenger-outbound';
 export * from './telegram';
 export * from './telegram-inbound';
+export * from './telegram-outbound';
 export * from './whatsapp';
 export * from './whatsapp-inbound';
 export * from './whatsapp-outbound';

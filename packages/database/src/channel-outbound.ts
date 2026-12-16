@@ -1,7 +1,7 @@
 /**
- * What goes out to a Meta channel, WhatsApp (ADR-0026) or Messenger (ADR-0027): replies by members and the AI
- * assistant, and Meta's statuses for them. Shared by both channels, which differ only in the table and the metadata
- * path they use.
+ * What goes out to a Meta channel, WhatsApp (ADR-0026) or Messenger (ADR-0027), or to Telegram (ADR-0036): replies by
+ * members and the AI assistant, and Meta's statuses for them. Shared by the channels, which differ only in the table
+ * and the metadata path they use. Telegram has no statuses, so its parts stay `sent` or `failed`.
  *
  * A reply is committed first with `<channel>.delivery = 'sending'` in its metadata (message-statements.ts), then a job
  * sends it, part by part. Each part Meta accepts is a row in the channel's `_sent` table, so a retried job does not send
@@ -14,16 +14,20 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 
-export type SendChannel = 'whatsapp' | 'messenger';
+export type SendChannel = 'whatsapp' | 'messenger' | 'telegram';
 export type ChannelDelivery = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
-/** Why a part failed: a reason of OpenChat's, or Meta's error code. */
-export type ChannelSendError = 'window_closed' | 'not_connected' | 'unavailable' | `meta:${number}`;
+/**
+ * Why a part failed: a reason of OpenChat's, Meta's error code, or on Telegram `blocked` (the customer blocked the bot)
+ * or Telegram's code and description, which names what was wrong and holds nothing of the customer's.
+ */
+export type ChannelSendError = 'window_closed' | 'not_connected' | 'unavailable' | 'blocked' | `meta:${number}` | `telegram:${number}:${string}`;
 export type ChannelStatus = 'sent' | 'delivered' | 'read' | 'failed';
 
 /** Fixed strings, never input. */
 const SHAPE = {
   whatsapp: { table: 'whatsapp_sent', key: 'wamid', path: '$.whatsapp', topic: 'whatsapp.send_requested' },
   messenger: { table: 'messenger_sent', key: 'mid', path: '$.messenger', topic: 'messenger.send_requested' },
+  telegram: { table: 'telegram_sent', key: 'telegram_id', path: '$.telegram', topic: 'telegram.send_requested' },
 } as const;
 
 /** An outbox row asking for a reply to be sent again, after Try again. The dispatcher queues the send job. */
@@ -49,6 +53,8 @@ function settle(d1: D1Database, channel: SendChannel, workspaceId: string, messa
            WHEN EXISTS (SELECT 1 FROM failure) THEN json_set(metadata_json, '${path}.delivery', 'failed', '${path}.error',
              (SELECT CASE WHEN error = 'meta:131047' THEN json_object('reason', 'window_closed', 'code', 131047)
                           WHEN error LIKE 'meta:%' THEN json_object('reason', 'meta', 'code', CAST(substr(error, 6) AS INTEGER))
+                          WHEN error LIKE 'telegram:%' THEN json_object('reason', 'telegram', 'code', CAST(substr(error, 10) AS INTEGER),
+                            'description', substr(error, 10 + instr(substr(error, 10), ':')))
                           ELSE json_object('reason', COALESCE(error, 'unavailable')) END FROM failure))
            ELSE json_set(json_remove(metadata_json, '${path}.error'), '${path}.delivery', (SELECT status FROM least)) END
         WHERE workspace_id = ?1 AND id = ?2 AND EXISTS (SELECT 1 FROM parts)

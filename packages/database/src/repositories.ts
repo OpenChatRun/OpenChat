@@ -11,6 +11,7 @@ import { effectiveRole } from './internal/roles';
 import { TRANSLATIONS_JSON } from './translation-repository';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
+import { TELEGRAM_BLOCKED } from './telegram-outbound';
 
 
 /** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026), Messenger (ADR-0027) or Instagram (ADR-0028). */
@@ -220,6 +221,8 @@ export interface ConversationRow {
   /** On WhatsApp: when the customer last wrote, which starts Meta's 24-hour window for replies. */
   whatsappLastCustomerMessageAt: number | null;
   messengerLastCustomerMessageAt: number | null;
+  /** On Telegram (ADR-0036 step 2): 1 while the customer has blocked the bot, when no reply can reach them. */
+  telegramBlocked?: number | null;
   /** A JSON LastMessageRow, or null when the newest message is gone, as retention leaves it. */
   lastMessageJson: string | null;
   /** In a search only: a JSON SearchMatchRow for the newest message with the words, or null when only the contact matched. */
@@ -385,6 +388,7 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.visitor_rating AS visitorRating, c.visitor_rating_comment AS visitorRatingComment, c.visitor_rated_at AS visitorRatedAt, ${CHANNEL} AS channel,
     CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
     CASE WHEN c.channel_kind IN ('messenger', 'instagram') THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
+    CASE WHEN c.channel_kind = 'telegram' THEN ${TELEGRAM_BLOCKED} END AS telegramBlocked,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)

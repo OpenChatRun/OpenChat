@@ -5,7 +5,7 @@ import type { JobEnvelope } from '@openchat/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
-import { giveUpTelegramJob, runTelegramMediaJob } from '../src/telegram';
+import { giveUpTelegramJob, runTelegramMediaJob, runTelegramSendJob } from '../src/telegram';
 
 const ORIGIN = 'https://example.com';
 const PASSWORD = 'correct horse battery';
@@ -35,6 +35,8 @@ interface FakeOptions {
   setWebhook?: 'ok' | 'refuse';
   file?: { path: string | null; bytes?: Uint8Array; status?: number; getFile?: number };
   me?: Record<string, unknown>;
+  /** How sendMessage, sendPhoto and sendDocument answer: they take it, or refuse with Telegram's code. */
+  send?: { code: number; description: string; retryAfter?: number };
 }
 
 /** Telegram's Bot API, as far as connecting and fetching files need it. Records each call, with the token it used. */
@@ -53,7 +55,11 @@ function fakeTelegram(options: FakeOptions = {}) {
     }
     const [, bot, method] = /^\/bot([^/]+)\/(\w+)$/.exec(url.pathname) ?? [];
     const token = bot ?? '';
-    const params = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<string, unknown>;
+    const form = init?.body instanceof FormData ? init.body : null;
+    const upload = form ? ([...form.entries()].find(([, v]) => typeof v !== 'string') as [string, File] | undefined) : undefined;
+    const params = form
+      ? { chat_id: form.get('chat_id'), ...(upload ? { [upload[0]]: `${upload[1].name} ${upload[1].type} ${upload[1].size}` } : {}) }
+      : (JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<string, unknown>);
     calls.push({ method: method ?? '?', token, params });
     if (!valid.includes(token)) return Response.json({ ok: false, error_code: 401, description: 'Unauthorized' }, { status: 401 });
     if (method === 'getMe') return Response.json({ ok: true, result: options.me ?? { id: Number(BOT_ID), is_bot: true, first_name: 'Shop', last_name: 'Help', username: 'shop_help_bot' } });
@@ -71,6 +77,11 @@ function fakeTelegram(options: FakeOptions = {}) {
       if (options.file?.getFile) return Response.json({ ok: false, error_code: options.file.getFile, description: 'Bad Request: file is too big' }, { status: options.file.getFile });
       return Response.json({ ok: true, result: { file_id: params.file_id, file_path: options.file?.path ?? null } });
     }
+    if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
+      const refuse = options.send;
+      if (refuse) return Response.json({ ok: false, error_code: refuse.code, description: refuse.description, ...(refuse.retryAfter ? { parameters: { retry_after: refuse.retryAfter } } : {}) }, { status: refuse.code });
+      return Response.json({ ok: true, result: { message_id: 900 + calls.length, chat: { id: params.chat_id }, date: 1765800000 } });
+    }
     return Response.json({ ok: false, error_code: 404, description: 'Not Found' }, { status: 404 });
   });
   return { calls, state };
@@ -84,7 +95,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await env.DB.batch(
-    ['audit_log', 'outbox', 'attachments', 'messages', 'conversations', 'telegram_identities', 'telegram_connections', 'routing_rules', 'teams', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) =>
+    ['audit_log', 'outbox', 'telegram_sent', 'attachments', 'messages', 'conversations', 'telegram_identities', 'telegram_connections', 'routing_rules', 'teams', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'auth_tokens', 'workspaces', 'users', 'installation'].map((t) =>
       env.DB.prepare(`DELETE FROM ${t}`),
     ),
   );
@@ -274,7 +285,7 @@ interface Msg {
   content: string;
   sender: { type: string };
   attachments: { filename: string; contentType: string; size: number }[];
-  telegram?: { media?: string; unsupported?: string; edited?: true; reaction?: true; started?: true; start?: string; event?: string };
+  telegram?: { media?: string; unsupported?: string; edited?: true; reaction?: true; started?: true; start?: string; event?: string; delivery?: string; error?: { reason: string; code?: number; description?: string } };
 }
 const inbox = async () => ((await (await call('GET', '/api/v1/workspaces/work_1/conversations?status=open', { token: tokens.lead })).json()) as { data: Row[] }).data;
 const thread = async (conversationId: string) => ((await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead })).json()) as { data: Msg[] }).data;
@@ -399,18 +410,6 @@ describe("Telegram's webhook (ADR-0036)", () => {
     expect(await count('contacts')).toBe(1);
   });
 
-  it('refuses a reply until replies are built, but takes a note, and the assistant leaves it alone', async () => {
-    const connection = await connect();
-    await deliver(connection, message(1, { text: 'Hello' }));
-    const [row] = await inbox();
-    const path = `/api/v1/workspaces/work_1/conversations/${row!.id}/messages`;
-    const reply = await call('POST', path, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), type: 'text', content: 'Hi Ana' } });
-    expect(reply.status).toBe(409);
-    expect(await code(reply)).toBe('telegram_replies_unavailable');
-    const note = await call('POST', path, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), type: 'internal_note', content: 'VIP' } });
-    expect(note.status).toBe(201);
-  });
-
   it('routes a new conversation by its channel', async () => {
     const connection = await connect();
     await env.DB.batch([
@@ -497,5 +496,146 @@ describe('files from Telegram (ADR-0036)', () => {
     const job = queued.find((j) => j.type === 'telegram.media')!;
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('network'));
     await expect(runTelegramMediaJob(job, withKey)).rejects.toMatchObject({ code: 'telegram_unavailable' });
+  });
+});
+
+// ---------- Replying ----------
+
+describe('replies on Telegram (ADR-0036 step 2)', () => {
+  beforeEach(() => {
+    queued.length = 0;
+  });
+  async function customerWrote(): Promise<string> {
+    const connection = await connect();
+    await deliver(connection, message(1, { text: 'Do you ship to Lisbon?' }));
+    return (await inbox())[0]!.id;
+  }
+  const reply = (conversationId: string, body: object) =>
+    call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages`, { token: tokens.lead, body: { clientMessageId: crypto.randomUUID(), ...body }, testEnv: catching });
+  const latest = async (conversationId: string) => (await thread(conversationId)).at(-1)!;
+  const sendJobs = () => queued.filter((j) => j.type === 'telegram.send');
+  const retry = (conversationId: string, id: string) => call('POST', `/api/v1/workspaces/work_1/conversations/${conversationId}/messages/${id}/telegram-retry`, { token: tokens.lead, testEnv: catching });
+
+  it("sends a reply as plain text to the customer's chat with the bot's token, once, and marks it sent", async () => {
+    const conversationId = await customerWrote();
+    const conversation = (await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}`, { token: tokens.lead })).json()) as { telegramBlocked?: boolean };
+    expect(conversation.telegramBlocked).toBe(false);
+    const created = (await (await reply(conversationId, { type: 'text', content: 'Yes, in *3* days.' })).json()) as Msg;
+    expect(created.telegram).toEqual({ delivery: 'sending' });
+    expect(sendJobs()).toHaveLength(1);
+    const { calls } = fakeTelegram();
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    expect(calls).toEqual([{ method: 'sendMessage', token: TOKEN, params: { chat_id: String(USER), text: 'Yes, in *3* days.', link_preview_options: { is_disabled: true } } }]);
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'sent' });
+    expect(await env.DB.prepare(`SELECT telegram_id FROM telegram_sent`).first('telegram_id')).toBe(`${BOT_ID}:${USER}:901`);
+  });
+
+  it("splits a long reply at Telegram's 4,096 characters and sends its files after it, a photo as a photo", async () => {
+    const conversationId = await customerWrote();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    await env.ATTACHMENTS.put('w/work_1/test/photo', png);
+    await env.ATTACHMENTS.put('w/work_1/test/doc', new TextEncoder().encode('%PDF-1.4'));
+    await env.DB.prepare(
+      `INSERT INTO attachments (id, workspace_id, conversation_id, storage_key, filename, content_type, size, status, uploaded_by_type, uploaded_by_id, created_at)
+       VALUES ('att_photo', 'work_1', ?1, 'w/work_1/test/photo', 'label.png', 'image/png', 12, 'ready', 'member', 'mem_lead', ?2),
+              ('att_doc', 'work_1', ?1, 'w/work_1/test/doc', 'invoice.pdf', 'application/pdf', 8, 'ready', 'member', 'mem_lead', ?2 + 1)`,
+    )
+      .bind(conversationId, Date.now())
+      .run();
+    const words = 'word '.repeat(1000).trim();
+    expect((await reply(conversationId, { type: 'text', content: words, attachmentIds: ['att_photo', 'att_doc'] })).status).toBe(201);
+    const { calls } = fakeTelegram();
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    expect(calls.map((c) => c.method)).toEqual(['sendMessage', 'sendMessage', 'sendPhoto', 'sendDocument']);
+    expect(String(calls[0]!.params.text).length).toBeLessThanOrEqual(4096);
+    expect(`${String(calls[0]!.params.text)} ${String(calls[1]!.params.text)}`).toBe(words);
+    expect(calls[2]!.params).toEqual({ chat_id: String(USER), photo: 'label.png image/png 12' });
+    expect(calls[3]!.params).toEqual({ chat_id: String(USER), document: 'invoice.pdf application/pdf 8' });
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'sent' });
+    expect(await count('telegram_sent')).toBe(4);
+  });
+
+  it('says the customer blocked the bot, refuses replies while they have, and takes them again once they start it', async () => {
+    const connection = await connect();
+    await deliver(connection, message(1, { text: 'Hello' }));
+    const conversationId = (await inbox())[0]!.id;
+    await reply(conversationId, { type: 'text', content: 'Hi Ana' });
+    fakeTelegram({ send: { code: 403, description: 'Forbidden: bot was blocked by the user' } });
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    vi.restoreAllMocks();
+    const failed = await latest(conversationId);
+    expect(failed.telegram).toEqual({ delivery: 'failed', error: { reason: 'blocked' } });
+
+    const change = (before: string, after: string, date: number) => ({ update_id: ++update, my_chat_member: { chat, from: sender, date, old_chat_member: { status: before, user: { id: 1 } }, new_chat_member: { status: after, user: { id: 1 } } } });
+    await deliver(connection, change('member', 'kicked', 1765800300));
+    const blocked = (await (await call('GET', `/api/v1/workspaces/work_1/conversations/${conversationId}`, { token: tokens.lead })).json()) as { telegramBlocked?: boolean };
+    expect(blocked.telegramBlocked).toBe(true);
+    const refused = await reply(conversationId, { type: 'text', content: 'Still there?' });
+    expect(refused.status).toBe(409);
+    expect(await code(refused)).toBe('telegram_blocked');
+    expect(await code(await retry(conversationId, failed.id))).toBe('telegram_blocked');
+    expect((await reply(conversationId, { type: 'internal_note', content: 'Blocked us' })).status).toBe(201);
+
+    await deliver(connection, change('kicked', 'member', 1765800400));
+    expect((await retry(conversationId, failed.id)).status).toBe(200);
+    const { calls } = fakeTelegram();
+    await runTelegramSendJob(sendJobs().at(-1)!, withKey);
+    expect(calls.map((c) => c.method)).toEqual(['sendMessage']);
+    expect((await thread(conversationId)).find((m) => m.id === failed.id)!.telegram).toEqual({ delivery: 'sent' });
+  });
+
+  it("fails a reply to a customer marked blocked without asking Telegram, and shows Telegram's own reason with Try again", async () => {
+    const conversationId = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE telegram_identities SET blocked = 1`).run();
+    const quiet = fakeTelegram();
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    expect(quiet.calls).toHaveLength(0);
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'failed', error: { reason: 'blocked' } });
+    vi.restoreAllMocks();
+    await env.DB.prepare(`UPDATE telegram_identities SET blocked = 0`).run();
+
+    await reply(conversationId, { type: 'text', content: 'Hello again' });
+    fakeTelegram({ send: { code: 400, description: 'Bad Request: chat not found' } });
+    await runTelegramSendJob(sendJobs()[1]!, withKey);
+    vi.restoreAllMocks();
+    const failed = await latest(conversationId);
+    expect(failed.telegram).toEqual({ delivery: 'failed', error: { reason: 'telegram', code: 400, description: 'Bad Request: chat not found' } });
+    const again = await retry(conversationId, failed.id);
+    expect(((await again.json()) as Msg).telegram).toEqual({ delivery: 'sending' });
+    expect(await code(await retry(conversationId, failed.id))).toBe('not_failed');
+    expect(sendJobs()[2]!.idempotencyKey).not.toBe(sendJobs()[1]!.idempotencyKey);
+    fakeTelegram();
+    await runTelegramSendJob(sendJobs()[2]!, withKey);
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'sent' });
+  });
+
+  it("waits as long as Telegram asks when it is busy, and gives up with a reason when the queue does", async () => {
+    const conversationId = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'One moment' });
+    fakeTelegram({ send: { code: 429, description: 'Too Many Requests: retry after 7', retryAfter: 7 } });
+    await expect(runTelegramSendJob(sendJobs()[0]!, withKey)).rejects.toMatchObject({ code: 'telegram_unavailable', retryAfterSeconds: 7 });
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'sending' });
+    await giveUpTelegramJob(sendJobs()[0]!, withKey);
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'failed', error: { reason: 'unavailable' } });
+  });
+
+  it('fails when the bot is no longer connected', async () => {
+    const conversationId = await customerWrote();
+    await reply(conversationId, { type: 'text', content: 'Hello' });
+    await env.DB.prepare(`UPDATE telegram_connections SET enabled = 0`).run();
+    const { calls } = fakeTelegram();
+    await runTelegramSendJob(sendJobs()[0]!, withKey);
+    expect(calls).toHaveLength(0);
+    expect((await latest(conversationId)).telegram).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
+  });
+
+  it('keeps notes off Telegram, and the retry route for Telegram replies only', async () => {
+    const conversationId = await customerWrote();
+    const note = (await (await reply(conversationId, { type: 'internal_note', content: 'VIP' })).json()) as Msg;
+    expect(note.telegram).toBeUndefined();
+    expect(sendJobs()).toHaveLength(0);
+    expect(await code(await retry(conversationId, note.id))).toBe('not_failed');
   });
 });

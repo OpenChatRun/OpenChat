@@ -60,9 +60,11 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Telegram
 
-- **Step 1 of [ADR-0036](architecture/decisions/0036-telegram-channel.md) is built:** a bot connects, and customers' messages and files reach the inbox. Replies, and the assistant, come in step 2; until then a reply on a Telegram conversation is refused and the composer takes notes only. The apps show Telegram conversations without Telegram's mark until step 3.
+- **Steps 1 and 2 of [ADR-0036](architecture/decisions/0036-telegram-channel.md) are built:** a bot connects, customers' messages and files reach the inbox, and the team and the assistant reply. The apps show Telegram conversations without Telegram's mark, and without the blocked state, until step 3.
 - **A bot has one webhook.** Connecting a bot that already sends its messages elsewhere moves them to OpenChat, after the admin confirms.
-- **No Delivered or Read.** Telegram tells a bot neither, so a reply, once replies exist, will only ever show **Sent**.
+- **No Delivered or Read.** Telegram tells a bot neither, so a reply only ever shows **Sent**.
+- **A failed reply shows Telegram's own reason in English**, such as `Bad Request: chat not found`, except for a block, a revoked token and Telegram being unreachable, which are in the dashboard's language.
+- **A reply can rarely be sent twice.** Telegram has no idempotency key: if the send job stops between Telegram taking a part and OpenChat recording it, the retry sends that part again, as on Meta's channels.
 - **Files up to 20 MB.** Telegram does not let a bot download larger ones; they are a line saying so.
 - **A customer's later change of name is not followed.** The contact keeps the name of their first message; their `@username` is updated with each message.
 - **Its dashboard text was machine-translated**, like the rest.

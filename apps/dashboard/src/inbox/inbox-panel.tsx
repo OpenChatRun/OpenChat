@@ -566,6 +566,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
         {message.telegram && <TelegramNote state={message.telegram} />}
         {message.whatsapp?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="whatsapp" />}
         {message.messenger?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="messenger" instagram={instagram} />}
+        {message.telegram?.delivery && <ReplyDelivery workspaceId={workspaceId} message={message} channel="telegram" />}
       </div>
     </li>
   );
@@ -691,11 +692,25 @@ function messengerFailure(error: NonNullable<Message['messenger']>['error'], ins
   return t(instagram ? 'instagramErrorMeta' : 'messengerErrorMeta', { code: String(error.code ?? '?') });
 }
 
-/** A reply on WhatsApp (ADR-0026) or Messenger (ADR-0027): Meta's status for it, or why it failed, with Try again. */
-function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { workspaceId: string; message: Message; channel: 'whatsapp' | 'messenger'; instagram?: boolean }) {
+/**
+ * The same for Telegram (ADR-0036 step 2). 401: the bot's token was revoked. Otherwise Telegram's own words, which are
+ * in English and say what was wrong.
+ */
+function telegramFailure(error: NonNullable<Message['telegram']>['error']): string {
+  if (!error || error.reason === 'unavailable') return t('telegramErrorUnavailable');
+  if (error.reason === 'blocked') return t('telegramErrorBlocked');
+  if (error.reason === 'not_connected') return t('telegramErrorNotConnected');
+  if (error.code === 401) return t('telegramErrorToken');
+  return t('telegramErrorTelegram', { code: String(error.code ?? '?'), description: error.description ?? '' });
+}
+
+const RETRY = { whatsapp: api.retryWhatsAppMessage, messenger: api.retryMessengerMessage, telegram: api.retryTelegramMessage } as const;
+
+/** A reply on WhatsApp (ADR-0026), Messenger (ADR-0027) or Telegram (ADR-0036): its status, or why it failed, with Try again. */
+function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { workspaceId: string; message: Message; channel: 'whatsapp' | 'messenger' | 'telegram'; instagram?: boolean }) {
   const client = useQueryClient();
   const retry = useMutation({
-    mutationFn: () => (channel === 'whatsapp' ? api.retryWhatsAppMessage : api.retryMessengerMessage)(workspaceId, message.conversationId, message.id),
+    mutationFn: () => RETRY[channel](workspaceId, message.conversationId, message.id),
     onSuccess: (updated) => client.setQueryData<Message[]>(threadKey(workspaceId, message.conversationId), (known) => mergeMessages(known ?? [], [updated])),
     // The window may have closed since: the composer hears it from the conversation.
     onError: () => void client.invalidateQueries({ queryKey: detailKey(workspaceId, message.conversationId) }),
@@ -703,7 +718,7 @@ function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { w
   const delivery = message[channel]?.delivery;
   if (!delivery) return null;
   if (delivery !== 'failed') return <p className="mt-1 text-end text-xs opacity-85">{t(DELIVERY_TEXT[delivery])}</p>;
-  const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : messengerFailure(message.messenger?.error, instagram);
+  const reason = channel === 'whatsapp' ? whatsappFailure(message.whatsapp?.error) : channel === 'telegram' ? telegramFailure(message.telegram?.error) : messengerFailure(message.messenger?.error, instagram);
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('whatsappNotDelivered', { reason })}</p>
@@ -739,8 +754,8 @@ const WINDOW_TEXT = {
   whatsapp: { open: 'whatsappWindowOpen', closed: 'whatsappWindowClosed' },
   messenger: { open: 'messengerWindowOpen', closed: 'messengerWindowClosed' },
   instagram: { open: 'instagramWindowOpen', closed: 'instagramWindowClosed' },
-  // Telegram has no window. Until replies are built (ADR-0036 step 2), the composer takes notes only.
-  telegram: { open: 'telegramRepliesUnavailable', closed: 'telegramRepliesUnavailable' },
+  // Telegram has no window (ADR-0036): the composer closes only while the customer has blocked the bot.
+  telegram: { open: 'telegramBlockedComposer', closed: 'telegramBlockedComposer' },
 } as const;
 
 /** A reply that could not be translated is not sent (ADR-0024): the member chooses what happens. */
@@ -814,7 +829,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
     },
     // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
     onError: (error) => {
-      if (error instanceof ApiError && (error.code === 'whatsapp_window_closed' || error.code === 'messenger_window_closed' || error.code === 'instagram_window_closed')) void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
+      if (error instanceof ApiError && (error.code === 'whatsapp_window_closed' || error.code === 'messenger_window_closed' || error.code === 'instagram_window_closed' || error.code === 'telegram_blocked')) void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
     },
   });
   const submit = (untranslated = false) => {
@@ -1275,7 +1290,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
               ? { channel: 'messenger', endsAt: conversation.data.messengerWindowEndsAt ?? null }
               : conversation.data?.channel === 'instagram'
                 ? { channel: 'instagram', endsAt: conversation.data.messengerWindowEndsAt ?? null }
-                : conversation.data?.channel === 'telegram'
+                : conversation.data?.channel === 'telegram' && conversation.data.telegramBlocked === true
                   ? { channel: 'telegram', endsAt: null }
                   : undefined
         } />
