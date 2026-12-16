@@ -6,6 +6,7 @@
 import { toMessage } from '@openchat/core';
 import {
   MESSENGER_SEND_TOPIC,
+  TELEGRAM_SEND_TOPIC,
   WHATSAPP_SEND_TOPIC,
   EMAIL_CHANNEL_SEND_TOPIC,
   conversationForDispatch,
@@ -46,6 +47,7 @@ import { queueTranslation } from './translation';
 import { deleteHelpDraftFiles, helpDraftJob } from './help/drafting';
 import { sendJob } from './whatsapp';
 import { messengerSendJob } from './messenger';
+import { telegramSendJob } from './telegram';
 import { emailChannelReplyJob } from './email/channel-replies';
 import { isLocalHost } from './app-headers';
 import { assignConversation } from './auto-assign';
@@ -109,11 +111,13 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: message.conversationId, type: 'message.created', internal: shown.visibility === 'internal' });
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
-      // On Telegram it does not answer until replies are built (ADR-0036 step 2).
-      if (shown.messenger?.unsupported !== 'reaction' && shown.messenger?.unsupported !== 'unsent' && message.channel !== 'telegram' && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
+      // On Telegram (ADR-0036) neither is a reaction, nor Start, which carries no words.
+      const notAQuestion = shown.messenger?.unsupported === 'reaction' || shown.messenger?.unsupported === 'unsent' || shown.telegram?.reaction === true || shown.telegram?.started === true;
+      if (!notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
+      if (message.channel === 'telegram' && shown.telegram?.delivery === 'sending') await env.JOBS_QUEUE.send(telegramSendJob(row.workspaceId, message.id, 'first'));
       // An email conversation's reply goes by email (ADR-0030), keyed by the message, so a repeat sends nothing twice.
       if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
       await queueTranslation(env, row, message);
@@ -157,6 +161,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       return;
     case MESSENGER_SEND_TOPIC:
       await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, row.aggregateId, row.id));
+      return;
+    case TELEGRAM_SEND_TOPIC:
+      await env.JOBS_QUEUE.send(telegramSendJob(row.workspaceId, row.aggregateId, row.id));
       return;
     case EMAIL_CHANNEL_SEND_TOPIC:
       await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, row.aggregateId, row.id));

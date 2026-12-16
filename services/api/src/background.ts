@@ -2,7 +2,7 @@
  * Queue consumers and cron. Phase 0 proves the pipeline end to end with one job. Rules are in
  * docs/architecture/background-jobs.md: acknowledge per message, classify errors, check notAfter.
  */
-import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail } from '@openchat/core';
+import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail, TelegramBusy } from '@openchat/core';
 import { claimJob, getInstallation, openDatabase, recordFailedJob } from '@openchat/database';
 import { CloudflareEmailProvider, ConsoleEmailProvider, EmailSendError, ResendEmailProvider, type EmailProvider } from '@openchat/email';
 import { AppError, createLogger, newId, retryDelaySeconds, type JobEnvelope } from '@openchat/shared';
@@ -21,7 +21,7 @@ import { ASSISTANT_INDEX_LEARNED_JOB, ASSISTANT_LEARN_JOB, runIndexLearnedJob, r
 import { ASSISTANT_REPLY_JOB, runReplyJob } from './assistant/reply';
 import { runTranslationJob, TRANSLATE_MESSAGE_JOB } from './translation';
 import { giveUpMessengerJob, MESSENGER_MEDIA_JOB, MESSENGER_PROFILE_JOB, MESSENGER_SEND_JOB, runMessengerMediaJob, runMessengerProfileJob, runMessengerSendJob } from './messenger';
-import { giveUpTelegramJob, runTelegramMediaJob, TELEGRAM_MEDIA_JOB } from './telegram';
+import { giveUpTelegramJob, runTelegramMediaJob, runTelegramSendJob, TELEGRAM_MEDIA_JOB, TELEGRAM_SEND_JOB } from './telegram';
 import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob, WHATSAPP_MEDIA_JOB, WHATSAPP_SEND_JOB } from './whatsapp';
 import { RelayError } from './push/relay-client';
 import { runWebhookJob, sendWebhookDisabledEmail, WEBHOOK_DELIVER_JOB, WEBHOOK_DISABLED_EMAIL_JOB } from './webhooks';
@@ -127,6 +127,7 @@ const HANDLERS: Record<string, Handler> = {
   [MESSENGER_PROFILE_JOB]: (job, env) => runMessengerProfileJob(job, env),
   [MESSENGER_SEND_JOB]: (job, env) => runMessengerSendJob(job, env),
   [TELEGRAM_MEDIA_JOB]: (job, env) => runTelegramMediaJob(job, env),
+  [TELEGRAM_SEND_JOB]: (job, env) => runTelegramSendJob(job, env),
   [WEBHOOK_DELIVER_JOB]: (job, env) => runWebhookJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.
@@ -136,6 +137,11 @@ const HANDLERS: Record<string, Handler> = {
 const isDeadLetterQueue = (queue: string) => queue.endsWith('-dlq');
 
 /** Errors that a retry cannot fix. Everything else is treated as transient. */
+/** How long the service that refused asked to be left, capped at the queue's own longest wait. */
+const retryAfter = (error: unknown): number | null => {
+  const seconds = error instanceof RelayError || error instanceof TelegramBusy ? error.retryAfterSeconds : null;
+  return seconds !== null && seconds > 0 ? Math.min(Math.ceil(seconds), 43_200) : null;
+};
 const isPermanent = (error: unknown) => (error instanceof AppError && error.status >= 400 && error.status < 500) || (error instanceof RelayError && error.permanent);
 
 function isEnvelope(body: unknown): body is JobEnvelope {
@@ -159,7 +165,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
         // A WhatsApp message would otherwise wait for ever: it says it failed, and can be tried again. Safe to repeat.
         if (job && (job.type === WHATSAPP_SEND_JOB || job.type === WHATSAPP_MEDIA_JOB)) await giveUpWhatsAppJob(job, env);
         if (job && (job.type === MESSENGER_SEND_JOB || job.type === MESSENGER_MEDIA_JOB)) await giveUpMessengerJob(job, env);
-        if (job?.type === TELEGRAM_MEDIA_JOB) await giveUpTelegramJob(job, env);
+        if (job && (job.type === TELEGRAM_SEND_JOB || job.type === TELEGRAM_MEDIA_JOB)) await giveUpTelegramJob(job, env);
         if (job?.type === EMAIL_CHANNEL_REPLY_JOB) await giveUpEmailChannelReply(job, env);
         await recordFailedJob(database, {
           queue: batch.queue,
@@ -219,8 +225,8 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
           ...(error instanceof EmailSendError && error.status !== null ? { status: error.status } : {}),
           ...(error instanceof EmailSendError && error.code !== null ? { errorCode: error.code } : {}),
         });
-        // A relay that says when to come back knows better than the backoff.
-        message.retry({ delaySeconds: error instanceof RelayError && error.retryAfterSeconds !== null ? error.retryAfterSeconds : retryDelaySeconds(message.attempts) });
+        // A relay, or Telegram, that says when to come back knows better than the backoff.
+        message.retry({ delaySeconds: retryAfter(error) ?? retryDelaySeconds(message.attempts) });
       }
     }
   }

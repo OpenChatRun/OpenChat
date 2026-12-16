@@ -1,6 +1,6 @@
 /** What the Telegram routes and jobs need from the environment (ADR-0036). Kept out of routes/, which may not reach the database. */
 import type { DataKeys } from '@openchat/auth';
-import { fetchTelegramMedia, receiveTelegramUpdate, type TelegramDeps } from '@openchat/core';
+import { fetchTelegramMedia, giveUpTelegramSend, receiveTelegramUpdate, sendTelegramReply, type TelegramDeps } from '@openchat/core';
 import { failTelegramMedia, findTelegramConnection, getInstallation, openDatabase, pendingTelegramMedia, type TelegramConnectionWithSecrets } from '@openchat/database';
 import { AppError, createLogger, newId, type JobEnvelope } from '@openchat/shared';
 import type { Context } from 'hono';
@@ -28,6 +28,7 @@ export async function telegramWebhookConnection(env: Env, connectionId: string):
 }
 
 export const TELEGRAM_MEDIA_JOB = 'telegram.media';
+export const TELEGRAM_SEND_JOB = 'telegram.send';
 
 const job = <P>(type: string, key: string, workspaceId: string, payload: P): JobEnvelope<P> => ({
   v: 1,
@@ -63,12 +64,32 @@ export async function runTelegramMediaJob(job: JobEnvelope, env: Env): Promise<v
   await announceUpdated(env, [{ workspaceId, conversationId: result.conversationId, messageId }]);
 }
 
-/** The queue gave up on a Telegram job: the file the message waits for is marked failed, rather than waiting for ever. */
+/** `round` tells a Try again's job from the first: each is a job of its own. The job does nothing for a reply already settled. */
+export const telegramSendJob = (workspaceId: string, messageId: string, round: string) => job(TELEGRAM_SEND_JOB, `${messageId}:${round}`, workspaceId, { messageId });
+
+/** Sends a reply to the customer on Telegram (ADR-0036 step 2). */
+export async function runTelegramSendJob(job: JobEnvelope, env: Env): Promise<void> {
+  if (!job.workspaceId) return;
+  const workspaceId = job.workspaceId;
+  const { messageId } = job.payload as { messageId: string };
+  const result = await sendTelegramReply({ db: openDatabase(env.DB), keys: await dataKeysFor(env), fetcher, store: env.ATTACHMENTS }, workspaceId, messageId);
+  if (result.outcome === 'nothing') return;
+  createLogger({ workspaceId }).info(result.outcome === 'sent' ? 'telegram_reply_sent' : 'telegram_reply_failed', { jobType: job.type });
+  await announceUpdated(env, [{ workspaceId, conversationId: result.conversationId, messageId }]);
+}
+
+/** The queue gave up on a Telegram job. A reply or a file the message waits for is marked failed, rather than waiting for ever. */
 export async function giveUpTelegramJob(job: JobEnvelope, env: Env): Promise<void> {
-  if (!job.workspaceId || job.type !== TELEGRAM_MEDIA_JOB) return;
+  if (!job.workspaceId) return;
   const workspaceId = job.workspaceId;
   const { messageId } = job.payload as { messageId: string };
   const db = openDatabase(env.DB);
+  if (job.type === TELEGRAM_SEND_JOB) {
+    const given = await giveUpTelegramSend(db, workspaceId, messageId);
+    if (given) await announceUpdated(env, [{ workspaceId, conversationId: given.conversationId, messageId }]);
+    return;
+  }
+  if (job.type !== TELEGRAM_MEDIA_JOB) return;
   const pending = await pendingTelegramMedia(db, workspaceId, messageId);
   if (pending && (await failTelegramMedia(db, workspaceId, messageId))) await announceUpdated(env, [{ workspaceId, conversationId: pending.conversationId, messageId }]);
 }

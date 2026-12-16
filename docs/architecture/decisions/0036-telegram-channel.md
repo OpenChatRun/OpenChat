@@ -60,6 +60,17 @@ only on a Telegram conversation, and the assistant does not answer there.
 Start, text, a photo, a video, a location, an edit, a reaction, and a block then unblock all arrived as described in
 [Cloudflare validation](../cloudflare-validation.md#telegram-on-real-cloudflare-2026-12-16).
 
+**Step 2 note, 16 December 2026.** Built as decided. A failed reply keeps Telegram's code and its description, in
+English, which the dashboard shows; a block, a revoked token (401), a turned-off bot and Telegram being unreachable are
+in the dashboard's language. A customer marked blocked fails a reply without a request to Telegram, and a conversation
+carries `telegramBlocked` so the composer closes. Telegram's 429 waits its `retry_after` in the queue. The assistant
+leaves Start and reactions alone. Files go as a photo when JPEG or PNG up to 10 MB, otherwise as a document; a link in
+a reply gets no preview. API minor 28; migration 0056 adds `telegram_sent`.
+
+**Step 2 tested on real Cloudflare, 16 December 2026**, with the same bot: replies with splitting and files, a block,
+Telegram's own 403, and Try again after the customer restarted the bot, as in
+[Cloudflare validation](../cloudflare-validation.md#telegram-replies-on-real-cloudflare-2026-12-16).
+
 ## Decision
 
 Telegram is a channel of a **website**, as WhatsApp, Messenger and Instagram are: one bot connected to one website, by

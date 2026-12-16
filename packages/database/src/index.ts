@@ -56,6 +56,7 @@ export * from './messenger-inbound';
 export * from './messenger-repository';
 export * from './channel-inbound';
 export * from './telegram-inbound';
+export * from './telegram-outbound';
 export * from './telegram-repository';
 export * from './whatsapp-repository';
 export * from './whatsapp-inbound';

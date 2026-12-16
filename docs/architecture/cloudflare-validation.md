@@ -1045,6 +1045,20 @@ ADR-0036 step 1, on a throwaway installation with a real bot made with BotFather
   blocked and then not.
 - No job failed.
 
+## Telegram replies on real Cloudflare (2026-12-16)
+
+ADR-0036 step 2, on the same installation and bot:
+
+- A short reply, a 5,414-character reply with a PNG and a text file, all reached the owner's phone in order, as two
+  text messages, a photo and a file; each part was one `telegram_sent` row, and the inbox showed **Sent** within about
+  10 seconds. `*Not bold*` arrived with its asterisks: with no `parse_mode` nothing is read as formatting.
+- With the bot blocked, the conversation said `telegramBlocked: true`, a reply got 409 `telegram_blocked`, and a note
+  was taken. With the block mark cleared by hand, Telegram's own answer, 403 `Forbidden: bot was blocked by the user`,
+  failed the reply as `blocked`.
+- After the owner restarted the bot, its `my_chat_member` update cleared the block, and Try again sent the failed
+  reply. No job failed.
+- Not tried live: the assistant and translation, which need Workers AI; their Telegram path is the other channels'.
+
 ## D1 triggers on an upsert (2026-11-20)
 
 OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`, so that the open-source counting needs no change. Checked on a throwaway remote D1 database, then deleted:

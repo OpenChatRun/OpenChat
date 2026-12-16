@@ -57,6 +57,8 @@ export const toConversation = (row: ConversationRow) => ({
   ...(row.channel === 'email' ? { spamAt: row.spamAt === null ? null : toIso(row.spamAt) } : {}),
   ...(row.channel === 'whatsapp' ? { whatsappWindowEndsAt: row.whatsappLastCustomerMessageAt === null ? null : toIso(row.whatsappLastCustomerMessageAt + WHATSAPP_WINDOW_MS) } : {}),
   ...(row.channel === 'messenger' || row.channel === 'instagram' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
+  // Telegram has no window, but no reply reaches a customer who has blocked the bot (ADR-0036 step 2).
+  ...(row.channel === 'telegram' ? { telegramBlocked: row.telegramBlocked === 1 } : {}),
 });
 
 /** The files of one email reply together (ADR-0030). */
@@ -158,11 +160,22 @@ function messengerState(json: string | null): { messenger?: MessengerState } {
 }
 
 /** Only the fields the API names: the stored metadata also holds Telegram's file ID, which stays on the server. */
-type TelegramState = { media?: 'pending' | 'failed'; unsupported?: string; edited?: true; reaction?: true; started?: true; start?: string; event?: 'blocked' | 'unblocked' };
+type TelegramState = {
+  media?: 'pending' | 'failed';
+  unsupported?: string;
+  edited?: true;
+  reaction?: true;
+  started?: true;
+  start?: string;
+  event?: 'blocked' | 'unblocked';
+  delivery?: 'sending' | 'sent' | 'failed';
+  error?: { reason: 'blocked' | 'not_connected' | 'unavailable' | 'telegram'; code?: number; description?: string };
+};
+const TELEGRAM_SEND_ERRORS = ['blocked', 'not_connected', 'unavailable', 'telegram'] as const;
 
 function telegramState(json: string | null): { telegram?: TelegramState } {
   if (!json) return {};
-  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown; edited?: unknown; reaction?: unknown; started?: unknown; start?: unknown; event?: unknown };
+  const state = JSON.parse(json) as { media?: { status?: string } | null; unsupported?: unknown; edited?: unknown; reaction?: unknown; started?: unknown; start?: unknown; event?: unknown; delivery?: unknown; error?: unknown };
   const telegram: TelegramState = {};
   const status = state.media?.status;
   if (status === 'pending' || status === 'failed') telegram.media = status;
@@ -172,6 +185,14 @@ function telegramState(json: string | null): { telegram?: TelegramState } {
   if (state.started === true) telegram.started = true;
   if (typeof state.start === 'string') telegram.start = state.start;
   if (state.event === 'blocked' || state.event === 'unblocked') telegram.event = state.event;
+  // A reply's delivery (ADR-0036 step 2). Telegram sends no receipts, so it goes no further than sent.
+  if (state.delivery === 'sending' || state.delivery === 'sent' || state.delivery === 'failed') telegram.delivery = state.delivery;
+  if (state.delivery === 'failed') {
+    const error = state.error as { reason?: unknown; code?: unknown; description?: unknown } | null | undefined;
+    telegram.error = { reason: TELEGRAM_SEND_ERRORS.find((r) => r === error?.reason) ?? 'unavailable' };
+    if (typeof error?.code === 'number' && Number.isInteger(error.code)) telegram.error.code = error.code;
+    if (typeof error?.description === 'string' && error.description.length > 0) telegram.error.description = error.description;
+  }
   return Object.keys(telegram).length > 0 ? { telegram } : {};
 }
 
@@ -335,8 +356,8 @@ export async function sendMessage(
     if (conversation.channel === 'whatsapp' && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
     if (conversation.channel === 'messenger' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw messengerWindowClosed();
     if (conversation.channel === 'instagram' && !messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw instagramWindowClosed();
-    // Until replies are built (ADR-0036 step 2), a reply would be stored as sent and never reach the customer.
-    if (conversation.channel === 'telegram') throw new AppError(409, 'telegram_replies_unavailable', 'Replies on Telegram are not available yet. Add an internal note instead');
+    // Telegram has no window (ADR-0036), but a customer who blocked the bot gets nothing. The send job checks again.
+    if (conversation.channel === 'telegram' && conversation.telegramBlocked === 1) throw new AppError(409, 'telegram_blocked', 'The customer has blocked the bot, so no reply can reach them until they start it again. Add an internal note instead');
     // An email reply carries its files, and the customer has no other way to get them (ADR-0030).
     if (conversation.channel === 'email' && input.attachmentIds?.length && (await repos.attachments.totalSize([...new Set(input.attachmentIds)])) > EMAIL_FILES_MAX_BYTES) {
       throw new AppError(413, 'email_files_too_large', 'Files on an email reply can be at most 10 MB together');

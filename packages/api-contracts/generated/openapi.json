@@ -3841,6 +3841,10 @@
               "null"
             ],
             "description": "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. On Instagram, the same window, refused with 409 `instagram_window_closed` (from API minor 13). Absent for other channels. From API minor 10."
+          },
+          "telegramBlocked": {
+            "type": "boolean",
+            "description": "On Telegram: whether the customer has blocked the bot. While they have, a reply is refused with 409 `telegram_blocked`; internal notes are not affected. Absent for other channels. From API minor 28."
           }
         },
         "required": [
@@ -4255,6 +4259,42 @@
                   "unblocked"
                 ],
                 "description": "On a system message: the customer blocked the bot, or started it again."
+              },
+              "delivery": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "failed"
+                ],
+                "description": "A reply on Telegram, by a member or the assistant (from API minor 28): `sending` until Telegram has taken all of it (its text, and each file), then `sent`. Telegram sends no receipts, so there is no delivered or read. `failed` if any part failed: see `error`."
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "blocked",
+                      "not_connected",
+                      "unavailable",
+                      "telegram"
+                    ],
+                    "description": "`blocked`: the customer has blocked the bot. `not_connected`: the website's bot is off or gone, or the customer's identity is. `unavailable`: Telegram could not be reached for too long, or a file was gone. `telegram`: Telegram refused it, with its `code` and `description`."
+                  },
+                  "code": {
+                    "type": "integer",
+                    "description": "Telegram's error code, such as 400."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Telegram's words for what was wrong, in English, such as `Bad Request: chat not found`."
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "description": "Why a reply failed. It can be sent again with retryTelegramMessage."
               }
             },
             "description": "For a message on Telegram (ADR-0036, from API minor 27): what is not in `content` or `attachments`. Absent otherwise."
@@ -12061,7 +12101,7 @@
         ],
         "operationId": "sendMessage",
         "summary": "Send a reply or an internal note",
-        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`. On Instagram (ADR-0028), the same as Messenger, with 409 `instagram_window_closed` and a text limit of 1,000 bytes per part.",
+        "description": "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`. On Instagram (ADR-0028), the same as Messenger, with 409 `instagram_window_closed` and a text limit of 1,000 bytes per part. On Telegram (ADR-0036, from API minor 28), follow `telegram.delivery`; there is no window, but while the customer has blocked the bot a reply is refused with 409 `telegram_blocked`.",
         "security": [
           {
             "bearerAuth": []
@@ -12740,6 +12780,70 @@
         "operationId": "retryMessengerMessage",
         "summary": "Send a failed Messenger reply again",
         "description": "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "messageId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sending again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/telegram-retry": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "retryTelegramMessage",
+        "summary": "Send a failed Telegram reply again",
+        "description": "The parts that failed are sent again, and those after them; parts Telegram took are not sent twice. 409 `telegram_blocked` while the customer has blocked the bot, and 409 `not_failed` when the message is not a failed Telegram reply. Needs the right to reply. From API minor 28.",
         "security": [
           {
             "bearerAuth": []

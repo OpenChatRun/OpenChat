@@ -56,14 +56,16 @@ export const telegramUnavailable = () => new AppError(503, 'telegram_unavailable
  * A Bot API call. Telegram's refusals throw TelegramApiError; no answer at all throws 503 telegram_unavailable. The
  * address holds the token, so neither it nor Telegram's description is logged.
  */
-export async function callTelegram(fetcher: Fetcher, token: string, method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+export async function callTelegram(fetcher: Fetcher, token: string, method: string, params: Record<string, unknown> | FormData = {}, timeoutMs = TELEGRAM_TIMEOUT_MS): Promise<unknown> {
   let response: Response;
   try {
+    // A file goes as multipart form data, whose boundary fetch sets.
+    const form = params instanceof FormData;
     response = await fetcher(`${TELEGRAM_API_BASE}/bot${token}/${method}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+      ...(form ? {} : { headers: { 'content-type': 'application/json' } }),
+      body: form ? params : JSON.stringify(params),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     createLogger().warn('telegram_api_unreachable', { method, errorName: (error as Error).name });

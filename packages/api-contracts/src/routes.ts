@@ -132,8 +132,10 @@ export const getSecurityTxtRoute = createRoute({
  *   languages.
  * - 27: Telegram (ADR-0036 step 1): getTelegram, saveTelegram and deleteTelegram, `telegram` as a conversation's
  *   `channel` and in routing rules, `telegram` on a message, and `telegram` in contact export.
+ * - 28: replies on Telegram (ADR-0036 step 2): `telegramBlocked` on a conversation, `telegram.delivery` and
+ *   `telegram.error` on a message, 409 `telegram_blocked`, and retryTelegramMessage.
  */
-export const API_MINOR_VERSION = 27;
+export const API_MINOR_VERSION = 28;
 
 // ---------- Authentication ----------
 
@@ -1085,6 +1087,9 @@ export const ConversationSchema = z
       description:
         "On Messenger, the same as `whatsappWindowEndsAt`: past it a reply is refused with 409 `messenger_window_closed`. On Instagram, the same window, refused with 409 `instagram_window_closed` (from API minor 13). Absent for other channels. From API minor 10.",
     }),
+    telegramBlocked: z.boolean().optional().openapi({
+      description: 'On Telegram: whether the customer has blocked the bot. While they have, a reply is refused with 409 `telegram_blocked`; internal notes are not affected. Absent for other channels. From API minor 28.',
+    }),
   })
   .openapi('Conversation');
 
@@ -1183,6 +1188,19 @@ export const MessageSchema = z
         started: z.literal(true).optional().openapi({ description: 'The customer tapped Start, which begins a chat with a bot. `content` is empty.' }),
         start: z.string().optional().openapi({ description: "The payload of the t.me link they came by (`t.me/<bot>?start=<payload>`), so a business can tell where they came from." }),
         event: z.enum(['blocked', 'unblocked']).optional().openapi({ description: 'On a system message: the customer blocked the bot, or started it again.' }),
+        delivery: z.enum(['sending', 'sent', 'failed']).optional().openapi({
+          description: "A reply on Telegram, by a member or the assistant (from API minor 28): `sending` until Telegram has taken all of it (its text, and each file), then `sent`. Telegram sends no receipts, so there is no delivered or read. `failed` if any part failed: see `error`.",
+        }),
+        error: z
+          .object({
+            reason: z.enum(['blocked', 'not_connected', 'unavailable', 'telegram']).openapi({
+              description: "`blocked`: the customer has blocked the bot. `not_connected`: the website's bot is off or gone, or the customer's identity is. `unavailable`: Telegram could not be reached for too long, or a file was gone. `telegram`: Telegram refused it, with its `code` and `description`.",
+            }),
+            code: z.number().int().optional().openapi({ description: "Telegram's error code, such as 400." }),
+            description: z.string().optional().openapi({ description: "Telegram's words for what was wrong, in English, such as `Bad Request: chat not found`." }),
+          })
+          .optional()
+          .openapi({ description: 'Why a reply failed. It can be sent again with retryTelegramMessage.' }),
       })
       .optional()
       .openapi({ description: 'For a message on Telegram (ADR-0036, from API minor 27): what is not in `content` or `attachments`. Absent otherwise.' }),
@@ -1325,7 +1343,7 @@ export const sendMessageRoute = createRoute({
   operationId: 'sendMessage',
   summary: 'Send a reply or an internal note',
   description:
-    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`. On Instagram (ADR-0028), the same as Messenger, with 409 `instagram_window_closed` and a text limit of 1,000 bytes per part.",
+    "On WhatsApp (ADR-0026), a reply is committed, then sent by a job: follow `whatsapp.delivery` on the message. Past Meta's 24-hour window it is refused with 409 `whatsapp_window_closed`; see the conversation's `whatsappWindowEndsAt`. On Messenger (ADR-0027), the same: follow `messenger.delivery`; past the window a reply is refused with 409 `messenger_window_closed`; see `messengerWindowEndsAt`. On Instagram (ADR-0028), the same as Messenger, with 409 `instagram_window_closed` and a text limit of 1,000 bytes per part. On Telegram (ADR-0036, from API minor 28), follow `telegram.delivery`; there is no window, but while the customer has blocked the bot a reply is refused with 409 `telegram_blocked`.",
   security: bearer,
   request: {
     params: conversationParams,
@@ -1462,6 +1480,19 @@ export const retryMessengerMessageRoute = createRoute({
   summary: 'Send a failed Messenger reply again',
   description:
     "The parts that failed are sent again, and those after them; parts Meta took are not sent twice. 409 `messenger_window_closed` when Meta's 24-hour window has ended, and 409 `not_failed` when the message is not a failed Messenger reply. Needs the right to reply. From API minor 10.",
+  security: bearer,
+  request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
+  responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },
+});
+
+export const retryTelegramMessageRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages/{messageId}/telegram-retry',
+  tags: ['conversations'],
+  operationId: 'retryTelegramMessage',
+  summary: 'Send a failed Telegram reply again',
+  description:
+    "The parts that failed are sent again, and those after them; parts Telegram took are not sent twice. 409 `telegram_blocked` while the customer has blocked the bot, and 409 `not_failed` when the message is not a failed Telegram reply. Needs the right to reply. From API minor 28.",
   security: bearer,
   request: { params: conversationParams.extend({ messageId: z.string().max(64) }) },
   responses: { 200: { description: 'Sending again', ...json(MessageSchema) }, default: problemResponse },
