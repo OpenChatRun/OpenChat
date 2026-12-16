@@ -32,12 +32,13 @@
   <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's question and the team's answer">
 </p>
 
-A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger and Instagram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
+A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger, Instagram and Telegram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
 
 - **Website widget.** About 2 KB to load, in thirteen languages including Arabic and Hebrew, with optional consent mode and Cloudflare Turnstile.
 - **Greetings and visitors on the site.** Show a greeting on chosen pages after a few seconds, and, if you turn it on, see who has your website open now and write to them first. Nothing is stored about a visitor until they answer ([ADR-0032](docs/architecture/decisions/0032-greetings-and-visitors-on-the-site.md)).
 - **Team inbox.** In the same thirteen languages. Live replies, internal notes, files, statuses, priorities, assignment, teams with routing rules and automatic assignment, and tags, across several workspaces.
 - **WhatsApp, Facebook Messenger and Instagram.** Connect a website's WhatsApp Business number or Facebook Page, and customers' messages arrive in the same inbox as website chats, with the same assignment, notes and tags. Replies show when they were delivered and read, and the AI assistant can answer there too. After WhatsApp's 24 hours, the team can still write with a template Meta approved ([guide](docs/guide/admin.md#message-templates)). Instagram customers get through once the business's Meta app has passed Meta's App Review ([known issues](docs/known-issues.md#instagram)).
+- **Telegram.** Connect a Telegram bot to a website by pasting its token, and people who write to it reach the same inbox, where the team and the AI assistant reply ([guide](docs/guide/admin.md#connecting-telegram)). Telegram tells a bot nothing about delivery or reading, so a reply shows Sent at most.
 - **Email to a support address.** Forward your support address to the address OpenChat gives a website, and each email becomes a conversation; your team's replies go back by email, with the customer's last message quoted. Email whose sender was not proven waits in a Spam view ([ADR-0030](docs/architecture/decisions/0030-email-channel.md)).
 - **The OpenChat app** for [iPhone](https://apps.apple.com/app/id6833420293) and [Android](https://play.google.com/store/apps/details?id=com.orangolabs.openchat), with notifications end-to-end encrypted to each phone, so the relay that carries them cannot read them. The app and the relay are not open source, but your installation works with them.
 - **Replies by email.** A reply a website visitor has not read is emailed to them, so leaving the page does not lose the answer, and with a reply address set up they can answer from their mail app, back into the same conversation. A supervisor can turn it off.
@@ -101,14 +102,13 @@ OpenChat's apps and relay are not open source. Chatwoot's AI is in its paid Ente
 
 **Choose OpenChat** if you want your conversations in an account you own, a bill that does not grow with your team, and nothing to maintain.
 
-**Choose something else** if you need Telegram in the same inbox today (it is on the [roadmap](#roadmap)), if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with a long track record or security certifications.
+**Choose something else** if you must run on your own servers or another cloud (Chatwoot does), or if you need a vendor with a long track record or security certifications.
 
 ## Roadmap
 
 **Planned.** These have no dates yet, and each gets a design before it is built.
 
 - **More languages**, such as Persian and Urdu. Arabic and Hebrew, right to left, are already there.
-- **More channels in the same inbox:** Telegram. WhatsApp, Messenger, Instagram and email to a support address are already there.
 - **Ready-made integrations**, such as Slack, Zapier and Make. Other tools can already hear about new conversations and messages through [webhooks](docs/guide/webhooks.md) and use the API with an API key.
 
 Ideas and requests are welcome in [issues](https://github.com/OpenChatRun/OpenChat/issues).
