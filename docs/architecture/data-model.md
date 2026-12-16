@@ -139,13 +139,35 @@ For a person's request to see, or delete, what a workspace holds about them. Bot
 | `email_unsubscribe_links` | By the contact's address, both as read before the batch and as stored at commit |
 | `email_deliveries` | By the hash of the address, as the delivery log stores it |
 | `failed_jobs` | Rows whose envelope names one of the conversations |
-| Another contact's `merged_into_contact_id` pointing here | Set to NULL. Merging is not built, so none exist yet |
+| Contacts merged into this one ([ADR-0037](decisions/0037-merging-contacts.md)) | Deleted, since they hold their own fields as they were when merged. Erasing a merged contact itself is refused with 409 `contact_merged`: erase the contact it was merged into |
 
-**Erasure by whoever runs the installation.** `eraseContactAsInstallationAdmin` in `@openchat/core` runs the same batch for an installation admin who is not a member of the workspace, with the same audit row. It has no route, and reads nothing back: it is for an operator's own code answering a request that reaches the operator and not the workspace, such as one a shop platform passes on. It is the one thing an installation admin can do to a contact without a membership; reading still needs one ([ADR-0015](decisions/0015-installation-admin-and-reversible-removal.md)).
+**Erasure by whoever runs the installation.** `eraseContactAsInstallationAdmin` in `@openchat/core` runs the same batch for an installation admin who is not a member of the workspace, with the same audit row. Given a contact that was merged into another, it erases that other, which holds their data now. It has no route, and reads nothing back: it is for an operator's own code answering a request that reaches the operator and not the workspace, such as one a shop platform passes on. It is the one thing an installation admin can do to a contact without a membership; reading still needs one ([ADR-0015](decisions/0015-installation-admin-and-reversible-removal.md)).
 
 **Kept, on purpose:** the `email_suppressions` row, so that an address that opted out stays out if it comes back as a new contact. The outbox rows of earlier events, which hold IDs only, and are purged on their usual schedule.
 
 **Not reached:** a push job already queued holds a notification's text for at most an hour, when it expires. The relay holds nothing about contacts. Copies in D1 Time Travel last 30 days. Erasure does not close a visitor's open socket. Nothing more is published to it, because the conversation is gone, and it cannot get a new ticket, because the visitor's token is gone too.
+
+## Merging contacts
+
+[ADR-0037](decisions/0037-merging-contacts.md). A supervisor merges a **duplicate** into a **kept** contact with `POST …/contacts/{kept}/merge` and `{ "contactId": duplicate }`, in `packages/database/src/contact-merge.ts`. It is one batch in [Pattern 2a](#pattern-2a-the-audit-row-as-the-guard): the audit row `contact.merged` (IDs and a count of conversations) goes in only if, at commit, both contacts are in the workspace, differ, are not merged already, do not have two different emails, and do not both have a WhatsApp, Telegram, Messenger or Instagram identity on the same channel. Every later statement depends on that row:
+
+| What | How |
+|---|---|
+| Conversations | Move to the kept contact, with `version` and `updated_at` moved so members' clients read them again |
+| `visitors`, `whatsapp_identities`, `messenger_identities`, `telegram_identities` | Move to the kept contact |
+| `contact_tags` | The kept contact gets the union |
+| Name, email, phone | The kept contact's wins; an empty one is filled. An email taken from the duplicate brings its follow-up consent and `email_trusted_at` |
+| Attributes | `json_patch`: the kept contact's keys win |
+| First and last seen | The earlier and the later |
+| Contacts merged into the duplicate before | Point at the kept contact, so a pointer never leads to another |
+| The duplicate | Keeps its own fields, gets `merged_into_contact_id`, and leaves every list |
+| `outbox` | `contact.merged`, for the `contact.merged` webhook |
+
+A refused merge reads the two rows afterwards only to name the reason (409 `contact_merge_same`, `contact_merged`, `contact_merge_email_conflict` or `contact_merge_channel_conflict`).
+
+**Following the pointer.** Every insert of a conversation, and the owner check of a customer's message, use `liveContactSql`, which reads `COALESCE(merged_into_contact_id, id)`. A webhook or widget request that read its contact just before a merge committed therefore files under the kept contact. An email contact's ID comes from its address, so `emailCustomer` returns the kept contact once its address's contact was merged.
+
+**What a browser sees.** The widget's queries take only conversations with `channel = 'web'`, no `channel_kind`, and the visitor's own website, so a merged contact's other channels and websites never reach a browser.
 
 ## The AI assistant
 
@@ -274,7 +296,7 @@ An hourly sweep, in `services/api/src/retention.ts`, then deletes for each works
 | `email_unsubscribe_links` | Created before the cutoff, for an address no contact in the workspace still has |
 | `email_deliveries` | Created before the cutoff |
 
-Conversations go as erasure does them: one batch writes an outbox row, `conversations.expired`, whose ID list fixes which conversations go, an audit row with the count, and the deletions. Dispatch then deletes their files from R2. A conversation that gets a new message before the batch no longer qualifies and stays. Every statement repeats the check that the setting is still what the sweep read. Contacts that go are counted in a `contacts.expired` audit row. Merge pointers to them are cleared first.
+Conversations go as erasure does them: one batch writes an outbox row, `conversations.expired`, whose ID list fixes which conversations go, an audit row with the count, and the deletions. Dispatch then deletes their files from R2. A conversation that gets a new message before the batch no longer qualifies and stays. Every statement repeats the check that the setting is still what the sweep read. Contacts that go are counted in a `contacts.expired` audit row. Contacts merged into them ([ADR-0037](decisions/0037-merging-contacts.md)) go with them, first; a merged contact is never removed on its own, however old, so that its address keeps leading to the kept contact.
 
 **Kept, on purpose:** `email_suppressions`, as for erasure, and the audit log, which holds IDs only.
 

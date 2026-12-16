@@ -7,6 +7,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
+import { ContactMerge } from './contact-merge';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
@@ -975,6 +976,9 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
 function ContactCard({ workspaceId, contactId, byEmail = false, onErased }: { workspaceId: string; contactId: string; byEmail?: boolean; onErased: () => void }) {
   const client = useQueryClient();
   const contact = useQuery({ queryKey: ['contact', workspaceId, contactId], queryFn: () => api.getContact(workspaceId, contactId) });
+  const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
+  // Merging is for supervisors (ADR-0037); the server checks again.
+  const supervisor = me.data?.memberships.some((m) => m.workspace.id === workspaceId && m.role === 'supervisor') === true;
   const [edits, setEdits] = useState<{ name?: string; phone?: string }>({});
   const save = useMutation({
     // An emptied field clears it. Only what was touched is sent.
@@ -1033,6 +1037,7 @@ function ContactCard({ workspaceId, contactId, byEmail = false, onErased }: { wo
         </section>
       )}
       {data && <p className={muted}>{t('firstSeen', { date: new Date(data.firstSeenAt).toLocaleDateString(intlLocale()) })}</p>}
+      {data && supervisor && <ContactMerge workspaceId={workspaceId} contact={data} />}
       {data && <ContactRights workspaceId={workspaceId} contactId={contactId} label={data.name ?? data.email ?? t('thisVisitor')} onErased={onErased} />}
     </form>
   );

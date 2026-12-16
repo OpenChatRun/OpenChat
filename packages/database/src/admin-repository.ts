@@ -237,11 +237,15 @@ export function adminRepository(database: Database, ctx: AdminContext) {
      * The address a contact has, so that erasing it can also clear what is kept by address. Undefined when there is
      * no such contact in the workspace, or the actor is not an installation admin: the two are not told apart.
      */
-    async contactAddress(workspaceId: string, contactId: string): Promise<{ email: string | null } | undefined> {
+    /** A contact merged into another (ADR-0037) answers for the one it was merged into, which holds their data now. */
+    async contactAddress(workspaceId: string, contactId: string): Promise<{ id: string; email: string | null } | undefined> {
       const row = await d1
-        .prepare(`SELECT email FROM contacts WHERE workspace_id = ?1 AND id = ?2 AND ${actorIsAdmin('?3')}`)
+        .prepare(
+          `SELECT k.id, k.email FROM contacts k
+            WHERE k.workspace_id = ?1 AND k.id = COALESCE((SELECT merged_into_contact_id FROM contacts WHERE workspace_id = ?1 AND id = ?2), ?2) AND ${actorIsAdmin('?3')}`,
+        )
         .bind(workspaceId, contactId, actor)
-        .first<{ email: string | null }>();
+        .first<{ id: string; email: string | null }>();
       return row ?? undefined;
     },
 

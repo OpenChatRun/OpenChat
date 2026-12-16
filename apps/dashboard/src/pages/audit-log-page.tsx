@@ -110,6 +110,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditApiKeyRevoked', { name: String(m.name ?? '') }];
     case 'contact.erased':
       return ['auditContactErased', { target }];
+    case 'contact.merged':
+      return ['auditContactMerged', { target }];
     case 'conversations.expired':
       return ['auditConversationsExpired', { count: String(m.conversations ?? t('some')), period: period(m.retentionDays) }];
     case 'contacts.expired':

@@ -4,9 +4,10 @@
  * next attempt itself, after a longer wait each time, so the queue's own retries are left for the installation's
  * failures. See docs/architecture/background-jobs.md.
  */
-import { toConversation, toMessage, webhookSecrets, webhookSignature, PING_EVENT } from '@openchat/core';
+import { toContact, toConversation, toMessage, webhookSecrets, webhookSignature, PING_EVENT } from '@openchat/core';
 import {
   claimJob,
+  contactForWebhook,
   conversationForWebhook,
   getInstallation,
   messageForDispatch,
@@ -16,6 +17,7 @@ import {
   webhookDisabledNotice,
   webhookEndpointForDelivery,
   webhookEndpointsFor,
+  webhookEndpointsForContact,
   type Database,
   type OutboxRow,
 } from '@openchat/database';
@@ -35,7 +37,7 @@ export interface WebhookJobPayload {
   endpointId: string;
   eventId: string;
   eventType: string;
-  /** The conversation or message. Null for a test event. */
+  /** The conversation, message, or contact (`contact.merged`). Null for a test event. */
   aggregateId: string | null;
   attempt: number;
   /** A test event or Send again: tried once, at once. */
@@ -70,9 +72,22 @@ export async function queueWebhooks(env: Env, db: Database, row: OutboxRow, inpu
   await env.JOBS_QUEUE.sendBatch(endpoints.map((endpointId) => ({ body: webhookJob(row.workspaceId, { endpointId, eventId: row.id, eventType: input.type, aggregateId, attempt: 1 }, occurredAt) })));
 }
 
+/** For a merge (ADR-0037): a job for each endpoint that wants it, keyed by endpoint and row as for the others. */
+export async function queueContactWebhooks(env: Env, db: Database, row: OutboxRow): Promise<void> {
+  if (webhooksOff(env)) return;
+  const endpoints = await webhookEndpointsForContact(db, { workspaceId: row.workspaceId, contactId: row.aggregateId, type: 'contact.merged' });
+  if (endpoints.length === 0) return;
+  const occurredAt = new Date().toISOString();
+  await env.JOBS_QUEUE.sendBatch(endpoints.map((endpointId) => ({ body: webhookJob(row.workspaceId, { endpointId, eventId: row.id, eventType: 'contact.merged', aggregateId: row.aggregateId, attempt: 1 }, occurredAt) })));
+}
+
 /** The body, from what D1 holds now. Null if what it is about is gone, such as by erasure, and so is not sent. */
 async function eventData(db: Database, workspaceId: string, payload: WebhookJobPayload, includeNotes: boolean): Promise<Record<string, unknown> | null> {
   if (payload.eventType === PING_EVENT || payload.aggregateId === null) return {};
+  if (payload.eventType === 'contact.merged') {
+    const found = await contactForWebhook(db, workspaceId, payload.aggregateId);
+    return found ? { contact: toContact(found.contact), mergedContactIds: found.mergedContactIds } : null;
+  }
   let conversationId = payload.aggregateId;
   let message: ReturnType<typeof toMessage> | undefined;
   if (payload.eventType === 'message.created') {
