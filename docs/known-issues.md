@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 13 December 2026: release 1.7.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 16 December 2026: release 1.8.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -60,7 +60,8 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Telegram
 
-- **Steps 1 and 2 of [ADR-0036](architecture/decisions/0036-telegram-channel.md) are built:** a bot connects, customers' messages and files reach the inbox, and the team and the assistant reply. The apps show Telegram conversations without Telegram's mark, and without the blocked state, until step 3.
+- **[ADR-0036](architecture/decisions/0036-telegram-channel.md) is built:** a bot connects, customers' messages and files reach the inbox, and the team and the assistant reply. The iPhone and Android apps show Telegram's mark and the blocked state from their next store version; until then they show Telegram conversations as website chats.
+- **The assistant and translation on Telegram were not tried with a real bot**, since the test installation had no Workers AI. They use the same code as the other channels.
 - **A bot has one webhook.** Connecting a bot that already sends its messages elsewhere moves them to OpenChat, after the admin confirms.
 - **No Delivered or Read.** Telegram tells a bot neither, so a reply only ever shows **Sent**.
 - **A failed reply shows Telegram's own reason in English**, such as `Bad Request: chat not found`, except for a block, a revoked token and Telegram being unreachable, which are in the dashboard's language.
