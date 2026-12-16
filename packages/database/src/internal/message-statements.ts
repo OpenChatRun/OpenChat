@@ -96,7 +96,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                      WHEN c.channel_kind = 'email' THEN json_set(COALESCE(?13, '{}'), '$.email.delivery', 'sending')
                      ELSE COALESCE(?13, '{}') END, ?15
            FROM conversations c WHERE c.workspace_id = ?8 AND c.id = ?9 AND (?10 IS NULL OR c.contact_id = ${liveContactSql('?8', '?10')})
-            AND (?17 IS NULL OR (c.website_id = ?17 AND c.channel = 'web' AND c.channel_kind IS NULL))
+            AND (?17 IS NULL OR (c.website_id = ?17 AND COALESCE(c.channel_kind, c.channel) = 'web'))
             AND (SELECT COUNT(*) FROM attachments a WHERE ${claimable}) = json_array_length(?11)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL
                  AND (c.assistant_state IS NULL OR c.assistant_state = 'answering')

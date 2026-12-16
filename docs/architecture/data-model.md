@@ -167,7 +167,7 @@ A refused merge reads the two rows afterwards only to name the reason (409 `cont
 
 **Following the pointer.** Every insert of a conversation, and the owner check of a customer's message, use `liveContactSql`, which reads `COALESCE(merged_into_contact_id, id)`. A webhook or widget request that read its contact just before a merge committed therefore files under the kept contact. An email contact's ID comes from its address, so `emailCustomer` returns the kept contact once its address's contact was merged.
 
-**What a browser sees.** The widget's queries take only conversations with `channel = 'web'`, no `channel_kind`, and the visitor's own website, so a merged contact's other channels and websites never reach a browser.
+**What a browser sees.** The widget's queries take only conversations whose `COALESCE(channel_kind, channel)` is `'web'`, on the visitor's own website, so a merged contact's other channels and websites never reach a browser.
 
 ## The AI assistant
 

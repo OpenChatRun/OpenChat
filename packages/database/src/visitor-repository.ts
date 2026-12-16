@@ -156,7 +156,7 @@ export type VisitorSendResult =
  * A website conversation of this contact on this website: what a browser may see and change. A merged contact
  * (ADR-0037) can hold conversations of other channels and websites, which their browser must never reach.
  */
-const own = (c: string, contact: string, website: string) => `${c}contact_id = ${contact} AND ${c}website_id = ${website} AND ${c}channel = 'web' AND ${c}channel_kind IS NULL`;
+const own = (c: string, contact: string, website: string) => `${c}contact_id = ${contact} AND ${c}website_id = ${website} AND COALESCE(${c}channel_kind, ${c}channel) = 'web'`;
 
 /** Public rows only, in the visitor's own sequence, for conversations of this contact. ?1 is the contact and ?6 the website. */
 const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.conversation_id AS conversationId, m.public_seq AS seq,
