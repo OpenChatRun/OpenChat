@@ -34,6 +34,7 @@ import {
   userLanguage,
   loadPrincipal,
   revokeSession,
+  hasLiveLoginCode,
   rotateRefreshToken,
   upgradePasswordHash,
   type ClientType,
@@ -79,9 +80,14 @@ export const LIMITS = {
   codeIp: { limit: 30, windowSeconds: 60 * 60 },
   /**
    * Code tries per account in a day, on top of the 15-minute login limit. Each new code allows 5 tries, so without this
-   * an account's code could be guessed at about 600 tries a day. Password and Google sign-in do not count towards it.
+   * an account's code could be guessed at about 600 tries a day. Only a try at a live code counts: one with no code to
+   * guess cannot succeed, and counting it let anyone turn off code sign-in for an address. Past the limit a try is
+   * refused as a wrong code would be, so the limit never tells whether the account exists or has a code. Password and
+   * Google sign-in do not count towards it.
    */
   codeAccountDay: { limit: 15, windowSeconds: 24 * 60 * 60 },
+  /** The same call when there is no live code, so that the time taken does not tell. Never reached. */
+  codeAccountIdle: { limit: 1_000_000, windowSeconds: 60 },
   newPeoplePerAdmin: { limit: 30, windowSeconds: 60 * 60 },
   visitorSessionIp: { limit: 30, windowSeconds: 60 * 60 },
   /** High, because large mail providers press one-click links from few addresses, and tokens cannot be guessed. */
@@ -280,10 +286,14 @@ export async function loginWithCode(
   const dayKey = await limitKey('code-account-day', input.email);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
   await enforce(deps.limiter, accountKey, LIMITS.loginAccount);
-  await enforce(deps.limiter, dayKey, LIMITS.codeAccountDay);
   const userId = await findActiveUserId(deps.db, input.email);
-  // The same work whether or not the account exists, so that the time taken does not tell.
+  // The same work whether or not the account exists, or has a code, so that the time taken does not tell.
   const subject = userId ?? NO_USER;
+  const live = await hasLiveLoginCode(deps.db, subject);
+  const day = live
+    ? await deps.limiter.consume(dayKey, LIMITS.codeAccountDay.limit, LIMITS.codeAccountDay.windowSeconds)
+    : await deps.limiter.consume(await limitKey('code-account-idle', input.email), LIMITS.codeAccountIdle.limit, LIMITS.codeAccountIdle.windowSeconds);
+  if (!day.allowed) throw invalidCode();
   const valid = /^\d{6}$/.test(input.code) && (await consumeLoginCode(deps.db, subject, await hashLoginCode(subject, input.code)));
   if (!userId || !valid) throw invalidCode();
   await Promise.all([deps.limiter.reset(accountKey), deps.limiter.reset(dayKey)]);

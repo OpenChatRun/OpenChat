@@ -286,6 +286,15 @@ export async function storeLoginCode(database: Database, userId: string, codeHas
     .run();
 }
 
+/** Whether the user has a code that is in time and has tries left: only a try at one can succeed, so only it counts towards the day. */
+export async function hasLiveLoginCode(database: Database, userId: string): Promise<boolean> {
+  const row = await rawHandle(database)
+    .prepare(`SELECT 1 AS ok FROM login_codes WHERE user_id = ?1 AND expires_at > ${DB_NOW_MS} AND attempts < ?2`)
+    .bind(userId, LOGIN_CODE_TRIES)
+    .first<{ ok: number }>();
+  return row !== null;
+}
+
 /**
  * One try at the user's code, in one batch: the try is counted first, then the code is used up only if it matches,
  * is still in time, and this was within its tries. A right code also proves the address.

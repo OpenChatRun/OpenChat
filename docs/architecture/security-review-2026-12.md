@@ -70,7 +70,7 @@ A second review, by the same agent and with the same caveat, three days later. I
 - ~~**The public help centre** reads D1 before its per-address limit, and a cached article still writes a view, so a script can make D1 work without limit.~~ Closed 2026-12-16: every request, cached pages, 304s, unknown websites and images included, counts against the 300 a minute per address before D1 is read, and a reader is counted once an hour per article, on the page and in the widget.
 - **Signing in to the phone app with Google** takes the PKCE challenge from the start link, so a link someone else wrote, opened on a phone where another app claims the app's scheme, can give that app the session. Claimed HTTPS return addresses, or a challenge the app registers first, would close it.
 - ~~**Signing out** does not close the session's open sockets (already listed above).~~ Closed 2026-12-16: signing out closes the sockets that session opened, through the outbox, and a ticket from the ended session is refused. The person's other devices stay connected.
-- **Fifteen wrong sign-in codes** turn off code sign-in for an address for a day, even when no code was asked for.
+- ~~**Fifteen wrong sign-in codes** turn off code sign-in for an address for a day, even when no code was asked for.~~ Closed 2026-12-16: only a try at a live code counts towards the day, and past the limit a try is answered as a wrong code. Using up the day now needs codes sent to the owner's address.
 - **One visitor** can use up a workspace's daily assistant and translation allowance.
 - **With auto-approval on,** a visitor message laid out as a team line can become a learned answer.
 - **Fetching** (as above): the crawler and Meta media read some bodies whole before checking their size.
