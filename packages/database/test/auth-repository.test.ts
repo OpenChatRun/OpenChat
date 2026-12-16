@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { confirmEmailVerification, confirmPasswordReset, openDatabase, revokeSession, rotateRefreshToken } from '../src/index';
+import { confirmEmailVerification, confirmPasswordReset, openDatabase, revokeSession, rotateRefreshToken, sessionIsLive } from '../src/index';
 
 const db = () => openDatabase(env.DB);
 const hashOf = async () => (await env.DB.prepare(`SELECT password_hash AS h FROM users WHERE id = 'usr_a'`).first<{ h: string }>())!.h;
@@ -90,7 +90,9 @@ describe('rotateRefreshToken', () => {
 
   it('does not rotate a revoked session', async () => {
     await insertSession('ses_a', 'r1');
+    expect(await sessionIsLive(db(), 'ses_a')).toBe(true);
     await revokeSession(db(), 'ses_a');
+    expect(await sessionIsLive(db(), 'ses_a')).toBe(false);
     expect(await rotateRefreshToken(db(), 'r1', 'r2')).toEqual({ outcome: 'invalid' });
   });
 });

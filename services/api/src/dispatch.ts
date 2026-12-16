@@ -22,6 +22,7 @@ import {
   HELP_DRAFT_TOPIC,
   CONVERSATION_RATED_TOPIC,
   CONTACT_MERGED_TOPIC,
+  SESSION_ENDED_TOPIC,
   HELP_ASSISTANT_SYNC_TOPIC,
   HELP_DRAFT_LIMITS,
   stopStaleHelpDraftRuns,
@@ -153,6 +154,10 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // The member reconnects with fresh permissions, or fails to.
       await hub.revokeMember(row.aggregateId);
       await pushJobsFor(env, row);
+      return;
+    case SESSION_ENDED_TOPIC:
+      // Signed out: the sockets that session opened close. Its tickets are refused already, since the session has ended.
+      await hub.closeSession((JSON.parse(row.payloadJson) as { sessionId: string }).sessionId);
       return;
     case 'push.subscription_removed':
       await pushJobsFor(env, row);

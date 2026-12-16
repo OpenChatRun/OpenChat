@@ -23,6 +23,7 @@ export function registerRealtimeRoutes(app: App) {
       issuedAt: ticketIssuedAt(claims),
       ...(claims.conv ? { conversationId: claims.conv } : {}),
       ...(claims.org ? { origin: claims.org } : {}),
+      ...(claims.sid ? { sessionId: claims.sid } : {}),
     };
     // Only ever set here. The objects have no route of their own, so a client cannot supply this header.
     const headers = { upgrade: 'websocket', [CLAIMS_HEADER]: JSON.stringify(attachment) };

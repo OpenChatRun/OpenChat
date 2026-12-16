@@ -9,6 +9,7 @@ import { hashPassword } from '@openchat/auth';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
+import { HELP_PAGE_LIMIT } from '../src/routes/help-public';
 
 const ORIGIN = 'https://chat.example.com';
 const PASSWORD = 'correct horse battery';
@@ -357,7 +358,7 @@ describe('views and "Was this article helpful?"', () => {
   const answer = (path: string, helpful: string, headers: Record<string, string> = {}) =>
     call('POST', `${path}/feedback`, { raw: new TextEncoder().encode(`helpful=${helpful}`), headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '198.51.100.7', ...headers } });
 
-  it('counts a reader each time the article is opened, cached or not, and not a crawler or a draft', async () => {
+  it('counts a reader once an hour per article, cached or not, and not a crawler or a draft', async () => {
     await turnOn();
     const article = await publish(await write({ title: 'Returns' }));
     const path = `/help/shop/en/${article.slug}`;
@@ -369,12 +370,18 @@ describe('views and "Was this article helpful?"', () => {
     await page(path);
     expect((await page('/help/shop/en/nothing-here', BROWSER)).status).toBe(404);
     expect(await stats(article.id)).toEqual({ views: 3, helpful: 0, notHelpful: 0 });
+    // One reader opening the page again within the hour, cached or not, is counted once.
+    const reader = { ...BROWSER, 'cf-connecting-ip': '203.0.113.40' };
+    await page(path, reader);
+    await page(path, reader);
+    expect((await page(path, { ...reader, 'if-none-match': first.headers.get('etag')! })).status).toBe(304);
+    expect((await stats(article.id)).views).toBe(4);
     // The list carries the same numbers.
     const list = (await (await call('GET', api('/websites/site_a/help'), { token: tokens.boss })).json()) as { articles: { id: string; views: number }[] };
-    expect(list.articles.find((a) => a.id === article.id)?.views).toBe(3);
+    expect(list.articles.find((a) => a.id === article.id)?.views).toBe(4);
     await publish(article, 'draft');
     await page(path, BROWSER);
-    expect((await stats(article.id)).views).toBe(3);
+    expect((await stats(article.id)).views).toBe(4);
   });
 
   it('has a form that needs no script, counts one answer per reader and article, and thanks them either way', async () => {
@@ -415,6 +422,21 @@ describe('views and "Was this article helpful?"', () => {
     expect((await answer(path, 'yes', { origin: ORIGIN, 'cf-connecting-ip': '198.51.100.99' })).status).toBe(303);
     expect(await stats(article.id)).toEqual({ views: 0, helpful: 1, notHelpful: 0 });
     expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM help_article_stats`).first<{ n: number }>()).toEqual({ n: 1 });
+  });
+
+  it('limits an address before reading the database, for cached pages, unknown websites and images too', async () => {
+    await turnOn();
+    const article = await publish(await write({ title: 'Returns' }));
+    const path = `/help/shop/en/${article.slug}`;
+    const from = { 'cf-connecting-ip': '203.0.113.77' };
+    expect((await page(path, from)).status).toBe(200);
+    // The page is now cached, and an unknown website has no page at all: both still count.
+    for (let i = 1; i < HELP_PAGE_LIMIT.limit; i++) expect((await page(i % 2 ? path : '/help/nowhere/en', from)).status).not.toBe(429);
+    expect((await page(path, from)).status).toBe(429);
+    expect((await page('/help/nowhere/en', from)).status).toBe(429);
+    expect((await page('/help-assets/nothing', from)).status).toBe(429);
+    // Another address is not affected.
+    expect((await page(path, { 'cf-connecting-ip': '203.0.113.78' })).status).toBe(200);
   });
 
   it('forgets the counts with the article', async () => {

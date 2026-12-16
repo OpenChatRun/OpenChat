@@ -298,7 +298,8 @@ export async function refresh(deps: AuthDeps, presentedToken: string): Promise<I
   return { ...(await issueAccess(deps, result.userId, result.sessionId)), refreshToken, clientType: result.clientType };
 }
 
-export const logout = (deps: Pick<AuthDeps, 'db'>, sessionId: string): Promise<void> => revokeSession(deps.db, sessionId);
+/** Returns the outbox rows that close the session's sockets, to dispatch now. */
+export const logout = (deps: Pick<AuthDeps, 'db'>, sessionId: string) => revokeSession(deps.db, sessionId);
 
 /** Signature first, then a read, so that a revoked session or disabled user stops working at once. */
 export async function authenticate(deps: Pick<AuthDeps, 'db' | 'installationId' | 'verificationKeys'>, bearerToken: string): Promise<Principal> {

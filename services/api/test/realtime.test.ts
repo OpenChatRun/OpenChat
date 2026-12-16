@@ -3,6 +3,8 @@ import { createExecutionContext, runDurableObjectAlarm, waitOnExecutionContext }
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { logout } from '@openchat/core';
+import { openDatabase } from '@openchat/database';
 import { handleScheduled } from '../src/background';
 import type { Env } from '../src/env';
 import worker from '../src/index';
@@ -439,6 +441,56 @@ describe('losing a session to a thief', () => {
     expect((await refresh(first.refreshToken)).status).toBe(401);
     await sweep();
     expect(await peer.closed()).toBe(4403);
+  });
+});
+
+describe('signing out', () => {
+  const login = async () => (await json<{ accessToken: string }>(await call('POST', '/api/v1/auth/login', { body: { email: 'agent@example.com', password: PASSWORD, clientType: 'dashboard' } }))).accessToken;
+  const ticketFor = async (token: string) => (await json<{ url: string }>(await call('POST', `${W}/realtime/tickets`, { token }))).url;
+  const tryConnect = (ticketUrl: string) => {
+    const ticket = new URL(ticketUrl).searchParams.get('ticket')!;
+    return worker.fetch(new Request(`${ORIGIN}/api/v1/realtime/connect?ticket=${encodeURIComponent(ticket)}`, { headers: { upgrade: 'websocket' } }), testEnv, createExecutionContext());
+  };
+
+  it("closes that session's sockets at once, and not the person's other devices", async () => {
+    const leaving = await login();
+    const mine = await connect(await ticketFor(leaving));
+    await mine.next('hello');
+    const held = await ticketFor(leaving);
+    const otherDevice = await agentSocket();
+    expect((await call('POST', '/api/v1/auth/logout', { token: leaving })).status).toBe(204);
+    expect(await mine.closed()).toBe(4401);
+    // A ticket taken just before is refused, and the session gets no new one.
+    expect((await tryConnect(held)).status).toBe(403);
+    expect((await call('POST', `${W}/realtime/tickets`, { token: leaving })).status).toBe(401);
+    expect(otherDevice.state.closed).toBeNull();
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM outbox WHERE topic = 'session.ended' AND dispatched_at IS NULL`).first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it('closes them at the sweep if the isolate died after the commit', async () => {
+    const leaving = await login();
+    const mine = await connect(await ticketFor(leaving));
+    await mine.next('hello');
+    const sessionId = await env.DB.prepare(`SELECT id FROM auth_sessions WHERE client_type = 'dashboard' AND revoked_at IS NULL`).first<string>('id');
+    // What the route does, without the dispatch that follows it.
+    await logout({ db: openDatabase(env.DB) }, sessionId!);
+    expect(mine.state.closed).toBeNull();
+    await env.DB.prepare(`UPDATE outbox SET created_at = created_at - 120000 WHERE topic = 'session.ended'`).run();
+    await handleScheduled({ scheduledTime: Date.now() } as ScheduledController, testEnv);
+    expect(await mine.closed()).toBe(4401);
+    // Signing out twice queues nothing more.
+    expect(await logout({ db: openDatabase(env.DB) }, sessionId!)).toEqual([]);
+  });
+
+  it('a socket may not carry on under another session', async () => {
+    const first = await login();
+    const mine = await connect(await ticketFor(first));
+    await mine.next('hello');
+    const ticket = new URL(await ticketFor(await login())).searchParams.get('ticket')!;
+    mine.socket.send(JSON.stringify({ v: 1, type: 'auth.refresh', data: { ticket } }));
+    expect((await mine.next('error')).data).toEqual({ code: 'forbidden' });
+    mine.socket.send(JSON.stringify({ v: 1, type: 'auth.refresh', data: { ticket: new URL(await ticketFor(first)).searchParams.get('ticket')! } }));
+    await mine.next('hello');
   });
 });
 

@@ -201,6 +201,8 @@ export interface TicketClaims {
   until: number;
   /** Issued to an API key, whose sockets are authorised for a shorter time. */
   key?: boolean;
+  /** For a member signed in, the session. Signing out closes the sockets it opened, and a ticket is refused once it has ended. */
+  sid?: string;
   iss: string;
   iat: number;
   exp: number;

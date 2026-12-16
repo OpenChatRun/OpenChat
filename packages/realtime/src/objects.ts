@@ -32,6 +32,8 @@ export interface SocketAttachment {
   lastTypingAt?: number;
   /** Until when this member's socket wants the Visitors page's changes (ADR-0032 part 2). */
   watchSiteVisitorsUntil?: number;
+  /** The member's sign-in session, so that signing out closes the socket. Absent with an API key, and from older Workers. */
+  sessionId?: string;
 }
 
 export interface RealtimeEnv {
@@ -230,6 +232,8 @@ abstract class RealtimeObject extends DurableObject<RealtimeEnv> {
     if (!verified.ok) return refused();
     const c = verified.claims;
     if (c.kind !== attachment.kind || c.sub !== attachment.principalId || c.wid !== attachment.workspaceId || c.conv !== attachment.conversationId || c.org !== attachment.origin) return refused();
+    // The socket is closed by its session's sign-out, so it may not carry on under another session.
+    if (attachment.sessionId !== undefined && c.sid !== attachment.sessionId) return refused();
     if (await this.revokedSince(attachment.principalId, ticketIssuedAt(c))) return refused();
     attachment.expiresAt = c.until;
     socket.serializeAttachment(attachment);
@@ -318,7 +322,7 @@ export class WorkspaceHub extends RealtimeObject {
   }
 
   protected tagsFor(claims: SocketAttachment): string[] {
-    return [`member:${claims.principalId}`, ...(claims.role ? [`role:${claims.role}`] : [])];
+    return [`member:${claims.principalId}`, ...(claims.role ? [`role:${claims.role}`] : []), ...(claims.sessionId ? [`session:${claims.sessionId}`] : [])];
   }
 
   protected principalTag(claims: SocketAttachment): string {
@@ -350,6 +354,13 @@ export class WorkspaceHub extends RealtimeObject {
     await this.ctx.storage.put(`revoked:${memberId}`, Date.now());
     const sockets = this.ctx.getWebSockets(`member:${memberId}`);
     for (const socket of sockets) socket.close(CLOSE_CODES.revoked, 'Access revoked');
+    return sockets.length;
+  }
+
+  /** RPC. Signing out: the sockets the session opened close. Nothing is stored, since a ticket names its session and the Worker refuses one that has ended. */
+  async closeSession(sessionId: string): Promise<number> {
+    const sockets = this.ctx.getWebSockets(`session:${sessionId}`);
+    for (const socket of sockets) socket.close(CLOSE_CODES.authExpired, 'Signed out');
     return sockets.length;
   }
 
