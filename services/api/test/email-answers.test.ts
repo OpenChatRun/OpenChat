@@ -2,6 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
 import { replyTokenHash } from '@openchat/core';
+import { openDatabase, purgeHousekeeping } from '@openchat/database';
 import type { EmailMessage } from '@openchat/email';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { handleQueue } from '../src/background';
@@ -287,6 +288,16 @@ describe('what is refused or dropped', () => {
     await env.DB.prepare(`UPDATE conversations SET status = 'archived' WHERE id = ?1`).bind(id).run();
     expect((await receive(replyTo, mime({ text: 'hi' }))).rejected).toBe('Address not in use');
     expect(await storedEmails()).toBe(0);
+  });
+
+  it('refuses an address 90 days after its email, in the same words, and housekeeping deletes it', async () => {
+    const { replyTo } = await emailedReply();
+    await env.DB.prepare('UPDATE conversation_reply_addresses SET created_at = created_at - 89 * 86400000').run();
+    expect((await receive(replyTo, mime({ text: 'still fine' }))).rejected).toBeNull();
+    await env.DB.prepare('UPDATE conversation_reply_addresses SET created_at = created_at - 2 * 86400000').run();
+    expect((await receive(replyTo, mime({ text: 'too late' }))).rejected).toBe('Address not in use');
+    await purgeHousekeeping(openDatabase(env.DB), 100);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM conversation_reply_addresses').first('n')).toBe(0);
   });
 
   it('takes nothing on an installation without a reply address', async () => {

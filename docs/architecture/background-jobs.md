@@ -273,7 +273,7 @@ Here a socket does count, but only towards when. Whether an email is sent at all
 
 ### Answers by email
 
-Step 2, on an installation with `REPLY_EMAIL_ADDRESS`. Sending makes a token for each reply email, stores its hash in `conversation_reply_addresses`, and sets Reply-To to `reply+<token>@…`.
+Step 2, on an installation with `REPLY_EMAIL_ADDRESS`. Sending makes a token for each reply email, stores its hash in `conversation_reply_addresses`, and sets Reply-To to `reply+<token>@…`. A token stops taking answers 90 days after it was made (`HOUSEKEEPING.replyAddressDays`), and housekeeping deletes it then.
 
 1. The Worker's `email` handler finds the token in the address the email was sent to, and its conversation. It refuses with `setReject` an unknown address, an email over 10 MiB, and a token's 31st email in an hour. It drops automatic email without an answer.
 2. It writes the raw email to R2 under `email-in/` and queues `email.inbound` on `oc-jobs`, with the key and the token's hash. It returns only after both, so that a failure of either is a temporary failure to the sending server, which tries again.
