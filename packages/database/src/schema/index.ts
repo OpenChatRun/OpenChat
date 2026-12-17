@@ -1405,6 +1405,7 @@ export const conversationReplyAddresses = sqliteTable(
   (t) => [
     foreignKey({ name: 'conversation_reply_addresses_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
     index('conversation_reply_addresses_conversation_idx').on(t.workspaceId, t.conversationId),
+    index('conversation_reply_addresses_created_idx').on(t.createdAt),
   ],
 );
 

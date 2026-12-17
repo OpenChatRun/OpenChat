@@ -223,7 +223,7 @@ The deploy adds one Email Routing rule that sends that address to the installati
 - **What arrives.** The text the visitor wrote, without what their mail app quoted beneath it. When it is not certain where the quote starts, more is kept, not less. Up to five attachments of the kinds the widget takes; the message says how many others were not kept.
 - **A resolved conversation opens again,** your team is notified, and the AI assistant answers if it is answering that conversation, as for a message written on the website. Your reply then goes back by email after the wait.
 - **From another address.** People answer from a different address than the one they typed, and forward email to colleagues. The answer is accepted from whoever holds the email, and when the sender's address is not the contact's, the message shows it. That address is what the email claimed, not proof of who wrote it. Reply emails still go only to the contact's own address.
-- **What is not taken.** Automatic email, such as an out-of-office reply. Email over 10 MiB. More than 30 emails an hour to one reply address. Answers to a conversation that has been deleted.
+- **What is not taken.** Automatic email, such as an out-of-office reply. Email over 10 MiB. More than 30 emails an hour to one reply address. Answers to a conversation that has been deleted. Answers to a reply email sent more than 90 days earlier: each reply email has its own address, which stops working then, so the customer writes in again.
 - **Without a reply address,** as on an installation that sends with Resend, reply emails still go out and say that answers to them are not read.
 
 When a reply has gone by email, the follow-up email for that same reply is not sent.

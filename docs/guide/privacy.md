@@ -44,6 +44,7 @@ By default, until someone deletes it. Each workspace can set **Keep closed conve
 | Expired sign-in sessions and links | Once expired |
 | Files uploaded but never sent | 24 hours |
 | Failed background jobs | 90 days |
+| Reply email addresses (hashes) | 90 days after their email |
 
 Deleted data stays in the database's Time Travel history for 30 days, and in any backup your operator made; see [backup and restore](../operations/backup-and-restore.md#what-a-restore-does-not-put-back).
 
@@ -60,7 +61,7 @@ A person may have written from several browsers, or to several workspaces, each 
 
 A reply a website visitor has not read is emailed to the address they gave, without a tick box: it is the answer to their own question, and the widget says under its email field that this happens. The owner of OpenChat has not had this wording checked by a lawyer for your country, so check it against your own rules, and turn the switch off on the workspace's **Email** tab if you would rather ask first. The address is the one the visitor typed and is not proven, which is why the email holds only your side of the conversation. Each email has an unsubscribe link, which stops these and follow-ups for that workspace.
 
-On an installation that [receives answers by email](admin.md#answers-by-email), the visitor's answer comes in through Cloudflare Email Routing. The whole email is stored in the installation's own R2 bucket until it has been read into the conversation, normally seconds, and at most 7 days if that keeps failing. What is kept afterwards is the message, its attachments, and, when the answer came from another address than the contact's, that address. Each reply email is answered at an address of its own, of which only a hash is stored, and which goes when the conversation is deleted or erased.
+On an installation that [receives answers by email](admin.md#answers-by-email), the visitor's answer comes in through Cloudflare Email Routing. The whole email is stored in the installation's own R2 bucket until it has been read into the conversation, normally seconds, and at most 7 days if that keeps failing. What is kept afterwards is the message, its attachments, and, when the answer came from another address than the contact's, that address. Each reply email is answered at an address of its own, of which only a hash is stored. It stops taking answers 90 days after its email was sent, and is deleted then, or sooner with the conversation.
 
 ## Email to your support address
 

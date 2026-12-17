@@ -17,6 +17,8 @@ export const HOUSEKEEPING = {
   failedJobDays: 90,
   /** Visitors who never wrote and gave no address. */
   anonymousContactDays: 30,
+  /** A reply email's address stops taking answers this long after it was sent, and is then deleted. */
+  replyAddressDays: 90,
 } as const;
 
 export interface RetentionWorkspace {
@@ -200,7 +202,7 @@ export async function expireContacts(database: Database, workspace: RetentionWor
 
 /**
  * What every installation deletes, in chunks of `limit`: expired sessions, one-time links and sign-in codes, old job receipts and
- * failed jobs, and visitors who never wrote and gave no address. Returns how many contacts went.
+ * failed jobs, expired reply addresses, and visitors who never wrote and gave no address. Returns how many contacts went.
  */
 export async function purgeHousekeeping(database: Database, limit: number): Promise<number> {
   const d1 = rawHandle(database);
@@ -212,6 +214,7 @@ export async function purgeHousekeeping(database: Database, limit: number): Prom
     chunk('google_app_codes', `expires_at < ${DB_NOW_MS}`),
     chunk('job_receipts', `claimed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.jobReceiptDays * DAY_MS}`),
     chunk('failed_jobs', `failed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.failedJobDays * DAY_MS}`),
+    chunk('conversation_reply_addresses', `created_at < ${DB_NOW_MS} - ${HOUSEKEEPING.replyAddressDays * DAY_MS}`),
   ]);
   const condition = `x.email IS NULL AND x.last_seen_at < ${DB_NOW_MS} - ${HOUSEKEEPING.anonymousContactDays * DAY_MS} AND ${noConversations}`;
   const { results } = await d1.prepare(`SELECT x.id FROM contacts x WHERE ${condition} ORDER BY x.last_seen_at LIMIT ?1`).bind(limit).all<{ id: string }>();

@@ -8,6 +8,7 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
+import { HOUSEKEEPING } from './retention-repository';
 
 /** One for each reply email. Only the hash of the token is kept. */
 export async function createReplyAddress(database: Database, input: { workspaceId: string; conversationId: string; tokenHash: string }): Promise<void> {
@@ -22,15 +23,15 @@ export interface ReplyAddressTarget {
   conversationId: string;
 }
 
-/** The conversation a token was made for, or null: never made, or gone with its conversation. */
+/** The conversation a token was made for, or null: never made, expired, or gone with its conversation. */
 export function replyAddressTarget(database: Database, tokenHash: string): Promise<ReplyAddressTarget | null> {
   return rawHandle(database)
     .prepare(
       `SELECT a.workspace_id AS workspaceId, a.conversation_id AS conversationId
          FROM conversation_reply_addresses a JOIN conversations c ON c.workspace_id = a.workspace_id AND c.id = a.conversation_id
-        WHERE a.token_hash = ?1 AND c.status <> 'archived'`,
+        WHERE a.token_hash = ?1 AND c.status <> 'archived' AND a.created_at > ${DB_NOW_MS} - ?2`,
     )
-    .bind(tokenHash)
+    .bind(tokenHash, HOUSEKEEPING.replyAddressDays * 86_400_000)
     .first<ReplyAddressTarget>();
 }
 
