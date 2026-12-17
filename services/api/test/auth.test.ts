@@ -66,7 +66,7 @@ const mobileLogin = async (address = email) => {
 const me = (accessToken: string) => self.fetch(`${ORIGIN}/api/v1/me`, { headers: { authorization: `Bearer ${accessToken}` } });
 const refresh = (refreshToken: string) => post('/api/v1/auth/refresh', { refreshToken });
 const cookieOf = (response: Response) => response.headers.get('set-cookie') ?? '';
-const cookieValue = (response: Response) => /oc_refresh=([^;]*)/.exec(cookieOf(response))?.[1] ?? '';
+const cookieValue = (response: Response) => /__Host-oc_refresh=([^;]*)/.exec(cookieOf(response))?.[1] ?? '';
 const withoutRequestId = async (response: Response) => {
   const body = (await response.json()) as Record<string, unknown>;
   delete body.requestId;
@@ -90,7 +90,7 @@ describe('login', () => {
     const response = await login(email, PASSWORD, 'dashboard');
     expect(((await response.json()) as Tokens).refreshToken).toBeUndefined();
     const cookie = cookieOf(response);
-    for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/v1/auth']) expect(cookie).toContain(attribute);
+    for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/;']) expect(cookie).toContain(attribute);
   });
 
   it('forbids caching of tokens and of errors', async () => {
@@ -307,8 +307,27 @@ describe('refresh rotation', () => {
   });
 
   describe('with the dashboard cookie', () => {
-    const cookieRefresh = (value: string, origin?: string) =>
-      post('/api/v1/auth/refresh', undefined, { cookie: `oc_refresh=${value}`, ...(origin ? { origin } : {}) });
+    const cookieRefresh = (value: string, origin?: string, name = '__Host-oc_refresh') =>
+      post('/api/v1/auth/refresh', undefined, { cookie: `${name}=${value}`, ...(origin ? { origin } : {}) });
+
+    it('sets a __Host- cookie: Secure, Path=/, no Domain', async () => {
+      await createUser();
+      const cookie = cookieOf(await login(email, PASSWORD, 'dashboard'));
+      expect(cookie).toMatch(/^__Host-oc_refresh=[^;]+;/);
+      expect(cookie).toContain('Path=/;');
+      expect(cookie).toContain('Secure');
+      expect(cookie).toContain('HttpOnly');
+      expect(cookie).not.toMatch(/Domain=/i);
+    });
+
+    it('still accepts the cookie from before 1.9.6, and swaps it for the new one', async () => {
+      await createUser();
+      const value = cookieValue(await login(email, PASSWORD, 'dashboard'));
+      const response = await cookieRefresh(value, ORIGIN, 'oc_refresh');
+      expect(response.status).toBe(200);
+      expect(cookieValue(response)).not.toBe('');
+      expect(cookieOf(response)).toMatch(/(^|, )oc_refresh=;.*Path=\/api\/v1\/auth/);
+    });
 
     it('rotates from our own origin, with no body, and replaces the cookie', async () => {
       await createUser();
@@ -331,11 +350,12 @@ describe('refresh rotation', () => {
     it('clears the cookie when it fails', async () => {
       const response = await cookieRefresh('never-issued', ORIGIN);
       expect(response.status).toBe(401);
-      expect(cookieOf(response)).toMatch(/oc_refresh=;/);
+      expect(cookieOf(response)).toMatch(/__Host-oc_refresh=;/);
+      expect(cookieOf(response)).toMatch(/(^|, )oc_refresh=;/);
     });
 
     it('leaves the cookie alone when a body token fails', async () => {
-      const response = await post('/api/v1/auth/refresh', { refreshToken: 'never-issued' }, { cookie: 'oc_refresh=kept' });
+      const response = await post('/api/v1/auth/refresh', { refreshToken: 'never-issued' }, { cookie: '__Host-oc_refresh=kept' });
       expect(response.status).toBe(401);
       expect(cookieOf(response)).toBe('');
     });
@@ -662,7 +682,7 @@ describe('sign-in codes (ADR-0025)', () => {
     const { code } = await codeFor();
     const response = await verify(code, email, 'dashboard');
     expect(response.status).toBe(200);
-    expect(response.headers.get('set-cookie')).toContain('oc_refresh=');
+    expect(response.headers.get('set-cookie')).toContain('__Host-oc_refresh=');
     expect(await response.json()).not.toHaveProperty('refreshToken');
   });
 
