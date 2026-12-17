@@ -46,13 +46,19 @@ function storedEnvelope(job: JobEnvelope): string {
 
 export const HEARTBEAT_JOB = 'system.heartbeat';
 
+/**
+ * The console provider writes each email, sign-in codes and password links included, to the Worker's log. That is for a
+ * developer's machine only: anywhere else it would let whoever reads the logs sign in as anyone, so it counts as no provider.
+ */
+const consoleEmailAllowed = (env: Env): boolean => env.EMAIL_PROVIDER === 'console' && env.ENVIRONMENT === 'development';
+
 /** Whether this installation can send email at all, which sign-in codes need (ADR-0025). */
 export const sendsEmail = (env: Env): boolean =>
-  env.EMAIL_PROVIDER === 'console' || (env.EMAIL_PROVIDER === 'resend' && Boolean(env.RESEND_API_KEY)) || (env.EMAIL_PROVIDER === 'cloudflare' && Boolean(env.EMAIL));
+  consoleEmailAllowed(env) || (env.EMAIL_PROVIDER === 'resend' && Boolean(env.RESEND_API_KEY)) || (env.EMAIL_PROVIDER === 'cloudflare' && Boolean(env.EMAIL));
 
 /** Fails closed: with no provider configured, jobs retry rather than dropping an email silently. */
 function emailProviderFor(env: Env): EmailProvider {
-  if (env.EMAIL_PROVIDER === 'console') return new ConsoleEmailProvider();
+  if (consoleEmailAllowed(env)) return new ConsoleEmailProvider();
   if (env.EMAIL_PROVIDER === 'resend' && env.RESEND_API_KEY) return new ResendEmailProvider(env.RESEND_API_KEY);
   if (env.EMAIL_PROVIDER === 'cloudflare' && env.EMAIL) return new CloudflareEmailProvider(env.EMAIL);
   return { send: () => Promise.reject(new Error('No email provider is configured')) };

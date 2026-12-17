@@ -12,6 +12,8 @@ export interface Env {
   SITE_VISITORS?: DurableObjectNamespace<SiteVisitors>;
   /** JSON: { active: { kid, privateKey, publicKey }, retired?: [{ kid, publicKey }] }. Worker secret. */
   AUTH_SIGNING_KEY?: string;
+  /** `development` on a developer's machine and in the tests. Anything else, or unset, is a real installation. */
+  ENVIRONMENT?: string;
   /** `resend`, `cloudflare`, or `console` for local development only. With none, email jobs retry and dead-letter. */
   EMAIL_PROVIDER?: string;
   /** Worker secret. */
