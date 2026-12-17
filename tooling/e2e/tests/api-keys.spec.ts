@@ -3,11 +3,11 @@ import { BASE_URL } from '../playwright.config';
 import { AGENT, WORKSPACE_ID } from './fixtures';
 import { nextIp, signIn } from './helpers';
 
-/** ADR-0033 step 1: a member makes a key in Settings, sees it once, uses it, and revokes it. */
+/** ADR-0033 step 1: a member makes a key on the Integrations page, sees it once, uses it, and revokes it. */
 test('a member makes an API key, uses it once shown, and revokes it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await signIn(page, AGENT);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Integrations', exact: true }).click();
   const keys = page.getByRole('region', { name: 'API keys' });
   const name = `Browser test ${Date.now()}`;
   await keys.getByLabel('Name').fill(name);

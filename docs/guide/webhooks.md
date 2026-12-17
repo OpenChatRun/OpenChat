@@ -11,7 +11,7 @@ it. Both were decided in [ADR-0033](../architecture/decisions/0033-webhooks-and-
 
 ## Adding a webhook
 
-In **Settings**, under **Webhooks** (supervisors only), choose **Add a webhook** and give:
+On the **Integrations** page in the sidebar, under **Webhooks** (supervisors only), choose **Add a webhook** and give:
 
 - **Address.** HTTPS, on the usual port, with a host name, such as `https://hooks.example.com/openchat`. Addresses
   on your own network, IP addresses and the installation's own addresses (its public one, and the one the dashboard

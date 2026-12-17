@@ -6,7 +6,7 @@ import { signIn } from './helpers';
 test('a supervisor adds a webhook, sends it a test event, reads the attempt, and deletes it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Integrations', exact: true }).click();
   const hooks = page.getByRole('region', { name: 'Webhooks' });
   await hooks.getByRole('button', { name: 'Add a webhook' }).click();
   // Not HTTPS: refused with a reason.
