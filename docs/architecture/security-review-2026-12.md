@@ -36,7 +36,7 @@ None of these was found to be exploitable now. They are listed for later hardeni
 - **Continue with Google** matches the account by email address only. An old Google account on a reused address that is not Gmail or Google Workspace could sign in.
 - **Learned answers that are approved automatically** can be steered by a visitor. They hold text only, as links and personal data are removed.
 - **Sessions** have no absolute lifetime, and a visitor's refresh token does not expire. ~~Signing out does not close open sockets.~~ Closed 2026-12-16: see the second pass.
-- **Fetching:** media from Messenger and WhatsApp, and the crawler, follow redirects without checking the new host again, and some bodies are read whole before their size is checked.
+- **Fetching:** media from Messenger and WhatsApp, and the crawler, follow redirects without checking the new host again, and ~~some bodies are read whole before their size is checked~~ (closed 2026-12-17: see the second pass).
 - **Other:** the `oc_refresh` cookie has no `__Host-` prefix. Turnstile does not check the hostname. Reply-address tokens do not expire. The console email provider is not refused outside development. Backups are not encrypted. CI actions are not pinned to commits.
 
 ## Checked and sound
@@ -73,7 +73,7 @@ A second review, by the same agent and with the same caveat, three days later. I
 - ~~**Fifteen wrong sign-in codes** turn off code sign-in for an address for a day, even when no code was asked for.~~ Closed 2026-12-16: only a try at a live code counts towards the day, and past the limit a try is answered as a wrong code. Using up the day now needs codes sent to the owner's address.
 - ~~**One visitor** can use up a workspace's daily assistant and translation allowance.~~ Closed 2026-12-17: a widget visitor, and an address, each have a daily share of assistant answers (20 and 50 messages) and of automatic translation (20,000 and 50,000 characters). Past a share the message still reaches the team, but the assistant hands over and it is not translated by itself. Someone with many addresses can still use up the day; the workspace's limit is still what bounds the cost.
 - ~~**With auto-approval on,** a visitor message laid out as a team line can become a learned answer.~~ Closed 2026-12-17: the transcript puts each message on one line in a tag by who wrote it, with line breaks and tags taken out of the text, and a visitor message that looks like a speaker's line keeps the result waiting for a supervisor. A model can still be talked round in other ways, which is why approval is on by default.
-- **Fetching** (as above): the crawler and Meta media read some bodies whole before checking their size.
+- ~~**Fetching** (as above): the crawler and Meta media read some bodies whole before checking their size.~~ Closed 2026-12-17: the crawler and WhatsApp, Messenger, Instagram and Telegram media read a body as a stream and stop once it passes its limit (2 MB a page, 25 MB a file), whatever length the server declared.
 - **Gmail's forwarding confirmation** shown on the Email tab can be any Gmail account's, not only the support address's.
 - **Private repository:** a Shopify development store's test subscription may count as a paid plan, which matters once Shopify billing is on; Cloud's free conversation limit is counted after the request; and CI hands the preview deploy's Cloudflare token to `pnpm install`.
 

@@ -4,6 +4,7 @@
  * Only text is kept: no scripts, styles, navigation, headers, footers or forms.
  */
 import { AssistantReadError, type PageReader, type ReadPage } from '@openchat/core';
+import { readBodyUpTo } from '@openchat/shared';
 
 export const ASSISTANT_USER_AGENT = 'OpenChat-Assistant/1.0 (+https://openchat.run)';
 /** The token a robots.txt group can name to address this reader alone. */
@@ -155,13 +156,10 @@ export async function parseHtml(response: Response): Promise<ParsedPage> {
 
 // ---------- Fetching ----------
 
-/** The body, or null if it is bigger than the limit. */
+/** The body, or null if it is bigger than the limit. Reading stops once it passes the limit. */
 async function limitedBody(response: Response): Promise<Response | null> {
-  const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > MAX_PAGE_BYTES) return null;
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_PAGE_BYTES) return null;
-  return new Response(buffer, { headers: response.headers });
+  const bytes = await readBodyUpTo(response, MAX_PAGE_BYTES);
+  return bytes ? new Response(bytes, { headers: response.headers }) : null;
 }
 
 /** The directory of the start page: only pages under it are read. */

@@ -460,6 +460,32 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     expect(await count('attachments')).toBe(1);
   });
 
+  it('stops reading a file that passes the size limit, even with no length given', async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([from({ message: { mid: 'm_huge', attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/huge.png' } }] } })]));
+    const job = queued.find((j) => j.type === 'messenger.media');
+    let pulled = 0;
+    const megabyte = new Uint8Array(1024 * 1024).fill(7);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled += 1;
+            if (pulled > 200) return controller.close();
+            controller.enqueue(megabyte);
+          },
+        }),
+        { headers: { 'content-type': 'image/png' } },
+      ),
+    );
+    await runMessengerMediaJob(job!, withKey);
+    // 25 MB is the limit: the rest of the 200 is never asked for.
+    expect(pulled).toBeLessThan(30);
+    const [message] = await thread((await inbox())[0]!.id);
+    expect(message!.messenger).toEqual({ media: 'failed' });
+    expect(await count('attachments')).toBe(0);
+  });
+
   it('follows no link off Meta, and says so when a file cannot be kept or a thing cannot be shown', async () => {
     const { id } = await connect();
     await deliver(
