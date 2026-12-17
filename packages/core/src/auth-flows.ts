@@ -66,7 +66,8 @@ export interface AuthDeps {
 /** Throws if the answer could not be found out, which is not the same as a token being wrong. */
 export interface TurnstileVerifier {
   siteKey: string;
-  verify(token: string, ip: string): Promise<boolean>;
+  /** True only when Cloudflare passed the token and it was solved on `hostname`, the page's host. */
+  verify(token: string, ip: string, hostname: string): Promise<boolean>;
 }
 
 export const LIMITS = {
