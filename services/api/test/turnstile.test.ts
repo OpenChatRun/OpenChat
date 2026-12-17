@@ -37,7 +37,8 @@ let hash = '';
 /** What Cloudflare is asked, and how it answers. Only siteverify is replaced. */
 let siteverify: (body: { secret: string; response: string; remoteip?: string }) => Response | Promise<Response>;
 const asked: { secret: string; response: string; remoteip?: string }[] = [];
-const verdict = (success: boolean, codes: string[] = []) => () => new Response(JSON.stringify({ success, 'error-codes': codes }), { status: success ? 200 : 400 });
+const verdict = (success: boolean, codes: string[] = [], hostname = 'shop.example') => () =>
+  new Response(JSON.stringify({ success, 'error-codes': codes, ...(success ? { hostname } : {}) }), { status: success ? 200 : 400 });
 
 const visitors = async () => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM visitors`).first<{ n: number }>())!.n;
 const startSession = (body: Record<string, unknown>, target?: Env) => call('POST', '/api/v1/widget/sessions', { origin: SITE, body: { websiteKey: 'key_checked', ...body }, ...(target ? { env: target } : {}) });
@@ -97,6 +98,22 @@ describe('starting a new visitor on a website that requires it', () => {
     expect(response.status).toBe(403);
     expect(((await response.json()) as { code: string }).code).toBe('turnstile_failed');
     expect(await visitors()).toBe(0);
+  });
+
+  it('refuses a token Cloudflare passed for another site, or with no site named', async () => {
+    siteverify = verdict(true, [], 'elsewhere.example');
+    const response = await startSession({ turnstileToken: 'token-from-another-site' });
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { code: string }).code).toBe('turnstile_failed');
+    siteverify = () => new Response(JSON.stringify({ success: true, 'error-codes': [] }), { status: 200 });
+    expect((await startSession({ turnstileToken: 'token-with-no-host' })).status).toBe(403);
+    expect(await visitors()).toBe(0);
+  });
+
+  it("does not check the site for Cloudflare's test secret, which passes every token anyway", async () => {
+    const testing = { ...configured, TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' } as unknown as Env;
+    siteverify = verdict(true, [], 'example.com');
+    expect((await startSession({ turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }, testing)).status).toBe(200);
   });
 
   it.each([
