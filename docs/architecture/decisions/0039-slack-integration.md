@@ -18,7 +18,7 @@ supervisor looking for "connect OpenChat to something" does not look there.
 
 ### An Integrations page
 
-A new item in the sidebar, **Integrations**, for supervisors only, like Email and the Assistant. It holds:
+A new item in the sidebar, **Integrations**, for every member. It holds:
 
 - **Slack**: connect, choose channels, disconnect (step 2).
 - **Webhooks** and **API keys**, moved from Settings unchanged. Settings keeps a line pointing to the new page for a
@@ -26,7 +26,8 @@ A new item in the sidebar, **Integrations**, for supervisors only, like Email an
 - A line for Zapier and Make that links to the [webhooks guide](../../guide/webhooks.md), until those get cards of
   their own.
 
-Agents do not see the item, as today they do not see webhooks or API keys.
+Agents see only their own API keys there, as in Settings today, since an API key is a member's own. Slack and webhooks
+are for supervisors.
 
 ### Connecting Slack
 
