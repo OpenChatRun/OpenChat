@@ -245,6 +245,22 @@ describe('reading a site that is busy or locked', () => {
     await expect(pageReader(fetcher, async () => undefined)('https://shop.example/', 5)).rejects.toMatchObject({ code: 'unreachable' });
   });
 
+  it('follows a redirect within the site, and never asks a host off it', async () => {
+    const asked: string[] = [];
+    const fetcher = (async (url: string) => {
+      asked.push(url);
+      const { host, pathname } = new URL(url);
+      if (pathname === '/robots.txt') return new Response('', { status: 404 });
+      if (host === 'shop.example' && pathname === '/') return new Response(null, { status: 301, headers: { location: 'https://www.shop.example/' } });
+      if (pathname === '/') return page('<html><body><p>Welcome.</p><a href="/away">Away</a></body></html>');
+      if (pathname === '/away') return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest' } });
+      return page('<html><body><p>Never.</p></body></html>');
+    }) as unknown as typeof fetch;
+    const pages = await pageReader(fetcher, async () => undefined)('https://shop.example/', 5);
+    expect(pages.map((p) => [p.url, p.text])).toEqual([['https://www.shop.example/', 'Welcome.\nAway']]);
+    expect(asked.some((url) => url.includes('169.254'))).toBe(false);
+  });
+
   it("says a Shopify store's password page is not the store", async () => {
     const fetcher = (async (url: string) =>
       new URL(url).pathname === '/robots.txt'

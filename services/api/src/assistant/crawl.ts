@@ -4,7 +4,7 @@
  * Only text is kept: no scripts, styles, navigation, headers, footers or forms.
  */
 import { AssistantReadError, type PageReader, type ReadPage } from '@openchat/core';
-import { readBodyUpTo } from '@openchat/shared';
+import { fetchCheckingRedirects, readBodyUpTo } from '@openchat/shared';
 
 export const ASSISTANT_USER_AGENT = 'OpenChat-Assistant/1.0 (+https://openchat.run)';
 /** The token a robots.txt group can name to address this reader alone. */
@@ -173,22 +173,32 @@ export function sameSite(a: URL, b: URL): boolean {
   return a.protocol === 'https:' && b.protocol === 'https:' && !a.port && !b.port && bare(a.hostname) === bare(b.hostname);
 }
 
+type Fetched = { response: Response; url: string };
+
 /** How often robots.txt and the start page are asked for when the site does not answer, and the waits between. */
 const RETRY_WAITS_MS = [1_000, 3_000];
 
 export function pageReader(fetcher: typeof fetch = fetch, wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): PageReader {
-  const once = (url: string) => fetcher(url, { headers: { 'user-agent': ASSISTANT_USER_AGENT, accept: 'text/html, text/plain;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+  /**
+   * Redirects are followed one at a time, and only within the site, give or take a leading www.: a hop elsewhere is
+   * not asked, and reads as a refusal (403), as if the page were not there.
+   */
+  const once = async (url: string): Promise<Fetched> => {
+    const asked = new URL(url);
+    const fetched = await fetchCheckingRedirects(fetcher, url, { headers: { 'user-agent': ASSISTANT_USER_AGENT, accept: 'text/html, text/plain;q=0.8' }, signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) }, (next) => sameSite(next, asked));
+    return fetched ?? { response: new Response(null, { status: 403 }), url };
+  };
   /**
    * For robots.txt and the start page, which decide whether anything is read: asked again after a network error, a
    * 429 or a server error, since a site that is busy for a moment should not leave the source failed for good. Other
    * pages are asked once.
    */
-  const get = async (url: string, retry = false): Promise<Response> => {
+  const get = async (url: string, retry = false): Promise<Fetched> => {
     for (let attempt = 0; ; attempt++) {
       const last = !retry || attempt >= RETRY_WAITS_MS.length;
       try {
-        const response = await once(url);
-        if (last || (response.status !== 429 && response.status < 500)) return response;
+        const fetched = await once(url);
+        if (last || (fetched.response.status !== 429 && fetched.response.status < 500)) return fetched;
       } catch (error) {
         if (last) throw error;
       }
@@ -199,7 +209,7 @@ export function pageReader(fetcher: typeof fetch = fetch, wait: (ms: number) => 
   async function rulesFor(origin: string): Promise<RobotsRule[]> {
     let response: Response;
     try {
-      response = await get(`${origin}/robots.txt`, true);
+      ({ response } = await get(`${origin}/robots.txt`, true));
     } catch {
       throw new AssistantReadError('unreachable');
     }
@@ -227,13 +237,15 @@ export function pageReader(fetcher: typeof fetch = fetch, wait: (ms: number) => 
       const isStart = first;
       first = false;
       let response: Response;
+      let final: URL;
       try {
-        response = await get(href, isStart);
+        const fetched = await get(href, isStart);
+        response = fetched.response;
+        final = new URL(fetched.url);
       } catch {
         if (isStart) throw new AssistantReadError('unreachable');
         continue;
       }
-      const final = new URL(response.url || href);
       // A Shopify store with a password, as a development store has, sends every page to /password. Reading that
       // page would fill the knowledge with "Opening soon", so the team is told why instead.
       if (isStart && final.pathname === '/password' && startUrl.pathname !== '/password' && /shopify/i.test(response.headers.get('powered-by') ?? '')) throw new AssistantReadError('password_protected');

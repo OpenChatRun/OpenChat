@@ -36,7 +36,7 @@ None of these was found to be exploitable now. They are listed for later hardeni
 - **Continue with Google** matches the account by email address only. An old Google account on a reused address that is not Gmail or Google Workspace could sign in.
 - **Learned answers that are approved automatically** can be steered by a visitor. They hold text only, as links and personal data are removed.
 - **Sessions** have no absolute lifetime, and a visitor's refresh token does not expire. ~~Signing out does not close open sockets.~~ Closed 2026-12-16: see the second pass.
-- **Fetching:** media from Messenger and WhatsApp, and the crawler, follow redirects without checking the new host again, and ~~some bodies are read whole before their size is checked~~ (closed 2026-12-17: see the second pass).
+- **Fetching:** media from Messenger and WhatsApp, and the crawler, ~~follow redirects without checking the new host again~~ (closed 2026-12-17: redirects are followed one at a time and each new address is checked before it is asked, against Meta's or Telegram's hosts for media and the site itself for the page reader; a WhatsApp token goes to the first host only), and ~~some bodies are read whole before their size is checked~~ (closed 2026-12-17: see the second pass).
 - **Other:** the `oc_refresh` cookie has no `__Host-` prefix. Turnstile does not check the hostname. Reply-address tokens do not expire. The console email provider is not refused outside development. Backups are not encrypted. CI actions are not pinned to commits.
 
 ## Checked and sound

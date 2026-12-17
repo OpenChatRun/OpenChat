@@ -29,7 +29,7 @@ import {
   type MessengerConnectionWithSecrets,
   type MessengerMediaRef,
 } from '@openchat/database';
-import { AppError, readBodyUpTo } from '@openchat/shared';
+import { AppError, fetchCheckingRedirects, readBodyUpTo } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
 import { type Fetcher } from './meta';
 import { messengerGraph, openMessengerSecret } from './messenger';
@@ -355,17 +355,24 @@ export async function fetchMessengerMedia(deps: MessengerMediaDeps, workspaceId:
   }
   if (link.protocol !== 'https:' || !MEDIA_HOST.test(link.hostname)) return fail();
   try {
-    let response: Response;
+    // Each redirect is checked before it is asked: a link may only lead to Meta's own hosts.
+    let fetched: Awaited<ReturnType<typeof fetchCheckingRedirects>>;
     try {
-      response = await deps.fetcher(link.href, {
-        redirect: 'follow',
-        // Without one, Instagram's CDN redirects to an "unsupported browser" page, found on real Cloudflare (ADR-0028).
-        headers: { 'user-agent': 'OpenChat' },
-        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-      });
+      fetched = await fetchCheckingRedirects(
+        deps.fetcher,
+        link.href,
+        {
+          // Without one, Instagram's CDN redirects to an "unsupported browser" page, found on real Cloudflare (ADR-0028).
+          headers: { 'user-agent': 'OpenChat' },
+          signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        },
+        (next) => next.protocol === 'https:' && MEDIA_HOST.test(next.hostname),
+      );
     } catch {
       throw tryAgain();
     }
+    if (!fetched) return fail();
+    const { response } = fetched;
     if (response.status === 429 || response.status >= 500) throw tryAgain();
     if (!response.ok) return fail();
     // Read up to the limit, not whole: a server may send more than it declares, or declare nothing.

@@ -460,6 +460,22 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     expect(await count('attachments')).toBe(1);
   });
 
+  it("asks no host off Meta's that a file's link redirects to", async () => {
+    const { id } = await connect();
+    await deliver(id, inbound([from({ message: { mid: 'm_away', attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/away.png' } }] } })]));
+    const job = queued.find((j) => j.type === 'messenger.media');
+    const asked: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      asked.push(url);
+      return new Response(null, { status: 302, headers: { location: 'https://evil.example.com/collect' } });
+    });
+    await runMessengerMediaJob(job!, withKey);
+    expect(asked).toEqual(['https://scontent.xx.fbcdn.net/v/away.png']);
+    const [message] = await thread((await inbox())[0]!.id);
+    expect(message!.messenger).toEqual({ media: 'failed' });
+  });
+
   it('stops reading a file that passes the size limit, even with no length given', async () => {
     const { id } = await connect();
     await deliver(id, inbound([from({ message: { mid: 'm_huge', attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/huge.png' } }] } })]));

@@ -22,7 +22,7 @@ import {
   type TelegramMessageState,
   type TelegramUser,
 } from '@openchat/database';
-import { AppError, canonicalLanguage, readBodyUpTo } from '@openchat/shared';
+import { AppError, canonicalLanguage, fetchCheckingRedirects, readBodyUpTo } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
 import type { Fetcher } from './meta';
 import { callTelegram, openTelegramSecret, TELEGRAM_API_BASE, TelegramApiError, telegramUnavailable } from './telegram';
@@ -254,12 +254,15 @@ export async function fetchTelegramMedia(deps: TelegramMediaDeps, workspaceId: s
       throw error;
     }
     if (!path || path.includes('..')) return fail();
-    let response: Response;
+    // A redirect may lead only to Telegram's own host, checked before it is asked.
+    let fetched: Awaited<ReturnType<typeof fetchCheckingRedirects>>;
     try {
-      response = await deps.fetcher(`${TELEGRAM_API_BASE}/file/bot${token}/${path.split('/').map(encodeURIComponent).join('/')}`, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+      fetched = await fetchCheckingRedirects(deps.fetcher, `${TELEGRAM_API_BASE}/file/bot${token}/${path.split('/').map(encodeURIComponent).join('/')}`, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) }, (next) => next.origin === TELEGRAM_API_BASE);
     } catch {
       throw telegramUnavailable();
     }
+    if (!fetched) return fail();
+    const { response } = fetched;
     if (response.status === 429 || response.status >= 500) throw telegramUnavailable();
     if (!response.ok) return fail();
     // Read up to the limit, not whole: a server may send more than it declares, or declare nothing.
