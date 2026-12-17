@@ -596,6 +596,7 @@ export async function replyToVisitor(
   workspaceId: string,
   messageId: string,
   onThinking: (assistantName: string, conversationId: string) => Promise<void>,
+  options: { overShare?: boolean } = {},
 ): Promise<ReplyOutcome> {
   const c = await assistantReplyContext(deps.db, workspaceId, messageId);
   if (!c || c.senderType !== 'visitor' || c.enabled !== 1 || !c.assistantId) return { kind: 'skipped' };
@@ -620,6 +621,8 @@ export async function replyToVisitor(
   // Small talk is answered without the model, so it takes nothing from the day's allowance.
   const small = smallTalkReply(c.content, c.visitorLanguage);
   if (small) return post({ kind: 'answer', content: small });
+  // The visitor, or their address, is past its share of the assistant today: the team answers, as at the workspace's limit.
+  if (options.overShare) return handover('limit');
   if (!(await takeAssistantAnswer(deps.db, workspaceId, deps.limits.assistantAnswersPerWorkspacePerDay, today()))) return handover('limit');
 
   await onThinking(c.assistantName ?? 'Assistant', c.conversationId).catch(() => undefined);

@@ -1,10 +1,10 @@
 # Abuse limits
 
-These limits stop a stranger on the internet from filling the database that all of an installation's tenants share. The last two also cap what the [AI assistant](../architecture/decisions/0022-ai-assistant.md) costs in Workers AI. Anyone can reach the widget API without an account, so limits are the main defence.
+These limits stop a stranger on the internet from filling the database that all of an installation's tenants share. Some also cap what the [AI assistant](../architecture/decisions/0022-ai-assistant.md) costs in Workers AI. Anyone can reach the widget API without an account, so limits are the main defence.
 
 ## What you can change
 
-Nine settings apply to every website on an installation. The defaults suit most installations.
+Fourteen settings apply to every website on an installation. The defaults suit most installations.
 
 | Setting | Default | Allowed | `oc deploy` flag | Worker variable |
 |---|---|---|---|---|
@@ -18,6 +18,10 @@ Nine settings apply to every website on an installation. The defaults suit most 
 | Tabs one address puts on a website's Visitors page, per minute: one each page view ([ADR-0032](../architecture/decisions/0032-greetings-and-visitors-on-the-site.md) part 2). A tab past it is simply not listed | 120 | 1 to 100,000 | `--site-visitors-per-ip-per-minute` | `LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE` |
 | WhatsApp message templates members of one workspace send in a day ([ADR-0034](../architecture/decisions/0034-whatsapp-templates.md)). Meta charges for each. Past it, 429 `whatsapp_template_limit`. A member can also send at most 30 a minute, which cannot be changed | 500 | 1 to 100,000 | `--whatsapp-templates-per-workspace-per-day` | `LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY` |
 | Characters one workspace has translated in a day (UTC), once per language ([ADR-0024](../architecture/decisions/0024-automatic-translation.md)) | 200,000 | 1 to 100,000,000 | `--translation-chars-per-workspace-per-day` | `LIMIT_TRANSLATION_CHARS_PER_WORKSPACE_PER_DAY` |
+| One widget visitor's messages the AI assistant may answer, per day. Past it, the assistant hands the visitor's messages to the team | 20 | 1 to 1,000,000 | `--assistant-messages-per-visitor-per-day` | `LIMIT_ASSISTANT_MESSAGES_PER_VISITOR_PER_DAY` |
+| The same, for all widget visitors on one address together | 50 | 1 to 1,000,000 | `--assistant-messages-per-ip-per-day` | `LIMIT_ASSISTANT_MESSAGES_PER_IP_PER_DAY` |
+| Characters of one widget visitor's messages translated by themselves, per day. Past it, their messages are not translated by themselves; a member can still use Translate | 20,000 | 1 to 100,000,000 | `--translation-chars-per-visitor-per-day` | `LIMIT_TRANSLATION_CHARS_PER_VISITOR_PER_DAY` |
+| The same, for all widget visitors on one address together | 50,000 | 1 to 100,000,000 | `--translation-chars-per-ip-per-day` | `LIMIT_TRANSLATION_CHARS_PER_IP_PER_DAY` |
 
 ## How to change a setting
 
@@ -44,6 +48,8 @@ Workspace owners cannot change these settings, and they are not in any API. One 
 | Messages per website, per day | 429 `daily_limit_reached`, with `Retry-After` | "This chat cannot take more messages today. Please try again later." |
 
 Agents are never counted and can keep replying. Other websites are not affected.
+
+**A visitor's share of the AI.** Past the AI assistant or translation share of a visitor or of their address, the visitor sees nothing different: the message is sent and reaches the team. The assistant hands the conversation over instead of answering, and the message is not translated by itself; a member can still use Translate, which counts against the workspace's day only. Without the shares, one visitor could use up the workspace's assistant answers or translation for the day, for every other visitor. The shares are counted per message sent, before the assistant decides whether to answer, so a visitor's greetings and thanks count too; nothing about them is stored in the database.
 
 ## How the limits are counted
 

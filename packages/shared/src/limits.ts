@@ -17,12 +17,21 @@ export const ABUSE_LIMITS = {
   assistantPagesPerSource: { variable: 'LIMIT_ASSISTANT_PAGES_PER_SOURCE', flag: 'assistant-pages-per-source', default: 50, min: 1, max: 500 },
   /** Draft with AI runs one workspace can start in a day (UTC), across its websites. See ADR-0023. */
   helpDraftRunsPerWorkspacePerDay: { variable: 'LIMIT_HELP_DRAFT_RUNS_PER_WORKSPACE_PER_DAY', flag: 'help-draft-runs-per-workspace-per-day', default: 5, min: 1, max: 1_000 },
-  /** Characters one workspace can have translated in a day (UTC), counted per language translated into. See ADR-0024. */
   /** Tabs one address can put on a website's Visitors page in a minute: one each page view (ADR-0032 part 2). */
   siteVisitorsPerIpPerMinute: { variable: 'LIMIT_SITE_VISITORS_PER_IP_PER_MINUTE', flag: 'site-visitors-per-ip-per-minute', default: 120, min: 1, max: 100_000 },
   /** WhatsApp message templates members of one workspace can send in a day (ADR-0034). Meta charges for each. */
   whatsappTemplatesPerWorkspacePerDay: { variable: 'LIMIT_WHATSAPP_TEMPLATES_PER_WORKSPACE_PER_DAY', flag: 'whatsapp-templates-per-workspace-per-day', default: 500, min: 1, max: 100_000 },
+  /** Characters one workspace can have translated in a day (UTC), counted per language translated into. See ADR-0024. */
   translationCharsPerWorkspacePerDay: { variable: 'LIMIT_TRANSLATION_CHARS_PER_WORKSPACE_PER_DAY', flag: 'translation-chars-per-workspace-per-day', default: 200_000, min: 1, max: 100_000_000 },
+  /**
+   * One widget visitor's share of the assistant and of automatic translation in a day, and one address's, so that a
+   * visitor cannot use up the workspace's day. Counted as messages are sent; past a share, the message still reaches
+   * the team, but the assistant hands it over and it is not translated by itself.
+   */
+  assistantMessagesPerVisitorPerDay: { variable: 'LIMIT_ASSISTANT_MESSAGES_PER_VISITOR_PER_DAY', flag: 'assistant-messages-per-visitor-per-day', default: 20, min: 1, max: 1_000_000 },
+  assistantMessagesPerIpPerDay: { variable: 'LIMIT_ASSISTANT_MESSAGES_PER_IP_PER_DAY', flag: 'assistant-messages-per-ip-per-day', default: 50, min: 1, max: 1_000_000 },
+  translationCharsPerVisitorPerDay: { variable: 'LIMIT_TRANSLATION_CHARS_PER_VISITOR_PER_DAY', flag: 'translation-chars-per-visitor-per-day', default: 20_000, min: 1, max: 100_000_000 },
+  translationCharsPerIpPerDay: { variable: 'LIMIT_TRANSLATION_CHARS_PER_IP_PER_DAY', flag: 'translation-chars-per-ip-per-day', default: 50_000, min: 1, max: 100_000_000 },
 } as const;
 
 export type AbuseLimitName = keyof typeof ABUSE_LIMITS;

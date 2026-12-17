@@ -192,6 +192,15 @@ describe('throttling', () => {
     await stub.reset();
     expect(await stub.consume(1, 60)).toMatchObject({ allowed: true });
   });
+
+  it('counts a cost, such as characters, and one when none is given', async () => {
+    const stub = env.AUTH_GUARD.getByName(`cost-${crypto.randomUUID()}`);
+    expect(await stub.consume(100, 60, 60)).toMatchObject({ allowed: true });
+    expect(await stub.consume(100, 60, 40)).toMatchObject({ allowed: true });
+    expect(await stub.consume(100, 60)).toMatchObject({ allowed: false });
+    const fresh = env.AUTH_GUARD.getByName(`cost-${crypto.randomUUID()}`);
+    expect(await fresh.consume(10, 60, 11)).toMatchObject({ allowed: false });
+  });
 });
 
 describe('what counts as one address', () => {

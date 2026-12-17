@@ -33,7 +33,7 @@ let installationId: string | undefined;
 
 export function limiterFor(env: Env): RateLimiter {
   return {
-    consume: (key, limit, windowSeconds) => env.AUTH_GUARD.getByName(key).consume(limit, windowSeconds),
+    consume: (key, limit, windowSeconds, cost) => env.AUTH_GUARD.getByName(key).consume(limit, windowSeconds, cost),
     reset: (key) => env.AUTH_GUARD.getByName(key).reset(),
   };
 }

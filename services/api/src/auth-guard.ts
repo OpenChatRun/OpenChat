@@ -11,12 +11,14 @@ interface Window {
 }
 
 export class AuthGuard extends DurableObject {
-  async consume(limit: number, windowSeconds: number): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  /** `cost` is how much this use counts, such as a message's characters. Added later, so a caller may leave it out. */
+  async consume(limit: number, windowSeconds: number, cost = 1): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
     const now = Date.now();
     const stored = this.ctx.storage.kv.get<Window>('window');
-    const window: Window = stored && stored.resetAt > now ? { ...stored, count: stored.count + 1 } : { count: 1, resetAt: now + windowSeconds * 1000 };
+    const fresh = !(stored && stored.resetAt > now);
+    const window: Window = fresh ? { count: cost, resetAt: now + windowSeconds * 1000 } : { ...stored, count: stored.count + cost };
     this.ctx.storage.kv.put('window', window);
-    if (window.count === 1) await this.ctx.storage.setAlarm(window.resetAt);
+    if (fresh) await this.ctx.storage.setAlarm(window.resetAt);
     return { allowed: window.count <= limit, retryAfterSeconds: Math.max(1, Math.ceil((window.resetAt - now) / 1000)) };
   }
 

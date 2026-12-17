@@ -46,8 +46,8 @@ import { AppError, DEFAULT_ABUSE_LIMITS, newId, toIso, type AbuseLimits, type He
 import type { JobQueue } from './index';
 
 export interface RateLimiter {
-  /** Counts one attempt against `key`, and reports whether it is within the limit. */
-  consume(key: string, limit: number, windowSeconds: number): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+  /** Counts one attempt against `key`, or `cost` of them, and reports whether it is within the limit. */
+  consume(key: string, limit: number, windowSeconds: number, cost?: number): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
   reset(key: string): Promise<void>;
 }
 

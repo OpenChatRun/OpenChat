@@ -17,6 +17,7 @@ import {
   type VisitorMessageRow,
   type AttachmentJson,
   type AnsweredInvite,
+  type OverShare,
 } from '@openchat/database';
 import { AppError, canonicalLanguage, createLogger, notFound, toIso } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
@@ -134,6 +135,29 @@ async function limitMessage(deps: Pick<AuthDeps, 'limiter' | 'limits'>, ctx: Vis
   }
 }
 
+/**
+ * A visitor's share of the AI today, and their address's, so that one visitor cannot use up the workspace's day for
+ * everyone (see docs/operations/abuse-limits.md). Counted after the other limits, so a refused message costs nothing.
+ * Past a share the message is still sent: the assistant hands it over, and it is not translated by itself. Each share
+ * is counted whether or not the AI would have run, which keeps the count in the limiter and nothing in the database.
+ */
+async function aiShare(deps: Pick<AuthDeps, 'limiter' | 'limits'>, ctx: VisitorContext, ip: string, content: string): Promise<OverShare | undefined> {
+  const { limits, limiter } = deps;
+  const [visitorAnswers, ipAnswers, visitorChars, ipChars] = await Promise.all([
+    limiter.consume(await limitKey('ai-share-assistant-visitor', ctx.visitorId), limits.assistantMessagesPerVisitorPerDay, DAY_SECONDS),
+    limiter.consume(await limitKeyForIp(deps, 'ai-share-assistant-ip', ip), limits.assistantMessagesPerIpPerDay, DAY_SECONDS),
+    limiter.consume(await limitKey('ai-share-translation-visitor', ctx.visitorId), limits.translationCharsPerVisitorPerDay, DAY_SECONDS, Math.max(1, content.length)),
+    limiter.consume(await limitKeyForIp(deps, 'ai-share-translation-ip', ip), limits.translationCharsPerIpPerDay, DAY_SECONDS, Math.max(1, content.length)),
+  ]);
+  const assistant = !visitorAnswers.allowed || !ipAnswers.allowed;
+  const translation = !visitorChars.allowed || !ipChars.allowed;
+  if (!assistant && !translation) return undefined;
+  const log = createLogger({ workspaceId: ctx.workspaceId, websiteId: ctx.websiteId });
+  if (assistant) log.info('visitor_assistant_share_reached');
+  if (translation) log.info('visitor_translation_share_reached');
+  return { ...(assistant ? { assistant: true } : {}), ...(translation ? { translation: true } : {}) };
+}
+
 export async function updateVisitorProfile(deps: Pick<AuthDeps, 'db' | 'limiter'>, ctx: VisitorContext, input: { name?: string | undefined; email?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }) {
   // Attributes alone is what the widget sends by itself on each page, as it does the page's address, so it shares that bucket.
   const fromThePage = input.attributes !== undefined && input.name === undefined && input.email === undefined && input.followUpConsent === undefined;
@@ -172,10 +196,11 @@ async function answeredInvite(deps: Pick<AuthDeps, 'verificationKeys' | 'install
 
 export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
+  const overShare = await aiShare(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
   const { greetingId, invite, ...rest } = input;
   const answered = await answeredInvite(deps, ctx, invite);
-  const { created, conversation, message } = await repos.conversations.create({ ...rest, language: visitorLanguage(input.language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }) });
+  const { created, conversation, message } = await repos.conversations.create({ ...rest, language: visitorLanguage(input.language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }), overShare });
   return { created, messageId: message.id, conversation: { ...toConversation(conversation), message: toMessage(message, ctx) } };
 }
 
@@ -188,10 +213,11 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
 
 export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
+  const overShare = await aiShare(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
   const { attachmentIds, language, greetingId, invite, ...rest } = input;
   const answered = await answeredInvite(deps, ctx, invite);
-  const result = await repos.messages.send(conversationId, { ...rest, language: visitorLanguage(language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}) });
+  const result = await repos.messages.send(conversationId, { ...rest, language: visitorLanguage(language), ...(answered ? { invite: answered } : { greeting: await answeredGreeting(repos, greetingId) }), ...(attachmentIds?.length ? { attachmentIds: [...new Set(attachmentIds)] } : {}), overShare });
   if (result.outcome === 'not_found') throw notFound();
   if (result.outcome === 'invalid_attachments') throw new AppError(400, 'invalid_attachments', 'A file on this message was not uploaded by you to this conversation, or has already been sent');
   if (result.outcome === 'conflict') throw new AppError(409, 'client_message_id_taken', 'Send this message again with a new clientMessageId');

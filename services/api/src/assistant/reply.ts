@@ -13,6 +13,8 @@ export const ASSISTANT_REPLY_JOB = 'assistant.reply';
 
 interface ReplyPayload {
   messageId: string;
+  /** The visitor is past their share of the assistant today: hand over without asking the model. */
+  overShare?: true;
 }
 
 /** The assistant can answer only with Workers AI, Vectorize, and its queue all bound. */
@@ -22,7 +24,7 @@ export const assistantCanReply = (env: Env): boolean => env.ASSISTANT_QUEUE !== 
  * One job per visitor message. The job decides whether to answer, from what is true when it runs, so it is queued
  * for every visitor message while the assistant can reply at all.
  */
-export async function queueAssistantReply(env: Env, row: OutboxRow, senderType: string): Promise<void> {
+export async function queueAssistantReply(env: Env, row: OutboxRow, senderType: string, overShare = false): Promise<void> {
   if (senderType !== 'visitor' || !env.ASSISTANT_QUEUE || !assistantCanReply(env)) return;
   const job: JobEnvelope<ReplyPayload> = {
     v: 1,
@@ -31,7 +33,7 @@ export async function queueAssistantReply(env: Env, row: OutboxRow, senderType: 
     idempotencyKey: `${ASSISTANT_REPLY_JOB}:${row.aggregateId}`,
     workspaceId: row.workspaceId,
     occurredAt: new Date().toISOString(),
-    payload: { messageId: row.aggregateId },
+    payload: { messageId: row.aggregateId, ...(overShare ? { overShare: true as const } : {}) },
   };
   await env.ASSISTANT_QUEUE.send(job);
 }
@@ -44,7 +46,7 @@ export async function runReplyJob(job: JobEnvelope, env: Env, dispatch: (workspa
   const runtime = assistantRuntime(env);
   if (!runtime || !job.workspaceId) return;
   const workspaceId = job.workspaceId;
-  const { messageId } = job.payload as ReplyPayload;
+  const { messageId, overShare } = job.payload as ReplyPayload;
   const outcome = await replyToVisitor(
     { db: openDatabase(env.DB), runtime, limits: readAbuseLimits(env), defaultModel: env.ASSISTANT_MODEL },
     workspaceId,
@@ -53,6 +55,7 @@ export async function runReplyJob(job: JobEnvelope, env: Env, dispatch: (workspa
       // "Typing", as for a person. Advisory: the room may be empty, and the widget expires it.
       await env.CONVERSATION_ROOM.getByName(roomName(workspaceId, id)).publish({ v: 1, type: 'typing', data: { conversationId: id, displayName: assistantName } });
     },
+    { overShare: overShare === true },
   );
   const log = createLogger({ workspaceId });
   if (outcome.kind === 'skipped') {

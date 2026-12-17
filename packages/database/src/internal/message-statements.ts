@@ -42,6 +42,20 @@ export interface MessageStatementsInput {
   metadata?: Record<string, unknown> | undefined;
   /** Only into a conversation that is neither open nor pending at commit, as a greeting the visitor answered (ADR-0032). */
   onlyWhenClosed?: boolean;
+  /** A widget visitor past their share of the AI today: carried on the outbox row, so dispatch leaves the AI out. */
+  overShare?: OverShare | undefined;
+}
+
+/** What a visitor's message may not have, being past the visitor's or their address's share of it today. */
+export interface OverShare {
+  assistant?: true;
+  translation?: true;
+}
+
+/** The share flags on a `message.created` outbox row's payload, of a Worker that knows them or one that does not. */
+export function overShareOf(payloadJson: string): OverShare {
+  const payload = JSON.parse(payloadJson) as { overShare?: OverShare };
+  return { ...(payload.overShare?.assistant === true ? { assistant: true } : {}), ...(payload.overShare?.translation === true ? { translation: true } : {}) };
 }
 
 /** Older than this and the sweep may be deleting it, so that a message can no longer claim it. */
@@ -177,9 +191,9 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
       .prepare(
         `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
          SELECT ?2, m.workspace_id, 'message.created', m.id,
-                json_object('messageId', m.id, 'conversationId', m.conversation_id), ${DB_NOW_MS}
+                json_patch(json_object('messageId', m.id, 'conversationId', m.conversation_id), ?3), ${DB_NOW_MS}
            FROM messages m WHERE m.id = ?1`,
       )
-      .bind(id, newId('outbox')),
+      .bind(id, newId('outbox'), input.overShare && (input.overShare.assistant || input.overShare.translation) ? JSON.stringify({ overShare: input.overShare }) : '{}'),
   ];
 }
