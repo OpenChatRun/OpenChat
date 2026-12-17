@@ -13788,10 +13788,10 @@
             "schema": {
               "type": "string",
               "maxLength": 200,
-              "description": "For client=mobile: an address with one of the installation's app schemes, such as openchat://auth/google"
+              "description": "For client=mobile: the app's verified return address, https://www.openchat.run/app/google-return (ADR-0038), or, until it is refused, an address with one of the installation's app schemes, such as openchat://auth/google"
             },
             "required": false,
-            "description": "For client=mobile: an address with one of the installation's app schemes, such as openchat://auth/google",
+            "description": "For client=mobile: the app's verified return address, https://www.openchat.run/app/google-return (ADR-0038), or, until it is refused, an address with one of the installation's app schemes, such as openchat://auth/google",
             "name": "app_redirect",
             "in": "query"
           },
