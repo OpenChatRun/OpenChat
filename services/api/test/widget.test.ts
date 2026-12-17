@@ -118,6 +118,14 @@ describe('sessions', () => {
     expect(await count('visitors')).toBe(1);
   });
 
+  it('starts a new visitor once the refresh token has gone unused for 180 days', async () => {
+    const first = await session();
+    await env.DB.prepare('UPDATE visitors SET last_seen_at = ?1').bind(Date.now() - 181 * 24 * 60 * 60 * 1000).run();
+    const later = await session('key_shop', { refreshToken: first.refreshToken });
+    expect(later.visitorId).not.toBe(first.visitorId);
+    expect(later.refreshToken).not.toBe(first.refreshToken);
+  });
+
   it('starts a new visitor for an unknown token, or one from another website, with no history', async () => {
     const first = await session();
     await start(first.accessToken);
