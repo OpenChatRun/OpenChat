@@ -27,13 +27,13 @@ const envWith = (extra: Record<string, unknown> = {}) =>
   ({ ...env, JOBS_QUEUE: queue, NOTIFICATIONS_QUEUE: queue, EMAIL_QUEUE: queue, ASSISTANT_QUEUE: queue, AI: fake.ai, VECTORIZE: fake.vectorize, ...extra }) as unknown as Env;
 
 let counter = 0;
-async function call(method: string, path: string, options: { token?: string; body?: unknown; origin?: string; env?: Env } = {}) {
+async function call(method: string, path: string, options: { token?: string; body?: unknown; origin?: string; env?: Env; ip?: string } = {}) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new Request(`${ORIGIN}${path}`, {
       method,
       headers: {
-        'cf-connecting-ip': `198.51.100.${++counter % 250}`,
+        'cf-connecting-ip': options.ip ?? `198.51.100.${++counter % 250}`,
         ...(options.origin ? { origin: options.origin } : {}),
         ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -97,10 +97,10 @@ async function setUp(enabled = true) {
 }
 
 interface Visitor { token: string; conversationId: string }
-async function visitorAsks(content: string): Promise<Visitor> {
+async function visitorAsks(content: string, ip?: string): Promise<Visitor> {
   const session = await call('POST', '/api/v1/widget/sessions', { origin: SITE, body: { websiteKey: 'key_a' } });
   const token = ((await session.json()) as { accessToken: string }).accessToken;
-  const created = await call('POST', '/api/v1/widget/conversations', { origin: SITE, token, body: { clientMessageId: crypto.randomUUID(), content } });
+  const created = await call('POST', '/api/v1/widget/conversations', { origin: SITE, token, body: { clientMessageId: crypto.randomUUID(), content }, ...(ip ? { ip } : {}) });
   expect(created.status).toBe(201);
   return { token, conversationId: ((await created.json()) as { id: string }).id };
 }
@@ -274,6 +274,41 @@ describe('handing over', () => {
     await runJobs();
     expect((await fromAssistant(first.conversationId))[0]!.assistant!.kind).toBe('answer');
     expect((await handover(second.conversationId))[0]!.assistant!.reason).toBe('limit');
+  });
+
+  const answersToday = async () => (await env.DB.prepare(`SELECT COALESCE(SUM(answers), 0) AS n FROM assistant_usage WHERE workspace_id = ?1`).bind(W).first<{ n: number }>())!.n;
+
+  it("past one visitor's share of the day, without using the workspace's, and not for other visitors", async () => {
+    target = envWith({ LIMIT_ASSISTANT_MESSAGES_PER_VISITOR_PER_DAY: '1' });
+    const visitor = await visitorAsks('Can I return an item for a refund?');
+    await runJobs();
+    expect((await fromAssistant(visitor.conversationId))[0]!.assistant!.kind).toBe('answer');
+    const used = await answersToday();
+    await visitorSays(visitor, 'And for a refund on a sale item?');
+    await runJobs();
+    const replies = await fromAssistant(visitor.conversationId);
+    expect(replies.map((m) => m.assistant!.kind)).toEqual(['answer', 'handover']);
+    expect(replies[1]!.assistant!.reason).toBe('limit');
+    expect(await answersToday()).toBe(used);
+    // The message itself reached the team.
+    expect((await agentSees(visitor.conversationId)).some((m) => m.content === 'And for a refund on a sale item?')).toBe(true);
+    const other = await visitorAsks('Can I return an item for a refund?');
+    await runJobs();
+    expect((await fromAssistant(other.conversationId))[0]!.assistant!.kind).toBe('answer');
+  });
+
+  it("past one address's share of the day, across visitors", async () => {
+    target = envWith({ LIMIT_ASSISTANT_MESSAGES_PER_IP_PER_DAY: '1' });
+    const first = await visitorAsks('Can I return an item for a refund?', '203.0.113.7');
+    await runJobs();
+    // A new visitor, on the same address.
+    const second = await visitorAsks('Can I return an item for a refund?', '203.0.113.7');
+    await runJobs();
+    expect((await fromAssistant(first.conversationId))[0]!.assistant!.kind).toBe('answer');
+    expect((await handover(second.conversationId))[0]!.assistant!.reason).toBe('limit');
+    const elsewhere = await visitorAsks('Can I return an item for a refund?', '203.0.113.8');
+    await runJobs();
+    expect((await fromAssistant(elsewhere.conversationId))[0]!.assistant!.kind).toBe('answer');
   });
 });
 

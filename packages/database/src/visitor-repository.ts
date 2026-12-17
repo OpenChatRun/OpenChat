@@ -5,7 +5,7 @@
  */
 import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
-import { ATTACHMENTS_JSON, messageStatements } from './internal/message-statements';
+import { ATTACHMENTS_JSON, messageStatements, type OverShare } from './internal/message-statements';
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
 import { routeNewConversationStatement } from './internal/routing';
 import { liveContactSql } from './contact-merge';
@@ -294,7 +294,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * the message insert becomes a replay. The first statement after the insert only runs for a new message.
        */
       /** `helpArticleId` is kept only if it names a published article of this website. A greeting goes in before the visitor's words. */
-      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
+      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
         const id = await deterministicId('conversation', `${ctx.visitorId}|${input.clientMessageId}`);
         const messageId = newId('message');
         const createdOutboxId = newId('outbox');
@@ -321,6 +321,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             ownerContactId: ctx.contactId,
             ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
+            overShare: input.overShare,
           }),
           d1
             .prepare(
@@ -374,7 +375,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
 
     messages: {
       /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. A member's message goes in first in any. */
-      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined }): Promise<VisitorSendResult> {
+      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined }): Promise<VisitorSendResult> {
         // A member's message goes in whatever the conversation's state: unlike a greeting, someone chose to write it.
         const greeting = input.invite ? inviteStatements(d1, ctx, conversationId, input.invite) : input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
         const results = await d1.batch([
@@ -390,6 +391,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             ownerContactId: ctx.contactId,
             ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
+            overShare: input.overShare,
             ...(input.attachmentIds ? { attachmentIds: input.attachmentIds } : {}),
           }),
         ]);

@@ -45,7 +45,8 @@ export {
   type WebsiteRow,
   type WorkspaceRow,
 } from './repositories';
-export type { AttachmentJson } from './internal/message-statements';
+export type { AttachmentJson, OverShare } from './internal/message-statements';
+export { overShareOf } from './internal/message-statements';
 export * from './help-repository';
 export * from './help-assistant';
 export * from './translation-repository';

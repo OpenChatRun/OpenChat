@@ -23,6 +23,7 @@ import {
   CONVERSATION_RATED_TOPIC,
   CONTACT_MERGED_TOPIC,
   SESSION_ENDED_TOPIC,
+  overShareOf,
   HELP_ASSISTANT_SYNC_TOPIC,
   HELP_DRAFT_LIMITS,
   stopStaleHelpDraftRuns,
@@ -115,14 +116,16 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
       // On Telegram (ADR-0036) neither is a reaction, nor Start, which carries no words.
       const notAQuestion = shown.messenger?.unsupported === 'reaction' || shown.messenger?.unsupported === 'unsent' || shown.telegram?.reaction === true || shown.telegram?.started === true;
-      if (!notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType);
+      // A widget visitor past their share of the AI today (see abuse-limits.md) is handed over, and not translated by itself.
+      const overShare = overShareOf(row.payloadJson);
+      if (!notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType, overShare.assistant === true);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
       if (message.channel === 'telegram' && shown.telegram?.delivery === 'sending') await env.JOBS_QUEUE.send(telegramSendJob(row.workspaceId, message.id, 'first'));
       // An email conversation's reply goes by email (ADR-0030), keyed by the message, so a repeat sends nothing twice.
       if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
-      await queueTranslation(env, row, message);
+      if (!overShare.translation) await queueTranslation(env, row, message);
       return;
     }
     case 'conversation.created':
