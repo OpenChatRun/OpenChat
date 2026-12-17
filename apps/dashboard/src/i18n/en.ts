@@ -864,7 +864,7 @@ export const en = {
   emailGmailConfirm: "Gmail sent a link to confirm the forward. Open it while signed in to the Gmail account that forwards.",
   emailGmailConfirmOpen: "Confirm forwarding in Gmail",
   emailStepsTitle: "How to forward",
-  emailStepsGmail: "Gmail or Google Workspace: in Settings, Forwarding and POP/IMAP, enter this address, choose to forward a copy, and save. Gmail sends a confirmation link, which appears here. Once confirmed, you can forward only some mail with a filter instead.",
+  emailStepsGmail: "Gmail or Google Workspace: in Settings, Forwarding and POP/IMAP, enter this address, choose to forward a copy, and save. Gmail sends a confirmation link, which appears here when the support address above is the Gmail address you forward from. Once confirmed, you can forward only some mail with a filter instead.",
   emailStepsOutlook: "Microsoft 365 or Outlook: in Settings, Mail, Forwarding, enter this address and save. Microsoft 365 blocks forwarding outside your organisation unless an administrator allows it.",
   emailStepsOther: "Any other mail host: add a forward from your support address to this address in its settings.",
   emailNewAddress: "New address",

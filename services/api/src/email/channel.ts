@@ -10,6 +10,7 @@ import {
   firstAuthenticationResults,
   fitMessage,
   gmailConfirmLink,
+  gmailConfirmationIsFor,
   htmlToText,
   inboxCodeFrom,
   isAutomaticEmail,
@@ -209,7 +210,7 @@ export async function runChannelEmailJob(job: JobEnvelope, env: Env, dispatch: (
   const proven = isProvenSender(authResults(email), sender);
 
   if (isGmailConfirmation(sender)) {
-    const link = proven ? gmailConfirmLink(`${email.text ?? ''}\n${email.html ?? ''}`) : null;
+    const link = proven && gmailConfirmationIsFor(email.subject, channel.supportAddress) ? gmailConfirmLink(`${email.text ?? ''}\n${email.html ?? ''}`) : null;
     if (link) await saveGmailConfirmation(db, channel.id, link);
     return done(link ? 'email_channel_gmail_confirmation' : 'email_channel_gmail_confirmation_dropped');
   }

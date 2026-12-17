@@ -852,7 +852,7 @@ export const ja: Messages = {
   emailGmailConfirm: "Gmail から転送を確認するリンクが届きました。転送元の Gmail アカウントにログインした状態で開いてください。",
   emailGmailConfirmOpen: "Gmail で転送を確認",
   emailStepsTitle: "転送の設定方法",
-  emailStepsGmail: "Gmail または Google Workspace：設定の「メール転送と POP/IMAP」でこのアドレスを入力し、コピーを転送するを選んで保存します。Gmail から確認リンクが届き、ここに表示されます。確認後は、フィルタで一部のメールだけを転送することもできます。",
+  emailStepsGmail: "Gmail または Google Workspace：設定の「メール転送と POP/IMAP」でこのアドレスを入力し、コピーを転送するを選んで保存します。Gmail から確認リンクが届きます。上のサポートアドレスが転送元の Gmail アドレスであれば、ここに表示されます。確認後は、フィルタで一部のメールだけを転送することもできます。",
   emailStepsOutlook: "Microsoft 365 または Outlook：設定の「メール」→「転送」でこのアドレスを入力して保存します。Microsoft 365 では、管理者が許可しない限り組織外への転送はブロックされます。",
   emailStepsOther: "その他のメールサービス：設定で、サポート用アドレスからこのアドレスへの転送を追加してください。",
   emailNewAddress: "新しいアドレス",

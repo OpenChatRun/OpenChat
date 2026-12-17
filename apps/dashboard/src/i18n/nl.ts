@@ -852,7 +852,7 @@ export const nl: Messages = {
   emailGmailConfirm: "Gmail heeft een link gestuurd om het doorsturen te bevestigen. Open hem terwijl je bent ingelogd op het Gmail-account dat doorstuurt.",
   emailGmailConfirmOpen: "Doorsturen bevestigen in Gmail",
   emailStepsTitle: "Zo stuur je door",
-  emailStepsGmail: "Gmail of Google Workspace: vul bij Instellingen, Doorsturen en POP/IMAP dit adres in, kies ervoor een kopie door te sturen en sla op. Gmail stuurt een bevestigingslink, die hier verschijnt. Na het bevestigen kun je ook met een filter maar een deel van je mail doorsturen.",
+  emailStepsGmail: "Gmail of Google Workspace: vul bij Instellingen, Doorsturen en POP/IMAP dit adres in, kies ervoor een kopie door te sturen en sla op. Gmail stuurt een bevestigingslink, die hier verschijnt als het supportadres hierboven het Gmail-adres is waarvandaan je doorstuurt. Na het bevestigen kun je ook met een filter maar een deel van je mail doorsturen.",
   emailStepsOutlook: "Microsoft 365 of Outlook: vul bij Instellingen, E-mail, Doorsturen dit adres in en sla op. Microsoft 365 blokkeert doorsturen buiten je organisatie, tenzij een beheerder het toestaat.",
   emailStepsOther: "Elke andere mailprovider: stel in de instellingen een doorsturing in van je supportadres naar dit adres.",
   emailNewAddress: "Nieuw adres",

@@ -852,7 +852,7 @@ export const pt: Messages = {
   emailGmailConfirm: "O Gmail enviou um link para confirmar o encaminhamento. Abra-o com sessão iniciada na conta do Gmail que encaminha.",
   emailGmailConfirmOpen: "Confirmar o encaminhamento no Gmail",
   emailStepsTitle: "Como encaminhar",
-  emailStepsGmail: "Gmail ou Google Workspace: em Configurações, Encaminhamento e POP/IMAP, digite este endereço, escolha encaminhar uma cópia e salve. O Gmail envia um link de confirmação, que aparece aqui. Depois de confirmar, você pode encaminhar só parte dos e-mails com um filtro.",
+  emailStepsGmail: "Gmail ou Google Workspace: em Configurações, Encaminhamento e POP/IMAP, digite este endereço, escolha encaminhar uma cópia e salve. O Gmail envia um link de confirmação, que aparece aqui se o endereço de suporte acima for o endereço do Gmail do qual você encaminha. Depois de confirmar, você pode encaminhar só parte dos e-mails com um filtro.",
   emailStepsOutlook: "Microsoft 365 ou Outlook: em Configurações, E-mail, Encaminhamento, digite este endereço e salve. O Microsoft 365 bloqueia o encaminhamento para fora da sua organização, a menos que um administrador o permita.",
   emailStepsOther: "Qualquer outro provedor de e-mail: adicione nas configurações dele um encaminhamento do seu endereço de suporte para este endereço.",
   emailNewAddress: "Novo endereço",

@@ -852,7 +852,7 @@ export const de: Messages = {
   emailGmailConfirm: "Gmail hat einen Link zur Bestätigung der Weiterleitung gesendet. Öffnen Sie ihn, während Sie im weiterleitenden Gmail-Konto angemeldet sind.",
   emailGmailConfirmOpen: "Weiterleitung in Gmail bestätigen",
   emailStepsTitle: "So leiten Sie weiter",
-  emailStepsGmail: "Gmail oder Google Workspace: Geben Sie unter Einstellungen, Weiterleitung und POP/IMAP diese Adresse ein, wählen Sie, eine Kopie weiterzuleiten, und speichern Sie. Gmail sendet einen Bestätigungslink, der hier erscheint. Nach der Bestätigung können Sie stattdessen mit einem Filter nur einen Teil der E-Mails weiterleiten.",
+  emailStepsGmail: "Gmail oder Google Workspace: Geben Sie unter Einstellungen, Weiterleitung und POP/IMAP diese Adresse ein, wählen Sie, eine Kopie weiterzuleiten, und speichern Sie. Gmail sendet einen Bestätigungslink, der hier erscheint, wenn die Support-Adresse oben die Gmail-Adresse ist, von der Sie weiterleiten. Nach der Bestätigung können Sie stattdessen mit einem Filter nur einen Teil der E-Mails weiterleiten.",
   emailStepsOutlook: "Microsoft 365 oder Outlook: Geben Sie unter Einstellungen, E-Mail, Weiterleitung diese Adresse ein und speichern Sie. Microsoft 365 blockiert Weiterleitungen außerhalb Ihrer Organisation, sofern ein Administrator sie nicht erlaubt.",
   emailStepsOther: "Jeder andere E-Mail-Anbieter: Richten Sie in dessen Einstellungen eine Weiterleitung von Ihrer Support-Adresse an diese Adresse ein.",
   emailNewAddress: "Neue Adresse",
