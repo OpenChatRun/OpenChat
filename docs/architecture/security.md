@@ -72,7 +72,7 @@ The `websiteKey` is **public by design** and grants only the ability to ask for 
 POST /api/v1/widget/sessions { websiteKey, refreshToken? } + Origin header
   -> check Origin against the website's allowed list
   -> returns a visitor access token (JWT, 1 hour, aud = "visitor", claims: visitorId, websiteId, workspaceId)
-     and a long-lived visitor refresh token (opaque, hashed in D1)
+     and a long-lived visitor refresh token (opaque, hashed in D1; it stops working after 180 days unused)
 ```
 
 | Control | Notes |

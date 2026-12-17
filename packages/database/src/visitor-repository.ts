@@ -214,11 +214,18 @@ export async function createVisitor(database: Database, website: Pick<PublicWebs
   return visitorId;
 }
 
-/** Null unless the token belongs to a visitor of this website. */
+/** A visitor's refresh token stops working after this long unused. They come back as a new visitor. */
+export const VISITOR_IDLE_MS = 180 * 24 * 60 * 60 * 1000;
+
+/** Null unless the token belongs to a visitor of this website who was seen within VISITOR_IDLE_MS. */
 export async function resumeVisitor(database: Database, websiteId: string, refreshTokenHash: string): Promise<string | null> {
   const row = await rawHandle(database)
-    .prepare(`UPDATE visitors SET last_seen_at = ${DB_NOW_MS} WHERE refresh_token_hash = ?1 AND website_id = ?2 RETURNING id`)
-    .bind(refreshTokenHash, websiteId)
+    .prepare(
+      `UPDATE visitors SET last_seen_at = ${DB_NOW_MS}
+        WHERE refresh_token_hash = ?1 AND website_id = ?2 AND last_seen_at > ${DB_NOW_MS} - ?3
+       RETURNING id`,
+    )
+    .bind(refreshTokenHash, websiteId, VISITOR_IDLE_MS)
     .first<{ id: string }>();
   return row?.id ?? null;
 }

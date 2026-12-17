@@ -116,6 +116,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## The widget
 
+- **A visitor away for more than 180 days comes back as a new visitor.** Their browser's key stops working after 180 days unused, so the widget no longer shows their earlier conversations, which stay in the inbox under the old contact.
 - **One conversation per visitor.** The widget shows one, though the API allows more.
 - **No native SDK for mobile apps.** An app shows the widget from a chat page on the company's site, in a web view, and is not told about new replies ([widget guide](guide/widget.md#in-a-mobile-app)).
 - **"We are online" counts open dashboards and app screens only**, and not members who set themselves away. An agent who answers from a notification shows as away until the app is open, and an open widget does not see the change until it loads again ([realtime](architecture/realtime.md)).
