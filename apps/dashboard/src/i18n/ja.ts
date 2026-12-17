@@ -45,6 +45,7 @@ export const ja: Messages = {
   differentEmail: '別のメールアドレスを使う',
   continueWithGoogle: 'Googleで続ける',
   googleNoAccount: 'この Google アドレスを使うアカウントはありません。管理者に追加を依頼するか、別の方法でサインインしてください。',
+  googleUnprovenAddress: 'Google が保証できるのは Gmail と Google Workspace のアドレスだけのため、このアドレスでは Google でサインインできません。パスワードまたはコードでサインインしてください。',
   googleFailed: 'Google でのサインインに失敗しました。もう一度試すか、別の方法でサインインしてください。',
   orDivider: 'または',
 

@@ -45,6 +45,7 @@ export const zhHant: Messages = {
   differentEmail: '使用其他電子郵件',
   continueWithGoogle: '使用 Google 繼續',
   googleNoAccount: '這裡沒有使用該 Google 地址的帳戶。請請管理員新增你，或用其他方式登入。',
+  googleUnprovenAddress: 'Google 只能為 Gmail 和 Google Workspace 地址擔保，因此這個地址無法用 Google 登入。請改用密碼或驗證碼登入。',
   googleFailed: 'Google 登入未成功。請重試，或用其他方式登入。',
   orDivider: '或',
 

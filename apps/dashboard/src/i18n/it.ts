@@ -45,6 +45,7 @@ export const it: Messages = {
   differentEmail: 'Usa un’altra email',
   continueWithGoogle: 'Continua con Google',
   googleNoAccount: 'Nessun account qui usa quell’indirizzo Google. Chiedi a un amministratore di aggiungerti, o accedi in un altro modo.',
+  googleUnprovenAddress: 'Google può garantire solo indirizzi Gmail e Google Workspace, quindi questo non può accedere con Google. Accedi invece con la password o con un codice.',
   googleFailed: 'L’accesso con Google non è riuscito. Riprova, o accedi in un altro modo.',
   orDivider: 'oppure',
 

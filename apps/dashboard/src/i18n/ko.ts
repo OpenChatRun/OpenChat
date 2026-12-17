@@ -45,6 +45,7 @@ export const ko: Messages = {
   differentEmail: '다른 이메일 사용',
   continueWithGoogle: 'Google로 계속하기',
   googleNoAccount: '이 Google 주소를 사용하는 계정이 없습니다. 관리자에게 추가를 요청하거나 다른 방법으로 로그인하세요.',
+  googleUnprovenAddress: 'Google은 Gmail 및 Google Workspace 주소만 보증할 수 있어 이 주소로는 Google 로그인을 할 수 없습니다. 비밀번호나 코드로 로그인하세요.',
   googleFailed: 'Google 로그인에 실패했습니다. 다시 시도하거나 다른 방법으로 로그인하세요.',
   orDivider: '또는',
 

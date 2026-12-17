@@ -88,7 +88,7 @@ export function registerGoogleRoutes(app: App) {
       tokenResponse(c, await startSession(deps, userId, 'dashboard', 'Dashboard'));
       return finish(c, pending, { code: '' }) as never;
     } catch (error) {
-      const code = error instanceof AppError && (error.code === 'google_no_account' || error.code === 'rate_limited') ? error.code : 'google_failed';
+      const code = error instanceof AppError && (error.code === 'google_no_account' || error.code === 'google_unproven_address' || error.code === 'rate_limited') ? error.code : 'google_failed';
       if (code === 'google_failed') c.get('log').warn('google_sign_in_failed', { errorName: (error as Error).name });
       return finish(c, pending, { error: code }) as never;
     }

@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { s256 } from '@openchat/core';
+import { googleOwnsAddress, s256 } from '@openchat/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
@@ -65,7 +65,8 @@ async function signInWithGoogle(start: string, claims: (nonce: string) => Record
   return { to, back, seen: google.seen, startCookie: started.headers.get('set-cookie')! };
 }
 
-const good = (nonce: string, address = email) => ({ iss: 'https://accounts.google.com', aud: CLIENT_ID, nonce, exp: Math.floor(Date.now() / 1000) + 600, email: address, email_verified: true });
+/** A Google Workspace account of the address's own domain, which Google names in `hd`. */
+const good = (nonce: string, address = email) => ({ iss: 'https://accounts.google.com', aud: CLIENT_ID, nonce, exp: Math.floor(Date.now() / 1000) + 600, email: address, email_verified: true, hd: 'example.com' });
 
 describe('Continue with Google (ADR-0025)', () => {
   it('is offered only with both halves of a Google client', async () => {
@@ -108,6 +109,21 @@ describe('Continue with Google (ADR-0025)', () => {
     const { back } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', claims);
     expect(back.headers.get('location')).toBe('/?signin=google_failed');
     expect(back.headers.get('set-cookie') ?? '').not.toContain('oc_refresh=');
+  });
+
+  it('trusts the address only for Gmail, or Google Workspace of its own domain', async () => {
+    await createUser();
+    const withoutHd = (nonce: string) => ({ ...good(nonce), hd: undefined });
+    for (const claims of [withoutHd, (nonce: string) => ({ ...good(nonce), hd: 'other.example' })]) {
+      const { back } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', claims);
+      expect(back.headers.get('location')).toBe('/?signin=google_unproven_address');
+      expect(back.headers.get('set-cookie') ?? '').not.toContain('oc_refresh=');
+    }
+    expect(googleOwnsAddress('someone@gmail.com', undefined)).toBe(true);
+    expect(googleOwnsAddress('someone@GoogleMail.com', undefined)).toBe(true);
+    expect(googleOwnsAddress('someone@acme.example', 'ACME.example')).toBe(true);
+    expect(googleOwnsAddress('someone@acme.example', undefined)).toBe(false);
+    expect(googleOwnsAddress('someone@sub.acme.example', 'acme.example')).toBe(false);
   });
 
   it('refuses a return whose state is not this browser’s', async () => {
