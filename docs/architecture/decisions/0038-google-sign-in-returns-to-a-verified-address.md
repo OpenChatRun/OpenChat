@@ -4,6 +4,11 @@
 server release at least 30 days after the new app is live on both stores; and white-label apps are out of scope, as the
 app is closed source and only the official one exists ([open questions](#open-questions)).
 
+**Step 1 note, 17 December 2026.** Built as decided. openchat.run publishes both files and the page (website #44); the
+Android file names the Play app signing certificate, read from the Play API's generated APKs, and Google's Digital
+Asset Links API reads it back. The server accepts the address exactly, with no query or fragment, beside the schemes
+(#298), released in 1.9.4.
+
 ## Context
 
 [ADR-0025](0025-email-codes-and-google-sign-in.md) lets the phone app sign in with Google. The app makes a PKCE
