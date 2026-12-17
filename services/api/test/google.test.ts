@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { googleOwnsAddress, s256 } from '@openchat/core';
+import { APP_RETURN_URL, googleOwnsAddress, s256 } from '@openchat/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
@@ -144,6 +144,20 @@ describe('Continue with Google (ADR-0025)', () => {
     expect((await exchange('w'.repeat(50))).status).toBe(401);
     // Used up by the wrong try.
     expect((await exchange(VERIFIER)).status).toBe(401);
+  });
+
+  it('returns the phone app to its verified address, and to no other web address', async () => {
+    await createUser();
+    const challenge = await s256(VERIFIER);
+    const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(APP_RETURN_URL)}&app_challenge=${challenge}`, (nonce) => good(nonce));
+    const location = new URL(back.headers.get('location')!);
+    expect(location.origin + location.pathname).toBe('https://www.openchat.run/app/google-return');
+    const code = location.searchParams.get('code')!;
+    const response = await call('/api/v1/auth/google/exchange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier: VERIFIER }) });
+    expect(response.status).toBe(200);
+    for (const other of ['https://www.openchat.run/app/google-return?x=1', 'https://openchat.run/app/google-return', 'https://www.openchat.run/app/other', 'https://evil.example/app/google-return', 'http://www.openchat.run/app/google-return']) {
+      expect((await call(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(other)}&app_challenge=${challenge}`)).status, other).toBe(400);
+    }
   });
 
   it('exchanges the phone app’s code for tokens', async () => {

@@ -35,8 +35,15 @@ export async function s256(verifier: string): Promise<string> {
 }
 
 /**
- * Only an address with one of the installation's app schemes, such as `openchat://`, so that this cannot send a
- * browser anywhere else. A code it carries is useless without the verifier, which only the app that started has.
+ * The phone app's verified return address (ADR-0038). Only the official app can open it, as openchat.run publishes, so
+ * unlike a scheme no other app on the phone can take the code. One address for every installation.
+ */
+export const APP_RETURN_URL = 'https://www.openchat.run/app/google-return';
+
+/**
+ * Only the app's verified address, or an address with one of the installation's app schemes, such as `openchat://`,
+ * so that this cannot send a browser anywhere else. A code it carries is useless without the verifier, which only the
+ * app that started has. Schemes are refused once the app returns to the verified address everywhere (ADR-0038, step 3).
  */
 export function appRedirectAllowed(redirect: string, schemes: readonly string[]): boolean {
   let url: URL;
@@ -45,6 +52,7 @@ export function appRedirectAllowed(redirect: string, schemes: readonly string[])
   } catch {
     return false;
   }
+  if (redirect === APP_RETURN_URL) return true;
   return schemes.some((scheme) => url.protocol === `${scheme}:`);
 }
 

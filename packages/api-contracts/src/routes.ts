@@ -282,7 +282,7 @@ export const googleStartRoute = createRoute({
   request: {
     query: z.object({
       client: z.enum(['dashboard', 'mobile']),
-      app_redirect: z.string().max(200).optional().openapi({ description: 'For client=mobile: an address with one of the installation\'s app schemes, such as openchat://auth/google' }),
+      app_redirect: z.string().max(200).optional().openapi({ description: 'For client=mobile: the app\'s verified return address, https://www.openchat.run/app/google-return (ADR-0038), or, until it is refused, an address with one of the installation\'s app schemes, such as openchat://auth/google' }),
       app_challenge: z.string().regex(/^[\w-]{43}$/).optional().openapi({ description: 'For client=mobile: base64url SHA-256 of the app\'s verifier' }),
     }),
   },
