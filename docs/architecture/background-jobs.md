@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver` (later), `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -313,6 +313,29 @@ recorded, and on failure the job queues attempt n+1 itself with `delaySeconds` o
 43,200, within the 24-hour limit of a queue's delay. The seventh failure is the last. The attempt that turns an endpoint
 off queues `webhook.disabled_email` on `oc-email`, which emails the workspace's active supervisors once. A test event
 and **Send again** are one attempt, keyed afresh each time, and not retried.
+
+## Slack
+
+[ADR-0039](decisions/0039-slack-integration.md) step 2. Dispatching `conversation.created` and `message.created` (notes
+included) queues one `slack.sync` job on `oc-jobs`, keyed by the outbox row, when the workspace has a Slack connection,
+the conversation's website has a channel, and it is not spam. Nothing is queued without `SLACK_CLIENT_ID`,
+`SLACK_CLIENT_SECRET` and `DATA_ENCRYPTION_KEY`.
+
+The job does not post one message: it brings the conversation's thread up to date. It inserts the `slack_threads` row if
+there is none, then takes its lease with one `UPDATE ... SET lease_until = now + 60 s WHERE lease_until IS NULL OR
+lease_until < now RETURNING`, so only one job posts a conversation at a time. Without the lease it throws `SlackBusy`,
+and the queue tries it again after 5 seconds. With it, it reads the messages after `posted_seq` in `seq` order (system
+messages left out), posts the conversation's own message first if there is no `thread_ts` yet, with the customer's
+first message in it, then each later one in the thread, and moves `posted_seq` after each post. A job run twice, or
+two jobs for the same rows, therefore post each message once; a post that succeeds just before the Worker dies can be
+posted again, once. At most 30 messages a run; a full run queues the next. The lease is let go at the end, or lapses.
+
+Slack's 429 throws `SlackBusy` with its `Retry-After`. `token_revoked`, `account_inactive`, `invalid_auth` and similar
+delete the connection, its channels and threads, and stop. `not_in_channel`, `channel_not_found`, `is_archived` and
+`restricted_action` stop quietly, with a log event that names only the error; the next message tries again. Any other
+refusal of one thread message passes over that message, so one Slack will never take does not block the thread.
+Text is escaped (`&`, `<`, `>`) so that a customer cannot mention `@channel` or hide a link, and clipped at 3,000
+characters. Files go as their names, linked to the conversation in the dashboard.
 
 ## Failure monitoring
 

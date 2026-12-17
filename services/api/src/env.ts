@@ -72,6 +72,14 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   /** Worker secret. */
   GOOGLE_CLIENT_SECRET?: string;
+  /**
+   * Slack (ADR-0039): the operator's own Slack app, made from `pnpm oc slack-manifest`. With both, and
+   * DATA_ENCRYPTION_KEY, supervisors can connect Slack. The client secret is a Worker secret.
+   */
+  SLACK_CLIENT_ID?: string;
+  SLACK_CLIENT_SECRET?: string;
+  /** Worker secret. Checks requests from Slack, which come with step 3 of ADR-0039. */
+  SLACK_SIGNING_SECRET?: string;
   /** Comma-separated URL schemes the phone apps return to after Google. Default `openchat`. */
   APP_URL_SCHEMES?: string;
   TURNSTILE_SITE_KEY?: string;

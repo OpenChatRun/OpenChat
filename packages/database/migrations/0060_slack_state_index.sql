@@ -1,0 +1,1 @@
+CREATE INDEX `slack_oauth_states_workspace_idx` ON `slack_oauth_states` (`workspace_id`);

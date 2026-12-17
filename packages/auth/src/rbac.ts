@@ -29,6 +29,8 @@ const CAPABILITIES = {
   'apiKey.manage': SUPERVISORS,
   /** Add, change and remove webhook endpoints, and read their attempts (ADR-0033). */
   'webhook.manage': SUPERVISORS,
+  /** Connect Slack and choose its channels (ADR-0039). */
+  'slack.manage': SUPERVISORS,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Capability = keyof typeof CAPABILITIES;

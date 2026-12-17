@@ -5,6 +5,7 @@
 import type { Me } from '@openchat/api-client';
 import { t } from '../i18n';
 import { ApiKeysSetting } from './api-keys';
+import { SlackSetting } from './slack';
 import { WebhooksSetting } from './webhooks';
 
 type Membership = Me['memberships'][number];
@@ -14,6 +15,7 @@ export function IntegrationsPage({ membership }: { membership: Membership }) {
   return (
     <div className="space-y-6">
       <p className={quiet}>{t('integrationsIntro', { workspace: membership.workspace.name })}</p>
+      <SlackSetting membership={membership} />
       <WebhooksSetting membership={membership} />
       <ApiKeysSetting membership={membership} />
     </div>

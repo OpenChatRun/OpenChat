@@ -49,6 +49,10 @@
     {
       "name": "telegram",
       "description": "Telegram's webhook for a website's bot (ADR-0036). Connecting one is under admin."
+    },
+    {
+      "name": "slack",
+      "description": "A workspace's Slack connection (ADR-0039): Add to Slack, and the channel each website's conversations are posted to."
     }
   ],
   "servers": [
@@ -2234,6 +2238,62 @@
               "key"
             ]
           }
+        ]
+      },
+      "Slack": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when the installation has not set up a Slack app (SLACK_CLIENT_ID and SLACK_CLIENT_SECRET), or has no DATA_ENCRYPTION_KEY."
+          },
+          "connection": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "teamName": {
+                "type": "string",
+                "description": "The Slack workspace connected."
+              },
+              "connectedAt": {
+                "type": "string"
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "websiteId": {
+                      "type": "string"
+                    },
+                    "channelId": {
+                      "type": "string"
+                    },
+                    "channelName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "websiteId",
+                    "channelId",
+                    "channelName"
+                  ]
+                },
+                "description": "The channel each website is posted to. A website not listed is not posted."
+              }
+            },
+            "required": [
+              "teamName",
+              "connectedAt",
+              "channels"
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "connection"
         ]
       },
       "Webhook": {
@@ -7430,6 +7490,334 @@
         "responses": {
           "204": {
             "description": "Revoked"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/slack": {
+      "get": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "getSlack",
+        "summary": "The workspace's Slack connection and channels. Supervisors only",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Slack"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "disconnectSlack",
+        "summary": "Disconnect Slack: its token is revoked and deleted, with its channels and threads. Messages already in Slack stay there. Supervisors only, signed in",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/slack/connect": {
+      "post": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "startSlackConnect",
+        "summary": "Add to Slack: the address of Slack's page to approve the app, valid for ten minutes. Supervisors only, signed in",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Send the browser here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/slack/oauth/callback": {
+      "get": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "slackOAuthCallback",
+        "summary": "Where Slack returns after Add to Slack. Sends the browser to /integrations?slack=connected, or ?slack=<what went wrong>",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "required": false,
+            "name": "code",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "error",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the Integrations page"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/slack/channels": {
+      "get": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "listSlackChannels",
+        "summary": "The connected Slack workspace's public channels that are not archived, by name, at most 1,000. Supervisors only",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/slack/websites/{websiteId}": {
+      "put": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "setSlackChannel",
+        "summary": "Post a website's conversations to a public channel, which OpenChat joins, or stop with null. Supervisors only, signed in",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "websiteId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channelId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "channelId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Slack"
+                }
+              }
+            }
           },
           "default": {
             "description": "RFC 9457 problem details",

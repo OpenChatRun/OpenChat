@@ -214,6 +214,7 @@ export async function purgeHousekeeping(database: Database, limit: number): Prom
     chunk('google_app_codes', `expires_at < ${DB_NOW_MS}`),
     chunk('job_receipts', `claimed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.jobReceiptDays * DAY_MS}`),
     chunk('failed_jobs', `failed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.failedJobDays * DAY_MS}`),
+    chunk('slack_oauth_states', `expires_at < ${DB_NOW_MS}`),
     chunk('conversation_reply_addresses', `created_at < ${DB_NOW_MS} - ${HOUSEKEEPING.replyAddressDays * DAY_MS}`),
   ]);
   const condition = `x.email IS NULL AND x.last_seen_at < ${DB_NOW_MS} - ${HOUSEKEEPING.anonymousContactDays * DAY_MS} AND ${noConversations}`;

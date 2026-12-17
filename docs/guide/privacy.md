@@ -78,6 +78,15 @@ happen ([webhooks](webhooks.md)). Internal notes go only if the webhook includes
 it sent: its list of attempts holds when, which event, and the answer, for 7 days. Once delivered, the data is in the
 other system, and erasing a contact in OpenChat does not erase it there.
 
+## Slack
+
+With Slack connected ([admin guide](admin.md#slack)), a supervisor's chosen channel receives each new conversation of
+that website: the customer's name, their messages, the team's replies and internal notes, and the names of files, as
+they happen. Those copies are in the business's own Slack workspace, kept by Slack under the business's agreement with
+Slack. OpenChat keeps only the channel and where each conversation's thread is. Deleting a conversation or erasing a
+contact in OpenChat does not remove what is already in Slack; delete it there too. Say in your privacy notice that
+conversations can be shared with your team's Slack.
+
 ## Your privacy notice
 
 Tell visitors, in your website's privacy notice, that the chat is run by your company, what it keeps, for how long, and who to ask about it. If push is used, mention the relay. If the AI assistant answers visitors, say that an AI may answer, using Cloudflare Workers AI in your company's account. If a website shows its visitors, say that your team can see who is on the site and what is listed. The [legal drafts](../legal/README.md) for the project's own relay may help, but are not in force.

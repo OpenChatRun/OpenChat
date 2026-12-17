@@ -139,8 +139,10 @@ export const getSecurityTxtRoute = createRoute({
  *   `contact_merge_channel_conflict`, `q` in listContacts also matching phone numbers, and the `contact.merged`
  *   webhook event.
  * - 30: possible duplicates (ADR-0037 step 2): listContactDuplicates and markContactsNotDuplicate.
+ * - 31: Slack (ADR-0039 step 2): getSlack, startSlackConnect, listSlackChannels, setSlackChannel, disconnectSlack, and
+ *   Add to Slack's return address, slackOAuthCallback.
  */
-export const API_MINOR_VERSION = 30;
+export const API_MINOR_VERSION = 31;
 
 // ---------- Authentication ----------
 
@@ -3982,4 +3984,85 @@ export const widgetHelpFeedbackRoute = createRoute({
   security: [],
   request: { params: z.object({ articleId: z.string().max(64) }), body: { required: true, ...json(z.strictObject({ websiteKey: z.string().max(128), helpful: z.boolean() })) } },
   responses: { 204: { description: 'Thanked, whether or not it was counted' }, default: problemResponse },
+});
+
+// ---------- Slack (ADR-0039 step 2) ----------
+
+export const SlackSchema = z
+  .object({
+    available: z.boolean().openapi({ description: 'False when the installation has not set up a Slack app (SLACK_CLIENT_ID and SLACK_CLIENT_SECRET), or has no DATA_ENCRYPTION_KEY.' }),
+    connection: z
+      .object({
+        teamName: z.string().openapi({ description: 'The Slack workspace connected.' }),
+        connectedAt: z.string(),
+        channels: z.array(z.object({ websiteId: z.string(), channelId: z.string(), channelName: z.string() })).openapi({ description: 'The channel each website is posted to. A website not listed is not posted.' }),
+      })
+      .nullable(),
+  })
+  .openapi('Slack');
+
+export const getSlackRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/slack',
+  tags: ['slack'],
+  operationId: 'getSlack',
+  summary: "The workspace's Slack connection and channels. Supervisors only",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'The connection, or null', ...json(SlackSchema) }, default: problemResponse },
+});
+
+export const startSlackConnectRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/slack/connect',
+  tags: ['slack'],
+  operationId: 'startSlackConnect',
+  summary: "Add to Slack: the address of Slack's page to approve the app, valid for ten minutes. Supervisors only, signed in",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Send the browser here', ...json(z.object({ url: z.string() })) }, default: problemResponse },
+});
+
+export const slackOAuthCallbackRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/slack/oauth/callback',
+  tags: ['slack'],
+  operationId: 'slackOAuthCallback',
+  summary: 'Where Slack returns after Add to Slack. Sends the browser to /integrations?slack=connected, or ?slack=<what went wrong>',
+  security: [],
+  request: { query: z.object({ code: z.string().max(2048).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
+  responses: { 302: { description: 'To the Integrations page' } },
+});
+
+export const listSlackChannelsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/slack/channels',
+  tags: ['slack'],
+  operationId: 'listSlackChannels',
+  summary: "The connected Slack workspace's public channels that are not archived, by name, at most 1,000. Supervisors only",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'By name', ...json(z.object({ data: z.array(z.object({ id: z.string(), name: z.string() })) })) }, default: problemResponse },
+});
+
+export const setSlackChannelRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/slack/websites/{websiteId}',
+  tags: ['slack'],
+  operationId: 'setSlackChannel',
+  summary: "Post a website's conversations to a public channel, which OpenChat joins, or stop with null. Supervisors only, signed in",
+  security: bearer,
+  request: { params: websiteParams, body: { required: true, ...json(z.strictObject({ channelId: z.string().min(1).max(64).nullable() })) } },
+  responses: { 200: { description: 'The connection as it is now', ...json(SlackSchema) }, default: problemResponse },
+});
+
+export const disconnectSlackRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/slack',
+  tags: ['slack'],
+  operationId: 'disconnectSlack',
+  summary: 'Disconnect Slack: its token is revoked and deleted, with its channels and threads. Messages already in Slack stay there. Supervisors only, signed in',
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 204: { description: 'Disconnected' }, default: problemResponse },
 });

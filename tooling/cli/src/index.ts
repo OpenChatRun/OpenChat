@@ -6,6 +6,7 @@ import { createButtonDeployer } from './button';
 import { createDeployer } from './deploy';
 import { renderConfig, type DeploymentState } from './render-config';
 import { releaseVersion } from './releases';
+import { slackManifest } from './slack-manifest';
 import { ABUSE_LIMITS } from '@openchat/shared';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -37,11 +38,15 @@ function usage(): never {
   pnpm oc button-config             writes the root wrangler.jsonc, which the Deploy to Cloudflare button reads
   pnpm oc button-deploy [--config <file>]
                                     what that button runs: migrations, signing keys on the first run, the Worker
+  pnpm oc slack-manifest --url <https origin>
+                                    prints the Slack app to create for this installation (ADR-0039)
 
 RESEND_API_KEY, TURNSTILE_SECRET_KEY and GOOGLE_CLIENT_SECRET are read from the environment, so that they stay out of shell history.
 TURNSTILE_SECRET_KEY needs --turnstile-site-key. Websites can then require Turnstile for new visitors.
 GOOGLE_CLIENT_SECRET needs --google-client-id, from your own Google OAuth client. Then the sign-in page offers
 Continue with Google, for people whose account email is their Google address.
+SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET, also from the environment, need --slack-client-id, from the Slack app
+made with pnpm oc slack-manifest. Then supervisors can connect Slack under Integrations.
 
 Push to the iPhone app, on deploy, through a notification relay such as the managed one. All three together, and
 remembered for later deploys. The signing key is generated once:
@@ -65,6 +70,17 @@ const userPath = (value: string | undefined) => (value === undefined ? undefined
 if (command === 'preflight') {
   const ready = createDeployer(root).preflight({ analytics: rest.includes('--analytics'), emailFrom: flag('email-from'), publicUrl: flag('public-url'), cloudflareEmail: rest.includes('--cloudflare-email') });
   process.exit(ready ? 0 : 1);
+}
+if (command === 'slack-manifest') {
+  const url = flag('url');
+  if (!url) usage();
+  try {
+    console.log(JSON.stringify(slackManifest(url), null, 2));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+  process.exit(0);
 }
 if (command === 'button-config') {
   createButtonDeployer(root).writeConfig();
@@ -96,6 +112,7 @@ async function main(name: string) {
       emailFrom: flag('email-from'),
       turnstileSiteKey: flag('turnstile-site-key'),
       googleClientId: flag('google-client-id'),
+      slackClientId: flag('slack-client-id'),
       limitFlag: flag,
       relayUrl: flag('relay-url'),
       relayId: flag('relay-id'),

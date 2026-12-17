@@ -25,6 +25,7 @@ import { giveUpTelegramJob, runTelegramMediaJob, runTelegramSendJob, TELEGRAM_ME
 import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob, WHATSAPP_MEDIA_JOB, WHATSAPP_SEND_JOB } from './whatsapp';
 import { RelayError } from './push/relay-client';
 import { runWebhookJob, sendWebhookDisabledEmail, WEBHOOK_DELIVER_JOB, WEBHOOK_DISABLED_EMAIL_JOB } from './webhooks';
+import { runSlackSyncJob, SLACK_SYNC_JOB, SlackBusy } from './slack';
 import type { Env } from './env';
 
 /**
@@ -129,6 +130,7 @@ const HANDLERS: Record<string, Handler> = {
   [TELEGRAM_MEDIA_JOB]: (job, env) => runTelegramMediaJob(job, env),
   [TELEGRAM_SEND_JOB]: (job, env) => runTelegramSendJob(job, env),
   [WEBHOOK_DELIVER_JOB]: (job, env) => runWebhookJob(job, env),
+  [SLACK_SYNC_JOB]: (job, env) => runSlackSyncJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.
   'workspace.invitation_email': async () => undefined,
@@ -139,7 +141,7 @@ const isDeadLetterQueue = (queue: string) => queue.endsWith('-dlq');
 /** Errors that a retry cannot fix. Everything else is treated as transient. */
 /** How long the service that refused asked to be left, capped at the queue's own longest wait. */
 const retryAfter = (error: unknown): number | null => {
-  const seconds = error instanceof RelayError || error instanceof TelegramBusy ? error.retryAfterSeconds : null;
+  const seconds = error instanceof RelayError || error instanceof TelegramBusy || error instanceof SlackBusy ? error.retryAfterSeconds : null;
   return seconds !== null && seconds > 0 ? Math.min(Math.ceil(seconds), 43_200) : null;
 };
 const isPermanent = (error: unknown) => (error instanceof AppError && error.status >= 400 && error.status < 500) || (error instanceof RelayError && error.permanent);
@@ -225,7 +227,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
           ...(error instanceof EmailSendError && error.status !== null ? { status: error.status } : {}),
           ...(error instanceof EmailSendError && error.code !== null ? { errorCode: error.code } : {}),
         });
-        // A relay, or Telegram, that says when to come back knows better than the backoff.
+        // A relay, Telegram or Slack, that says when to come back knows better than the backoff.
         message.retry({ delaySeconds: retryAfter(error) ?? retryDelaySeconds(message.attempts) });
       }
     }

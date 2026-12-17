@@ -38,6 +38,7 @@ import { createLogger, toIso } from '@openchat/shared';
 import type { Context } from 'hono';
 import type { AppEnv } from './context';
 import type { Env } from './env';
+import { queueSlackSync } from './slack';
 import { sweepFollowUps } from './email/follow-ups';
 import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
@@ -113,6 +114,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       }
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: message.conversationId, type: 'message.created', internal: shown.visibility === 'internal' });
+      // Into the website's Slack channel, if it has one (ADR-0039). Notes too: Slack is the team's, not the customer's.
+      await queueSlackSync(env, db, row, message.conversationId);
       // A reaction on Messenger or Instagram is not a question, nor is a message unsent on Instagram: the assistant leaves them.
       // On Telegram (ADR-0036) neither is a reaction, nor Start, which carries no words.
       const notAQuestion = shown.messenger?.unsupported === 'reaction' || shown.messenger?.unsupported === 'unsent' || shown.telegram?.reaction === true || shown.telegram?.started === true;
@@ -141,6 +144,7 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       if (row.topic === 'conversation.created') await autoAssign(env, db, row.workspaceId, row.aggregateId, 'start');
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: row.topic });
+      if (row.topic === 'conversation.created') await queueSlackSync(env, db, row, row.aggregateId);
       // Resolved, on a website whose assistant learns (ADR-0022 step 3). The job checks again when it runs.
       if (learnDue) await queueAssistantLearning(env, row, lastMessageSeq);
       return;
