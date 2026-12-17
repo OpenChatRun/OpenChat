@@ -49,6 +49,7 @@ export const en = {
   differentEmail: 'Use a different email',
   continueWithGoogle: 'Continue with Google',
   googleNoAccount: 'No account here uses that Google address. Ask an admin to add you, or sign in another way.',
+  googleUnprovenAddress: 'Google can only vouch for Gmail and Google Workspace addresses, so this one cannot sign in with Google. Sign in with your password or a code instead.',
   googleFailed: 'Google sign-in did not work. Try again, or sign in another way.',
   orDivider: 'or',
 

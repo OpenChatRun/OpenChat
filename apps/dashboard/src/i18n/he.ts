@@ -47,6 +47,7 @@ export const he: Messages = {
   differentEmail: 'שימוש באימייל אחר',
   continueWithGoogle: 'המשך עם Google',
   googleNoAccount: 'אין כאן חשבון שמשתמש בכתובת Google הזו. בקשו ממנהל להוסיף אתכם, או התחברו בדרך אחרת.',
+  googleUnprovenAddress: 'Google יכול לערוב רק לכתובות Gmail ו־Google Workspace, ולכן הכתובת הזו לא יכולה להתחבר עם Google. התחברו עם הסיסמה או עם קוד במקום זאת.',
   googleFailed: 'ההתחברות עם Google לא הצליחה. נסו שוב, או התחברו בדרך אחרת.',
   orDivider: 'או',
 

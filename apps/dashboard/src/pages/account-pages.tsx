@@ -87,7 +87,7 @@ export function SignInPage() {
   const [googleError] = useState(() => {
     const outcome = new URLSearchParams(window.location.search).get('signin');
     if (outcome) window.history.replaceState(null, '', window.location.pathname);
-    return outcome === 'google_no_account' ? t('googleNoAccount') : outcome ? t('googleFailed') : null;
+    return outcome === 'google_no_account' ? t('googleNoAccount') : outcome === 'google_unproven_address' ? t('googleUnprovenAddress') : outcome ? t('googleFailed') : null;
   });
 
   useEffect(() => {

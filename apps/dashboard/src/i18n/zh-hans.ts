@@ -45,6 +45,7 @@ export const zhHans: Messages = {
   differentEmail: '使用其他邮箱',
   continueWithGoogle: '使用 Google 继续',
   googleNoAccount: '这里没有使用该 Google 地址的账户。请让管理员添加你，或用其他方式登录。',
+  googleUnprovenAddress: 'Google 只能为 Gmail 和 Google Workspace 地址担保，因此这个地址无法用 Google 登录。请改用密码或验证码登录。',
   googleFailed: 'Google 登录未成功。请重试，或用其他方式登录。',
   orDivider: '或',
 

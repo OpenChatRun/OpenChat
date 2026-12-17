@@ -87,6 +87,20 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
+/** Addresses Google itself gives out, which it never lets anyone else have. */
+const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
+/**
+ * Whether Google can vouch that the address is still this Google account's. Anyone can make a Google account with an
+ * address of another domain, and keep it after the address is passed to someone else, so Google's `email_verified`
+ * proves the address only for Gmail and for a Google Workspace account of the address's own domain, which Google
+ * names in `hd`. Google's own advice for signing in by email.
+ */
+export function googleOwnsAddress(email: string, hostedDomain: unknown): boolean {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
+  return GMAIL_DOMAINS.has(domain) || (typeof hostedDomain === 'string' && hostedDomain.toLowerCase() === domain);
+}
+
 /**
  * Trades Google's code for an ID token and returns its verified email. The token comes straight from Google's token
  * endpoint over TLS, so its claims are trusted without checking its signature (OpenID Connect Core 3.1.3.7), but
@@ -126,6 +140,7 @@ export async function verifiedGoogleEmail(
   ) {
     throw failed();
   }
+  if (!googleOwnsAddress(claims.email, claims.hd)) throw new AppError(403, 'google_unproven_address', 'Google can vouch only for a Gmail or Google Workspace address. Sign in another way');
   return claims.email.toLowerCase();
 }
 

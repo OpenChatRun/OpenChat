@@ -47,6 +47,7 @@ export const ar: Messages = {
   differentEmail: 'استخدم بريدًا إلكترونيًا آخر',
   continueWithGoogle: 'المتابعة باستخدام Google',
   googleNoAccount: 'لا يوجد حساب هنا يستخدم عنوان Google هذا. اطلب من أحد المسؤولين إضافتك، أو سجّل الدخول بطريقة أخرى.',
+  googleUnprovenAddress: 'لا يستطيع Google أن يضمن إلا عناوين Gmail وGoogle Workspace، لذلك لا يمكن لهذا العنوان تسجيل الدخول باستخدام Google. سجّل الدخول بكلمة المرور أو برمز بدلًا من ذلك.',
   googleFailed: 'لم ينجح تسجيل الدخول باستخدام Google. حاول مرة أخرى، أو سجّل الدخول بطريقة أخرى.',
   orDivider: 'أو',
 

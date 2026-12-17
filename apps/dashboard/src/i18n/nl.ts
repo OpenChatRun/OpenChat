@@ -45,6 +45,7 @@ export const nl: Messages = {
   differentEmail: 'Ander e-mailadres gebruiken',
   continueWithGoogle: 'Doorgaan met Google',
   googleNoAccount: 'Geen account hier gebruikt dat Google-adres. Vraag een beheerder om je toe te voegen, of log op een andere manier in.',
+  googleUnprovenAddress: 'Google kan alleen instaan voor Gmail- en Google Workspace-adressen, dus met dit adres kun je niet met Google inloggen. Log in met je wachtwoord of een code.',
   googleFailed: 'Inloggen met Google is niet gelukt. Probeer het opnieuw, of log op een andere manier in.',
   orDivider: 'of',
 

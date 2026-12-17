@@ -45,6 +45,7 @@ export const de: Messages = {
   differentEmail: 'Andere E-Mail-Adresse verwenden',
   continueWithGoogle: 'Weiter mit Google',
   googleNoAccount: 'Kein Konto hier verwendet diese Google-Adresse. Bitten Sie eine Admin-Person, Sie hinzuzufügen, oder melden Sie sich anders an.',
+  googleUnprovenAddress: 'Google bürgt nur für Gmail- und Google-Workspace-Adressen, daher kann diese Adresse sich nicht mit Google anmelden. Melden Sie sich stattdessen mit Ihrem Passwort oder einem Code an.',
   googleFailed: 'Die Anmeldung mit Google hat nicht funktioniert. Versuchen Sie es erneut oder melden Sie sich anders an.',
   orDivider: 'oder',
 
