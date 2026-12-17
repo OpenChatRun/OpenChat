@@ -9,6 +9,12 @@ Android file names the Play app signing certificate, read from the Play API's ge
 Asset Links API reads it back. The server accepts the address exactly, with no query or fragment, beside the schemes
 (#298), released in 1.9.4.
 
+**Step 2 note, 17 December 2026.** Built as decided in app version 1.10.0 (private repository): Google sign-in returns
+to the address, the app claims it (Android App Link, iOS associated domain) and needs iOS 17.4, and the sign-in screen
+explains `google_unproven_address`. Sent to Apple and Google for review the same day, before a real-phone check, at the
+owner's request; a real Android phone and iPhone are still to confirm the return. Step 3's 30 days count from the day
+1.10.0 is live on both stores.
+
 ## Context
 
 [ADR-0025](0025-email-codes-and-google-sign-in.md) lets the phone app sign in with Google. The app makes a PKCE

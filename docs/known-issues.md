@@ -156,6 +156,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Each installation needs its own Google client** to offer it, set with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them, the button is not shown.
 - **A code by email needs the installation to send email.** Without an email provider, only Google, where set up, and the password are offered.
 - **The phone apps offer a code and Google from version 1.2.0.** Earlier versions sign in with a password only, so an account without a password cannot use them.
+- **The phone apps return from Google to a verified web address from version 1.10.0,** sent to Apple and Google for review on 17 December 2026 and not yet checked on a real phone ([ADR-0038](architecture/decisions/0038-google-sign-in-returns-to-a-verified-address.md)). It needs iOS 17.4 or later. Older versions still return through `openchat://`, which the server will stop accepting in the first release at least 30 days after 1.10.0 is live on both stores; after that they lose Continue with Google but keep codes and passwords.
 
 ## Email
 
