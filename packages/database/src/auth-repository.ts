@@ -16,6 +16,15 @@ export const SESSION_TTL_MS: Record<ClientType, number> = {
   mobile: 90 * 24 * 60 * 60 * 1000,
 };
 
+/**
+ * However often it is refreshed, a session ends this long after sign-in, and the person signs in again. A stolen
+ * refresh token that is kept fresh is still worth nothing after this.
+ */
+export const SESSION_MAX_AGE_MS: Record<ClientType, number> = {
+  dashboard: 90 * 24 * 60 * 60 * 1000,
+  mobile: 365 * 24 * 60 * 60 * 1000,
+};
+
 export interface LoginRow {
   id: string;
   passwordHash: string;
@@ -86,14 +95,16 @@ export async function rotateRefreshToken(database: Database, presentedHash: stri
             SET refresh_token_hash = ?1,
                 previous_token_hash = ?2,
                 last_used_at = ${DB_NOW_MS},
-                expires_at = ${DB_NOW_MS} + CASE client_type WHEN 'mobile' THEN ?3 ELSE ?4 END
+                expires_at = MIN(${DB_NOW_MS} + CASE client_type WHEN 'mobile' THEN ?3 ELSE ?4 END,
+                                 created_at + CASE client_type WHEN 'mobile' THEN ?5 ELSE ?6 END)
           WHERE refresh_token_hash = ?2
             AND revoked_at IS NULL
             AND expires_at > ${DB_NOW_MS}
+            AND created_at + CASE client_type WHEN 'mobile' THEN ?5 ELSE ?6 END > ${DB_NOW_MS}
             AND EXISTS (SELECT 1 FROM users u WHERE u.id = auth_sessions.user_id AND u.disabled_at IS NULL)
         RETURNING id AS sessionId, user_id AS userId, client_type AS clientType`,
       )
-      .bind(newHash, presentedHash, SESSION_TTL_MS.mobile, SESSION_TTL_MS.dashboard),
+      .bind(newHash, presentedHash, SESSION_TTL_MS.mobile, SESSION_TTL_MS.dashboard, SESSION_MAX_AGE_MS.mobile, SESSION_MAX_AGE_MS.dashboard),
     // Reuse means a token is stolen, so sockets close too. Before the revoke below, while the same condition finds it.
     d1
       .prepare(
