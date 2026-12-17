@@ -1,6 +1,8 @@
 # ADR-0038: Google sign-in in the phone app returns to a verified web address
 
-**Status:** Proposed, 2026-12-17. Waiting for the owner's answers to the [open questions](#open-questions).
+**Status:** Accepted, 2026-12-17, by the owner: the app's minimum goes to iOS 17.4; the scheme is refused in the first
+server release at least 30 days after the new app is live on both stores; and white-label apps are out of scope, as the
+app is closed source and only the official one exists ([open questions](#open-questions)).
 
 ## Context
 
@@ -47,16 +49,15 @@ What the app's sign-in library, `expo-web-browser` 58, supports was checked in i
 3. **The app** declares the address (Android intent filter with `autoVerify`, iOS `applinks:www.openchat.run`), and
    asks for it as its return address, on Android and on iOS 17.4 and later. What happens on older iOS is open
    question 1.
-4. **The server** accepts the verified address as a return address, beside the schemes in `APP_URL_SCHEMES`, through
-   a new setting `APP_RETURN_URLS` whose default is that address. A white-label app names its own verified address
-   there.
+4. **The server** accepts the verified address as a return address, beside the schemes in `APP_URL_SCHEMES`. It is
+   fixed: the only app is the official one, so there is no setting for another.
 5. **Refusing the scheme**, which is what closes the gap, comes later, once the new app has been out long enough: the
    server then refuses a custom-scheme return address from a sign-in. Until then nothing gets safer; the app is merely
    ready.
 
 ## Steps
 
-1. **Website and server.** The two well-known files and the page; `APP_RETURN_URLS`; tests that the verified address
+1. **Website and server.** The two well-known files and the page; the server accepting the address; tests that the verified address
    is accepted and others are not. Released, and Cloud deployed.
 2. **App.** The return address, the entitlement and intent filter, and new store builds. Tried on a real Android phone
    and a real iPhone: that the system opens the app for the address, that a sign-in works, and that a browser without
@@ -66,6 +67,8 @@ What the app's sign-in library, `expo-web-browser` 58, supports was checked in i
 
 ## Open questions
 
+The owner answered all three on 17 December 2026.
+
 1. **iOS before 17.4.** The server cannot tell the app's sign-in from a link someone else wrote, so it cannot accept
    `openchat://` from old iPhones only: while it accepts the scheme from anyone, the gap stays open on every phone,
    Android included. Recommended: raise the app's minimum to iOS 17.4 in step 2, so that every current app can use the
@@ -74,8 +77,8 @@ What the app's sign-in library, `expo-web-browser` 58, supports was checked in i
    scheme, which leaves the gap as it is.
 2. **When to refuse the scheme.** Recommended: in the first server release at least 30 days after the new app is live
    on both stores. An app older than that loses Continue with Google, and keeps code and password sign-in.
-3. **White-label apps.** Recommended: their own verified address in `APP_RETURN_URLS`, documented, and not built
-   further until someone has one.
+3. **White-label apps.** Out of scope: the app is closed source, and only the official one exists. `APP_URL_SCHEMES`
+   stays until step 3, when the scheme is refused for every app.
 
 ## Consequences
 
