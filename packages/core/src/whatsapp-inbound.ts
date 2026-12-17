@@ -26,7 +26,7 @@ import {
   type WhatsAppReceiveResult,
   type WhatsAppSender,
 } from '@openchat/database';
-import { AppError, readBodyUpTo } from '@openchat/shared';
+import { AppError, fetchCheckingRedirects, readBodyUpTo } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
 import { sameText, type Fetcher } from './meta';
 import { graph, openWhatsAppSecret } from './whatsapp';
@@ -289,12 +289,15 @@ export async function fetchWhatsAppMedia(deps: WhatsAppMediaDeps, workspaceId: s
     const link = new URL(url);
     if (link.protocol !== 'https:' || !MEDIA_HOST.test(link.hostname)) return fail();
 
-    let response: Response;
+    // Each redirect is checked before it is asked, and the token goes to Meta's first host only.
+    let fetched: Awaited<ReturnType<typeof fetchCheckingRedirects>>;
     try {
-      response = await deps.fetcher(link.href, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+      fetched = await fetchCheckingRedirects(deps.fetcher, link.href, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) }, (next) => next.protocol === 'https:' && MEDIA_HOST.test(next.hostname));
     } catch {
       throw tryAgain();
     }
+    if (!fetched) return fail();
+    const { response } = fetched;
     if (response.status === 429 || response.status >= 500) throw tryAgain();
     if (!response.ok) return fail();
     // Read up to the limit, not whole: a server may send more than it declares, or declare nothing.
