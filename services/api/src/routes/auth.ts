@@ -18,9 +18,22 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authDeps, type App, type AppEnv } from '../context';
 
-const REFRESH_COOKIE = 'oc_refresh';
-const COOKIE_PATH = '/api/v1/auth';
+/**
+ * `__Host-` makes the browser refuse the cookie unless it is Secure, has Path=/ and names no Domain, so a sibling
+ * subdomain cannot set or shadow it. The prefix needs Path=/; the cookie is HttpOnly and SameSite=Strict, and only the
+ * refresh route reads it.
+ */
+const REFRESH_COOKIE = '__Host-oc_refresh';
+const COOKIE_PATH = '/';
+/** The name and path before 1.9.6. Still read, so nobody is signed out by the rename, and cleared on the next refresh. */
+const OLD_REFRESH_COOKIE = 'oc_refresh';
+const OLD_COOKIE_PATH = '/api/v1/auth';
 const DASHBOARD_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+
+function clearRefreshCookies(c: Context<AppEnv>) {
+  deleteCookie(c, REFRESH_COOKIE, { path: COOKIE_PATH, secure: true });
+  deleteCookie(c, OLD_REFRESH_COOKIE, { path: OLD_COOKIE_PATH, secure: true });
+}
 
 export const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'unknown';
 
@@ -29,6 +42,7 @@ export function tokenResponse(c: Context<AppEnv>, tokens: IssuedTokens) {
   const { accessToken, accessTokenExpiresAt, refreshToken, clientType } = tokens;
   if (clientType === 'mobile') return { accessToken, accessTokenExpiresAt, refreshToken };
   setCookie(c, REFRESH_COOKIE, refreshToken, { httpOnly: true, secure: true, sameSite: 'Strict', path: COOKIE_PATH, maxAge: DASHBOARD_COOKIE_MAX_AGE });
+  if (getCookie(c, OLD_REFRESH_COOKIE)) deleteCookie(c, OLD_REFRESH_COOKIE, { path: OLD_COOKIE_PATH, secure: true });
   return { accessToken, accessTokenExpiresAt };
 }
 
@@ -112,7 +126,7 @@ export function registerAuthRoutes(app: App) {
 
   app.openapi(refreshRoute, async (c) => {
     const bodyToken = c.req.valid('json')?.refreshToken;
-    const cookieToken = getCookie(c, REFRESH_COOKIE);
+    const cookieToken = getCookie(c, REFRESH_COOKIE) ?? getCookie(c, OLD_REFRESH_COOKIE);
     const presented = bodyToken ?? cookieToken;
     if (!presented) throw new AppError(401, 'unauthorized', 'Sign in again');
     if (!bodyToken) assertSameOrigin(c);
@@ -120,7 +134,7 @@ export function registerAuthRoutes(app: App) {
       return c.json(tokenResponse(c, await refresh(await authDeps(c.env), presented)), 200);
     } catch (error) {
       // Only when the cookie was what failed. A bad body token says nothing about the cookie.
-      if (!bodyToken) deleteCookie(c, REFRESH_COOKIE, { path: COOKIE_PATH, secure: true });
+      if (!bodyToken) clearRefreshCookies(c);
       throw error;
     }
   });
@@ -132,7 +146,7 @@ export function registerAuthRoutes(app: App) {
     for (const workspaceId of new Set(ended.map((row) => row.workspaceId))) {
       dispatchSoon(c, workspaceId, ended.filter((row) => row.workspaceId === workspaceId).map((row) => row.memberId));
     }
-    deleteCookie(c, REFRESH_COOKIE, { path: COOKIE_PATH, secure: true });
+    clearRefreshCookies(c);
     return c.body(null, 204);
   });
 

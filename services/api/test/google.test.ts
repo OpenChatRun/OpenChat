@@ -88,13 +88,13 @@ describe('Continue with Google (ADR-0025)', () => {
     expect(await s256(seen.body!.get('code_verifier')!)).toBe(to.searchParams.get('code_challenge'));
     expect(back.status).toBe(302);
     expect(back.headers.get('location')).toBe('/');
-    expect(back.headers.get('set-cookie')).toContain('oc_refresh=');
+    expect(back.headers.get('set-cookie')).toContain('__Host-oc_refresh=');
   });
 
   it('creates no account, and says so', async () => {
     const { back } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', (nonce) => good(nonce));
     expect(back.headers.get('location')).toBe('/?signin=google_no_account');
-    expect(back.headers.get('set-cookie') ?? '').not.toContain('oc_refresh=');
+    expect(back.headers.get('set-cookie') ?? '').not.toContain('__Host-oc_refresh=');
     expect(await env.DB.prepare(`SELECT count(*) AS n FROM users`).first('n')).toBe(0);
   });
 
@@ -108,7 +108,7 @@ describe('Continue with Google (ADR-0025)', () => {
     await createUser();
     const { back } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', claims);
     expect(back.headers.get('location')).toBe('/?signin=google_failed');
-    expect(back.headers.get('set-cookie') ?? '').not.toContain('oc_refresh=');
+    expect(back.headers.get('set-cookie') ?? '').not.toContain('__Host-oc_refresh=');
   });
 
   it('trusts the address only for Gmail, or Google Workspace of its own domain', async () => {
@@ -117,7 +117,7 @@ describe('Continue with Google (ADR-0025)', () => {
     for (const claims of [withoutHd, (nonce: string) => ({ ...good(nonce), hd: 'other.example' })]) {
       const { back } = await signInWithGoogle('/api/v1/auth/google/start?client=dashboard', claims);
       expect(back.headers.get('location')).toBe('/?signin=google_unproven_address');
-      expect(back.headers.get('set-cookie') ?? '').not.toContain('oc_refresh=');
+      expect(back.headers.get('set-cookie') ?? '').not.toContain('__Host-oc_refresh=');
     }
     expect(googleOwnsAddress('someone@gmail.com', undefined)).toBe(true);
     expect(googleOwnsAddress('someone@GoogleMail.com', undefined)).toBe(true);
