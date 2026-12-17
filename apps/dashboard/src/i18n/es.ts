@@ -852,7 +852,7 @@ export const es: Messages = {
   emailGmailConfirm: "Gmail ha enviado un enlace para confirmar el reenvío. Ábrelo con la sesión iniciada en la cuenta de Gmail que reenvía.",
   emailGmailConfirmOpen: "Confirmar el reenvío en Gmail",
   emailStepsTitle: "Cómo reenviar",
-  emailStepsGmail: "Gmail o Google Workspace: en Configuración, Reenvío y correo POP/IMAP, escribe esta dirección, elige reenviar una copia y guarda. Gmail envía un enlace de confirmación, que aparece aquí. Una vez confirmado, puedes reenviar solo parte del correo con un filtro.",
+  emailStepsGmail: "Gmail o Google Workspace: en Configuración, Reenvío y correo POP/IMAP, escribe esta dirección, elige reenviar una copia y guarda. Gmail envía un enlace de confirmación, que aparece aquí si la dirección de soporte de arriba es la dirección de Gmail desde la que reenvías. Una vez confirmado, puedes reenviar solo parte del correo con un filtro.",
   emailStepsOutlook: "Microsoft 365 u Outlook: en Configuración, Correo, Reenvío, escribe esta dirección y guarda. Microsoft 365 bloquea el reenvío fuera de tu organización salvo que un administrador lo permita.",
   emailStepsOther: "Cualquier otro proveedor de correo: añade en su configuración un reenvío de tu dirección de soporte a esta dirección.",
   emailNewAddress: "Nueva dirección",

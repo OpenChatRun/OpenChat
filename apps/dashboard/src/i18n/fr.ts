@@ -852,7 +852,7 @@ export const fr: Messages = {
   emailGmailConfirm: "Gmail a envoyé un lien pour confirmer le transfert. Ouvrez-le en étant connecté au compte Gmail qui transfère.",
   emailGmailConfirmOpen: "Confirmer le transfert dans Gmail",
   emailStepsTitle: "Comment transférer",
-  emailStepsGmail: "Gmail ou Google Workspace : dans Paramètres, Transfert et POP/IMAP, saisissez cette adresse, choisissez de transférer une copie et enregistrez. Gmail envoie un lien de confirmation, qui s’affiche ici. Une fois confirmé, vous pouvez ne transférer qu’une partie des e-mails avec un filtre.",
+  emailStepsGmail: "Gmail ou Google Workspace : dans Paramètres, Transfert et POP/IMAP, saisissez cette adresse, choisissez de transférer une copie et enregistrez. Gmail envoie un lien de confirmation, qui s’affiche ici si l’adresse d’assistance ci-dessus est l’adresse Gmail depuis laquelle vous transférez. Une fois confirmé, vous pouvez ne transférer qu’une partie des e-mails avec un filtre.",
   emailStepsOutlook: "Microsoft 365 ou Outlook : dans Paramètres, Courrier, Transfert, saisissez cette adresse et enregistrez. Microsoft 365 bloque le transfert hors de votre organisation, sauf si un administrateur l’autorise.",
   emailStepsOther: "Tout autre hébergeur de messagerie : ajoutez dans ses paramètres un transfert de votre adresse d’assistance vers cette adresse.",
   emailNewAddress: "Nouvelle adresse",

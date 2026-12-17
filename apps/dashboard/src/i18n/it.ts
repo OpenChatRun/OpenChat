@@ -852,7 +852,7 @@ export const it: Messages = {
   emailGmailConfirm: "Gmail ha inviato un link per confermare l’inoltro. Aprilo dopo aver effettuato l’accesso all’account Gmail che inoltra.",
   emailGmailConfirmOpen: "Conferma l’inoltro in Gmail",
   emailStepsTitle: "Come inoltrare",
-  emailStepsGmail: "Gmail o Google Workspace: in Impostazioni, Inoltro e POP/IMAP, inserisci questo indirizzo, scegli di inoltrare una copia e salva. Gmail invia un link di conferma, che compare qui. Dopo la conferma puoi inoltrare solo parte delle email con un filtro.",
+  emailStepsGmail: "Gmail o Google Workspace: in Impostazioni, Inoltro e POP/IMAP, inserisci questo indirizzo, scegli di inoltrare una copia e salva. Gmail invia un link di conferma, che compare qui se l’indirizzo di assistenza qui sopra è l’indirizzo Gmail da cui inoltri. Dopo la conferma puoi inoltrare solo parte delle email con un filtro.",
   emailStepsOutlook: "Microsoft 365 o Outlook: in Impostazioni, Posta, Inoltro, inserisci questo indirizzo e salva. Microsoft 365 blocca l’inoltro al di fuori della tua organizzazione, a meno che un amministratore non lo consenta.",
   emailStepsOther: "Qualsiasi altro provider di posta: aggiungi nelle sue impostazioni un inoltro dal tuo indirizzo di assistenza a questo indirizzo.",
   emailNewAddress: "Nuovo indirizzo",

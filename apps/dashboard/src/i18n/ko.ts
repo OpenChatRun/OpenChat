@@ -852,7 +852,7 @@ export const ko: Messages = {
   emailGmailConfirm: "Gmail에서 전달을 확인하는 링크를 보냈습니다. 전달하는 Gmail 계정에 로그인한 상태에서 여세요.",
   emailGmailConfirmOpen: "Gmail에서 전달 확인",
   emailStepsTitle: "전달 설정 방법",
-  emailStepsGmail: "Gmail 또는 Google Workspace: 설정의 전달 및 POP/IMAP에서 이 주소를 입력하고 사본 전달을 선택한 뒤 저장하세요. Gmail이 확인 링크를 보내며, 링크가 여기에 표시됩니다. 확인한 후에는 필터로 일부 메일만 전달할 수도 있습니다.",
+  emailStepsGmail: "Gmail 또는 Google Workspace: 설정의 전달 및 POP/IMAP에서 이 주소를 입력하고 사본 전달을 선택한 뒤 저장하세요. Gmail이 확인 링크를 보내며, 위의 지원 주소가 전달하는 Gmail 주소와 같으면 링크가 여기에 표시됩니다. 확인한 후에는 필터로 일부 메일만 전달할 수도 있습니다.",
   emailStepsOutlook: "Microsoft 365 또는 Outlook: 설정의 메일, 전달에서 이 주소를 입력하고 저장하세요. Microsoft 365에서는 관리자가 허용하지 않으면 조직 외부로의 전달이 차단됩니다.",
   emailStepsOther: "그 밖의 메일 서비스: 설정에서 지원 주소를 이 주소로 전달하도록 추가하세요.",
   emailNewAddress: "새 주소",

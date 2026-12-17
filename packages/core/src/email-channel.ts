@@ -136,6 +136,18 @@ const GMAIL_CONFIRM_FROM = 'forwarding-noreply@google.com';
 
 export const isGmailConfirmation = (fromAddress: string) => fromAddress.trim().toLowerCase() === GMAIL_CONFIRM_FROM;
 
+/**
+ * Whether Gmail's confirmation is for the website's own support address. Anyone can ask Gmail to forward to a
+ * website's address, so a confirmation for another account is not shown: the admin could confirm a stranger's
+ * forward, thinking it their own. Gmail names the account in the subject, in the account's language, so any
+ * address in the subject counts. Without a support address nothing is shown.
+ */
+export function gmailConfirmationIsFor(subject: string | null | undefined, supportAddress: string | null): boolean {
+  if (!supportAddress) return false;
+  const wanted = supportAddress.trim().toLowerCase();
+  return (subject ?? '').match(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi)?.some((address) => address.toLowerCase() === wanted) ?? false;
+}
+
 /** The link that confirms the forward, from the email's text, or null. Only a link to Gmail itself is taken. */
 export function gmailConfirmLink(text: string): string | null {
   const match = /https:\/\/mail(?:-settings)?\.google\.com\/mail\/vf-[A-Za-z0-9%_\-[\].~]+/.exec(text);

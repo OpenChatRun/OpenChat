@@ -310,12 +310,39 @@ describe('an email to the address', () => {
     expect(await conversations()).toHaveLength(0);
   });
 
+  const gmailConfirmation = (account: string, link = 'https://mail.google.com/mail/vf-%5BABC%5D-xyz', subject = `Gmail Forwarding Confirmation - Receive Mail from ${account}`) =>
+    mime({
+      from: 'forwarding-noreply@google.com',
+      name: 'Gmail Team',
+      subject,
+      auth: `${CF}; dkim=pass header.d=google.com header.s=a; dmarc=pass header.from=google.com policy.dmarc=reject`,
+      text: `To allow it, click the link below:\n${link}\n`,
+      headers: { 'Auto-Submitted': 'auto-generated' },
+    });
+
+  it("shows Gmail's confirmation only for the support address, in any language Gmail writes it", async () => {
+    const { address } = await setUp();
+    const shown = async () => ((await (await call('GET', PATH, { token: admin })).json()) as Channel).gmailConfirmation;
+    // Someone else's Gmail account, forwarding to this address.
+    await receive(address, gmailConfirmation('mallory@gmail.com', 'https://mail.google.com/mail/vf-mallory'), { headers: { 'auto-submitted': 'auto-generated' } });
+    expect(await shown()).toBeNull();
+    await receive(address, gmailConfirmation('', 'https://mail.google.com/mail/vf-ours', 'Confirmación de reenvío de Gmail - Recibir correo de <Support@Acme.example>'), { headers: { 'auto-submitted': 'auto-generated' } });
+    expect((await shown())?.url).toBe('https://mail.google.com/mail/vf-ours');
+    expect(await conversations()).toHaveLength(0);
+  });
+
+  it('shows no Gmail confirmation without a support address', async () => {
+    const { address } = await setUp({});
+    await receive(address, gmailConfirmation('support@acme.example'), { headers: { 'auto-submitted': 'auto-generated' } });
+    expect(((await (await call('GET', PATH, { token: admin })).json()) as Channel).gmailConfirmation).toBeNull();
+  });
+
   it("shows the link in Gmail's forwarding confirmation, and makes no conversation of it", async () => {
     const { address } = await setUp();
     const confirm = mime({
       from: 'forwarding-noreply@google.com',
       name: 'Gmail Team',
-      subject: 'Gmail Forwarding Confirmation - Receive Mail from carla@customer.example',
+      subject: 'Gmail Forwarding Confirmation - Receive Mail from support@acme.example',
       auth: `${CF}; dkim=pass header.d=google.com header.s=a; dmarc=pass header.from=google.com policy.dmarc=reject`,
       text: 'To allow it, click the link below:\nhttps://mail.google.com/mail/vf-%5BABC%5D-xyz\n',
       headers: { 'Auto-Submitted': 'auto-generated' },

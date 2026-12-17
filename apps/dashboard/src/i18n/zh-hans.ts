@@ -852,7 +852,7 @@ export const zhHans: Messages = {
   emailGmailConfirm: "Gmail 发送了确认转发的链接。请在登录进行转发的 Gmail 账号后打开它。",
   emailGmailConfirmOpen: "在 Gmail 中确认转发",
   emailStepsTitle: "如何设置转发",
-  emailStepsGmail: "Gmail 或 Google Workspace：在“设置”的“转发和 POP/IMAP”中输入此地址，选择转发副本并保存。Gmail 会发送确认链接，链接会显示在这里。确认后，你也可以改用过滤器只转发部分邮件。",
+  emailStepsGmail: "Gmail 或 Google Workspace：在“设置”的“转发和 POP/IMAP”中输入此地址，选择转发副本并保存。Gmail 会发送确认链接；如果上方的支持地址就是你用来转发的 Gmail 地址，链接会显示在这里。确认后，你也可以改用过滤器只转发部分邮件。",
   emailStepsOutlook: "Microsoft 365 或 Outlook：在“设置”的“邮件”“转发”中输入此地址并保存。除非管理员允许，否则 Microsoft 365 会阻止向组织外部转发。",
   emailStepsOther: "其他邮件服务：在其设置中添加从你的客服邮箱到此地址的转发。",
   emailNewAddress: "新地址",

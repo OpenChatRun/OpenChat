@@ -852,7 +852,7 @@ export const zhHant: Messages = {
   emailGmailConfirm: "Gmail 寄來了確認轉寄的連結。請在登入負責轉寄的 Gmail 帳戶後開啟。",
   emailGmailConfirmOpen: "在 Gmail 中確認轉寄",
   emailStepsTitle: "如何設定轉寄",
-  emailStepsGmail: "Gmail 或 Google Workspace：在「設定」的「轉寄和 POP/IMAP」中輸入此地址，選擇轉寄副本並儲存。Gmail 會寄出確認連結，連結會顯示在這裡。確認後，你也可以改用篩選器只轉寄部分郵件。",
+  emailStepsGmail: "Gmail 或 Google Workspace：在「設定」的「轉寄和 POP/IMAP」中輸入此地址，選擇轉寄副本並儲存。Gmail 會寄出確認連結；如果上方的支援地址就是你用來轉寄的 Gmail 地址，連結會顯示在這裡。確認後，你也可以改用篩選器只轉寄部分郵件。",
   emailStepsOutlook: "Microsoft 365 或 Outlook：在「設定」的「郵件」「轉寄」中輸入此地址並儲存。除非管理員允許，否則 Microsoft 365 會封鎖轉寄到組織外部。",
   emailStepsOther: "其他郵件服務：在其設定中新增從你的客服信箱到此地址的轉寄。",
   emailNewAddress: "新地址",
