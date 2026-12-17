@@ -67,6 +67,8 @@ export interface DeployOptions {
   emailFrom?: string | undefined;
   turnstileSiteKey?: string | undefined;
   googleClientId?: string | undefined;
+  /** Slack (ADR-0039): with SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET from the environment. */
+  slackClientId?: string | undefined;
   cloudflareEmail?: boolean;
   /** Where visitors' answers to reply emails arrive (ADR-0029). Remembered; `none` removes it. */
   replyEmail?: string | undefined;
@@ -537,6 +539,10 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       // Continue with Google (ADR-0025). Secrets, like Turnstile's, so that later deploys keep them.
       if (Boolean(process.env.GOOGLE_CLIENT_SECRET) !== Boolean(options.googleClientId)) throw new Error('GOOGLE_CLIENT_SECRET and --google-client-id go together');
       if (options.googleClientId) putSecrets(state, { GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!, GOOGLE_CLIENT_ID: options.googleClientId });
+      // Slack (ADR-0039), the operator's own app. Secrets too, so that later deploys keep them.
+      const slackGiven = [options.slackClientId, process.env.SLACK_CLIENT_SECRET, process.env.SLACK_SIGNING_SECRET].filter(Boolean).length;
+      if (slackGiven !== 0 && slackGiven !== 3) throw new Error('--slack-client-id, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET go together');
+      if (options.slackClientId) putSecrets(state, { SLACK_CLIENT_ID: options.slackClientId, SLACK_CLIENT_SECRET: process.env.SLACK_CLIENT_SECRET!, SLACK_SIGNING_SECRET: process.env.SLACK_SIGNING_SECRET! });
       const ownerLink = await initialize(state, options);
       await verify(state);
       state.version = release;

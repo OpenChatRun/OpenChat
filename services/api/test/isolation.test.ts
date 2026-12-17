@@ -155,6 +155,13 @@ const CASES: Record<string, Case> = {
   pingWebhook: { kind: 'workspace', ownerStatus: 202 },
   listWebhookAttempts: { kind: 'workspace', ownerStatus: 200 },
   resendWebhookAttempt: { kind: 'workspace', ownerStatus: 202 },
+  getSlack: { kind: 'workspace', ownerStatus: 200 },
+  startSlackConnect: { kind: 'workspace', ownerStatus: 200 },
+  // Not connected here, so the owner is told to connect first; reaching that means the workspace was let through.
+  listSlackChannels: { kind: 'workspace', ownerStatus: 409 },
+  setSlackChannel: { kind: 'workspace', body: { channelId: null }, ownerStatus: 200 },
+  disconnectSlack: { kind: 'workspace', ownerStatus: 204 },
+  slackOAuthCallback: { kind: 'public', reason: 'Acts only for a state made for a supervisor, used once, that matches the browser’s cookie. Covered in slack.test.ts' },
   setConversationTags: { kind: 'workspace', body: { tagIds: [] }, ownerStatus: 204 },
   connectSiteVisitors: { kind: 'public', reason: "Names a website by its public key and needs one of its allowed origins; adds an anonymous row to that website's list only. Covered in site-visitors.test.ts" },
   connectRealtime: { kind: 'public', reason: 'Takes a signed ticket, which names exactly what it may reach. Covered in realtime.test.ts' },
@@ -314,7 +321,7 @@ const PASSWORD = 'correct horse battery';
 const ai = { run: async (_model: string, input: { text?: string[] }) => (input.text ? { data: input.text.map(() => [1, 0]) } : { response: 'NO_ANSWER' }) };
 const vectorize = { upsert: async () => ({}), query: async () => ({ matches: [], count: 0 }), deleteByIds: async () => ({}) };
 // A data key for webhook secrets, and a jobs queue that keeps what it is given, so that no webhook is really sent.
-const testEnv = { ...env, DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }), JOBS_QUEUE: { send: async () => undefined, sendBatch: async () => undefined }, EMAIL_QUEUE: { send: async (_job: JobEnvelope) => undefined }, AI: ai, VECTORIZE: vectorize } as unknown as Env;
+const testEnv = { ...env, DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }), SLACK_CLIENT_ID: '1.2', SLACK_CLIENT_SECRET: 'slack-secret', JOBS_QUEUE: { send: async () => undefined, sendBatch: async () => undefined }, EMAIL_QUEUE: { send: async (_job: JobEnvelope) => undefined }, AI: ai, VECTORIZE: vectorize } as unknown as Env;
 
 /** Resources in each workspace, by the name of the path parameter that holds them. */
 const RESOURCES: Record<'a' | 'b', Record<string, string>> = {

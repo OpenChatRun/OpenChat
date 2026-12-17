@@ -19,6 +19,7 @@ import { registerTeamRoutes } from './routes/teams';
 import { registerPushRoutes } from './routes/push';
 import { registerWorkspaceRoutes } from './routes/workspaces';
 import { registerWebhookRoutes } from './routes/webhooks';
+import { registerSlackRoutes } from './routes/slack';
 import { registerAssistantRoutes } from './routes/assistant';
 import { registerHelpRoutes } from './routes/help';
 import { registerHelpPublicRoutes } from './routes/help-public';
@@ -135,6 +136,7 @@ export function createApp() {
   registerGoogleRoutes(app);
   registerWorkspaceRoutes(app);
   registerWebhookRoutes(app);
+  registerSlackRoutes(app);
   registerAssistantRoutes(app);
   registerHelpRoutes(app);
   registerPushRoutes(app);

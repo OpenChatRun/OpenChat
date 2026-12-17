@@ -414,6 +414,13 @@
       "when": 1797538138346,
       "tag": "0058_reply_address_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1797546960723,
+      "tag": "0059_slack",
+      "breakpoints": true
     }
   ]
 }

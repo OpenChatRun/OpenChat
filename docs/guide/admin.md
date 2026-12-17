@@ -200,6 +200,17 @@ Shortening it asks you to confirm, because older conversations start going withi
 
 Shows whether the installation is connected to a notification relay, and how many phones have registered. **Disconnect and erase** turns push off for everyone, and asks the relay to erase what it holds about the installation: its address, its workspace names, and an ID for each phone. **Reconnect** turns it back on.
 
+## Slack
+
+A supervisor can post a workspace's conversations to its team's Slack ([ADR-0039](../architecture/decisions/0039-slack-integration.md)). It is under **Integrations**. The installation's operator must first create its Slack app and give it to `oc deploy` ([deployment](../operations/deployment.md)); until then the Slack card says it is not set up.
+
+1. Choose **Add to Slack**. Slack asks which Slack workspace, and shows what OpenChat may do: post, see and join public channels, read the threads it starts, and see people's names and email addresses. Choose **Allow**. You come back to Integrations. A Slack workspace connects to one OpenChat workspace; adding again replaces the connection.
+2. For each website, choose a public channel, or **Not posted**. OpenChat joins the channel itself.
+
+From then on each new conversation of that website appears in its channel: who it is with, where it came in (the website, WhatsApp, email, …), the customer's first message and **Open in OpenChat**. Everything after it goes in that message's thread, in order: the customer's messages, the team's and the AI assistant's replies, and internal notes, marked as notes. Files show as their names, linked to the conversation; they are not uploaded to Slack. Spam is not posted.
+
+Slack is one way for now: answer in OpenChat. **Disconnect** stops posting, revokes OpenChat's access in Slack and forgets its channels. Messages already in Slack stay there, as Slack's; see the [privacy guide](privacy.md#slack). If someone removes the OpenChat app in Slack, OpenChat notices at the next message and shows Slack as not connected. Connecting, disconnecting and channel changes are in the [audit log](#audit-log).
+
 ## Replies by email
 
 A visitor who closes your website does not see your reply until they come back. So a reply they have not read is emailed to them, if they gave an email address. This is on for every workspace. A supervisor turns it off, or changes the wait, on the workspace's **Email** tab under **Replies by email**.

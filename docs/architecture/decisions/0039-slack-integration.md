@@ -103,6 +103,15 @@ so. OpenChat Cloud's privacy notice and DPA will need a line about it, written b
 
 The phone apps need no change.
 
+**Step 2, as built.** The operator's three values are `--slack-client-id` with `SLACK_CLIENT_SECRET` and
+`SLACK_SIGNING_SECRET` from the environment, as Google's secret is, and `pnpm oc slack-manifest` prints the app, so the
+manifest arrived with step 2 rather than step 3. Add to Slack's state is used once and must match a cookie in the
+browser that started it. Public channels only: OpenChat joins the one chosen. Posting is the `slack.sync` job, which
+holds a lease per conversation and keeps how far it got, so messages arrive in order and once. Assignment and status
+changes are not posted yet, and the conversation's message has no buttons until step 3 can act on them. Add to Slack
+under way is kept in a fourth table, `slack_oauth_states` ([data model](../data-model.md)); Slack's event IDs come with
+step 3.
+
 ## Open questions
 
 1. **Whose app.** One app per installation, set by its operator, with a manifest to make it (recommended), or a Slack

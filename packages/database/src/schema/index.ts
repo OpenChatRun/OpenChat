@@ -1001,6 +1001,79 @@ export const telegramConnections = sqliteTable(
   ],
 );
 
+// ---------- Slack (ADR-0039) ----------
+
+/** A workspace's Slack workspace. One each: connecting again replaces it. */
+export const slackConnections = sqliteTable('slack_connections', {
+  workspaceId: text('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  /** Slack's ID and name for its workspace, which Slack calls a team. */
+  teamId: text('team_id').notNull(),
+  teamName: text('team_name').notNull(),
+  /** The bot's own Slack user, so that its messages are never taken for a person's. */
+  botUserId: text('bot_user_id').notNull(),
+  /** The bot token, sealed with DATA_ENCRYPTION_KEY for this workspace and team. Never returned by the API. */
+  tokenSealed: text('token_sealed').notNull(),
+  keyVersion: integer('key_version').notNull(),
+  /** Who connected it. Not a foreign key: the connection outlives a person leaving. */
+  connectedByUserId: text('connected_by_user_id'),
+  createdAt: ts('created_at'),
+});
+
+/** The channel a website's conversations are posted to. A website with none is not posted. */
+export const slackChannels = sqliteTable(
+  'slack_channels',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    websiteId: text('website_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    channelName: text('channel_name').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'slack_channels_pk', columns: [t.workspaceId, t.websiteId] }),
+    foreignKey({ name: 'slack_channels_website_fk', columns: [t.workspaceId, t.websiteId], foreignColumns: [websites.workspaceId, websites.id] }).onDelete('cascade'),
+  ],
+);
+
+/**
+ * A conversation's message in Slack, and how far its thread has been posted. `lease_until` lets one job post at a time,
+ * so the thread keeps the conversation's order.
+ */
+export const slackThreads = sqliteTable(
+  'slack_threads',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    /** Slack's timestamp of the conversation's message, which names its thread. Null until it is posted. */
+    threadTs: text('thread_ts'),
+    /** The `seq` of the last message posted. */
+    postedSeq: integer('posted_seq').notNull().default(0),
+    leaseUntil: integer('lease_until'),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'slack_threads_pk', columns: [t.workspaceId, t.conversationId] }),
+    foreignKey({ name: 'slack_threads_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
+  ],
+);
+
+/** An Add to Slack under way: only the hash of the state is kept, for ten minutes, and it is used once. */
+export const slackOauthStates = sqliteTable(
+  'slack_oauth_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (t) => [index('slack_oauth_states_expires_idx').on(t.expiresAt)],
+);
+
 /**
  * A Telegram customer of one bot (ADR-0036): their user ID, which every bot sees alike. Keyed by the bot rather than the
  * connection, so connecting the bot again finds the same contacts. It goes with its contact, so erasure and retention

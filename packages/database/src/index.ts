@@ -13,6 +13,7 @@ export * from './team-repository';
 export * from './auto-assign';
 export * from './api-key-repository';
 export * from './webhook-repository';
+export * from './slack-repository';
 export * from './analytics-repository';
 export * from './retention-repository';
 export * from './health-repository';

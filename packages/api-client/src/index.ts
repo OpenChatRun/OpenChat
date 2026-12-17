@@ -25,6 +25,9 @@ import type {
   listApiKeysRoute,
   createApiKeyRoute,
   listWebhooksRoute,
+  getSlackRoute,
+  startSlackConnectRoute,
+  listSlackChannelsRoute,
   createWebhookRoute,
   updateWebhookRoute,
   rollWebhookSecretRoute,
@@ -175,6 +178,8 @@ export type ApiKeyList = Json200<typeof listApiKeysRoute>;
 export type ApiKey = ApiKeyList['data'][number];
 export type NewApiKey = Json201<typeof createApiKeyRoute>;
 export type ApiKeyInput = BodyOf<typeof createApiKeyRoute>;
+export type SlackState = Json200<typeof getSlackRoute>;
+export type SlackChannel = Json200<typeof listSlackChannelsRoute>['data'][number];
 export type WebhookList = Json200<typeof listWebhooksRoute>;
 export type Webhook = WebhookList['data'][number];
 export type NewWebhook = Json201<typeof createWebhookRoute>;
@@ -367,6 +372,11 @@ export function createClient(options: ClientOptions) {
     createApiKey: (workspaceId: string, input: ApiKeyInput) => request<NewApiKey>('POST', `${workspace(workspaceId)}/api-keys`, input),
     revokeApiKey: (workspaceId: string, apiKeyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/api-keys/${encodeURIComponent(apiKeyId)}`),
     /** Webhook endpoints (ADR-0033), for supervisors. */
+    getSlack: (workspaceId: string) => get<SlackState>(`${workspace(workspaceId)}/slack`),
+    startSlackConnect: (workspaceId: string) => request<Json200<typeof startSlackConnectRoute>>('POST', `${workspace(workspaceId)}/slack/connect`),
+    listSlackChannels: (workspaceId: string) => get<Json200<typeof listSlackChannelsRoute>>(`${workspace(workspaceId)}/slack/channels`),
+    setSlackChannel: (workspaceId: string, websiteId: string, channelId: string | null) => request<SlackState>('PUT', `${workspace(workspaceId)}/slack/websites/${encodeURIComponent(websiteId)}`, { channelId }),
+    disconnectSlack: (workspaceId: string) => request<void>('DELETE', `${workspace(workspaceId)}/slack`),
     listWebhooks: (workspaceId: string) => get<WebhookList>(`${workspace(workspaceId)}/webhooks`),
     createWebhook: (workspaceId: string, input: WebhookInput) => request<NewWebhook>('POST', `${workspace(workspaceId)}/webhooks`, input),
     updateWebhook: (workspaceId: string, webhookId: string, input: WebhookUpdate) => request<Webhook>('PUT', `${workspace(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}`, input),
