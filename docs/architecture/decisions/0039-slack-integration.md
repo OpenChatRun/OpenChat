@@ -1,7 +1,8 @@
 # ADR-0039: Slack, both ways, and an Integrations page
 
-**Status:** Proposed, 2026-12-17. The owner chose Slack as the next feature, and asked for an Integrations item in the
-sidebar. The [open questions](#open-questions) need the owner's answers before step 2.
+**Status:** Accepted, 2026-12-17, by the owner, with the recommended answer to each [open question](#open-questions):
+one Slack app per installation; a channel per website; thread replies reach the customer and `note:` makes a note;
+Slack on every Cloud plan. The owner chose Slack as the next feature, and asked for an Integrations item in the sidebar.
 
 ## Context
 
