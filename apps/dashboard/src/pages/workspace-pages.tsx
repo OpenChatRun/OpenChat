@@ -5,6 +5,7 @@ import { api, errorMessage, preference, queryClient, session } from '../app-cont
 import { InboxPanel } from '../inbox/inbox-panel';
 import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email-panels';
 import { AnalyticsPage } from './analytics-page';
+import { IntegrationsPage } from './integrations-page';
 import { AssistantPage } from './assistant-page';
 import { ContactsPage } from './contacts-page';
 import { VisitorsPage } from './visitors-page';
@@ -135,6 +136,7 @@ const SECTIONS = [
   ['email', 'sectionEmail', 'email'],
   ['assistant', 'sectionAssistant', 'assistant'],
   ['help', 'sectionHelp', 'help'],
+  ['integrations', 'sectionIntegrations', 'integrations'],
 ] as const satisfies readonly (readonly [Section, MessageKey, IconName])[];
 /** Not in the rail's list: the mark at the top opens the dashboard, and the member's initials their settings. */
 const SECTION_TITLES: Partial<Record<Section, MessageKey>> = { home: 'sectionHome', settings: 'sectionSettings' };
@@ -238,7 +240,7 @@ export function WorkspaceApp() {
           {current && !adminPage && tab !== 'settings' && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>

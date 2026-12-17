@@ -18,6 +18,7 @@ export const SECTION_PATHS = {
   email: '/email',
   assistant: '/assistant',
   help: '/help-centre',
+  integrations: '/integrations',
   settings: '/settings',
 } as const;
 export const ADMIN_PATHS = {
