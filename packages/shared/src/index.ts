@@ -9,3 +9,4 @@ export * from './software';
 export * from './help-text';
 export * from './language';
 export * from './opening-hours';
+export * from './bodies';

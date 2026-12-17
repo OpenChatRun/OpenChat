@@ -29,7 +29,7 @@ import {
   type MessengerConnectionWithSecrets,
   type MessengerMediaRef,
 } from '@openchat/database';
-import { AppError } from '@openchat/shared';
+import { AppError, readBodyUpTo } from '@openchat/shared';
 import { ATTACHMENT_HEAD_BYTES, MAX_ATTACHMENT_BYTES, whatsappMediaFile } from './attachments';
 import { type Fetcher } from './meta';
 import { messengerGraph, openMessengerSecret } from './messenger';
@@ -368,10 +368,9 @@ export async function fetchMessengerMedia(deps: MessengerMediaDeps, workspaceId:
     }
     if (response.status === 429 || response.status >= 500) throw tryAgain();
     if (!response.ok) return fail();
-    const length = Number(response.headers.get('content-length') ?? '0');
-    if (length > MAX_ATTACHMENT_BYTES) return fail();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) return fail();
+    // Read up to the limit, not whole: a server may send more than it declares, or declare nothing.
+    const bytes = await readBodyUpTo(response, MAX_ATTACHMENT_BYTES);
+    if (!bytes || bytes.byteLength === 0) return fail();
     const mimeType = response.headers.get('content-type');
     if (!mimeType) return fail();
     const file = whatsappMediaFile(mimeType, pending.media.filename ?? DEFAULT_NAMES[pending.media.kind] ?? 'file', bytes.subarray(0, ATTACHMENT_HEAD_BYTES));
