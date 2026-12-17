@@ -12,6 +12,8 @@ Where your administrator has turned it on, **Continue with Google** signs you in
 
 If you have a password, choose **Use a password instead**. An installation that cannot send email shows only the password form; there, your first password comes from the link in your account email, which lasts seven days. Forgot your password? Choose **Forgot your password?** and enter your address. If the account exists, a link arrives by email. Using it signs you out everywhere else.
 
+You stay signed in while you keep using OpenChat, for up to 90 days on the dashboard and a year in the app. Then you are asked to sign in again.
+
 ## The dashboard and your settings
 
 **Dashboard**, opened with the OpenChat mark, shows what is in the inbox now: open conversations, those with messages you have not read, those assigned to you, unassigned and pending ones. Choose a number to open the inbox. A supervisor also sees the last 7 days from [Analytics](#analytics). Your **Away** switch is there too.

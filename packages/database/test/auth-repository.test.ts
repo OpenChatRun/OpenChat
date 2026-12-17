@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { confirmEmailVerification, confirmPasswordReset, openDatabase, revokeSession, rotateRefreshToken, sessionIsLive } from '../src/index';
+import { SESSION_MAX_AGE_MS, SESSION_TTL_MS, confirmEmailVerification, confirmPasswordReset, openDatabase, revokeSession, rotateRefreshToken, sessionIsLive } from '../src/index';
 
 const db = () => openDatabase(env.DB);
 const hashOf = async () => (await env.DB.prepare(`SELECT password_hash AS h FROM users WHERE id = 'usr_a'`).first<{ h: string }>())!.h;
@@ -9,13 +9,15 @@ const openSessions = () => env.DB.prepare('SELECT COUNT(*) AS n FROM auth_sessio
 const insertToken = (hash: string, purpose = 'password_reset', expiresAt = Date.now() + 60_000) =>
   env.DB.prepare(`INSERT INTO auth_tokens (token_hash, user_id, purpose, expires_at) VALUES (?1, 'usr_a', ?2, ?3)`).bind(hash, purpose, expiresAt).run();
 
-const insertSession = (id: string, refreshHash: string, previousHash: string | null = null) =>
+const insertSession = (id: string, refreshHash: string, previousHash: string | null = null, clientType = 'mobile', createdAt = Date.now()) =>
   env.DB.prepare(
     `INSERT INTO auth_sessions (id, user_id, refresh_token_hash, previous_token_hash, client_type, created_at, last_used_at, expires_at)
-     VALUES (?1, 'usr_a', ?2, ?3, 'mobile', 1, 1, ?4)`,
+     VALUES (?1, 'usr_a', ?2, ?3, ?5, ?6, ?6, ?4)`,
   )
-    .bind(id, refreshHash, previousHash, Date.now() + 60_000)
+    .bind(id, refreshHash, previousHash, Date.now() + 60_000, clientType, createdAt)
     .run();
+const DAY = 24 * 60 * 60 * 1000;
+const expiresAt = (id: string) => env.DB.prepare('SELECT expires_at AS e FROM auth_sessions WHERE id = ?1').bind(id).first<number>('e');
 
 beforeEach(async () => {
   await env.DB.batch([
@@ -94,5 +96,26 @@ describe('rotateRefreshToken', () => {
     await revokeSession(db(), 'ses_a');
     expect(await sessionIsLive(db(), 'ses_a')).toBe(false);
     expect(await rotateRefreshToken(db(), 'r1', 'r2')).toEqual({ outcome: 'invalid' });
+  });
+
+  it('slides a refresh, but never past the maximum age from sign-in', async () => {
+    const now = Date.now();
+    await insertSession('ses_new', 'n1', null, 'dashboard', now);
+    await rotateRefreshToken(db(), 'n1', 'n2');
+    expect(await expiresAt('ses_new')).toBeGreaterThanOrEqual(now + SESSION_TTL_MS.dashboard);
+
+    const created = now - SESSION_MAX_AGE_MS.dashboard + 2 * DAY;
+    await insertSession('ses_old', 'o1', null, 'dashboard', created);
+    expect(await rotateRefreshToken(db(), 'o1', 'o2')).toMatchObject({ outcome: 'rotated' });
+    expect(await expiresAt('ses_old')).toBe(created + SESSION_MAX_AGE_MS.dashboard);
+  });
+
+  it('refuses a session older than the maximum age, however recently it was refreshed', async () => {
+    await insertSession('ses_d', 'd1', null, 'dashboard', Date.now() - SESSION_MAX_AGE_MS.dashboard - DAY);
+    expect(await rotateRefreshToken(db(), 'd1', 'd2')).toEqual({ outcome: 'invalid' });
+    await insertSession('ses_m', 'm1', null, 'mobile', Date.now() - SESSION_MAX_AGE_MS.dashboard - DAY);
+    expect(await rotateRefreshToken(db(), 'm1', 'm2')).toMatchObject({ outcome: 'rotated' });
+    await insertSession('ses_m2', 'x1', null, 'mobile', Date.now() - SESSION_MAX_AGE_MS.mobile - DAY);
+    expect(await rotateRefreshToken(db(), 'x1', 'x2')).toEqual({ outcome: 'invalid' });
   });
 });
