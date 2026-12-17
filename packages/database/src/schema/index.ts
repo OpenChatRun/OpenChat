@@ -1071,7 +1071,7 @@ export const slackOauthStates = sqliteTable(
     userId: text('user_id').notNull(),
     expiresAt: integer('expires_at').notNull(),
   },
-  (t) => [index('slack_oauth_states_expires_idx').on(t.expiresAt)],
+  (t) => [index('slack_oauth_states_expires_idx').on(t.expiresAt), index('slack_oauth_states_workspace_idx').on(t.workspaceId)],
 );
 
 /**
