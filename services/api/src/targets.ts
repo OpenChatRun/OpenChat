@@ -7,6 +7,9 @@
  * Everything here is safe to repeat: the clocks are worked out from what is stored, and each outcome is written once,
  * under an ID made from its clock. The team's clients are told through the workspace's hub, a hint they may miss: the
  * conversation's REST read carries the same clocks.
+ *
+ * Step 2: each look also runs the `target_missed` automation rules now due (services/api/src/automation.ts), and makes
+ * the next look no later than the next rule's time; a miss recorded for the first time goes to webhooks.
  */
 import { OpeningHoursSchema } from '@openchat/api-contracts';
 import { chooseTarget, clocksChanged, clocksForApi, computeClocks, parseResponseTarget, targetOutcomeId, type ClockState, type ParsedTarget } from '@openchat/core';
@@ -24,6 +27,8 @@ import {
 import { hubName } from '@openchat/realtime';
 import { createLogger, newId, toIso, type JobEnvelope } from '@openchat/shared';
 import type { Env } from './env';
+import { nextTargetRuleAt, runTargetRules, targetRules, type RunningClock } from './automation';
+import { queueTargetWebhooks } from './webhooks';
 
 export const TARGETS_UPDATE_JOB = 'targets.update';
 
@@ -114,25 +119,37 @@ export async function updateTargets(env: Env, db: Database, workspaceId: string,
   const outcomes = owner
     ? result.outcomes.map((o) => ({ ...o, id: targetOutcomeId(conversationId, o.kind, o.startedAt), targetId: owner.id, targetName: owner.name }))
     : [];
-  const unchanged = !clocksChanged(previous, result.state) && outcomes.length === 0 && facts.targetDueAt === result.dueAt && facts.nextTargetAt === result.nextAt && previous.resolvePausedMinutes === result.state.resolvePausedMinutes && previous.resolvedAt === result.state.resolvedAt;
-  if (unchanged) return true;
-  const written = await writeTargetClocks(db, workspaceId, conversationId, facts, { ...result.state, dueAt: result.dueAt, nextAt: result.nextAt }, outcomes);
-  if (!written) return false;
-  if (clocksChanged(previous, result.state)) {
-    await env.WORKSPACE_HUB.getByName(hubName(workspaceId))
-      .publish({
-        v: 1,
-        kind: 'conversation.targets',
-        workspaceId,
-        conversationId,
-        responseTargets:
-          result.state.targetId && target
-            ? { targetId: target.id, targetName: target.name, clocks: clocksForApi(result.state).map((c) => ({ kind: c.kind, startedAt: toIso(c.startedAt), dueAt: c.dueAt === null ? null : toIso(c.dueAt) })) }
-            : null,
-      })
-      .catch((error: unknown) => createLogger({ workspaceId }).warn('targets_publish_failed', { errorName: (error as Error).name }));
+  // Running clocks, and the rules that act on them: the next look is no later than the next rule's time.
+  const running: RunningClock[] = clocksForApi(result.state).flatMap((c) => (c.dueAt === null ? [] : [{ kind: c.kind, startedAt: c.startedAt, dueAt: c.dueAt }]));
+  const rules = running.length > 0 ? await targetRules(db, workspaceId) : [];
+  const ruleAt = nextTargetRuleAt(rules, running, now);
+  const nextAt = ruleAt === null ? result.nextAt : result.nextAt === null ? ruleAt : Math.min(result.nextAt, ruleAt);
+  const unchanged = !clocksChanged(previous, result.state) && outcomes.length === 0 && facts.targetDueAt === result.dueAt && facts.nextTargetAt === nextAt && previous.resolvePausedMinutes === result.state.resolvePausedMinutes && previous.resolvedAt === result.state.resolvedAt;
+  if (!unchanged) {
+    const { written, recorded } = await writeTargetClocks(db, workspaceId, conversationId, facts, { ...result.state, dueAt: result.dueAt, nextAt }, outcomes);
+    if (!written) return false;
+    const missed = outcomes.filter((o) => o.outcome === 'missed' && recorded.includes(o.id));
+    if (missed.length > 0) await queueTargetWebhooks(env, db, workspaceId, conversationId, missed.map((o) => o.id));
+    if (clocksChanged(previous, result.state)) await publishTargets(env, workspaceId, conversationId, result.state, target);
   }
+  // Each rule runs once per clock, whichever look finds it due.
+  if (rules.length > 0) await runTargetRules(env, db, workspaceId, conversationId, rules, running, now);
   return true;
+}
+
+async function publishTargets(env: Env, workspaceId: string, conversationId: string, state: ClockState, target: ParsedTarget | null): Promise<void> {
+  await env.WORKSPACE_HUB.getByName(hubName(workspaceId))
+    .publish({
+      v: 1,
+      kind: 'conversation.targets',
+      workspaceId,
+      conversationId,
+      responseTargets:
+        state.targetId && target
+          ? { targetId: target.id, targetName: target.name, clocks: clocksForApi(state).map((c) => ({ kind: c.kind, startedAt: toIso(c.startedAt), dueAt: c.dueAt === null ? null : toIso(c.dueAt) })) }
+          : null,
+    })
+    .catch((error: unknown) => createLogger({ workspaceId }).warn('targets_publish_failed', { errorName: (error as Error).name }));
 }
 
 /** The minute's sweep: conversations whose next due time has come. One that changed meanwhile is looked at again later. */

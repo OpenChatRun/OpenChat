@@ -214,6 +214,9 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
               </table>
             </div>
           )}
+          {data.responseTargets && data.responseTargets.targets.length > 0 && (
+            <ResponseTimes counts={data.responseTargets} teamName={(id) => teams.data?.data.find((item) => item.id === id)?.name ?? null} number={number} />
+          )}
           <p className="text-xs text-slate-600 dark:text-slate-400">{t('analyticsBasis')}</p>
         </>
       )}
@@ -224,4 +227,42 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
 /** WhatsApp templates sent in the period (ADR-0034), whatever Meta's category. An older server sends none. */
 function templatesSent(counts: { utility: number; marketing: number; authentication: number; other: number } | undefined): number {
   return counts ? counts.utility + counts.marketing + counts.authentication + counts.other : 0;
+}
+
+type TargetCounts = NonNullable<Analytics['responseTargets']>;
+
+/** Response-time clocks met and missed (ADR-0041), by kind, by target and by team. Shown once a target has a clock. */
+function ResponseTimes({ counts, teamName, number }: { counts: TargetCounts; teamName: (id: string) => string | null; number: Intl.NumberFormat }) {
+  const kindName = (kind: string) => t(kind === 'first_reply' ? 'targetFirstReply' : kind === 'next_reply' ? 'targetNextReply' : 'targetResolution');
+  const table = (rows: { key: string; name: string; met: number; missed: number }[], heading: string) => (
+    <table className="w-full text-start text-sm">
+      <thead>
+        <tr className="text-xs text-slate-600 dark:text-slate-400">
+          <th scope="col" className="py-1 font-medium">{heading}</th>
+          <th scope="col" className="py-1 text-end font-medium">{t('analyticsTargetsMet')}</th>
+          <th scope="col" className="py-1 text-end font-medium">{t('analyticsTargetsMissed')}</th>
+          <th scope="col" className="py-1 text-end font-medium">{t('analyticsTargetsRate')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="border-t border-slate-200 dark:border-slate-800">
+            <td className="py-2 break-words">{row.name}</td>
+            <td className="py-2 text-end tabular-nums">{number.format(row.met)}</td>
+            <td className="py-2 text-end tabular-nums">{number.format(row.missed)}</td>
+            <td className="py-2 text-end tabular-nums">{row.met + row.missed > 0 ? percent(row.met, row.met + row.missed) : '–'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <div className="card space-y-3">
+      <h2 className="text-sm font-semibold">{t('analyticsTargets')}</h2>
+      {table(counts.kinds.filter((k) => k.met + k.missed > 0).map((k) => ({ key: k.kind, name: kindName(k.kind), met: k.met, missed: k.missed })), t('analyticsTargetsKind'))}
+      {counts.targets.length > 1 && table(counts.targets.map((row) => ({ key: row.targetId, name: row.targetName, met: row.met, missed: row.missed })), t('analyticsTargetsTarget'))}
+      {counts.teams.some((row) => row.teamId !== null) &&
+        table(counts.teams.map((row) => ({ key: row.teamId ?? '', name: row.teamId === null ? t('analyticsTargetsNoTeam') : (teamName(row.teamId) ?? '…'), met: row.met, missed: row.missed })), t('analyticsTargetsTeam'))}
+    </div>
+  );
 }

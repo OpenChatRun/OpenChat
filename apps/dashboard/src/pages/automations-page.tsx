@@ -33,7 +33,11 @@ const CONDITION_TYPES: [ConditionType, MessageKey][] = [
   ['message_contains', 'autoCondWords'],
   ['opening_hours', 'autoCondHours'],
   ['attribute', 'autoCondAttribute'],
+  ['target_kind', 'autoCondTargetKind'],
 ];
+/** Response-time clocks (ADR-0041), for `target_missed`. */
+const CLOCK_KINDS = ['first_reply', 'next_reply', 'resolution'] as const;
+const clockName = (kind: string) => t(kind === 'first_reply' ? 'targetFirstReply' : kind === 'next_reply' ? 'targetNextReply' : 'targetResolution');
 const ACTION_TYPES: [ActionType, MessageKey][] = [
   ['set_team', 'autoActTeam'],
   ['assign', 'autoActAssign'],
@@ -51,6 +55,7 @@ const TRIGGERS: [Trigger, MessageKey][] = [
   ['customer_message', 'autoWhenMessage'],
   ['conversation_quiet', 'autoWhenQuiet'],
   ['waiting_for_customer', 'autoWhenWaiting'],
+  ['target_missed', 'autoWhenTargetMissed'],
 ];
 const isTimed = (trigger: Trigger) => trigger === 'conversation_quiet' || trigger === 'waiting_for_customer';
 
@@ -87,6 +92,8 @@ const blankCondition = (type: ConditionType): AutomationCondition => {
       return { type, inside: false };
     case 'attribute':
       return { type, key: '', value: '' };
+    case 'target_kind':
+      return { type, kinds: [] };
   }
 };
 const blankAction = (type: ActionType): AutomationAction => {
@@ -130,6 +137,8 @@ const conditionComplete = (c: AutomationCondition) => {
       return c.words.length > 0;
     case 'attribute':
       return c.key.trim() !== '';
+    case 'target_kind':
+      return c.kinds.length > 0;
     default:
       return true;
   }
@@ -156,9 +165,17 @@ const actionComplete = (a: AutomationAction) => {
 const ruleShapeOk = (draft: Draft) => {
   const minutes = draftMinutes(draft);
   if (isTimed(draft.trigger) && (minutes === null || minutes < MIN_WAIT || minutes > MAX_WAIT)) return false;
+  if (draft.trigger === 'target_missed' && draftWarning(draft) === 'bad') return false;
   if (draft.trigger !== 'conversation_quiet' && draft.actions.some((a) => a.type === 'send_follow_up_email')) return false;
   if (draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) return false;
   return true;
+};
+/** The warning of a `target_missed` rule: null when left empty (when it is missed), or 'bad'. */
+const draftWarning = (draft: Draft): number | null | 'bad' => {
+  if (draft.warnValue.trim() === '') return null;
+  const value = Number(draft.warnValue);
+  const minutes = value * UNIT_MINUTES[draft.warnUnit];
+  return Number.isInteger(value) && value > 0 && minutes <= MAX_WAIT ? minutes : 'bad';
 };
 const draftMinutes = (draft: Draft) => {
   const value = Number(draft.waitValue);
@@ -174,6 +191,9 @@ interface Draft {
   /** The wait of a time trigger, as typed, and its unit. */
   waitValue: string;
   waitUnit: Unit;
+  /** The warning of a `target_missed` rule, as typed ('' for when it is missed), and its unit. */
+  warnValue: string;
+  warnUnit: Unit;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
   /** The words of each words condition as typed, by its place in the list. */
@@ -185,10 +205,24 @@ interface Draft {
 const draftOf = (rule: AutomationRule): Draft => {
   const minutes = rule.afterMinutes ?? 60;
   const unit = unitOf(minutes);
-  return { id: rule.id, name: rule.name, trigger: rule.trigger, includeFirstMessage: rule.includeFirstMessage, waitValue: String(minutes / UNIT_MINUTES[unit]), waitUnit: unit, conditions: rule.conditions, actions: rule.actions, wordsText: {} };
+  const warning = rule.warningMinutes;
+  const warnUnit = warning === null ? 'minutes' : unitOf(warning);
+  return {
+    id: rule.id,
+    name: rule.name,
+    trigger: rule.trigger,
+    includeFirstMessage: rule.includeFirstMessage,
+    waitValue: String(minutes / UNIT_MINUTES[unit]),
+    waitUnit: unit,
+    warnValue: warning === null ? '' : String(warning / UNIT_MINUTES[warnUnit]),
+    warnUnit,
+    conditions: rule.conditions,
+    actions: rule.actions,
+    wordsText: {},
+  };
 };
 
-const blankDraft = (): Draft => ({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, waitValue: '1', waitUnit: 'hours', conditions: [], actions: [blankAction('add_tag')], wordsText: {} });
+const blankDraft = (): Draft => ({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, waitValue: '1', waitUnit: 'hours', warnValue: '', warnUnit: 'minutes', conditions: [], actions: [blankAction('add_tag')], wordsText: {} });
 
 /**
  * Ready-made rules (ADR-0040 step 3). Each opens the editor filled in, to read and change before saving; nothing is
@@ -249,6 +283,8 @@ function describeCondition(c: AutomationCondition, n: Names): string {
       return t(c.inside ? 'autoDescInsideHours' : 'autoDescOutsideHours');
     case 'attribute':
       return t('autoDescAttribute', { key: c.key, value: c.value });
+    case 'target_kind':
+      return t('autoDescTargetKind', { list: c.kinds.map(clockName).join(', ') });
   }
 }
 
@@ -275,7 +311,7 @@ function describeAction(a: AutomationAction, n: Names): string {
   }
 }
 
-function describeTrigger(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes'>): string {
+function describeTrigger(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes' | 'warningMinutes'>): string {
   switch (rule.trigger) {
     case 'conversation_started':
       return t('autoWhenStarted');
@@ -285,11 +321,13 @@ function describeTrigger(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMes
       return t('autoWhenQuietFor', { wait: describeWait(rule.afterMinutes ?? 0) });
     case 'waiting_for_customer':
       return t('autoWhenWaitingFor', { wait: describeWait(rule.afterMinutes ?? 0) });
+    case 'target_missed':
+      return rule.warningMinutes ? t('autoWhenTargetWarning', { wait: describeWait(rule.warningMinutes) }) : t('autoWhenTargetMissed');
   }
 }
 
 /** "When …, if … and …, then … and …". */
-export function describeRule(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes' | 'conditions' | 'actions'>, n: Names): string {
+export function describeRule(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes' | 'warningMinutes' | 'conditions' | 'actions'>, n: Names): string {
   const trigger = describeTrigger(rule);
   const conditions = rule.conditions.map((c) => describeCondition(c, n));
   const actions = rule.actions.map((a) => describeAction(a, n));
@@ -361,6 +399,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
   const save = useMutation({
     mutationFn: async (draft: Draft) => {
       const minutes = draftMinutes(draft);
+      const warning = draftWarning(draft);
       // A ready-made rule's tag the workspace lacks is made now, only if an action still wants it.
       let actions = draft.actions;
       if (draft.newTag && actions.some((a) => a.type === 'add_tag' && a.tagId === '')) {
@@ -373,6 +412,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
         trigger: draft.trigger,
         includeFirstMessage: draft.includeFirstMessage,
         ...(isTimed(draft.trigger) && minutes !== null ? { afterMinutes: minutes } : {}),
+        ...(draft.trigger === 'target_missed' ? { warningMinutes: warning === 'bad' ? null : warning } : {}),
         conditions: draft.conditions,
         actions: actions.map((a) => (a.type === 'send_message' && a.content !== undefined ? { type: a.type, content: a.content.trim() } : a)),
       };
@@ -509,7 +549,7 @@ function Editor({
 }) {
   const setCondition = (index: number, c: AutomationCondition) => setDraft({ ...draft, conditions: draft.conditions.map((x, i) => (i === index ? c : x)) });
   const setAction = (index: number, a: AutomationAction) => setDraft({ ...draft, actions: draft.actions.map((x, i) => (i === index ? a : x)) });
-  const conditionTypes = CONDITION_TYPES.filter(([type]) => type !== 'message_contains' || draft.trigger === 'customer_message');
+  const conditionTypes = CONDITION_TYPES.filter(([type]) => (type !== 'message_contains' || draft.trigger === 'customer_message') && (type !== 'target_kind' || draft.trigger === 'target_missed'));
   const actionTypes = ACTION_TYPES.filter(([type]) => type !== 'send_follow_up_email' || draft.trigger === 'conversation_quiet');
   const tagMadeOnSave = (a: AutomationAction) => a.type === 'add_tag' && a.tagId === '' && !!draft.newTag;
   const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every((a) => actionComplete(a) || tagMadeOnSave(a)) && ruleShapeOk(draft);
@@ -582,6 +622,8 @@ function Editor({
             <input className="field w-36" aria-label={t('autoAttributeValue')} placeholder={t('autoAttributeValue')} maxLength={255} value={c.value} onChange={(e) => setCondition(index, { ...c, value: e.target.value })} />
           </div>
         );
+      case 'target_kind':
+        return <Checks legend={label} options={CLOCK_KINDS} chosen={c.kinds} label={clockName} onChange={(kinds) => setCondition(index, { ...c, kinds })} />;
     }
   };
 
@@ -663,7 +705,7 @@ function Editor({
             setDraft({
               ...draft,
               trigger,
-              conditions: trigger === 'customer_message' ? draft.conditions : draft.conditions.filter((c) => c.type !== 'message_contains'),
+              conditions: draft.conditions.filter((c) => (c.type !== 'message_contains' || trigger === 'customer_message') && (c.type !== 'target_kind' || trigger === 'target_missed')),
               actions: trigger === 'conversation_quiet' ? draft.actions : draft.actions.map((a) => (a.type === 'send_follow_up_email' ? blankAction('add_tag') : a)),
               wordsText: {},
             });
@@ -682,6 +724,20 @@ function Editor({
               </select>
             </div>
             <p className={quiet}>{t('autoWaitHelp')}</p>
+          </div>
+        )}
+        {draft.trigger === 'target_missed' && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{t('autoWarning')}</span>
+              <input className="field w-24" type="number" min={1} max={MAX_WAIT} aria-label={t('autoWarning')} placeholder={t('targetNone')} value={draft.warnValue} onChange={(e) => setDraft({ ...draft, warnValue: e.target.value })} />
+              <select className="field" aria-label={t('autoWarningUnit')} value={draft.warnUnit} onChange={(e) => setDraft({ ...draft, warnUnit: e.target.value === 'hours' ? 'hours' : e.target.value === 'days' ? 'days' : 'minutes' })}>
+                <option value="minutes">{t('autoUnitMinutes')}</option>
+                <option value="hours">{t('autoUnitHours')}</option>
+                <option value="days">{t('autoUnitDays')}</option>
+              </select>
+            </div>
+            <p className={quiet}>{t('autoWarningHelp')}</p>
           </div>
         )}
         {draft.trigger === 'customer_message' && (

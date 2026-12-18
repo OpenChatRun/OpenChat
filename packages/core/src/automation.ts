@@ -33,7 +33,8 @@ export type AutomationAction = ReturnType<typeof AutomationActionSchema.parse>;
 
 /**
  * `conditions_json` is `{ includeFirstMessage, all: [conditions] }`, with `inactiveMinutes` for the time triggers, where
- * follow-up email rules keep their wait too; `actions_json` the actions, in order.
+ * follow-up email rules keep their wait too, and `warningMinutes` for `target_missed`; `actions_json` the actions, in
+ * order.
  */
 const StoredConditionList = AutomationConditionSchema.array();
 const StoredActions = AutomationActionSchema.array().min(1);
@@ -45,6 +46,8 @@ export interface ParsedRule {
   includeFirstMessage: boolean;
   /** For the time triggers. */
   afterMinutes: number | null;
+  /** For `target_missed`: how long before the clock is due it runs; null when it is missed (ADR-0041). */
+  warningMinutes: number | null;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
   /** When it was last saved: a time rule counts from then at the earliest. */
@@ -56,7 +59,7 @@ export const isTimeTrigger = (trigger: AutomationTrigger) => (AUTOMATION_TIME_TR
 /** Null when the stored rule cannot be read by this server. */
 export function parseAutomationRule(row: AutomationRuleRow): ParsedRule | null {
   try {
-    const stored = JSON.parse(row.conditionsJson) as { includeFirstMessage?: unknown; all?: unknown };
+    const stored = JSON.parse(row.conditionsJson) as { includeFirstMessage?: unknown; all?: unknown; warningMinutes?: unknown };
     const conditions = StoredConditionList.safeParse(stored.all);
     const actions = StoredActions.safeParse(JSON.parse(row.actionsJson));
     if (!conditions.success || !actions.success) return null;
@@ -68,6 +71,7 @@ export function parseAutomationRule(row: AutomationRuleRow): ParsedRule | null {
       trigger: row.triggerType,
       includeFirstMessage: stored.includeFirstMessage === true,
       afterMinutes,
+      warningMinutes: row.triggerType === 'target_missed' ? warningOf(stored.warningMinutes) : null,
       conditions: conditions.data,
       actions: actions.data,
       updatedAt: row.updatedAt,
@@ -76,6 +80,8 @@ export function parseAutomationRule(row: AutomationRuleRow): ParsedRule | null {
     return null;
   }
 }
+
+const warningOf = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
 
 const toRule = (row: AutomationRuleRow) => {
   const parsed = parseAutomationRule(row);
@@ -87,6 +93,7 @@ const toRule = (row: AutomationRuleRow) => {
     trigger: row.triggerType,
     includeFirstMessage: parsed?.includeFirstMessage ?? false,
     afterMinutes: isTimeTrigger(row.triggerType) ? row.afterMinutes : null,
+    warningMinutes: parsed?.warningMinutes ?? null,
     conditions: parsed?.conditions ?? [],
     actions: parsed?.actions ?? [],
     createdAt: toIso(row.createdAt),
@@ -115,9 +122,12 @@ function referencesOf(conditions: AutomationCondition[], actions: AutomationActi
 const shapeRefused = (detail: string) => new AppError(400, 'validation_failed', detail);
 
 /** What the API's schema cannot say alone: which conditions, waits and actions go with which trigger. */
-function checkShape(trigger: AutomationTrigger, afterMinutes: number | null, conditions: AutomationCondition[], actions: AutomationAction[]) {
+function checkShape(trigger: AutomationTrigger, afterMinutes: number | null, conditions: AutomationCondition[], actions: AutomationAction[], warningMinutes: number | null = null) {
   if (trigger !== 'customer_message' && conditions.some((c) => c.type === 'message_contains')) {
     throw shapeRefused("Only a rule for the customer's messages can look at what a message contains");
+  }
+  if (trigger !== 'target_missed' && (warningMinutes !== null || conditions.some((c) => c.type === 'target_kind'))) {
+    throw shapeRefused('Only a rule for a response-time target has a warning or a kind of clock');
   }
   if (isTimeTrigger(trigger) !== (afterMinutes !== null)) {
     throw shapeRefused(isTimeTrigger(trigger) ? 'Say how long to wait' : 'Only a rule that waits has a wait');
@@ -146,12 +156,13 @@ type RuleInput = {
   trigger: AutomationTrigger;
   includeFirstMessage?: boolean | undefined;
   afterMinutes?: number | undefined;
+  warningMinutes?: number | null | undefined;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
 };
 
-const storedConditions = (includeFirstMessage: boolean, afterMinutes: number | null, conditions: AutomationCondition[]) =>
-  JSON.stringify({ includeFirstMessage, all: conditions, ...(afterMinutes === null ? {} : { inactiveMinutes: afterMinutes }) });
+const storedConditions = (includeFirstMessage: boolean, afterMinutes: number | null, conditions: AutomationCondition[], warningMinutes: number | null = null) =>
+  JSON.stringify({ includeFirstMessage, all: conditions, ...(afterMinutes === null ? {} : { inactiveMinutes: afterMinutes }), ...(warningMinutes === null ? {} : { warningMinutes }) });
 
 /** A time rule turned on looks at open conversations when its wait is up, rather than after their next message. */
 async function scheduleIfTimed(repo: ReturnType<typeof automationRuleRepository>, row: AutomationRuleRow) {
@@ -167,14 +178,14 @@ const tooManyRules = () => new AppError(409, 'too_many_rules', `A workspace can 
 
 export async function createAutomationRule(db: Database, ctx: WorkspaceContext, input: RuleInput) {
   requireCapability(ctx, 'automation.manage');
-  checkShape(input.trigger, input.afterMinutes ?? null, input.conditions, input.actions);
+  checkShape(input.trigger, input.afterMinutes ?? null, input.conditions, input.actions, input.warningMinutes ?? null);
   const repo = automationRuleRepository(db, ctx);
   if (!(await repo.referencesExist(referencesOf(input.conditions, input.actions)))) throw invalidRule();
   const row = await repo.create({
     name: input.name,
     enabled: input.enabled ?? true,
     triggerType: input.trigger,
-    conditionsJson: storedConditions(input.includeFirstMessage ?? false, input.afterMinutes ?? null, input.conditions),
+    conditionsJson: storedConditions(input.includeFirstMessage ?? false, input.afterMinutes ?? null, input.conditions, input.warningMinutes ?? null),
     actionsJson: JSON.stringify(input.actions),
   });
   if (row === 'full') throw tooManyRules();
@@ -193,20 +204,22 @@ export async function updateAutomationRule(db: Database, ctx: WorkspaceContext, 
   const actions = change.actions ?? parsed?.actions ?? [];
   // A wait goes when the trigger no longer waits, and stays when it still does.
   const afterMinutes = isTimeTrigger(trigger) ? (change.afterMinutes ?? (isTimeTrigger(current.triggerType) ? current.afterMinutes : null)) : (change.afterMinutes ?? null);
-  const changesShape = change.trigger !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.conditions !== undefined || change.actions !== undefined;
+  // A warning stays while the trigger is still target_missed; null takes it away.
+  const warningMinutes = trigger === 'target_missed' ? (change.warningMinutes !== undefined ? change.warningMinutes : (parsed?.warningMinutes ?? null)) : (change.warningMinutes ?? null);
+  const changesShape = change.trigger !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.warningMinutes !== undefined || change.conditions !== undefined || change.actions !== undefined;
   if (!parsed && (change.conditions === undefined || change.actions === undefined) && changesShape) {
     throw new AppError(409, 'rule_unreadable', 'This rule was written by a newer version of OpenChat. Give its conditions and actions together to replace them');
   }
-  checkShape(trigger, afterMinutes, conditions, actions);
+  checkShape(trigger, afterMinutes, conditions, actions, warningMinutes);
   if (change.conditions !== undefined || change.actions !== undefined) {
     if (!(await repo.referencesExist(referencesOf(change.conditions ?? [], change.actions ?? [])))) throw invalidRule();
   }
-  const rewritesConditions = change.conditions !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.trigger !== undefined;
+  const rewritesConditions = change.conditions !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.warningMinutes !== undefined || change.trigger !== undefined;
   const row = await repo.update(ruleId, {
     name: change.name,
     enabled: change.enabled,
     triggerType: change.trigger,
-    conditionsJson: rewritesConditions ? storedConditions(change.includeFirstMessage ?? parsed?.includeFirstMessage ?? false, afterMinutes, conditions) : undefined,
+    conditionsJson: rewritesConditions ? storedConditions(change.includeFirstMessage ?? parsed?.includeFirstMessage ?? false, afterMinutes, conditions, warningMinutes) : undefined,
     actionsJson: change.actions === undefined ? undefined : JSON.stringify(actions),
   });
   if (!row) throw notFound();
@@ -310,8 +323,11 @@ function websiteOpen(settingsJson: string | null, now: number): boolean {
   return openingState(hours.success ? hours.data : null, now).open;
 }
 
-/** Whether every condition holds. `message` is the customer's message, for the message trigger. */
-export function automationConditionsHold(conditions: AutomationCondition[], facts: AutomationFacts, message: string | null, now: number): boolean {
+/**
+ * Whether every condition holds. `message` is the customer's message, for the message trigger; `clockKind` the
+ * response-time clock, for `target_missed`.
+ */
+export function automationConditionsHold(conditions: AutomationCondition[], facts: AutomationFacts, message: string | null, now: number, clockKind: string | null = null): boolean {
   const tagIds = JSON.parse(facts.tagIdsJson) as string[];
   return conditions.every((c) => {
     switch (c.type) {
@@ -333,6 +349,8 @@ export function automationConditionsHold(conditions: AutomationCondition[], fact
         return message !== null && containsAnyWord(message, c.words);
       case 'opening_hours':
         return websiteOpen(facts.websiteSettingsJson, now) === c.inside;
+      case 'target_kind':
+        return clockKind !== null && (c.kinds as string[]).includes(clockKind);
       case 'attribute': {
         const value = attributeText(facts.attributesJson, c.key);
         return value !== null && value.toLowerCase() === c.value.toLowerCase();

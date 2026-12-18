@@ -153,8 +153,10 @@ export const getSecurityTxtRoute = createRoute({
  *   deleteResponseTarget and reorderResponseTargets; `responseTargets` on a conversation; `sort=due` and
  *   `overdue=true` in listConversations; the `target_met` and `target_missed` conversation events; and the
  *   `conversation.targets` realtime frame.
+ * - 36: response-time targets, step 2 (ADR-0041): the `target_missed` automation trigger with `warningMinutes` and the
+ *   `target_kind` condition; the `conversation.target_missed` webhook event; and `responseTargets` in getAnalytics.
  */
-export const API_MINOR_VERSION = 35;
+export const API_MINOR_VERSION = 36;
 
 // ---------- Authentication ----------
 
@@ -1001,11 +1003,14 @@ export const replaceRoutingRulesRoute = createRoute({
 const AutomationId = z.string().min(1).max(64);
 const AutomationIds = z.array(AutomationId).min(1).max(50);
 export const AutomationTriggerSchema = z
-  .enum(['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer'])
+  .enum(['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer', 'target_missed'])
   .openapi('AutomationTrigger', {
     description:
-      "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website).",
+      "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website). From API minor 36, `target_missed`: once per response-time clock (ADR-0041), when it is missed, or `warningMinutes` before it is due; not for a time before the rule was last saved.",
   });
+
+/** A warning before a response-time target is due: from one minute to thirty days. */
+export const AutomationWarningMinutes = z.number().int().min(1).max(43_200);
 
 /** From five minutes to thirty days. */
 export const AutomationAfterMinutes = z.number().int().min(5).max(43_200);
@@ -1022,6 +1027,14 @@ export const AutomationConditionSchema = z
     z.strictObject({
       type: z.literal('message_contains'),
       words: z.array(z.string().trim().min(1).max(50).regex(/^\P{Cc}*$/u, 'Must not contain control characters')).min(1).max(20).openapi({ description: 'Any of these, as whole words, whatever their case. For `customer_message` only.' }),
+    }),
+    z.strictObject({
+      type: z.literal('target_kind'),
+      kinds: z
+        .array(z.enum(['first_reply', 'next_reply', 'resolution']))
+        .min(1)
+        .max(3)
+        .openapi({ description: 'From API minor 36, for `target_missed` only: which response-time clocks.' }),
     }),
     z.strictObject({ type: z.literal('opening_hours'), inside: z.boolean().openapi({ description: "Inside or outside the website's opening hours. A website with none is always inside." }) }),
     z.strictObject({
@@ -1068,6 +1081,7 @@ export const AutomationRuleSchema = z
     trigger: AutomationTriggerSchema,
     includeFirstMessage: z.boolean().openapi({ description: 'For `customer_message`: whether the message that started the conversation counts.' }),
     afterMinutes: z.number().int().nullable().openapi({ description: 'For `conversation_quiet` and `waiting_for_customer`: how long. Null for the others. From API minor 34.' }),
+    warningMinutes: z.number().int().nullable().openapi({ description: 'For `target_missed`: how long before the clock is due it runs. Null for when it is missed, and for the other triggers. From API minor 36.' }),
     conditions: z.array(AutomationConditionSchema).openapi({ description: 'All must hold. None means always.' }),
     actions: z.array(AutomationActionSchema).openapi({ description: 'Done in order.' }),
     createdAt: z.string(),
@@ -1081,12 +1095,13 @@ const automationRuleFields = {
   trigger: AutomationTriggerSchema,
   includeFirstMessage: z.boolean().optional().openapi({ description: 'Off when omitted on create.' }),
   afterMinutes: AutomationAfterMinutes.optional().openapi({ description: 'Needed by `conversation_quiet` and `waiting_for_customer`, and refused by the others.' }),
+  warningMinutes: AutomationWarningMinutes.nullable().optional().openapi({ description: 'For `target_missed` only. Omitted or null: when the clock is missed.' }),
   conditions: z.array(AutomationConditionSchema).max(20),
   actions: z.array(AutomationActionSchema).min(1).max(5),
 };
 const automationRuleParams = workspaceParams.extend({ automationRuleId: z.string() });
 const automationErrors =
-  'A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.';
+  'A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `target_kind` or `warningMinutes` with any trigger but `target_missed`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.';
 
 export const listAutomationRulesRoute = createRoute({
   method: 'get',
@@ -1132,6 +1147,7 @@ export const updateAutomationRuleRoute = createRoute({
             trigger: AutomationTriggerSchema.optional(),
             includeFirstMessage: z.boolean().optional(),
             afterMinutes: AutomationAfterMinutes.optional(),
+            warningMinutes: AutomationWarningMinutes.nullable().optional().openapi({ description: 'For `target_missed` only. Null takes the warning away.' }),
             conditions: automationRuleFields.conditions.optional(),
             actions: automationRuleFields.actions.optional(),
           })
@@ -2270,6 +2286,14 @@ export const AnalyticsSchema = z
       .object({ utility: z.number().int(), marketing: z.number().int(), authentication: z.number().int(), other: z.number().int() })
       .optional()
       .openapi({ description: "WhatsApp message templates members sent in the period (ADR-0034), whichever conversation they went in, by Meta's category, to compare with Meta's bill. Failed ones are not counted. From API minor 24." }),
+    responseTargets: z
+      .object({
+        kinds: z.array(z.object({ kind: z.enum(['first_reply', 'next_reply', 'resolution']), met: z.number().int(), missed: z.number().int() })),
+        targets: z.array(z.object({ targetId: z.string(), targetName: z.string(), met: z.number().int(), missed: z.number().int() })).openapi({ description: 'Most clocks first. A deleted target keeps the name it had.' }),
+        teams: z.array(z.object({ teamId: z.string().nullable(), met: z.number().int(), missed: z.number().int() })).openapi({ description: 'By the team the conversation is in now; null for none.' }),
+      })
+      .optional()
+      .openapi({ description: "Response-time clocks of these conversations that were met or missed (ADR-0041). A clock still running and not yet due is not counted. From API minor 36." }),
   })
   .openapi('Analytics');
 
@@ -2635,7 +2659,7 @@ export const revokeApiKeyRoute = createRoute({
 
 // ---------- Webhooks (ADR-0033 step 2) ----------
 
-export const WEBHOOK_EVENTS = ['conversation.created', 'conversation.updated', 'message.created', 'contact.merged'] as const;
+export const WEBHOOK_EVENTS = ['conversation.created', 'conversation.updated', 'message.created', 'contact.merged', 'conversation.target_missed'] as const;
 export const WEBHOOK_LIMITS = { endpoints: 10, urlChars: 2000 } as const;
 const webhookParams = workspaceParams.extend({ webhookId: z.string().max(64) });
 const webhookAttemptParams = webhookParams.extend({ attemptId: z.string().max(64) });

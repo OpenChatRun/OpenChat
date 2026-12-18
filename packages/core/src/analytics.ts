@@ -2,7 +2,7 @@
  * The Analytics page: what happened to the conversations started in the last days. Everything is counted from those
  * conversations, so the numbers agree with each other. For supervisors, because it shows each member's replies.
  */
-import { analyticsRepository, type Database, type WorkspaceContext } from '@openchat/database';
+import { analyticsRepository, type AnalyticsTargetRow, type Database, type WorkspaceContext } from '@openchat/database';
 import { requireCapability } from './workspaces';
 
 const MINUTE_MS = 60_000;
@@ -19,7 +19,7 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
   const offset = input.utcOffsetMinutes * MINUTE_MS;
   const firstDay = Math.floor((now + offset) / DAY_MS) * DAY_MS - (input.days - 1) * DAY_MS;
   const from = firstDay - offset;
-  const { conversations, members, truncated, templates } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
+  const { conversations, members, truncated, templates, targets } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
 
   const days = Array.from({ length: input.days }, (_, n) => ({ date: new Date(firstDay + n * DAY_MS).toISOString().slice(0, 10), started: 0 }));
   const waits: number[] = [];
@@ -68,7 +68,32 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
     members,
     greetings: [...greetings].map(([id, counts]) => ({ id, ...counts })).sort((a, b) => b.started - a.started || (a.id < b.id ? -1 : 1)),
     whatsappTemplates: templateCounts(templates),
+    responseTargets: targetCounts(targets),
   };
+}
+
+/** Response-time outcomes (ADR-0041 step 2), added up by kind, by target and by team. */
+function targetCounts(rows: AnalyticsTargetRow[]) {
+  const kinds = (['first_reply', 'next_reply', 'resolution'] as const).map((kind) => ({ kind, met: 0, missed: 0 }));
+  const targets = new Map<string, { targetId: string; targetName: string; met: number; missed: number }>();
+  const teams = new Map<string | null, { teamId: string | null; met: number; missed: number }>();
+  for (const row of rows) {
+    const kind = kinds.find((k) => k.kind === row.kind);
+    if (kind) {
+      kind.met += row.met;
+      kind.missed += row.missed;
+    }
+    const target = targets.get(row.targetId) ?? { targetId: row.targetId, targetName: row.targetName, met: 0, missed: 0 };
+    target.met += row.met;
+    target.missed += row.missed;
+    targets.set(row.targetId, target);
+    const team = teams.get(row.teamId) ?? { teamId: row.teamId, met: 0, missed: 0 };
+    team.met += row.met;
+    team.missed += row.missed;
+    teams.set(row.teamId, team);
+  }
+  const most = <T extends { met: number; missed: number }>(a: T, b: T) => b.met + b.missed - (a.met + a.missed);
+  return { kinds, targets: [...targets.values()].sort(most), teams: [...teams.values()].sort(most) };
 }
 
 /** Meta's categories as stored with each template message, in the API's words. Anything else is `other`. */

@@ -1243,6 +1243,22 @@ export const en = {
   auditTargetDisabled: "{actor} turned off the response-time target {name}",
   auditTargetDeleted: "{actor} deleted the response-time target {name}",
   auditTargetReordered: "{actor} changed the order of the response-time targets",
+  autoWhenTargetMissed: "a response-time target is missed",
+  autoWhenTargetWarning: "a response-time target is due in {wait}",
+  autoCondTargetKind: "Response time",
+  autoDescTargetKind: "the target is for {list}",
+  autoWarning: "Warn before it is due",
+  autoWarningUnit: "Unit of the warning",
+  autoWarningHelp: "Leave empty to act when the target is missed. A rule acts once for each clock, on open and pending conversations. Set targets on the Members page, under Response times.",
+  webhookEventTargetMissed: "Response-time target missed",
+  analyticsTargets: "Response-time targets",
+  analyticsTargetsMet: "Met",
+  analyticsTargetsMissed: "Missed",
+  analyticsTargetsRate: "Met in time",
+  analyticsTargetsKind: "Clock",
+  analyticsTargetsTarget: "Target",
+  analyticsTargetsTeam: "Team",
+  analyticsTargetsNoTeam: "No team",
 };
 
 export type Messages = Record<keyof typeof en, string>;

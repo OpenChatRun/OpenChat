@@ -11,6 +11,9 @@
  * The time triggers (step 2) are looked at by the minute's sweep of `conversations.next_automation_at`, as follow-up
  * email rules are: see runTimeRules. Their event is the quiet period, named by the last public message no rule sent.
  *
+ * `target_missed` (ADR-0041 step 2) is looked at whenever a conversation's response-time clocks are worked out, by the
+ * targets job and its sweep: see runTargetRules. Its event is the clock, named by its kind and start.
+ *
  * A rule's message to the customer is a system message marked as the rule's. It is not the customer's, so it reaches no
  * trigger, and it starts no quiet period.
  *
@@ -137,7 +140,60 @@ export async function runTimeRules(env: Env, db: Database, workspaceId: string, 
   return { later, lastPublicSeq: period.lastPublicSeq };
 }
 
-type RunEvent = { workspaceId: string; conversationId: string; triggerKey: string; message: string | null; timed: boolean };
+/** A running response-time clock, as the targets job has just worked it out. */
+export interface RunningClock {
+  kind: 'first_reply' | 'next_reply' | 'resolution';
+  startedAt: number;
+  dueAt: number;
+}
+
+export type TargetRule = { row: AutomationRuleRow; rule: ParsedRule };
+
+/** The enabled `target_missed` rules, read once for a conversation's look. */
+export async function targetRules(db: Database, workspaceId: string): Promise<TargetRule[]> {
+  return (await enabledAutomationRules(db, workspaceId, 'target_missed')).flatMap((row) => {
+    const rule = parseAutomationRule(row);
+    return rule ? [{ row, rule }] : [];
+  });
+}
+
+/** When the rule is due for this clock, or null if its kind condition leaves the clock out. */
+function targetRuleAt(rule: ParsedRule, clock: RunningClock): number | null {
+  const kinds = rule.conditions.find((c) => c.type === 'target_kind');
+  if (kinds && !(kinds.kinds as string[]).includes(clock.kind)) return null;
+  const at = clock.dueAt - (rule.warningMinutes ?? 0) * 60_000;
+  // Never for a moment before the rule was saved: a new rule does not act at once on every late conversation.
+  return at < rule.updatedAt ? null : at;
+}
+
+/** The soonest time a `target_missed` rule is still to run for these clocks: the targets sweep looks again then. */
+export function nextTargetRuleAt(rules: TargetRule[], clocks: RunningClock[], now: number): number | null {
+  let next: number | null = null;
+  for (const { rule } of rules) {
+    for (const clock of clocks) {
+      const at = targetRuleAt(rule, clock);
+      if (at !== null && at > now) next = next === null ? at : Math.min(next, at);
+    }
+  }
+  return next;
+}
+
+/**
+ * Runs the `target_missed` rules due for a conversation's clocks (ADR-0041 step 2), once per rule and clock: the run's
+ * key is the clock, so a clock looked at again finds its run done. Open and pending conversations only, as the time
+ * triggers; nor does a rule wait for the AI assistant, as reply clocks already do.
+ */
+export async function runTargetRules(env: Env, db: Database, workspaceId: string, conversationId: string, rules: TargetRule[], clocks: RunningClock[], now: number): Promise<void> {
+  for (const clock of clocks) {
+    const due = rules.filter(({ rule }) => {
+      const at = targetRuleAt(rule, clock);
+      return at !== null && at <= now;
+    });
+    if (due.length > 0) await runRules(env, db, { workspaceId, conversationId, triggerKey: `target:${clock.kind}:${clock.startedAt}`, message: null, timed: true, clockKind: clock.kind }, due);
+  }
+}
+
+type RunEvent = { workspaceId: string; conversationId: string; triggerKey: string; message: string | null; timed: boolean; clockKind?: string };
 
 async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: AutomationRuleRow; rule: ParsedRule }[]): Promise<void> {
   const { workspaceId, conversationId, triggerKey } = event;
@@ -149,7 +205,7 @@ async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: A
     if (!facts || facts.spam === 1) return;
     // A time rule is for open and pending conversations, as they are now: an earlier rule may have resolved it.
     if (event.timed && facts.status !== 'open' && facts.status !== 'pending') return;
-    if (!automationConditionsHold(rule.conditions, facts, event.message, Date.now())) continue;
+    if (!automationConditionsHold(rule.conditions, facts, event.message, Date.now(), event.clockKind ?? null)) continue;
 
     const run = { workspaceId, ruleId: rule.id, conversationId, triggerKey };
     if ((await claimAutomationRun(db, run)) === 'done') continue;

@@ -19,8 +19,9 @@ On the **Integrations** page in the sidebar, under **Webhooks** (supervisors onl
 - **Events.** Any of **New conversation** (`conversation.created`), **Conversation changed**
   (`conversation.updated`: its status, assignee, team, priority or tags changed, or the visitor rated it),
   **New message** (`message.created`: from a visitor, a member or the AI assistant) and **Contacts merged**
-  (`contact.merged`: a supervisor [merged two contacts](inbox.md#contacts-and-tags)). A webhook made before
-  `contact.merged` existed does not receive it until you tick it.
+  (`contact.merged`: a supervisor [merged two contacts](inbox.md#contacts-and-tags)) and **Response-time target
+  missed** (`conversation.target_missed`: a [response-time target](admin.md#response-time-targets) was missed). A
+  webhook made before an event existed does not receive it until you tick it.
 - **Include internal notes.** Off by default, so that notes stay inside OpenChat. On, `message.created` is also
   sent for notes, with `"visibility": "internal"`.
 - **Websites.** All of them, or the ones you tick.
@@ -49,6 +50,10 @@ Each event is a `POST` with a JSON body:
 For `contact.merged`, `data` is `{ "contact": {...}, "mergedContactIds": ["cont_..."] }`: the kept contact, and every contact
 ever merged into it. Their conversations now belong to the kept contact; no `conversation.updated` is sent for each. A
 webhook limited to some websites gets it when the kept contact has a conversation on one of them.
+
+For `conversation.target_missed`, `data` is `{ "conversation": {...}, "target": { "targetId", "targetName", "kind",
+"startedAt", "dueAt" } }`, where `kind` is `first_reply`, `next_reply` or `resolution`. Its `id` names the clock, so
+each miss is sent once. It carries nothing anyone wrote: the conversation's `lastMessage` is left out.
 
 `conversation` and `message` have the shapes the API returns, described in its
 [OpenAPI document](../../packages/api-contracts/generated/openapi.json). They are read when the request is sent, so a

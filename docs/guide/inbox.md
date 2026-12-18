@@ -150,6 +150,8 @@ Below is a bar for each day's new conversations. Point at a bar, or move to it w
 
 Every number is about the conversations started in the period, so a reply today in last month's conversation counts under 30 days and not under 7.
 
+Once the workspace has [response-time targets](admin.md#response-time-targets), **Response-time targets** shows how many of these conversations' clocks were met and missed, and the share met in time: by kind (first reply, next reply, resolve), by target when there are several, and by team. A clock still running and not yet due is not counted.
+
 ## On iPhone and Android
 
 The official OpenChat iPhone app does the same work: the inbox, replies and notes, files and photos, status and assignment, the contact card and tags. From version 1.3.0 it also shows [WhatsApp](#whatsapp) as the dashboard does: the mark, each reply's delivery with Try again, and the 24-hour window above the message box. Version 1.4.0, in review with Apple and Google since 4 December 2026, does the same for [Messenger](#messenger) and [Instagram](#instagram), and shows replies sent from Meta's own apps.

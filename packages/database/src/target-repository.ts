@@ -258,7 +258,11 @@ export interface TargetOutcomeWrite {
  * sweep write. Then each outcome, once, with a line on the timeline. False when something changed: that change has
  * queued its own look.
  */
-export async function writeTargetClocks(database: Database, workspaceId: string, conversationId: string, read: TargetFactsRow, next: TargetClockWrite, outcomes: TargetOutcomeWrite[]): Promise<boolean> {
+/**
+ * Returns whether it wrote, and the outcomes recorded now for the first time (by ID): those are told to webhooks
+ * (ADR-0041 step 2). A miss still running is offered on every run, but recorded once.
+ */
+export async function writeTargetClocks(database: Database, workspaceId: string, conversationId: string, read: TargetFactsRow, next: TargetClockWrite, outcomes: TargetOutcomeWrite[]): Promise<{ written: boolean; recorded: string[] }> {
   const d1 = rawHandle(database);
   const mutation = newId('mutation');
   const mine = `EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND last_mutation_id = ?3)`;
@@ -300,8 +304,34 @@ export async function writeTargetClocks(database: Database, workspaceId: string,
         .bind(workspaceId, conversationId, mutation, `${o.id}_${o.outcome}`, o.outcome === 'met' ? 'target_met' : 'target_missed', o.kind, o.targetId, o.targetName, o.outcome === 'met' ? o.endedAt : o.dueAt),
     );
   }
-  const [update] = await d1.batch(statements);
-  return update?.meta.changes === 1;
+  const results = await d1.batch(statements);
+  const written = results[0]?.meta.changes === 1;
+  // Each outcome is three statements after the update; the first inserts it.
+  const recorded = written ? outcomes.filter((_, i) => results[1 + i * 3]?.meta.changes === 1).map((o) => o.id) : [];
+  return { written, recorded };
+}
+
+/** A recorded outcome, for its webhook (ADR-0041 step 2). Null when gone, as by erasure. */
+export interface TargetOutcomeRow {
+  id: string;
+  conversationId: string;
+  targetId: string;
+  targetName: string;
+  kind: 'first_reply' | 'next_reply' | 'resolution';
+  outcome: 'met' | 'missed';
+  startedAt: number;
+  dueAt: number;
+  endedAt: number | null;
+}
+
+export async function targetOutcome(database: Database, workspaceId: string, outcomeId: string): Promise<TargetOutcomeRow | null> {
+  return rawHandle(database)
+    .prepare(
+      `SELECT id, conversation_id AS conversationId, target_id AS targetId, target_name AS targetName, kind, outcome, started_at AS startedAt, due_at AS dueAt, ended_at AS endedAt
+         FROM response_target_events WHERE workspace_id = ?1 AND id = ?2`,
+    )
+    .bind(workspaceId, outcomeId)
+    .first<TargetOutcomeRow>();
 }
 
 /** Conversations whose next look is due, for the minute's sweep. */
