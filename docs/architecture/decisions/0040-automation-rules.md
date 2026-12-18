@@ -1,7 +1,8 @@
 # ADR-0040: Automation rules
 
-**Status:** Proposed, 2026-12-18. The owner asked for the next big feature after Slack; this is the recommendation.
-Waiting for the owner's answers to the [open questions](#open-questions).
+**Status:** Accepted, 2026-12-18, by the owner, with the recommended answer to each [open question](#open-questions):
+rules may send messages to customers, with the limits below; routing rules stay on the Teams tab; supervisors and
+above edit rules; automation on every Cloud plan, with the 50-rule limit.
 
 ## Context
 
