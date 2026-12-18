@@ -20,6 +20,22 @@ export const MessageTypeSchema = z.enum(['text', 'image', 'file', 'system', 'int
 export const ConversationStatusSchema = z.enum(['open', 'pending', 'resolved', 'archived']);
 export const ConversationPrioritySchema = z.enum(['low', 'normal', 'high', 'urgent']);
 
+export const ResponseClockSchema = z
+  .object({
+    kind: z.enum(['first_reply', 'next_reply', 'resolution']),
+    startedAt: z.string(),
+    dueAt: z.string().nullable().openapi({ description: 'When it is due. Null while it is paused: a resolution clock while the conversation is pending, or when the website has opening hours on no day.' }),
+  })
+  .openapi('ResponseClock');
+
+export const ResponseTargetsStateSchema = z
+  .object({
+    targetId: z.string(),
+    targetName: z.string(),
+    clocks: z.array(ResponseClockSchema).openapi({ description: 'The clocks running now. A clock past `dueAt` is overdue: it was missed.' }),
+  })
+  .openapi('ResponseTargetsState');
+
 export const AttachmentRefSchema = z.object({
   id: z.string(),
   filename: z.string(),
@@ -153,6 +169,8 @@ export const AgentServerFrameSchema = z
     /** Machine translations of a visitor's message are stored (ADR-0024). Read them through REST. */
     frame('message.translated', z.object({ conversationId: z.string(), messageId: z.string(), languages: z.array(z.string()) })),
     frame('presence.visitor', z.object({ conversationId: z.string(), online: z.boolean() })),
+    /** A conversation's response-time clocks changed (ADR-0041, from API minor 35). Null when no target applies now. */
+    frame('conversation.targets', z.object({ conversationId: z.string(), responseTargets: ResponseTargetsStateSchema.nullable() })),
     /** Visitors on the site (ADR-0032 part 2), only to a socket that sent `site_visitors.watch`. The visitor is a SiteVisitor, without contactName. */
     frame('site_visitor.joined', z.object({ websiteId: z.string(), visitor: z.record(z.string(), z.unknown()) })),
     frame('site_visitor.updated', z.object({ websiteId: z.string(), visitor: z.record(z.string(), z.unknown()) })),

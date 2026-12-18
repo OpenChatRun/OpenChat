@@ -605,6 +605,24 @@ export const conversations = sqliteTable(
      * otherwise. Validated in code, with no CHECK. Read the two together as COALESCE(channel_kind, channel).
      */
     channelKind: text('channel_kind', { enum: ['messenger', 'instagram', 'email', 'telegram'] }),
+    /**
+     * Response-time targets (ADR-0041), written only by the targets job and the sweep, never with `version`, so they
+     * conflict with no member's change. The target that applies, or null; the reply clock (its kind, start and due
+     * time); the resolution clock (its start, when it was paused for pending, the open minutes paused so far, and its
+     * due time); when it was last resolved, so a reopening starts a new clock; the soonest due time of a running clock,
+     * for the inbox; and the next time the sweep looks again. No CHECK on the kind, as for channel_kind above.
+     */
+    targetId: text('target_id'),
+    targetReplyKind: text('target_reply_kind', { enum: ['first_reply', 'next_reply'] }),
+    targetReplyStartedAt: integer('target_reply_started_at'),
+    targetReplyDueAt: integer('target_reply_due_at'),
+    targetResolveStartedAt: integer('target_resolve_started_at'),
+    targetResolvePausedAt: integer('target_resolve_paused_at'),
+    targetResolvePausedMinutes: integer('target_resolve_paused_minutes').notNull().default(0),
+    targetResolveDueAt: integer('target_resolve_due_at'),
+    targetResolvedAt: integer('target_resolved_at'),
+    targetDueAt: integer('target_due_at'),
+    nextTargetAt: integer('next_target_at'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -639,6 +657,9 @@ export const conversations = sqliteTable(
       .on(t.workspaceId, t.teamId, t.status, sql`${t.lastMessageAt} DESC`, sql`${t.id} DESC`)
       .where(sql`${t.teamId} IS NOT NULL`),
     index('conversations_automation_idx').on(t.nextAutomationAt).where(sql`${t.nextAutomationAt} IS NOT NULL`),
+    // Response-time targets (ADR-0041): the inbox's Due soonest and Overdue, and the sweep's work-list.
+    index('conversations_target_due_idx').on(t.workspaceId, t.status, t.targetDueAt, t.id).where(sql`${t.targetDueAt} IS NOT NULL`),
+    index('conversations_next_target_idx').on(t.nextTargetAt).where(sql`${t.nextTargetAt} IS NOT NULL`),
     index('conversations_reply_email_idx').on(t.nextReplyEmailAt).where(sql`${t.nextReplyEmailAt} IS NOT NULL`),
     index('conversations_unanswered_idx').on(t.nextUnansweredAlertAt).where(sql`${t.nextUnansweredAlertAt} IS NOT NULL`),
     index('conversations_updated_idx').on(t.workspaceId, t.updatedAt, t.id),
@@ -1600,6 +1621,63 @@ export const automationRuns = sqliteTable(
       columns: [t.workspaceId, t.conversationId],
       foreignColumns: [conversations.workspaceId, conversations.id],
     }).onDelete('cascade'),
+  ],
+);
+
+// ---------- Response-time targets (ADR-0041) ----------
+
+export const responseTargets = sqliteTable(
+  'response_targets',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** The order of a workspace's targets, from 0: a conversation takes the first whose conditions hold. */
+    position: integer('position').notNull(),
+    conditionsJson: text('conditions_json').notNull(),
+    firstReplyMinutes: integer('first_reply_minutes'),
+    nextReplyMinutes: integer('next_reply_minutes'),
+    resolutionMinutes: integer('resolution_minutes'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [unique('response_targets_tenant_uq').on(t.workspaceId, t.id), index('response_targets_order_idx').on(t.workspaceId, t.position)],
+);
+
+/**
+ * Each clock's outcome, once (ADR-0041): its ID is made from the conversation, the kind and the start, so a job run
+ * twice writes it once. A missed clock is written at the miss, and given `ended_at` when the reply or resolution
+ * comes. No foreign key to the target: what was met or missed stays when a target is deleted, with its name.
+ */
+export const responseTargetEvents = sqliteTable(
+  'response_target_events',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    targetId: text('target_id').notNull(),
+    targetName: text('target_name').notNull(),
+    kind: text('kind', { enum: ['first_reply', 'next_reply', 'resolution'] }).notNull(),
+    outcome: text('outcome', { enum: ['met', 'missed'] }).notNull(),
+    startedAt: integer('started_at').notNull(),
+    dueAt: integer('due_at').notNull(),
+    endedAt: integer('ended_at'),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'response_target_events_conversation_fk',
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete('cascade'),
+    index('response_target_events_conversation_idx').on(t.workspaceId, t.conversationId),
+    // For Analytics (step 2), which reads a period's outcomes.
+    index('response_target_events_created_idx').on(t.workspaceId, t.createdAt),
+    check('response_target_events_kind_ck', sql`${t.kind} IN ('first_reply','next_reply','resolution')`),
+    check('response_target_events_outcome_ck', sql`${t.outcome} IN ('met','missed')`),
   ],
 );
 

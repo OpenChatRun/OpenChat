@@ -30,6 +30,7 @@ export const ID_PREFIXES = {
   pushSubscription: 'psub',
   emailDelivery: 'mail',
   automationRule: 'rule',
+  responseTarget: 'tgt',
   automationRun: 'run',
   outbox: 'obx',
   failedJob: 'fjob',

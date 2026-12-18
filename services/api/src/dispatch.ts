@@ -40,6 +40,7 @@ import type { AppEnv } from './context';
 import type { Env } from './env';
 import { queueSlackSync } from './slack';
 import { queueAutomation } from './automation';
+import { queueTargets, sweepTargets } from './targets';
 import { sweepFollowUps } from './email/follow-ups';
 import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
@@ -114,6 +115,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
         return;
       }
       await pushJobsFor(env, row);
+      // A customer waiting, or a reply that ends their wait, moves the response-time clocks (ADR-0041). Notes do not.
+      if (shown.visibility === 'public') await queueTargets(env, db, row.workspaceId, message.conversationId, row.id);
       await queueWebhooks(env, db, row, { conversationId: message.conversationId, type: 'message.created', internal: shown.visibility === 'internal' });
       // Into the website's Slack channel, if it has one (ADR-0039). Notes too: Slack is the team's, not the customer's.
       await queueSlackSync(env, db, row, message.conversationId);
@@ -141,6 +144,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const { event, learnDue, lastMessageSeq, spam } = found;
       const room = env.CONVERSATION_ROOM.getByName(roomName(row.workspaceId, row.aggregateId));
       await Promise.all([hub.publish(event), room.publishDomainEvent(event)]);
+      // Its status, team, priority or spam may have moved its response-time clocks (ADR-0041); marked as spam, they stop.
+      await queueTargets(env, db, row.workspaceId, row.aggregateId, row.id);
       if (spam) return;
       // A new conversation of a team that assigns automatically (ADR-0031). Its first message is dispatched after
       // this row, so the new-conversation push goes to the member chosen, or to everyone when nobody was.
@@ -306,6 +311,7 @@ export async function sweepOutbox(env: Env, scheduledTime: number): Promise<void
   await dispatchRows(env, db, await staleOutbox(db, SWEEP_AGE_MS, SWEEP_LIMIT));
   await sweepFollowUps(env, db);
   await sweepReplyEmails(env, db);
+  await sweepTargets(env, db);
   if (new Date(scheduledTime).getUTCMinutes() === 0) {
     await purgeDispatchedOutbox(db, PURGE_AGE_MS, PURGE_LIMIT);
     await sweepAttachments(env, db);

@@ -39,6 +39,8 @@ A message from the visitor puts a conversation back to **open**, whatever its st
 
 **Assigned to** filters by **Everyone**, **Me** or **Unassigned**. Once the workspace has [teams](#teams), **Team** filters by **All teams**, **My teams** or one team. High and urgent conversations are marked in the list.
 
+Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. **Order** then offers **Due soonest** (the clock due first at the top) and **Overdue** (only those past due). Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
+
 Each conversation shows the start of its newest message under the contact's name, marked when it is an internal note or from the AI assistant.
 
 To find a conversation, type in the box above the list: part of the contact's name or email address, or words that were written in it, in a message or an internal note. A search looks in every status and at everyone's conversations, and shows each one's status. When a message matched, the list shows the newest one that did, with the words marked. The words must appear together, exactly as typed, though capitals do not matter. Clear the box to return to the list.

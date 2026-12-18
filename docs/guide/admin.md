@@ -243,6 +243,20 @@ The deploy adds one Email Routing rule that sends that address to the installati
 
 When a reply has gone by email, the follow-up email for that same reply is not sent.
 
+## Response-time targets
+
+A supervisor sets how quickly the team promises to answer, on the **Targets** tab of the Members page ([ADR-0041](../architecture/decisions/0041-response-time-targets.md)). A target has up to three times, each from 1 minute to 30 days, or none:
+
+- **First reply**: from the customer's first message to the team's first reply.
+- **Next reply**: from a customer's message that follows the team's reply, to the team's next reply.
+- **Resolve**: from the conversation starting, or being reopened, to it being resolved. Time while it is **pending** does not count.
+
+A reply is a public message from a person in your team. Internal notes, the AI assistant, greetings and rules' messages are not; while the assistant is answering, the reply clock waits, and starts when it hands over. Times count only within the website's opening hours, when it has them, and all hours otherwise.
+
+A target covers every conversation, or only some: tick websites, channels, teams and priorities. Ticked boxes in one group mean any of them, and every group ticked must match. A conversation takes the first target in the list that covers it, so put narrow targets (urgent, say) above broad ones, with ↑ and ↓. Switch a target off without deleting it. A workspace has up to 20 targets. When a conversation's team or priority changes, it may take another target, and its clocks are worked out again from its messages.
+
+Each clock is met or missed once, and the conversation shows which (see [the inbox](inbox.md#finding-conversations)). Changes to targets are in the audit log. API keys can read targets but not change them.
+
 ## Automations
 
 A supervisor finds **Automations** in the sidebar ([ADR-0040](../architecture/decisions/0040-automation-rules.md)). An automation rule reads as a sentence: **When** something happens, **if** some conditions hold, **then** do one to five things, in order.

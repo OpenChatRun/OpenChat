@@ -66,3 +66,4 @@ export * from './whatsapp-outbound';
 export * from './whatsapp-templates';
 export * from './contact-merge';
 export * from './automation-repository';
+export * from './target-repository';

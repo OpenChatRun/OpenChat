@@ -47,6 +47,8 @@ import type {
   listRoutingRulesRoute,
   replaceRoutingRulesRoute,
   listAutomationRulesRoute,
+  listResponseTargetsRoute,
+  createResponseTargetRoute,
   createAutomationRuleRoute,
   listAutomationRunsRoute,
   listConversationEventsRoute,
@@ -120,6 +122,10 @@ export type AutomationRuleInput = BodyOf<typeof createAutomationRuleRoute>;
 export type AutomationCondition = AutomationRule['conditions'][number];
 export type AutomationAction = AutomationRule['actions'][number];
 export type AutomationRun = Json200<typeof listAutomationRunsRoute>['data'][number];
+export type ResponseTarget = Json200<typeof listResponseTargetsRoute>['data'][number];
+export type ResponseTargetInput = BodyOf<typeof createResponseTargetRoute>;
+export type ResponseTargetCondition = ResponseTarget['conditions'][number];
+export type ResponseTargetsState = NonNullable<Conversation['responseTargets']>;
 export type ConversationEvent = Json200<typeof listConversationEventsRoute>['data'][number];
 export type FollowUpRule = Json200<typeof listFollowUpRulesRoute>['data'][number];
 export type ReplyEmailSettings = Json200<typeof getReplyEmailSettingsRoute>;
@@ -369,8 +375,11 @@ export function createClient(options: ClientOptions) {
     listWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${workspace(workspaceId)}/websites`),
 
     /** `spam` lists only email conversations in Spam (ADR-0030), whatever the status and assignee. */
-    listConversations: (workspaceId: string, input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined }) =>
-      get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, limit: 50 })}`),
+    /** `sort: 'due'` and `overdue` order by response-time clocks (ADR-0041). */
+    listConversations: (
+      workspaceId: string,
+      input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; sort?: 'recent' | 'due' | undefined; overdue?: boolean | undefined },
+    ) => get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, overdue: input.overdue ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listSiteVisitors: (workspaceId: string) => get<SiteVisitorList>(`${workspace(workspaceId)}/site-visitors`),
     /** Shown in the visitor's widget; stored only if they answer (ADR-0032 part 3). */
@@ -457,6 +466,11 @@ export function createClient(options: ClientOptions) {
     updateAutomationRule: (workspaceId: string, ruleId: string, change: Partial<AutomationRuleInput>) => request<AutomationRule>('PATCH', `${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}`, change),
     deleteAutomationRule: (workspaceId: string, ruleId: string) => request<void>('DELETE', `${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}`),
     reorderAutomationRules: (workspaceId: string, ruleIds: string[]) => request<{ data: AutomationRule[]; limit: number }>('PUT', `${workspace(workspaceId)}/automation-rules/order`, { ruleIds }),
+    listResponseTargets: (workspaceId: string) => get<{ data: ResponseTarget[]; limit: number }>(`${workspace(workspaceId)}/response-targets`),
+    createResponseTarget: (workspaceId: string, input: ResponseTargetInput) => request<ResponseTarget>('POST', `${workspace(workspaceId)}/response-targets`, input),
+    updateResponseTarget: (workspaceId: string, targetId: string, change: Partial<ResponseTargetInput>) => request<ResponseTarget>('PATCH', `${workspace(workspaceId)}/response-targets/${encodeURIComponent(targetId)}`, change),
+    deleteResponseTarget: (workspaceId: string, targetId: string) => request<void>('DELETE', `${workspace(workspaceId)}/response-targets/${encodeURIComponent(targetId)}`),
+    reorderResponseTargets: (workspaceId: string, targetIds: string[]) => request<{ data: ResponseTarget[]; limit: number }>('PUT', `${workspace(workspaceId)}/response-targets/order`, { targetIds }),
     listAutomationRuns: (workspaceId: string, ruleId: string) => get<{ data: AutomationRun[] }>(`${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}/runs`),
     listConversationEvents: (workspaceId: string, conversationId: string) => get<{ data: ConversationEvent[] }>(`${workspace(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/events`),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),

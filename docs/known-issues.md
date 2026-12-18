@@ -158,6 +158,15 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The phone apps do not show automation rules**, nor the **Done by rules** list; they show a rule's notes, tags, team and assignee as for any other.
 - **Tried on real Cloudflare for the website only**: tags, notes and status, an automatic answer, and a reminder to a customer who had not answered. A rule's message on WhatsApp, Messenger, Instagram or Telegram, a follow-up email sent by a rule, and **Move to Automations** were not tried there.
 
+## Response-time targets
+
+- **Step 1 of [ADR-0041](architecture/decisions/0041-response-time-targets.md) is built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**. A missed target cannot yet start an automation rule or a webhook, and analytics do not count targets met (steps 2 and 3).
+- **The phone apps do not show targets** or their marks.
+- **A miss is noticed within about a minute** of its due time, by the background sweep, which looks at 100 conversations a minute. Saving a target looks again at up to 10,000 open and pending conversations, 100 a minute, so a large inbox takes a while to show the new times.
+- **Opening hours are the website's.** WhatsApp, Messenger, Instagram, Telegram and email conversations belong to a website too, and use its hours. A website with no opening hours counts all hours.
+- **Due times are worked out when something changes**, so changing a website's opening hours moves its conversations' due times only at their next message, change or sweep.
+- **Not yet tried on real Cloudflare.**
+
 ## Slack
 
 - **Public channels only.** OpenChat joins the channel chosen, and cannot see or post to private channels. If someone removes it from the channel, or archives the channel, posting stops without a message in the dashboard; choose the channel again.

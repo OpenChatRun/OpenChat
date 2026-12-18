@@ -8,6 +8,7 @@ import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFou
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
 import { translateReply, type TranslationDeps } from './translation';
+import { responseTargetsOf } from './targets';
 import { requireCapability } from './workspaces';
 
 /** Meta's 24-hour window for replies on WhatsApp (ADR-0026), from the customer's last message. */
@@ -59,6 +60,7 @@ export const toConversation = (row: ConversationRow) => ({
   ...(row.channel === 'messenger' || row.channel === 'instagram' ? { messengerWindowEndsAt: row.messengerLastCustomerMessageAt === null ? null : toIso(row.messengerLastCustomerMessageAt + MESSENGER_WINDOW_MS) } : {}),
   // Telegram has no window, but no reply reaches a customer who has blocked the bot (ADR-0036 step 2).
   ...(row.channel === 'telegram' ? { telegramBlocked: row.telegramBlocked === 1 } : {}),
+  responseTargets: responseTargetsOf(row),
 });
 
 /** The files of one email reply together (ADR-0030). */
@@ -225,7 +227,19 @@ function decodeCursor(value: string, filters: string): InboxCursor {
 export async function listConversations(
   db: Database,
   ctx: WorkspaceContext,
-  input: { status: ConversationStatus; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; updatedAfter?: string | undefined; limit: number },
+  input: {
+    status: ConversationStatus;
+    assignee?: string | undefined;
+    team?: string | undefined;
+    q?: string | undefined;
+    spam?: boolean | undefined;
+    cursor?: string | undefined;
+    updatedAfter?: string | undefined;
+    /** Response-time targets (ADR-0041): the soonest due first, or only those overdue. */
+    sort?: 'recent' | 'due' | undefined;
+    overdue?: boolean | undefined;
+    limit: number;
+  },
 ) {
   const repo = repositories(db, ctx).conversations;
   const syncCursorAt = async () => encodeCursor({ v: 1, f: SYNC, at: (await repo.now()) - SYNC_OVERLAP_MS, id: '' });
@@ -240,7 +254,12 @@ export async function listConversations(
   const assignee = input.assignee === undefined ? undefined : input.assignee === 'none' ? null : input.assignee === 'me' ? ctx.memberId : input.assignee;
   const q = input.q?.toLowerCase() || undefined;
   // A search is in every status, for anyone's conversations, so its cursor is for the words alone.
-  const filters = q ? `q|${q}` : input.spam ? 'spam' : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}${input.team === undefined ? '' : `|team:${input.team}`}`;
+  const due = !q && !input.spam && (input.sort === 'due' || input.overdue === true) ? { overdue: input.overdue === true } : undefined;
+  const filters = q
+    ? `q|${q}`
+    : input.spam
+      ? 'spam'
+      : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}${input.team === undefined ? '' : `|team:${input.team}`}${due ? (due.overdue ? '|overdue' : '|due') : ''}`;
   const cursor = input.cursor ? decodeCursor(input.cursor, filters) : undefined;
   const rows = await repo.list({
     status: input.status,
@@ -249,13 +268,15 @@ export async function listConversations(
     q,
     spam: input.spam === true && !q,
     before: cursor ? { lastMessageAt: cursor.at, id: cursor.id } : undefined,
+    due,
     limit: input.limit + 1,
   });
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
+  const at = due ? last?.targetDueAt : last?.lastMessageAt;
   return {
     data: page.map(toConversation),
-    nextCursor: rows.length > input.limit && last?.lastMessageAt != null ? encodeCursor({ v: 1, f: filters, at: last.lastMessageAt, id: last.id }) : null,
+    nextCursor: rows.length > input.limit && last && at != null ? encodeCursor({ v: 1, f: filters, at, id: last.id }) : null,
     syncCursor: await syncCursorAt(),
   };
 }

@@ -118,6 +118,18 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditAutomationDeleted', { name: String(m.name ?? '') }];
     case 'automation.reordered':
       return ['auditAutomationReordered', {}];
+    case 'response_target.created':
+      return ['auditTargetCreated', { name: String(m.name ?? '') }];
+    case 'response_target.updated':
+      return ['auditTargetUpdated', { name: String(m.name ?? '') }];
+    case 'response_target.enabled':
+      return ['auditTargetEnabled', { name: String(m.name ?? '') }];
+    case 'response_target.disabled':
+      return ['auditTargetDisabled', { name: String(m.name ?? '') }];
+    case 'response_target.deleted':
+      return ['auditTargetDeleted', { name: String(m.name ?? '') }];
+    case 'response_target.reordered':
+      return ['auditTargetReordered', {}];
     case 'slack.connected':
       return ['auditSlackConnected', { team: String(m.team ?? '') }];
     case 'slack.disconnected':
