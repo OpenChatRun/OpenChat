@@ -236,6 +236,17 @@ export interface ConversationRow {
   searchMatchJson?: string | null;
   /** How far any of the contact's browsers has read, as a public sequence number. */
   visitorReadSeq: number;
+  /** Response-time targets (ADR-0041): the target that applies, its name, and the clocks as the targets job left them. */
+  targetId: string | null;
+  /** The soonest due time of a running clock, for Due soonest and Overdue. */
+  targetDueAt?: number | null;
+  targetName: string | null;
+  targetReplyKind: string | null;
+  targetReplyStartedAt: number | null;
+  targetReplyDueAt: number | null;
+  targetResolveStartedAt: number | null;
+  targetResolvePausedAt: number | null;
+  targetResolveDueAt: number | null;
 }
 
 /** The newest message, cut short, for a line under the contact's name in the inbox. */
@@ -276,6 +287,11 @@ export interface ConversationFilter {
   /** Only spam (ADR-0030), in every status and for every assignee. Without it, spam is left out. */
   spam?: boolean | undefined;
   before?: { lastMessageAt: number; id: string } | undefined;
+  /**
+   * Response-time targets (ADR-0041): only conversations with a running clock, the soonest due first, and with
+   * `overdue` only those past due. `before` is then the due time and ID to go on after. Not applied with q or spam.
+   */
+  due?: { overdue: boolean } | undefined;
   limit: number;
 }
 
@@ -399,6 +415,9 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
     CASE WHEN c.channel_kind IN ('messenger', 'instagram') THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
     CASE WHEN c.channel_kind = 'telegram' THEN ${TELEGRAM_BLOCKED} END AS telegramBlocked,
+    c.target_id AS targetId, c.target_due_at AS targetDueAt, (SELECT rt.name FROM response_targets rt WHERE rt.workspace_id = c.workspace_id AND rt.id = c.target_id) AS targetName,
+    c.target_reply_kind AS targetReplyKind, c.target_reply_started_at AS targetReplyStartedAt, c.target_reply_due_at AS targetReplyDueAt,
+    c.target_resolve_started_at AS targetResolveStartedAt, c.target_resolve_paused_at AS targetResolvePausedAt, c.target_resolve_due_at AS targetResolveDueAt,
     (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)
@@ -652,7 +671,10 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       },
 
       async list(filter: ConversationFilter): Promise<ConversationRow[]> {
-        const before = filter.before ? 'AND (c.last_message_at, c.id) < (?5, ?6)' : '';
+        const byDue = filter.due !== undefined && !filter.q && !filter.spam;
+        const before = filter.before ? (byDue ? 'AND (c.target_due_at, c.id) > (?5, ?6)' : 'AND (c.last_message_at, c.id) < (?5, ?6)') : '';
+        const due = byDue ? `AND c.target_due_at IS NOT NULL ${filter.due?.overdue ? `AND c.target_due_at <= ${DB_NOW_MS}` : ''}` : '';
+        const order = byDue ? 'c.target_due_at, c.id' : 'c.last_message_at DESC, c.id DESC';
         // A search looks in every status, and reads the workspace's conversations newest first until the page is full:
         // the contact first, then that conversation's messages, notes included, up to the first with the words. The
         // piece of text it shows is worked out only for the rows of the page.
@@ -673,7 +695,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
             : `AND c.status = ?3 ${assignee} ${team}`;
         const spam = filter.spam ? 'AND c.spam_at IS NOT NULL' : 'AND c.spam_at IS NULL';
         const { results } = await d1
-          .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${spam} ${before} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?7`)
+          .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${spam} ${due} ${before} ORDER BY ${order} LIMIT ?7`)
           .bind(
             ctx.memberId, w, filter.status, filter.assignee ?? null, filter.before?.lastMessageAt ?? null, filter.before?.id ?? null, filter.limit,
             // Bound only when used, since D1 refuses more values than the statement has places for.

@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { NOTIFICATION_EVENTS } from '@openchat/notification-protocol';
 import { page, PaginationQuery, problemResponse } from './common';
-import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, GreetingRefSchema, OriginalSchema, VisitorWireMessageSchema } from './realtime';
+import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, GreetingRefSchema, OriginalSchema, ResponseTargetsStateSchema, VisitorWireMessageSchema } from './realtime';
 
 export const HealthSchema = z.object({ status: z.literal('ok') }).openapi('Health');
 
@@ -149,8 +149,12 @@ export const getSecurityTxtRoute = createRoute({
  * - 34: automation rules, step 2 (ADR-0040): the `conversation_quiet` and `waiting_for_customer` triggers with
  *   `afterMinutes`; the `send_message` and `send_follow_up_email` actions; `automation` on a message a rule sent;
  *   moveFollowUpRule. The follow-up rule routes are deprecated, and keep working.
+ * - 35: response-time targets (ADR-0041 step 1): listResponseTargets, createResponseTarget, updateResponseTarget,
+ *   deleteResponseTarget and reorderResponseTargets; `responseTargets` on a conversation; `sort=due` and
+ *   `overdue=true` in listConversations; the `target_met` and `target_missed` conversation events; and the
+ *   `conversation.targets` realtime frame.
  */
-export const API_MINOR_VERSION = 34;
+export const API_MINOR_VERSION = 35;
 
 // ---------- Authentication ----------
 
@@ -1199,7 +1203,7 @@ export const moveFollowUpRuleRoute = createRoute({
 export const ConversationEventSchema = z
   .object({
     id: z.string(),
-    type: z.string().openapi({ description: '`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`. Others may come.' }),
+    type: z.string().openapi({ description: '`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`; from API minor 35, `target_met` and `target_missed`, with `kind` and `targetName` in `details` (ADR-0041). Others may come.' }),
     actor: z.object({
       type: z.enum(['visitor', 'member', 'system']),
       id: z.string().nullable(),
@@ -1284,6 +1288,120 @@ export const ConversationChannelSchema = z
       'Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), `email`, email forwarded from a support address (ADR-0030, from API minor 14), or `telegram`, a Telegram bot (ADR-0036, from API minor 27).',
   });
 
+// ---------- Response-time targets (ADR-0041) ----------
+
+const TargetMinutes = z.number().int().min(1).max(43_200);
+
+export const ResponseTargetConditionSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('website'), websiteIds: AutomationIds }),
+    z.strictObject({ type: z.literal('channel'), channels: z.array(ConversationChannelSchema).min(1).max(6) }),
+    z.strictObject({ type: z.literal('team'), teamIds: AutomationIds }),
+    z.strictObject({ type: z.literal('priority'), priorities: z.array(z.enum(['low', 'normal', 'high', 'urgent'])).min(1).max(4) }),
+  ])
+  .openapi('ResponseTargetCondition');
+
+export const ResponseTargetSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    enabled: z.boolean(),
+    position: z.number().int().openapi({ description: 'Its place in the list, from 0. A conversation takes the first enabled target whose conditions all hold.' }),
+    conditions: z.array(ResponseTargetConditionSchema).openapi({ description: 'All must hold. None means every conversation.' }),
+    firstReplyMinutes: z.number().int().nullable().openapi({ description: "From the customer's first message to the team's first public reply. Null: no first-reply target." }),
+    nextReplyMinutes: z.number().int().nullable().openapi({ description: "From a customer's message after a team reply to the team's next public reply. Null: none." }),
+    resolutionMinutes: z.number().int().nullable().openapi({ description: 'From the start of the conversation, or its reopening, to its being resolved, leaving out time pending. Null: none.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('ResponseTarget', { description: "Times count only inside the website's opening hours when it has them, and all hours when it does not." });
+
+const responseTargetFields = {
+  name: SafeName,
+  enabled: z.boolean().optional().openapi({ description: 'On when omitted on create.' }),
+  conditions: z.array(ResponseTargetConditionSchema).max(10),
+  firstReplyMinutes: TargetMinutes.nullable().optional(),
+  nextReplyMinutes: TargetMinutes.nullable().optional(),
+  resolutionMinutes: TargetMinutes.nullable().optional(),
+};
+const responseTargetParams = workspaceParams.extend({ responseTargetId: z.string() });
+const responseTargetErrors = 'A website or team it names that is not in this workspace: `invalid_target`. No time at all: `validation_failed`.';
+
+export const listResponseTargetsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/response-targets',
+  tags: ['conversations'],
+  operationId: 'listResponseTargets',
+  summary: "The workspace's response-time targets, in order. For supervisors, and API keys. From API minor 35.",
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Targets', ...json(z.object({ data: z.array(ResponseTargetSchema), limit: z.number().int() })) }, default: problemResponse },
+});
+
+export const createResponseTargetRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/response-targets',
+  tags: ['conversations'],
+  operationId: 'createResponseTarget',
+  summary: 'Add a response-time target, last in the list. For supervisors; not with an API key. From API minor 35.',
+  description: `A workspace holds 20: \`too_many_targets\`. ${responseTargetErrors} Open and pending conversations are looked at again within minutes; a target's clocks start no earlier than when it was added.`,
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject(responseTargetFields)) } },
+  responses: { 201: { description: 'Target', ...json(ResponseTargetSchema) }, default: problemResponse },
+});
+
+export const updateResponseTargetRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/workspaces/{workspaceId}/response-targets/{responseTargetId}',
+  tags: ['conversations'],
+  operationId: 'updateResponseTarget',
+  summary: 'Change a response-time target, or turn it on or off. For supervisors; not with an API key. From API minor 35.',
+  description: `${responseTargetErrors} Clocks already running keep their start, and take the new times.`,
+  security: bearer,
+  request: {
+    params: responseTargetParams,
+    body: {
+      required: true,
+      ...json(
+        z
+          .strictObject({
+            name: SafeName.optional(),
+            enabled: z.boolean().optional(),
+            conditions: responseTargetFields.conditions.optional(),
+            firstReplyMinutes: responseTargetFields.firstReplyMinutes,
+            nextReplyMinutes: responseTargetFields.nextReplyMinutes,
+            resolutionMinutes: responseTargetFields.resolutionMinutes,
+          })
+          .refine((b) => Object.values(b).some((v) => v !== undefined), 'Nothing to change'),
+      ),
+    },
+  },
+  responses: { 200: { description: 'Target', ...json(ResponseTargetSchema) }, default: problemResponse },
+});
+
+export const deleteResponseTargetRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/response-targets/{responseTargetId}',
+  tags: ['conversations'],
+  operationId: 'deleteResponseTarget',
+  summary: 'Delete a response-time target. Its clocks stop; what was met or missed stays on record. For supervisors; not with an API key. From API minor 35.',
+  security: bearer,
+  request: { params: responseTargetParams },
+  responses: { 204: { description: 'Deleted' }, default: problemResponse },
+});
+
+export const reorderResponseTargetsRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/response-targets/order',
+  tags: ['conversations'],
+  operationId: 'reorderResponseTargets',
+  summary: 'Put the response-time targets in a new order. For supervisors; not with an API key. From API minor 35.',
+  description: 'Names every target of the workspace once, first to last. Otherwise: `order_mismatch`.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ targetIds: z.array(AutomationId).max(20) })) } },
+  responses: { 200: { description: 'Targets', ...json(z.object({ data: z.array(ResponseTargetSchema), limit: z.number().int() })) }, default: problemResponse },
+});
+
 export const ConversationSchema = z
   .object({
     id: z.string(),
@@ -1338,6 +1456,9 @@ export const ConversationSchema = z
     }),
     telegramBlocked: z.boolean().optional().openapi({
       description: 'On Telegram: whether the customer has blocked the bot. While they have, a reply is refused with 409 `telegram_blocked`; internal notes are not affected. Absent for other channels. From API minor 28.',
+    }),
+    responseTargets: ResponseTargetsStateSchema.nullable().optional().openapi({
+      description: 'The response-time target that applies (ADR-0041), and its running clocks. Null when none applies. Worked out in the background a few seconds after a change. From API minor 35.',
     }),
   })
   .openapi('Conversation');
@@ -1475,6 +1596,8 @@ export const listConversationsRoute = createRoute({
       q: z.string().trim().min(1).max(254).optional().openapi({ description: "Only conversations whose contact's name or email, or one of whose messages or internal notes, contains this, ignoring case for the letters A to Z. A search looks in every status and for every assignee: `status` and `assignee` are ignored. A row whose message matched carries `searchMatch`." }),
       spam: z.enum(['true', 'false']).optional().transform((v) => v === 'true').openapi({ description: 'Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030).' }),
       updatedAfter: z.string().max(512).optional().openapi({ description: 'A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.' }),
+      sort: z.enum(['recent', 'due']).default('recent').openapi({ description: '`due`: only conversations with a running response-time clock, the soonest due first (ADR-0041). Ignored with `q`, `spam` or `updatedAfter`. From API minor 35.' }),
+      overdue: z.enum(['true', 'false']).optional().transform((v) => v === 'true').openapi({ description: 'Only conversations with a response-time clock past due, the longest overdue first. Ignored with `q`, `spam` or `updatedAfter`. From API minor 35.' }),
     }),
   },
   responses: { 200: { description: 'Conversations', ...json(page(ConversationSchema).extend({ syncCursor: z.string().openapi({ description: 'Pass as `updatedAfter` to catch up later.' }) })) }, default: problemResponse },

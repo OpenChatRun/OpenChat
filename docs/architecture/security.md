@@ -179,6 +179,10 @@ Admin actions, membership changes, erasure, failed-job replays, and retention sw
 
 Installation admins read it on the dashboard's **Audit log** page (`GET /api/v1/admin/audit-log`), newest first, for the whole installation or one workspace. People, members, workspaces, and websites are shown by name. A contact, conversation, relay, or job stays an ID, so the log names no visitor. Nobody else can read it. Rows are kept until their workspace is deleted. Retention does not touch them.
 
+## Response-time targets
+
+[ADR-0041](decisions/0041-response-time-targets.md). Targets are read and written through `responseTargetRepository`, scoped to the workspace, with `automation.manage` (supervisors); API keys read them and are refused writes. Every website and team a target names is checked to be the workspace's on save. Conditions are a closed schema. Each create, change, switch, reorder and delete writes an audit row (`response_target.*`) in the same batch. The clocks hold timestamps only, already implied by the conversation's messages: no message content is read or logged, and visitors are never told of them (`toVisitorEvent` drops `conversation.targets`).
+
 ## Automation rules
 
 [ADR-0040](decisions/0040-automation-rules.md). Rules are read and written through `automationRuleRepository`, scoped to the workspace, with `automation.manage` (supervisors). API keys read them and their runs, and are refused writes (`api_key_not_allowed`). Every website, team, member, tag and saved reply a rule names is checked to be the workspace's when it is saved, and again by the guard of each write when it runs, so a rule cannot reach another workspace even after what it names is deleted. Conditions and actions are closed schemas: an unknown kind is refused with 400.

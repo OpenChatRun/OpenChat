@@ -17,6 +17,7 @@ import { registerEmailRoutes } from './routes/email';
 import { registerSavedReplyRoutes } from './routes/saved-replies';
 import { registerTeamRoutes } from './routes/teams';
 import { registerAutomationRoutes } from './routes/automation';
+import { registerTargetRoutes } from './routes/targets';
 import { registerPushRoutes } from './routes/push';
 import { registerWorkspaceRoutes } from './routes/workspaces';
 import { registerWebhookRoutes } from './routes/webhooks';
@@ -145,6 +146,7 @@ export function createApp() {
   registerSavedReplyRoutes(app);
   registerTeamRoutes(app);
   registerAutomationRoutes(app);
+  registerTargetRoutes(app);
   registerAdminRoutes(app);
   registerWhatsAppRoutes(app);
   registerMessengerRoutes(app);

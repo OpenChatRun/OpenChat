@@ -8,6 +8,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
 import { ContactMerge } from './contact-merge';
+import { applyTargets, DueMark, TargetsCard, useNow } from './response-targets';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
@@ -194,6 +195,10 @@ function useInboxSocket(workspaceId: string, selectedRef: { current: string | nu
         case 'conversation.updated':
           applyConversationPatch(client, workspaceId, data.conversation as ConversationPatch);
           break;
+        case 'conversation.targets':
+          // Its response-time clocks moved (ADR-0041).
+          applyTargets(client, workspaceId, String(data.conversationId), (data.responseTargets ?? null) as Conversation['responseTargets'] & object);
+          break;
         case 'typing': {
           const actor = data.actor as { type: string; id: string };
           const entry = { conversationId: String(data.conversationId), actorType: actor.type, actorId: actor.id };
@@ -291,6 +296,9 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
   const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>('all');
   // '' is every team, 'mine' the member's own teams, otherwise a team's ID (ADR-0031).
   const [team, setTeam] = useState('');
+  // Response-time targets (ADR-0041): newest first, the soonest due first, or only those overdue.
+  const [order, setOrder] = useState<'recent' | 'due' | 'overdue'>('recent');
+  const now = useNow();
   const teams = useTeams(workspaceId);
   const myTeams = teams.filter((row) => row.memberIds.includes(memberId)).map((row) => row.id);
   const filter: InboxFilter = {
@@ -308,20 +316,31 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
   }, [words]);
   const list = useInfiniteQuery({
     // Spam has its own key too, so that live updates, which know nothing of spam, leave it alone.
-    queryKey: q ? ['conversation-search', workspaceId, q] : spam ? ['conversation-spam', workspaceId] : [...listKey(workspaceId), filter],
+    // Due soonest and Overdue have their own key too: live updates keep a list newest first, which they are not.
+    queryKey: q ? ['conversation-search', workspaceId, q] : spam ? ['conversation-spam', workspaceId] : order !== 'recent' ? ['conversation-due', workspaceId, order, filter] : [...listKey(workspaceId), filter],
     queryFn: ({ pageParam }) =>
-      api.listConversations(workspaceId, q ? { status: filter.status, q, cursor: pageParam } : spam ? { status: 'open', spam: true, cursor: pageParam } : { status: filter.status, assignee: filter.assignee, team: team || undefined, cursor: pageParam }),
+      api.listConversations(
+        workspaceId,
+        q
+          ? { status: filter.status, q, cursor: pageParam }
+          : spam
+            ? { status: 'open', spam: true, cursor: pageParam }
+            : { status: filter.status, assignee: filter.assignee, team: team || undefined, cursor: pageParam, ...(order === 'due' ? { sort: 'due' as const } : order === 'overdue' ? { overdue: true } : {}) },
+      ),
     ...(q || spam ? { staleTime: 0 } : {}),
+    ...(order !== 'recent' && !q && !spam ? { staleTime: 0, refetchInterval: 60_000 } : {}),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const rows = list.data?.pages.flatMap((page) => page.data) ?? [];
+  // The order is offered once a conversation here has a clock, so a workspace without targets sees nothing new.
+  const hasClocks = order !== 'recent' || rows.some((row) => row.responseTargets);
   return (
     <section aria-label={t('conversations')} className={`min-w-0 flex-1 flex-col md:flex md:w-80 md:flex-none md:border-e md:border-slate-200 md:dark:border-slate-800 ${props.hidden ? 'hidden' : 'flex'}`}>
       <div className="px-3 pt-3">
         <input className="field w-full" type="search" aria-label={t('inboxSearch')} placeholder={t('inboxSearch')} maxLength={254} value={words} onChange={(e) => setWords(e.target.value)} />
       </div>
-      <div className={`flex gap-2 border-b border-slate-200 p-3 dark:border-slate-800 ${q ? 'hidden' : ''}`}>
+      <div className={`flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-slate-800 ${q ? 'hidden' : ''}`}>
         <select className="field" aria-label={t('status')} value={view} onChange={(e) => setView(e.target.value as typeof view)}>
           {STATUSES.map((option) => <option key={option} value={option}>{t(STATUS_LABEL[option])}</option>)}
           <option value="spam">{t('spamView')}</option>
@@ -336,6 +355,13 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
             <option value="">{t('allTeams')}</option>
             <option value="mine">{t('myTeams')}</option>
             {teams.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        )}
+        {hasClocks && (
+          <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('inboxOrder')} value={order} onChange={(e) => setOrder(e.target.value === 'due' ? 'due' : e.target.value === 'overdue' ? 'overdue' : 'recent')}>
+            <option value="recent">{t('inboxOrderRecent')}</option>
+            <option value="due">{t('inboxOrderDue')}</option>
+            <option value="overdue">{t('inboxOrderOverdue')}</option>
           </select>
         )}
       </div>
@@ -385,6 +411,7 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                 {row.channel === 'telegram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Telegram</span>}
                 {row.channel === 'email' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('channelEmail')}</span>}
                 {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
+                <DueMark targets={row.responseTargets} now={now} />
                 {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
               </button>
@@ -1348,6 +1375,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
+        <TargetsCard workspaceId={workspaceId} conversation={data} />
         <AutomationHistory workspaceId={workspaceId} conversation={data} members={props.members} />
       </aside>
     )}

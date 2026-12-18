@@ -23,7 +23,16 @@ export type DomainEvent =
   /** Machine translations for members are stored (ADR-0024). A hint: members read them through REST. */
   | { v: 1; kind: 'message.translated'; workspaceId: string; conversationId: string; messageId: string; languages: string[] }
   /** A message changed after it was sent, such as a WhatsApp file now attached (ADR-0026). A hint: members read it through REST. */
-  | { v: 1; kind: 'message.updated'; workspaceId: string; conversationId: string; messageId: string };
+  | { v: 1; kind: 'message.updated'; workspaceId: string; conversationId: string; messageId: string }
+  /** A conversation's response-time clocks changed (ADR-0041). For the team only. */
+  | { v: 1; kind: 'conversation.targets'; workspaceId: string; conversationId: string; responseTargets: ResponseTargetsHint | null };
+
+/** What the team's clients are told of a conversation's response-time target: the API's `responseTargets`. */
+export interface ResponseTargetsHint {
+  targetId: string;
+  targetName: string;
+  clocks: { kind: 'first_reply' | 'next_reply' | 'resolution'; startedAt: string; dueAt: string | null }[];
+}
 
 /**
  * The allowlist from agent events to visitor events. A new DomainEvent kind fails to compile here
@@ -74,6 +83,9 @@ export function toVisitorEvent(event: DomainEvent, options: { showAgentNames?: b
       return null;
     case 'message.updated':
       // Only WhatsApp messages change so far, and nobody reads those through the widget.
+      return null;
+    case 'conversation.targets':
+      // The team's own promise to answer: nothing a visitor sees.
       return null;
     default: {
       const unreachable: never = event;

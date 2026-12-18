@@ -982,6 +982,43 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "conversation.targets"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  },
+                  "responseTargets": {
+                    "$ref": "#/components/schemas/ResponseTargetsState"
+                  }
+                },
+                "required": [
+                  "conversationId",
+                  "responseTargets"
+                ]
+              }
+            },
+            "required": [
+              "v",
+              "type",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
                   "site_visitor.joined"
                 ]
               },
@@ -1109,6 +1146,60 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "ResponseTargetsState": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "clocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponseClock"
+            },
+            "description": "The clocks running now. A clock past `dueAt` is overdue: it was missed."
+          }
+        },
+        "required": [
+          "targetId",
+          "targetName",
+          "clocks"
+        ]
+      },
+      "ResponseClock": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "first_reply",
+              "next_reply",
+              "resolution"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it is due. Null while it is paused: a resolution clock while the conversation is pending, or when the website has opening hours on no day."
+          }
+        },
+        "required": [
+          "kind",
+          "startedAt",
+          "dueAt"
         ]
       },
       "AgentClientFrame": {
@@ -3928,7 +4019,7 @@
           },
           "type": {
             "type": "string",
-            "description": "`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`. Others may come."
+            "description": "`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`; from API minor 35, `target_met` and `target_missed`, with `kind` and `targetName` in `details` (ADR-0041). Others may come."
           },
           "actor": {
             "type": "object",
@@ -3996,6 +4087,181 @@
           "automation",
           "details",
           "createdAt"
+        ]
+      },
+      "ResponseTarget": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "description": "Its place in the list, from 0. A conversation takes the first enabled target whose conditions all hold."
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponseTargetCondition"
+            },
+            "description": "All must hold. None means every conversation."
+          },
+          "firstReplyMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "From the customer's first message to the team's first public reply. Null: no first-reply target."
+          },
+          "nextReplyMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "From a customer's message after a team reply to the team's next public reply. Null: none."
+          },
+          "resolutionMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "From the start of the conversation, or its reopening, to its being resolved, leaving out time pending. Null: none."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "position",
+          "conditions",
+          "firstReplyMinutes",
+          "nextReplyMinutes",
+          "resolutionMinutes",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "Times count only inside the website's opening hours when it has them, and all hours when it does not."
+      },
+      "ResponseTargetCondition": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "website"
+                ]
+              },
+              "websiteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 50
+              }
+            },
+            "required": [
+              "type",
+              "websiteIds"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "channel"
+                ]
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConversationChannel"
+                },
+                "minItems": 1,
+                "maxItems": 6
+              }
+            },
+            "required": [
+              "type",
+              "channels"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "team"
+                ]
+              },
+              "teamIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 50
+              }
+            },
+            "required": [
+              "type",
+              "teamIds"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "priority"
+                ]
+              },
+              "priorities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "normal",
+                    "high",
+                    "urgent"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "type",
+              "priorities"
+            ],
+            "additionalProperties": false
+          }
         ]
       },
       "WidgetBootstrap": {
@@ -4726,6 +4992,33 @@
           "telegramBlocked": {
             "type": "boolean",
             "description": "On Telegram: whether the customer has blocked the bot. While they have, a reply is refused with 409 `telegram_blocked`; internal notes are not affected. Absent for other channels. From API minor 28."
+          },
+          "responseTargets": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "targetId": {
+                "type": "string"
+              },
+              "targetName": {
+                "type": "string"
+              },
+              "clocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ResponseClock"
+                },
+                "description": "The clocks running now. A clock past `dueAt` is overdue: it was missed."
+              }
+            },
+            "required": [
+              "targetId",
+              "targetName",
+              "clocks"
+            ],
+            "description": "The response-time target that applies (ADR-0041), and its running clocks. Null when none applies. Worked out in the background a few seconds after a change. From API minor 35."
           }
         },
         "required": [
@@ -12440,6 +12733,410 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/response-targets": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listResponseTargets",
+        "summary": "The workspace's response-time targets, in order. For supervisors, and API keys. From API minor 35.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Targets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ResponseTarget"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "createResponseTarget",
+        "summary": "Add a response-time target, last in the list. For supervisors; not with an API key. From API minor 35.",
+        "description": "A workspace holds 20: `too_many_targets`. A website or team it names that is not in this workspace: `invalid_target`. No time at all: `validation_failed`. Open and pending conversations are looked at again within minutes; a target's clocks start no earlier than when it was added.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "On when omitted on create."
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ResponseTargetCondition"
+                    },
+                    "maxItems": 10
+                  },
+                  "firstReplyMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  },
+                  "nextReplyMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  },
+                  "resolutionMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  }
+                },
+                "required": [
+                  "name",
+                  "conditions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseTarget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/response-targets/{responseTargetId}": {
+      "patch": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "updateResponseTarget",
+        "summary": "Change a response-time target, or turn it on or off. For supervisors; not with an API key. From API minor 35.",
+        "description": "A website or team it names that is not in this workspace: `invalid_target`. No time at all: `validation_failed`. Clocks already running keep their start, and take the new times.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "responseTargetId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ResponseTargetCondition"
+                    },
+                    "maxItems": 10
+                  },
+                  "firstReplyMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  },
+                  "nextReplyMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  },
+                  "resolutionMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseTarget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "deleteResponseTarget",
+        "summary": "Delete a response-time target. Its clocks stop; what was met or missed stays on record. For supervisors; not with an API key. From API minor 35.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "responseTargetId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/response-targets/order": {
+      "put": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "reorderResponseTargets",
+        "summary": "Put the response-time targets in a new order. For supervisors; not with an API key. From API minor 35.",
+        "description": "Names every target of the workspace once, first to last. Otherwise: `order_mismatch`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "targetIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Targets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ResponseTarget"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/bootstrap": {
       "get": {
         "tags": [
@@ -13863,6 +14560,35 @@
             "required": false,
             "description": "A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.",
             "name": "updatedAfter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "due"
+              ],
+              "default": "recent",
+              "description": "`due`: only conversations with a running response-time clock, the soonest due first (ADR-0041). Ignored with `q`, `spam` or `updatedAfter`. From API minor 35."
+            },
+            "required": false,
+            "description": "`due`: only conversations with a running response-time clock, the soonest due first (ADR-0041). Ignored with `q`, `spam` or `updatedAfter`. From API minor 35.",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Only conversations with a response-time clock past due, the longest overdue first. Ignored with `q`, `spam` or `updatedAfter`. From API minor 35."
+            },
+            "required": false,
+            "description": "Only conversations with a response-time clock past due, the longest overdue first. Ignored with `q`, `spam` or `updatedAfter`. From API minor 35.",
+            "name": "overdue",
             "in": "query"
           }
         ],

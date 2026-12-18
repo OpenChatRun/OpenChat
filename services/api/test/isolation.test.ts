@@ -198,6 +198,11 @@ const CASES: Record<string, Case> = {
   deleteAutomationRule: { kind: 'workspace', ownerStatus: 204 },
   reorderAutomationRules: { kind: 'workspace', body: { ruleIds: ['arul_a'] }, ownerStatus: 200 },
   listAutomationRuns: { kind: 'workspace', ownerStatus: 200 },
+  listResponseTargets: { kind: 'workspace', ownerStatus: 200 },
+  createResponseTarget: { kind: 'workspace', body: { name: 'Taken over', conditions: [{ type: 'team', teamIds: ['team_a'] }], firstReplyMinutes: 60 }, ownerStatus: 201 },
+  updateResponseTarget: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
+  deleteResponseTarget: { kind: 'workspace', ownerStatus: 204 },
+  reorderResponseTargets: { kind: 'workspace', body: { targetIds: ['tgt_a'] }, ownerStatus: 200 },
   listConversationEvents: { kind: 'workspace', ownerStatus: 200 },
   moveFollowUpRule: { kind: 'workspace', ownerStatus: 200 },
   addEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },
@@ -335,8 +340,8 @@ const testEnv = { ...env, DATA_ENCRYPTION_KEY: JSON.stringify({ active: generate
 
 /** Resources in each workspace, by the name of the path parameter that holds them. */
 const RESOURCES: Record<'a' | 'b', Record<string, string>> = {
-  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', automationRuleId: 'arul_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001', apiKeyId: 'akey_a', webhookId: 'whep_a', attemptId: 'what_a', invitationId: 'inv_a' },
-  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', automationRuleId: 'arul_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001', apiKeyId: 'akey_b', webhookId: 'whep_b', attemptId: 'what_b', invitationId: 'inv_b' },
+  a: { userId: 'user_a_agent', workspaceId: 'work_a', memberId: 'mem_a_agent', websiteId: 'site_a', conversationId: 'conv_a', contactId: 'cont_a', tagId: 'tag_a', attachmentId: 'att_a', subscriptionId: 'psub_a', ruleId: 'rule_a', automationRuleId: 'arul_a', responseTargetId: 'tgt_a', savedReplyId: 'srep_a', teamId: 'team_a', failedJobId: 'fjob_a', sourceId: 'asrc_a', learnedId: 'alrn_a', questionId: 'msgh_a', collectionId: 'hcol_a', articleId: 'hart_a', assetId: 'hast_a', runId: 'hdrf_a', messageId: 'msg_a', tabId: 'tab_a_000001', apiKeyId: 'akey_a', webhookId: 'whep_a', attemptId: 'what_a', invitationId: 'inv_a' },
+  b: { userId: 'user_b_agent', workspaceId: 'work_b', memberId: 'mem_b_agent', websiteId: 'site_b', conversationId: 'conv_b', contactId: 'cont_b', tagId: 'tag_b', attachmentId: 'att_b', subscriptionId: 'psub_b', ruleId: 'rule_b', automationRuleId: 'arul_b', responseTargetId: 'tgt_b', savedReplyId: 'srep_b', teamId: 'team_b', failedJobId: 'fjob_b', sourceId: 'asrc_b', learnedId: 'alrn_b', questionId: 'msgh_b', collectionId: 'hcol_b', articleId: 'hart_b', assetId: 'hast_b', runId: 'hdrf_b', messageId: 'msg_b', tabId: 'tab_b_000001', apiKeyId: 'akey_b', webhookId: 'whep_b', attemptId: 'what_b', invitationId: 'inv_b' },
 };
 
 function urlFor(path: string, ...sources: Record<string, string>[]): string {
@@ -370,7 +375,7 @@ const request = async (method: string, path: string, token: string | null, body?
   return response;
 };
 
-const TABLES = ['whatsapp_templates', 'whatsapp_connections', 'webhook_attempts', 'webhook_endpoints', 'api_keys', 'automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
+const TABLES = ['whatsapp_templates', 'whatsapp_connections', 'webhook_attempts', 'webhook_endpoints', 'api_keys', 'response_targets', 'automation_rules', 'saved_replies', 'teams', 'team_members', 'routing_rules', 'workspaces', 'workspace_members', 'websites', 'invitations', 'audit_log', 'outbox', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'tags', 'conversation_tags', 'contacts', 'visitors', 'attachments', 'push_subscriptions', 'notification_preferences', 'failed_jobs', 'assistant_settings', 'assistant_sources', 'assistant_chunks', 'assistant_usage', 'assistant_learned', 'help_collections', 'help_articles', 'help_assets', 'help_draft_runs'];
 
 /** Every row belonging to workspace A. A refused request must leave this exactly as it was. */
 async function snapshotOfA(): Promise<string> {
@@ -407,6 +412,7 @@ async function seed() {
       env.DB.prepare(
         `INSERT INTO automation_rules (id, workspace_id, name, trigger_type, conditions_json, actions_json, position, created_at, updated_at) VALUES (?1, ?2, 'Automation', 'conversation_started', '{"includeFirstMessage":false,"all":[]}', '[{"type":"set_status","status":"pending"}]', 0, 1, 1)`,
       ).bind(`arul_${w}`, `work_${w}`),
+      env.DB.prepare(`INSERT INTO response_targets (id, workspace_id, name, conditions_json, first_reply_minutes, position, created_at, updated_at) VALUES (?1, ?2, 'Target', '[]', 60, 0, 1, 1)`).bind(`tgt_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO saved_replies (id, workspace_id, title, content, created_at, updated_at) VALUES (?1, ?2, 'Greeting', 'Hi there', 1, 1)`).bind(`srep_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO webhook_endpoints (id, workspace_id, url, events_json, secret_ciphertext, secret_key_version, created_at, updated_at) VALUES (?1, ?2, 'https://hooks.example.com/', '["message.created"]', 'sealed', 1, 1, 1)`).bind(`whep_${w}`, `work_${w}`),
       env.DB.prepare(`INSERT INTO webhook_attempts (id, workspace_id, endpoint_id, event_id, event_type, aggregate_id, attempt, status_code, duration_ms, created_at) VALUES (?1, ?2, ?3, ?4, 'conversation.created', ?5, 1, 500, 10, ?6)`).bind(`what_${w}`, `work_${w}`, `whep_${w}`, `obx_${w}`, `conv_${w}`, Date.now()),
