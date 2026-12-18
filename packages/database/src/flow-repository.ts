@@ -18,6 +18,8 @@ export const MAX_FLOWS = 50;
 export const FLOW_RUNS_SHOWN = 50;
 /** A question unanswered this long ends the flow (ADR-0042, open question 4). */
 export const FLOW_ANSWER_WAIT_MS = 30 * 60_000;
+/** Flows started in one conversation in 24 hours, so that a customer cannot start one again and again. */
+export const FLOW_STARTS_PER_DAY = 5;
 /** A run that stopped part way, as when its Worker died, is picked up by the sweep after this. */
 export const FLOW_STALL_MS = 2 * 60_000;
 
@@ -193,13 +195,14 @@ export function activeFlowRun(database: Database, workspaceId: string, conversat
 }
 
 /**
- * Starts a flow in a conversation, at its first step, if it is on and no flow runs there. `startKey` names what
+ * Starts a flow in a conversation, at its first step, if it is on, no flow runs there, and fewer than
+ * FLOW_STARTS_PER_DAY started there in 24 hours. `startKey` names what
  * started it, so that the same start twice makes one run: 'again' then, with the run, for the caller to carry on.
  */
 export async function startFlowRun(
   database: Database,
   input: { workspaceId: string; conversationId: string; flowId: string; startKey: string; firstStepId: string | null },
-): Promise<{ result: 'started' | 'again'; runId: string } | { result: 'flow_running' | 'flow_off' | 'gone' }> {
+): Promise<{ result: 'started' | 'again'; runId: string } | { result: 'flow_running' | 'flow_off' | 'limit_reached' | 'gone' }> {
   const d1 = rawHandle(database);
   const id = newId('flowRun');
   const inserted = await d1
@@ -208,6 +211,7 @@ export async function startFlowRun(
        SELECT ?1, f.workspace_id, c.id, f.id, f.version_id, ?5, 'running', ?6, 0, ${DB_NOW_MS} + ${FLOW_STALL_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
          FROM flows f JOIN conversations c ON c.workspace_id = f.workspace_id AND c.id = ?3
         WHERE f.workspace_id = ?2 AND f.id = ?4 AND f.enabled = 1
+          AND (SELECT COUNT(*) FROM flow_runs p WHERE p.workspace_id = ?2 AND p.conversation_id = ?3 AND p.started_at > ${DB_NOW_MS} - 86400000) < ${FLOW_STARTS_PER_DAY}
        ON CONFLICT DO NOTHING`,
     )
     .bind(id, input.workspaceId, input.conversationId, input.flowId, input.startKey, input.firstStepId)
@@ -217,13 +221,15 @@ export async function startFlowRun(
     .prepare(
       `SELECT (SELECT id FROM flow_runs WHERE workspace_id = ?1 AND conversation_id = ?2 AND start_key = ?4) AS mine,
               EXISTS (SELECT 1 FROM flows WHERE workspace_id = ?1 AND id = ?3 AND enabled = 1) AS usable,
-              EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present`,
+              EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present,
+              EXISTS (SELECT 1 FROM flow_runs WHERE workspace_id = ?1 AND conversation_id = ?2 AND state IN ('running', 'waiting')) AS busy`,
     )
     .bind(input.workspaceId, input.conversationId, input.flowId, input.startKey)
-    .first<{ mine: string | null; usable: number; present: number }>();
+    .first<{ mine: string | null; usable: number; present: number; busy: number }>();
   if (row?.mine) return { result: 'again', runId: row.mine };
   if (row?.present !== 1) return { result: 'gone' };
-  return { result: row.usable === 1 ? 'flow_running' : 'flow_off' };
+  if (row.usable !== 1) return { result: 'flow_off' };
+  return { result: row.busy === 1 ? 'flow_running' : 'limit_reached' };
 }
 
 /** The state a run is in, for a compare-and-set. */
@@ -358,7 +364,7 @@ export async function saveFlowDetail(database: Database, workspaceId: string, co
       `UPDATE contacts SET ${set}, updated_at = ${DB_NOW_MS}
         WHERE workspace_id = ?1 AND id = (SELECT contact_id FROM conversations WHERE workspace_id = ?1 AND id = ?2) ${guard}`,
     )
-    .bind(workspaceId, conversationId, value, attribute ?? null)
+    .bind(...(field === 'attribute' ? [workspaceId, conversationId, value, attribute ?? ''] : [workspaceId, conversationId, value]))
     .run();
   return result.meta.changes === 1;
 }

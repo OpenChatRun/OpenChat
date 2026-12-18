@@ -43,7 +43,6 @@ import {
   quietPeriod,
   savedReplyContent,
   workspaceHasAutomation,
-  type AutomationActionResult,
   type AutomationActor,
   type AutomationFacts,
   type AutomationRuleRow,

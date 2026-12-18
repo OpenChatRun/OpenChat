@@ -1190,7 +1190,7 @@ export const AutomationRunSchema = z
     conversationId: z.string(),
     outcome: z.string().openapi({
       description:
-        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. From API minor 37, for `start_flow`: `flow_running` when another flow runs in the conversation, `flow_off` when the flow is off or deleted, `channel_unsupported` when the conversation is not on the website widget. Others may come.",
+        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. From API minor 37, for `start_flow`: `flow_running` when another flow runs in the conversation, `flow_off` when the flow is off or deleted, `limit_reached` when 5 flows started in the conversation in 24 hours, `channel_unsupported` when the conversation is not on the website widget. Others may come.",
     }),
     createdAt: z.string(),
   })
@@ -1644,6 +1644,10 @@ export const MessageSchema = z
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     greeting: GreetingRefSchema.optional().openapi({ description: "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19." }),
     automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional().openapi({ description: 'An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message.' }),
+    flow: z
+      .object({ flowId: z.string(), flowName: z.string(), stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() })
+      .optional()
+      .openapi({ description: "From API minor 37: a chatbot flow's message to the customer (ADR-0042), as a system message: the flow, its name at the time, its step, and a question's buttons." }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
     email: z

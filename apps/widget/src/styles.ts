@@ -42,6 +42,10 @@ export const CHAT_CSS = ON_THE_PAGE + `
 .mine .oc-bubble{border-radius:18px;border-end-end-radius:4px;background:var(--oc-primary);color:var(--oc-on-primary)}
 .mine.sending .oc-bubble{opacity:.7}
 .system .oc-bubble{background:none;padding:0}
+.oc-choices{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:6px 0 4px}
+.oc-choice{padding:7px 14px;border:1px solid var(--oc-primary);border-radius:999px;background:var(--oc-bg);color:var(--oc-fg);font:inherit;cursor:pointer}
+.oc-choice:hover{background:var(--oc-theirs)}
+.oc-choice:focus-visible{outline:2px solid var(--oc-primary);outline-offset:1px}
 .oc-state{font-size:11px;color:var(--oc-muted);margin:3px 4px 0}
 .oc-state.bad{color:var(--oc-error)}
 .oc-link{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}

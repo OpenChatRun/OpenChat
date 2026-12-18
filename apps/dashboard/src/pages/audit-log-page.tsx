@@ -116,6 +116,16 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditAutomationDisabled', { name: String(m.name ?? '') }];
     case 'automation.deleted':
       return ['auditAutomationDeleted', { name: String(m.name ?? '') }];
+    case 'flow.created':
+      return ['auditFlowCreated', { name: String(m.name ?? '') }];
+    case 'flow.updated':
+      return ['auditFlowUpdated', { name: String(m.name ?? '') }];
+    case 'flow.enabled':
+      return ['auditFlowEnabled', { name: String(m.name ?? '') }];
+    case 'flow.disabled':
+      return ['auditFlowDisabled', { name: String(m.name ?? '') }];
+    case 'flow.deleted':
+      return ['auditFlowDeleted', { name: String(m.name ?? '') }];
     case 'automation.reordered':
       return ['auditAutomationReordered', {}];
     case 'response_target.created':

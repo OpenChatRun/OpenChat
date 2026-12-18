@@ -4219,7 +4219,7 @@
           },
           "outcome": {
             "type": "string",
-            "description": "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. From API minor 37, for `start_flow`: `flow_running` when another flow runs in the conversation, `flow_off` when the flow is off or deleted, `channel_unsupported` when the conversation is not on the website widget. Others may come."
+            "description": "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. From API minor 37, for `start_flow`: `flow_running` when another flow runs in the conversation, `flow_off` when the flow is off or deleted, `limit_reached` when 5 flows started in the conversation in 24 hours, `channel_unsupported` when the conversation is not on the website widget. Others may come."
           },
           "createdAt": {
             "type": "string"
@@ -4482,6 +4482,362 @@
             ],
             "additionalProperties": false
           }
+        ]
+      },
+      "Flow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "versionId": {
+            "type": "string",
+            "description": "The version new runs use. A run finishes on the version it started with."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowStep"
+            },
+            "description": "In order: a step comes after its parent, and the steps of one branch are done in the order listed."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "versionId",
+          "steps",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "FlowStep": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "message"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "The words, written in the flow."
+              },
+              "savedReplyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Or a saved reply, whose words are read when the step runs."
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "question"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "pattern": "^\\P{Cc}*$/u"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 2,
+                "maxItems": 10,
+                "description": "The buttons. Each has a branch of steps, by its ID; `other`, when the customer writes instead, has one too."
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type",
+              "content",
+              "choices"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ask"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "phone",
+                  "name",
+                  "attribute"
+                ]
+              },
+              "attribute": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "For `attribute`: the contact attribute the answer is kept in."
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type",
+              "content",
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              },
+              "conditions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AutomationCondition"
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "All must hold for the `yes` branch. Not `message_contains` or `target_kind`."
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type",
+              "conditions"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "do"
+                ]
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AutomationAction"
+                },
+                "minItems": 1,
+                "maxItems": 5,
+                "description": "Not `send_message`, `send_follow_up_email` or `start_flow`: a flow speaks with its Message steps."
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type",
+              "actions"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/FlowParent"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "handover"
+                ]
+              },
+              "to": {
+                "type": "string",
+                "enum": [
+                  "team",
+                  "assistant",
+                  "resolve"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "parent",
+              "type",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FlowParent": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "stepId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "branch": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          }
+        },
+        "required": [
+          "stepId",
+          "branch"
+        ]
+      },
+      "FlowRun": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "waiting",
+              "handed_over",
+              "ended",
+              "taken_over",
+              "timed_out",
+              "failed"
+            ],
+            "description": "`running` while its steps are done; `waiting` for the customer's answer; `handed_over` by a Hand over step, or at the end of its steps; `taken_over` when a member wrote; `timed_out` when a question went unanswered for 30 minutes; `ended` when the flow was turned off or the conversation closed; `failed` when it could not go on, as when its version cannot be read."
+          },
+          "stepId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step it waits at, or is at."
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it was handed over (`team`, `assistant`, `resolve`), or why it failed. Others may come."
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "conversationId",
+          "state",
+          "stepId",
+          "outcome",
+          "startedAt",
+          "endedAt"
         ]
       },
       "WidgetBootstrap": {
@@ -5445,6 +5801,44 @@
               "ruleName"
             ],
             "description": "An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message."
+          },
+          "flow": {
+            "type": "object",
+            "properties": {
+              "flowId": {
+                "type": "string"
+              },
+              "flowName": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "flowId",
+              "flowName",
+              "stepId"
+            ],
+            "description": "From API minor 37: a chatbot flow's message to the customer (ADR-0042), as a system message: the flow, its name at the time, its step, and a question's buttons."
           },
           "translations": {
             "type": "array",
@@ -13389,6 +13783,343 @@
                   "required": [
                     "data",
                     "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/flows": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listFlows",
+        "summary": "The workspace's chatbot flows, by name. For supervisors, and API keys. From API minor 37.",
+        "description": "A flow starts in a conversation by an automation rule's `start_flow` action. It talks with the customer, waits for their answers, and hands over.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Flows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Flow"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "createFlow",
+        "summary": "Add a chatbot flow. For supervisors; not with an API key. From API minor 37.",
+        "description": "A workspace holds 50: `too_many_flows`. Steps that do not make one tree (a parent that is not an earlier question or check, a branch it does not have, an ID used twice), more than 6 deep, a step after a hand-over in its branch, or a Do or Check step with what flows do not use: `validation_failed`. A website, team, active member, tag or saved reply that is not in this workspace: `invalid_flow`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "On when omitted."
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/FlowStep"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "name",
+                  "steps"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Flow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/flows/{flowId}": {
+      "patch": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "updateFlow",
+        "summary": "Change a chatbot flow, or turn it on or off. New steps are a new version, for runs that start from now. For supervisors; not with an API key. From API minor 37.",
+        "description": "Steps that do not make one tree (a parent that is not an earlier question or check, a branch it does not have, an ID used twice), more than 6 deep, a step after a hand-over in its branch, or a Do or Check step with what flows do not use: `validation_failed`. A website, team, active member, tag or saved reply that is not in this workspace: `invalid_flow`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "flowId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/FlowStep"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Flow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "deleteFlow",
+        "summary": "Delete a chatbot flow, with its runs. A run under way ends, and its conversation goes on with the team. Rules that start it do nothing more. For supervisors; not with an API key. From API minor 37.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "flowId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/flows/{flowId}/runs": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listFlowRuns",
+        "summary": "A flow's latest 50 runs, newest first. For supervisors, and API keys. From API minor 37.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "flowId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FlowRun"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
                   ]
                 }
               }
