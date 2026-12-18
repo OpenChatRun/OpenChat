@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+import { OWNER } from './fixtures';
+import { signIn } from './helpers';
+
+/** ADR-0040 step 1: a supervisor writes a rule in plain sentences, turns it off, and deletes it. */
+test('a supervisor creates an automation rule, turns it off, and deletes it', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  const name = `Refunds ${Date.now()}`;
+  const form = page.getByRole('form', { name: 'New rule' });
+  await form.getByLabel('Rule name').fill(name);
+  await form.getByRole('combobox', { name: 'When' }).selectOption('customer_message');
+  await form.getByRole('combobox', { name: 'Add a condition…' }).selectOption('message_contains');
+  await form.getByRole('textbox', { name: 'Message contains' }).fill('refund, money back');
+  await form.getByRole('combobox', { name: 'Action 1' }).selectOption('set_status');
+  await form.getByRole('combobox', { name: 'Set the status' }).selectOption('pending');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  const row = page.getByRole('list', { name: 'Automation rules, in the order they run' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row).toContainText('When the customer sends a message, if the message contains refund, money back, then set it to Pending.');
+  const toggle = row.getByRole('switch', { name: `Run ${name}` });
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  await row.getByRole('button', { name: `Recent runs of ${name}` }).click();
+  await expect(row).toContainText('It has not run yet.');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(row).toHaveCount(0);
+});

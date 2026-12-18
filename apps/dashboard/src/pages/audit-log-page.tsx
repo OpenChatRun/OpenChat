@@ -106,6 +106,18 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditWebhookSecretRolled', { url: String(m.url ?? '') }];
     case 'webhook.disabled':
       return ['auditWebhookDisabled', { url: String(m.url ?? '') }];
+    case 'automation.created':
+      return ['auditAutomationCreated', { name: String(m.name ?? '') }];
+    case 'automation.updated':
+      return ['auditAutomationUpdated', { name: String(m.name ?? '') }];
+    case 'automation.enabled':
+      return ['auditAutomationEnabled', { name: String(m.name ?? '') }];
+    case 'automation.disabled':
+      return ['auditAutomationDisabled', { name: String(m.name ?? '') }];
+    case 'automation.deleted':
+      return ['auditAutomationDeleted', { name: String(m.name ?? '') }];
+    case 'automation.reordered':
+      return ['auditAutomationReordered', {}];
     case 'slack.connected':
       return ['auditSlackConnected', { team: String(m.team ?? '') }];
     case 'slack.disconnected':

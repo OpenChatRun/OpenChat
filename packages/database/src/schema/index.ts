@@ -1556,6 +1556,14 @@ export const automationRules = sqliteTable(
     conditionsJson: text('conditions_json').notNull(),
     actionsJson: text('actions_json').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** The order of a workspace's automation rules (ADR-0040), from 0. Null for follow-up email rules, which have none. */
+    position: integer('position'),
+    /**
+     * The member who last saved an automation rule (ADR-0040). Its internal notes are written in their name, as a note
+     * must be a member's; the note is marked as the rule's. No foreign key: a rule outlives a member's removal, and a
+     * note is then refused, as the run records. Null for follow-up email rules.
+     */
+    editedByMemberId: text('edited_by_member_id'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
@@ -1580,6 +1588,8 @@ export const automationRuns = sqliteTable(
   (t) => [
     unique('automation_runs_dedupe_uq').on(t.workspaceId, t.ruleId, t.conversationId, t.triggerKey),
     index('automation_runs_conversation_idx').on(t.workspaceId, t.conversationId),
+    /** A rule's latest runs, for its page (ADR-0040). */
+    index('automation_runs_rule_recent_idx').on(t.workspaceId, t.ruleId, t.createdAt),
     foreignKey({
       name: 'automation_runs_rule_fk',
       columns: [t.workspaceId, t.ruleId],

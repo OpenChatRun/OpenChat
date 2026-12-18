@@ -3357,6 +3357,578 @@
         "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
         "example": "pt-BR"
       },
+      "AutomationRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "description": "Its place in the list, from 0. Rules run in this order."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AutomationTrigger"
+          },
+          "includeFirstMessage": {
+            "type": "boolean",
+            "description": "For `customer_message`: whether the message that started the conversation counts."
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationCondition"
+            },
+            "description": "All must hold. None means always."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationAction"
+            },
+            "description": "Done in order."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "position",
+          "trigger",
+          "includeFirstMessage",
+          "conditions",
+          "actions",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AutomationTrigger": {
+        "type": "string",
+        "enum": [
+          "conversation_started",
+          "customer_message"
+        ],
+        "description": "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`."
+      },
+      "AutomationCondition": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "website"
+                ]
+              },
+              "websiteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 50
+              }
+            },
+            "required": [
+              "type",
+              "websiteIds"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "channel"
+                ]
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "whatsapp",
+                    "messenger",
+                    "instagram",
+                    "email",
+                    "telegram"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 6
+              }
+            },
+            "required": [
+              "type",
+              "channels"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "language"
+                ]
+              },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LanguageTag"
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "Each matches its regional forms too: `en` matches `en-GB`. A conversation whose language is not known matches none."
+              }
+            },
+            "required": [
+              "type",
+              "languages"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "team"
+                ]
+              },
+              "teamIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 50
+              }
+            },
+            "required": [
+              "type",
+              "teamIds"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "status"
+                ]
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "pending",
+                    "resolved"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "type",
+              "statuses"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "assigned"
+                ]
+              },
+              "assigned": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "assigned"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "tag"
+                ]
+              },
+              "tagId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "has": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "tagId",
+              "has"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "message_contains"
+                ]
+              },
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50,
+                  "pattern": "^\\P{Cc}*$/u"
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "Any of these, as whole words, whatever their case. For `customer_message` only."
+              }
+            },
+            "required": [
+              "type",
+              "words"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "opening_hours"
+                ]
+              },
+              "inside": {
+                "type": "boolean",
+                "description": "Inside or outside the website's opening hours. A website with none is always inside."
+              }
+            },
+            "required": [
+              "type",
+              "inside"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "attribute"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "Matches when the visitor attribute, written as text (`true`, `42`), is this, whatever its case."
+              }
+            },
+            "required": [
+              "type",
+              "key",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AutomationAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "set_team"
+                ]
+              },
+              "teamId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "type",
+              "teamId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "assign"
+                ]
+              },
+              "memberId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "type",
+              "memberId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "assign_automatically"
+                ],
+                "description": "Give it to someone in its team, as the team's automatic assignment would (ADR-0031). Nothing happens if the team does not assign automatically, or nobody is free."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "add_tag"
+                ]
+              },
+              "tagId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "type",
+              "tagId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "remove_tag"
+                ]
+              },
+              "tagId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "type",
+              "tagId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "add_note"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "type",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "set_status"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "resolved"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AutomationRun": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. Others may come."
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversationId",
+          "outcome",
+          "createdAt"
+        ]
+      },
+      "ConversationEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`. Others may come."
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "visitor",
+                  "member",
+                  "system"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A member's name. Null for the visitor and the system."
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "name"
+            ]
+          },
+          "automation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ruleId": {
+                "type": "string"
+              },
+              "ruleName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ruleId",
+              "ruleName"
+            ],
+            "description": "The automation rule that did it (ADR-0040), and its name at the time. Null when no rule did."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "What changed, such as `teamId`, `assignedMemberId`, `status` or `tagIds`."
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "actor",
+          "automation",
+          "details",
+          "createdAt"
+        ]
+      },
       "WidgetBootstrap": {
         "type": "object",
         "properties": {
@@ -4245,6 +4817,22 @@
                 "description": "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19."
               }
             ]
+          },
+          "automation": {
+            "type": "object",
+            "properties": {
+              "ruleId": {
+                "type": "string"
+              },
+              "ruleName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ruleId",
+              "ruleName"
+            ],
+            "description": "An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33."
           },
           "translations": {
             "type": "array",
@@ -11172,6 +11760,524 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/RoutingRule"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/automation-rules": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listAutomationRules",
+        "summary": "The workspace's automation rules, in order. For supervisors, and API keys. From API minor 33.",
+        "description": "Every enabled rule whose trigger happens and whose conditions all hold runs, in this order, once per event. What a rule does never triggers another. Follow-up email rules are not listed: see listFollowUpRules.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRule"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "createAutomationRule",
+        "summary": "Add an automation rule, last in the list. For supervisors; not with an API key. From API minor 33.",
+        "description": "A workspace holds 50: `too_many_rules`. A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "On when omitted on create."
+                  },
+                  "trigger": {
+                    "$ref": "#/components/schemas/AutomationTrigger"
+                  },
+                  "includeFirstMessage": {
+                    "type": "boolean",
+                    "description": "Off when omitted on create."
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AutomationCondition"
+                    },
+                    "maxItems": 20
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AutomationAction"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  }
+                },
+                "required": [
+                  "name",
+                  "trigger",
+                  "conditions",
+                  "actions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/automation-rules/{automationRuleId}": {
+      "patch": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "updateAutomationRule",
+        "summary": "Change an automation rule, or turn it on or off. For supervisors; not with an API key. From API minor 33.",
+        "description": "A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "automationRuleId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "trigger": {
+                    "$ref": "#/components/schemas/AutomationTrigger"
+                  },
+                  "includeFirstMessage": {
+                    "type": "boolean"
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AutomationCondition"
+                    },
+                    "maxItems": 20
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AutomationAction"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "deleteAutomationRule",
+        "summary": "Delete an automation rule, with its runs. What it did stays done. For supervisors; not with an API key. From API minor 33.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "automationRuleId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/automation-rules/order": {
+      "put": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "reorderAutomationRules",
+        "summary": "Put the automation rules in a new order. For supervisors; not with an API key. From API minor 33.",
+        "description": "Names every rule of the workspace once, first to last. Otherwise, as when a rule was added or deleted meanwhile: `order_mismatch`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ruleIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "ruleIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRule"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/automation-rules/{automationRuleId}/runs": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listAutomationRuns",
+        "summary": "A rule's latest 50 runs, newest first: each time it matched. For supervisors, and API keys. From API minor 33.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "automationRuleId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRun"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/events": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listConversationEvents",
+        "summary": "A conversation's latest 100 changes, oldest first: who assigned it, moved it, changed its status or tags, by hand or by an automation rule. For every member. From API minor 33.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConversationEvent"
                       }
                     }
                   },

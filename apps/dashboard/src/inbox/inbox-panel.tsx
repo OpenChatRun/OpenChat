@@ -536,7 +536,8 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   // A website's greeting the visitor answered (ADR-0032) is the team's words too, written in advance.
   const greeting = message.greeting !== undefined;
   const fromTeam = message.sender.type === 'member' || ai || echo || greeting;
-  const sender = ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
+  // A note an automation rule wrote (ADR-0040) is the rule's, though it is in the name of whoever last saved it.
+  const sender = message.automation ? t('automationRuleNamed', { name: message.automation.ruleName }) : ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
     : ai || greeting
@@ -1084,6 +1085,48 @@ function ContactRights({ workspaceId, contactId, label, onErased }: { workspaceI
   );
 }
 
+/**
+ * What automation rules did to the conversation (ADR-0040), one line per action, oldest first. Asked for again when
+ * the conversation or its tags change.
+ */
+function AutomationHistory({ workspaceId, conversation, members }: { workspaceId: string; conversation: Conversation; members: Member[] }) {
+  const teams = useTeams(workspaceId);
+  const tags = useQuery({ queryKey: ['tags', workspaceId], queryFn: () => api.listTags(workspaceId) });
+  const events = useQuery({
+    queryKey: ['conversation-events', workspaceId, conversation.id, conversation.version, conversation.tags.map((tag) => tag.id).join(',')],
+    queryFn: () => api.listConversationEvents(workspaceId, conversation.id),
+  });
+  const byRules = events.data?.data.filter((event) => event.automation) ?? [];
+  if (byRules.length === 0) return null;
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const tagName = (id: string) => tags.data?.data.find((tag) => tag.id === id)?.name ?? '…';
+  const what = (event: (typeof byRules)[number]): string => {
+    const d = event.details;
+    switch (event.type) {
+      case 'team_changed':
+        return t('autoDescSetTeam', { team: teams.find((team) => team.id === d.teamId)?.name ?? '…' });
+      case 'assigned':
+        return t('autoDescAssign', { member: members.find((m) => m.id === d.assignedMemberId)?.name ?? '…' });
+      case 'status_changed':
+        return t('autoDescSetStatus', { status: t(d.status === 'resolved' ? 'statusResolved' : d.status === 'pending' ? 'statusPending' : 'statusOpen') });
+      case 'tags_changed':
+        return d.addedTagId ? t('autoDescAddTag', { tag: tagName(text(d.addedTagId)) }) : t('autoDescRemoveTag', { tag: tagName(text(d.removedTagId)) });
+      default:
+        return event.type;
+    }
+  };
+  return (
+    <section className="space-y-1" aria-label={t('automationHistory')}>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('automationHistory')}</h3>
+      <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+        {byRules.map((event) => (
+          <li key={event.id}>{t('automationDid', { rule: event.automation!.ruleName, what: what(event) })}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function TagPicker({ workspaceId, conversation }: { workspaceId: string; conversation: Conversation }) {
   const client = useQueryClient();
   const available = useQuery({ queryKey: ['tags', workspaceId], queryFn: () => api.listTags(workspaceId) });
@@ -1304,6 +1347,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
+        <AutomationHistory workspaceId={workspaceId} conversation={data} members={props.members} />
       </aside>
     )}
     </div>

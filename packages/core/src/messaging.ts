@@ -87,6 +87,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...telegramState(row.telegramJson ?? null),
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
   ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
+  ...(row.automationRuleId ? { automation: { ruleId: row.automationRuleId, ruleName: row.automationRuleName ?? '' } } : {}),
 });
 
 const EMAIL_DELIVERIES = ['sending', 'sent', 'failed'] as const;

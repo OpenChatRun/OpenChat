@@ -38,8 +38,8 @@ async function publishAssignment(env: Env, db: Database, workspaceId: string, co
 }
 
 /**
- * For one conversation that has just started, or that the assistant has just handed over. Returns the member it went
- * to, or null.
+ * For one conversation that has just started, that the assistant has just handed over, or that an automation rule
+ * asks to be given (with the rule, for its timeline). Returns the member it went to, or null.
  */
 export async function assignConversation(
   env: Env,
@@ -48,11 +48,12 @@ export async function assignConversation(
   conversationId: string,
   reason: Exclude<AutoAssignReason, 'waiting'>,
   dispatch: (rows: Awaited<ReturnType<typeof pendingOutboxFor>>) => Promise<void>,
+  rule?: { id: string; name: string },
 ): Promise<string | null> {
   if (!(await workspaceAssignsAutomatically(db, workspaceId))) return null;
   const connected = await connectedMembers(env, workspaceId);
   if (!connected || connected.length === 0) return null;
-  const memberId = await autoAssignConversation(db, { workspaceId, conversationId, connectedMemberIds: connected, assistantOn: assistantCanReply(env), reason });
+  const memberId = await autoAssignConversation(db, { workspaceId, conversationId, connectedMemberIds: connected, assistantOn: assistantCanReply(env), reason, rule });
   if (memberId) await publishAssignment(env, db, workspaceId, [conversationId], dispatch);
   return memberId;
 }

@@ -243,6 +243,20 @@ The deploy adds one Email Routing rule that sends that address to the installati
 
 When a reply has gone by email, the follow-up email for that same reply is not sent.
 
+## Automations
+
+A supervisor finds **Automations** in the sidebar ([ADR-0040](../architecture/decisions/0040-automation-rules.md)). An automation rule reads as a sentence: **When** something happens, **if** some conditions hold, **then** do one to five things, in order.
+
+- **When**: a conversation starts (after the routing rules on the Teams tab have chosen its team), or the customer sends a message. A rule for messages leaves out the message that started the conversation unless you tick **The message that starts the conversation counts too**.
+- **If**, all of: the website, the channel, the visitor's language, the team, the status, whether someone has it, whether it has or lacks a tag, whether the message contains any of some words (whole words, any case; for messages only), inside or outside the website's opening hours, and a contact attribute equal to a value (from [`OpenChatConfig.attributes`](widget.md#telling-your-team-who-the-visitor-is)). With no conditions, a rule always matches.
+- **Then**: put it in a team, assign it to a member, assign it automatically (to someone free in its team, when the team assigns automatically), add or remove a tag, add an internal note, or set it to pending or resolved.
+
+Every rule that matches runs, top to bottom, so a later rule sees what an earlier one changed. Move a rule with ↑ and ↓, and switch it off without deleting it. A workspace has up to 50 rules. Each rule runs once for each event, and **Runs** shows its last 50 with how each went: done, partly done (something it names was deleted, nobody was free, or whoever last saved it has left, so its note was not written), or skipped because the AI assistant was still answering. Rules do nothing to a conversation the assistant is answering, nor to spam.
+
+What a rule does never starts another rule. The conversation shows what rules did under **Done by rules**, and a rule's note says which rule wrote it; it is in the name of the supervisor who last saved the rule, because a note is always a member's. Rules run a moment after the event, in the background. Changes to rules are in the audit log, and API keys can read rules but not change them.
+
+Sending messages to customers, and rules for quiet conversations, come later. Follow-up emails stay on the Email tab until then.
+
 ## Follow-up emails
 
 In each workspace, on its **Email** tab, a supervisor can add follow-up rules: send one email when an open conversation has had no messages for a set time, such as 60 minutes. It goes only to visitors who gave an email address and ticked the box to allow it. It has a fixed text, with no message content, and a link to unsubscribe.

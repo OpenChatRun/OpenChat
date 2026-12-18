@@ -355,6 +355,14 @@ throws `SlackBusy`; a token gone deletes the connection. Removal (`app_uninstall
 tokens) deletes every connection to that Slack team, each with an audit row by the system. A failed `slack.event`
 is kept in `failed_jobs` without its `text`. Housekeeping deletes `slack_events` rows after a day.
 
+## Automation rules
+
+[ADR-0040](decisions/0040-automation-rules.md) step 1. Dispatching `conversation.created`, after automatic assignment has had its turn, and `message.created` for a message the customer sent (not a reaction, an unsent message or Telegram's Start), queues one `automation.run` job on `oc-jobs`, keyed `automation.run:<trigger>:<conversation or message ID>`, when the workspace has an enabled rule for that trigger. Nothing is queued for spam. Routing has already set the team: it runs in the batch that creates the conversation.
+
+The job reads the enabled rules for its trigger in `position` order, and for each one reads the conversation again, so a later rule sees what an earlier one changed. When the conditions hold it claims the run: an `INSERT ... ON CONFLICT ... RETURNING` into `automation_runs` on (workspace, rule, conversation, trigger key), where the key is `start` or `message:<seq>`. A run already finished is passed over, so a job delivered twice does nothing twice. A run left `running` by a job that died is done again: every action is safe to repeat (a change already made changes nothing, a tag already there is kept, and a note has the client message ID `automation:<rule>:<key>:<index>`). A conversation the AI assistant may still answer is recorded as `assistant_answering` and left alone. Each action writes through the repository with its own guards, and the run records `done` or the first refusal (`gone`, `not_assigned`, `no_author`); the other actions still run. At the end the job dispatches the conversation's outbox rows and the notes' at once, and a conversation resolved by a rule frees its member's place for automatic assignment.
+
+**No chains.** Only a conversation starting and a customer's message start rules. What a rule does is a change by `system`, or a member's note, and neither writes a `conversation.created` row or a customer's message, so no rule's work reaches a trigger.
+
 ## Failure monitoring
 
 - The DLQ consumer writes to `failed_jobs`, because a DLQ message only lasts as long as retention. Records hold IDs only.

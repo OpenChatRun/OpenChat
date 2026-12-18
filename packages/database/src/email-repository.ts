@@ -126,7 +126,7 @@ export function followUpRuleRepository(database: Database, ctx: WorkspaceContext
       const { results } = await d1.prepare(`SELECT ${RULE_COLUMNS} FROM automation_rules WHERE workspace_id = ?1 AND trigger_type = 'conversation_inactive' ORDER BY id LIMIT ${MAX_RULES}`).bind(w).all<RawRule>();
       return results.map(toRule);
     },
-    /** Null at the limit. The conditions are fixed, in the shape the specification gives. */
+    /** Null at the limit, which counts follow-up rules only: automation rules (ADR-0040) have their own. The conditions are fixed, in the shape the specification gives. */
     async create(input: { name: string; enabled: boolean; inactiveMinutes: number }): Promise<FollowUpRuleRow | null> {
       const row = await d1
         .prepare(
@@ -134,7 +134,7 @@ export function followUpRuleRepository(database: Database, ctx: WorkspaceContext
            SELECT ?1, ?2, ?3, 'conversation_inactive',
                   json_object('inactiveMinutes', ?4, 'visitorEmailExists', json('true'), 'conversationStatus', 'open', 'followUpConsent', json('true')),
                   json_array(json_object('type', 'send_email', 'template', 'follow_up')), ?5, ${DB_NOW_MS}, ${DB_NOW_MS}
-            WHERE (SELECT COUNT(*) FROM automation_rules WHERE workspace_id = ?2) < ${MAX_RULES}
+            WHERE (SELECT COUNT(*) FROM automation_rules WHERE workspace_id = ?2 AND trigger_type = 'conversation_inactive') < ${MAX_RULES}
            RETURNING ${RULE_COLUMNS}`,
         )
         .bind(newId('automationRule'), w, input.name, input.inactiveMinutes, input.enabled ? 1 : 0)
@@ -148,15 +148,16 @@ export function followUpRuleRepository(database: Database, ctx: WorkspaceContext
               SET name = COALESCE(?3, name), enabled = COALESCE(?4, enabled),
                   conditions_json = CASE WHEN ?5 IS NULL THEN conditions_json ELSE json_set(conditions_json, '$.inactiveMinutes', ?5) END,
                   updated_at = ${DB_NOW_MS}
-            WHERE workspace_id = ?1 AND id = ?2 RETURNING ${RULE_COLUMNS}`,
+            WHERE workspace_id = ?1 AND id = ?2 AND trigger_type = 'conversation_inactive' RETURNING ${RULE_COLUMNS}`,
         )
         .bind(w, ruleId, change.name ?? null, change.enabled === undefined ? null : change.enabled ? 1 : 0, change.inactiveMinutes ?? null)
         .first<RawRule>();
       return row ? toRule(row) : null;
     },
     async remove(ruleId: string): Promise<boolean> {
-      const result = await d1.prepare(`DELETE FROM automation_rules WHERE workspace_id = ?1 AND id = ?2`).bind(w, ruleId).run();
-      return result.meta.changes === 1;
+      // Follow-up rules only: an automation rule (ADR-0040) is deleted on its own page. D1 counts cascaded runs too.
+      const result = await d1.prepare(`DELETE FROM automation_rules WHERE workspace_id = ?1 AND id = ?2 AND trigger_type = 'conversation_inactive'`).bind(w, ruleId).run();
+      return result.meta.changes > 0;
     },
   };
 }

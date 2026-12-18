@@ -9,8 +9,11 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 
-/** Why the conversation is being given now: decides who is told. See services/api/src/auto-assign.ts. */
-export type AutoAssignReason = 'start' | 'handover' | 'waiting';
+/**
+ * Why the conversation is being given now: decides who is told. See services/api/src/auto-assign.ts. 'automation': an
+ * automation rule asked for it (ADR-0040), and the member chosen is told, as for anyone else's assignment.
+ */
+export type AutoAssignReason = 'start' | 'handover' | 'waiting' | 'automation';
 
 /** Open and pending conversations a member has: what the limit counts. Uses conversations_assignee_idx. */
 const LOAD = `(SELECT COUNT(*) FROM conversations o WHERE o.workspace_id = tm.workspace_id AND o.assigned_member_id = tm.member_id AND o.status IN ('open', 'pending'))`;
@@ -49,9 +52,10 @@ export interface AutoAssignCandidate {
  */
 export async function autoAssignConversation(
   database: Database,
-  input: { workspaceId: string; conversationId: string; connectedMemberIds: string[]; assistantOn: boolean; reason: AutoAssignReason },
+  input: { workspaceId: string; conversationId: string; connectedMemberIds: string[]; assistantOn: boolean; reason: AutoAssignReason; rule?: { id: string; name: string } | undefined },
 ): Promise<string | null> {
   if (input.connectedMemberIds.length === 0) return null;
+  const rule = JSON.stringify(input.rule ? { automationRuleId: input.rule.id, ruleName: input.rule.name } : {});
   const d1 = rawHandle(database);
   const team = await d1
     .prepare(`SELECT c.team_id AS teamId FROM conversations c JOIN teams t ON t.workspace_id = c.workspace_id AND t.id = c.team_id AND t.auto_assign = 1 WHERE c.workspace_id = ?1 AND c.id = ?2`)
@@ -80,9 +84,9 @@ export async function autoAssignConversation(
     d1
       .prepare(
         `INSERT INTO conversation_events (id, workspace_id, conversation_id, event_type, actor_type, actor_id, metadata_json, created_at)
-         SELECT ?4, workspace_id, id, 'assigned', 'system', NULL, json_object('assignedMemberId', assigned_member_id, 'automatic', json('true'), 'teamId', team_id), ${DB_NOW_MS} ${mine}`,
+         SELECT ?4, workspace_id, id, 'assigned', 'system', NULL, json_patch(json_object('assignedMemberId', assigned_member_id, 'automatic', json('true'), 'teamId', team_id), ?5), ${DB_NOW_MS} ${mine}`,
       )
-      .bind(input.workspaceId, input.conversationId, mutation, newId('event')),
+      .bind(input.workspaceId, input.conversationId, mutation, newId('event'), rule),
     d1
       .prepare(
         `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)

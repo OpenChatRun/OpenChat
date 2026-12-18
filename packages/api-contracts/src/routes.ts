@@ -143,8 +143,11 @@ export const getSecurityTxtRoute = createRoute({
  *   Add to Slack's return address, slackOAuthCallback.
  * - 32: answering from Slack (ADR-0039 step 3): receiveSlackEvents and receiveSlackInteractions, Slack's own
  *   addresses for events and button presses, checked with the app's signing secret.
+ * - 33: automation rules (ADR-0040 step 1): listAutomationRules, createAutomationRule, updateAutomationRule,
+ *   deleteAutomationRule, reorderAutomationRules and listAutomationRuns; listConversationEvents; and `automation` on
+ *   an internal note a rule wrote.
  */
-export const API_MINOR_VERSION = 32;
+export const API_MINOR_VERSION = 33;
 
 // ---------- Authentication ----------
 
@@ -982,6 +985,198 @@ export const replaceRoutingRulesRoute = createRoute({
   responses: { 200: { description: 'Routing rules', ...json(z.object({ data: z.array(RoutingRuleSchema) })) }, default: problemResponse },
 });
 
+// ---------- Automation rules (ADR-0040) ----------
+
+const AutomationId = z.string().min(1).max(64);
+const AutomationIds = z.array(AutomationId).min(1).max(50);
+export const AutomationTriggerSchema = z
+  .enum(['conversation_started', 'customer_message'])
+  .openapi('AutomationTrigger', { description: '`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`.' });
+
+export const AutomationConditionSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('website'), websiteIds: AutomationIds }),
+    z.strictObject({ type: z.literal('channel'), channels: z.array(z.enum(['web', 'whatsapp', 'messenger', 'instagram', 'email', 'telegram'])).min(1).max(6) }),
+    z.strictObject({ type: z.literal('language'), languages: z.array(LanguageTagSchema).min(1).max(20).openapi({ description: 'Each matches its regional forms too: `en` matches `en-GB`. A conversation whose language is not known matches none.' }) }),
+    z.strictObject({ type: z.literal('team'), teamIds: AutomationIds }),
+    z.strictObject({ type: z.literal('status'), statuses: z.array(z.enum(['open', 'pending', 'resolved'])).min(1).max(3) }),
+    z.strictObject({ type: z.literal('assigned'), assigned: z.boolean() }),
+    z.strictObject({ type: z.literal('tag'), tagId: AutomationId, has: z.boolean() }),
+    z.strictObject({
+      type: z.literal('message_contains'),
+      words: z.array(z.string().trim().min(1).max(50).regex(/^\P{Cc}*$/u, 'Must not contain control characters')).min(1).max(20).openapi({ description: 'Any of these, as whole words, whatever their case. For `customer_message` only.' }),
+    }),
+    z.strictObject({ type: z.literal('opening_hours'), inside: z.boolean().openapi({ description: "Inside or outside the website's opening hours. A website with none is always inside." }) }),
+    z.strictObject({
+      type: z.literal('attribute'),
+      key: z.string().min(1).max(40),
+      value: z.string().max(255).openapi({ description: 'Matches when the visitor attribute, written as text (`true`, `42`), is this, whatever its case.' }),
+    }),
+  ])
+  .openapi('AutomationCondition');
+
+export const AutomationActionSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('set_team'), teamId: AutomationId }),
+    z.strictObject({ type: z.literal('assign'), memberId: AutomationId }),
+    z.strictObject({ type: z.literal('assign_automatically').openapi({ description: "Give it to someone in its team, as the team's automatic assignment would (ADR-0031). Nothing happens if the team does not assign automatically, or nobody is free." }) }),
+    z.strictObject({ type: z.literal('add_tag'), tagId: AutomationId }),
+    z.strictObject({ type: z.literal('remove_tag'), tagId: AutomationId }),
+    z.strictObject({ type: z.literal('add_note'), content: z.string().trim().min(1).max(2000) }),
+    z.strictObject({ type: z.literal('set_status'), status: z.enum(['pending', 'resolved']) }),
+  ])
+  .openapi('AutomationAction');
+
+export const AutomationRuleSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    enabled: z.boolean(),
+    position: z.number().int().openapi({ description: 'Its place in the list, from 0. Rules run in this order.' }),
+    trigger: AutomationTriggerSchema,
+    includeFirstMessage: z.boolean().openapi({ description: 'For `customer_message`: whether the message that started the conversation counts.' }),
+    conditions: z.array(AutomationConditionSchema).openapi({ description: 'All must hold. None means always.' }),
+    actions: z.array(AutomationActionSchema).openapi({ description: 'Done in order.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('AutomationRule');
+
+const automationRuleFields = {
+  name: SafeName,
+  enabled: z.boolean().optional().openapi({ description: 'On when omitted on create.' }),
+  trigger: AutomationTriggerSchema,
+  includeFirstMessage: z.boolean().optional().openapi({ description: 'Off when omitted on create.' }),
+  conditions: z.array(AutomationConditionSchema).max(20),
+  actions: z.array(AutomationActionSchema).min(1).max(5),
+};
+const automationRuleParams = workspaceParams.extend({ automationRuleId: z.string() });
+const automationErrors = 'A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.';
+
+export const listAutomationRulesRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules',
+  tags: ['conversations'],
+  operationId: 'listAutomationRules',
+  summary: "The workspace's automation rules, in order. For supervisors, and API keys. From API minor 33.",
+  description: 'Every enabled rule whose trigger happens and whose conditions all hold runs, in this order, once per event. What a rule does never triggers another. Follow-up email rules are not listed: see listFollowUpRules.',
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Rules', ...json(z.object({ data: z.array(AutomationRuleSchema), limit: z.number().int() })) }, default: problemResponse },
+});
+
+export const createAutomationRuleRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules',
+  tags: ['conversations'],
+  operationId: 'createAutomationRule',
+  summary: 'Add an automation rule, last in the list. For supervisors; not with an API key. From API minor 33.',
+  description: `A workspace holds 50: \`too_many_rules\`. ${automationErrors}`,
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject(automationRuleFields)) } },
+  responses: { 201: { description: 'Rule', ...json(AutomationRuleSchema) }, default: problemResponse },
+});
+
+export const updateAutomationRuleRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules/{automationRuleId}',
+  tags: ['conversations'],
+  operationId: 'updateAutomationRule',
+  summary: 'Change an automation rule, or turn it on or off. For supervisors; not with an API key. From API minor 33.',
+  description: automationErrors,
+  security: bearer,
+  request: {
+    params: automationRuleParams,
+    body: {
+      required: true,
+      ...json(
+        z
+          .strictObject({
+            name: SafeName.optional(),
+            enabled: z.boolean().optional(),
+            trigger: AutomationTriggerSchema.optional(),
+            includeFirstMessage: z.boolean().optional(),
+            conditions: automationRuleFields.conditions.optional(),
+            actions: automationRuleFields.actions.optional(),
+          })
+          .refine((b) => Object.values(b).some((v) => v !== undefined), 'Nothing to change'),
+      ),
+    },
+  },
+  responses: { 200: { description: 'Rule', ...json(AutomationRuleSchema) }, default: problemResponse },
+});
+
+export const deleteAutomationRuleRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules/{automationRuleId}',
+  tags: ['conversations'],
+  operationId: 'deleteAutomationRule',
+  summary: 'Delete an automation rule, with its runs. What it did stays done. For supervisors; not with an API key. From API minor 33.',
+  security: bearer,
+  request: { params: automationRuleParams },
+  responses: { 204: { description: 'Deleted' }, default: problemResponse },
+});
+
+export const reorderAutomationRulesRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules/order',
+  tags: ['conversations'],
+  operationId: 'reorderAutomationRules',
+  summary: 'Put the automation rules in a new order. For supervisors; not with an API key. From API minor 33.',
+  description: 'Names every rule of the workspace once, first to last. Otherwise, as when a rule was added or deleted meanwhile: `order_mismatch`.',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ ruleIds: z.array(AutomationId).max(50) })) } },
+  responses: { 200: { description: 'Rules', ...json(z.object({ data: z.array(AutomationRuleSchema), limit: z.number().int() })) }, default: problemResponse },
+});
+
+export const AutomationRunSchema = z
+  .object({
+    conversationId: z.string(),
+    outcome: z.string().openapi({
+      description:
+        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. Others may come.",
+    }),
+    createdAt: z.string(),
+  })
+  .openapi('AutomationRun');
+
+export const listAutomationRunsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/automation-rules/{automationRuleId}/runs',
+  tags: ['conversations'],
+  operationId: 'listAutomationRuns',
+  summary: "A rule's latest 50 runs, newest first: each time it matched. For supervisors, and API keys. From API minor 33.",
+  security: bearer,
+  request: { params: automationRuleParams },
+  responses: { 200: { description: 'Runs', ...json(z.object({ data: z.array(AutomationRunSchema) })) }, default: problemResponse },
+});
+
+export const ConversationEventSchema = z
+  .object({
+    id: z.string(),
+    type: z.string().openapi({ description: '`assigned`, `team_changed`, `status_changed`, `tags_changed`, `priority_changed`, `language_changed`, `spam_changed`, `reopened`. Others may come.' }),
+    actor: z.object({
+      type: z.enum(['visitor', 'member', 'system']),
+      id: z.string().nullable(),
+      name: z.string().nullable().openapi({ description: "A member's name. Null for the visitor and the system." }),
+    }),
+    automation: z.object({ ruleId: z.string(), ruleName: z.string() }).nullable().openapi({ description: 'The automation rule that did it (ADR-0040), and its name at the time. Null when no rule did.' }),
+    details: z.record(z.string(), z.unknown()).openapi({ description: 'What changed, such as `teamId`, `assignedMemberId`, `status` or `tagIds`.' }),
+    createdAt: z.string(),
+  })
+  .openapi('ConversationEvent');
+
+export const listConversationEventsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/events',
+  tags: ['conversations'],
+  operationId: 'listConversationEvents',
+  summary: "A conversation's latest 100 changes, oldest first: who assigned it, moved it, changed its status or tags, by hand or by an automation rule. For every member. From API minor 33.",
+  security: bearer,
+  request: { params: workspaceParams.extend({ conversationId: z.string() }) },
+  responses: { 200: { description: 'Events', ...json(z.object({ data: z.array(ConversationEventSchema) })) }, default: problemResponse },
+});
+
 export const EmailSuppressionSchema = z
   .object({ email: z.string(), reason: z.enum(['unsubscribe', 'bounce', 'complaint', 'manual']), createdAt: z.number() })
   .openapi('EmailSuppression');
@@ -1124,6 +1319,7 @@ export const MessageSchema = z
     metadata: z.record(z.string(), z.unknown()),
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     greeting: GreetingRefSchema.optional().openapi({ description: "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19." }),
+    automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional().openapi({ description: 'An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33.' }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
     email: z

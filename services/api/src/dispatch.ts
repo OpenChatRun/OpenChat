@@ -39,6 +39,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from './context';
 import type { Env } from './env';
 import { queueSlackSync } from './slack';
+import { queueAutomation } from './automation';
 import { sweepFollowUps } from './email/follow-ups';
 import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
@@ -129,6 +130,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // An email conversation's reply goes by email (ADR-0030), keyed by the message, so a repeat sends nothing twice.
       if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
       if (!overShare.translation) await queueTranslation(env, row, message);
+      // The customer's own words start automation rules (ADR-0040); a reaction, an unsent message or Start carries none.
+      if (message.senderType === 'visitor' && !notAQuestion) await queueAutomation(env, db, row.workspaceId, { trigger: 'customer_message', conversationId: message.conversationId, messageId: message.id });
       return;
     }
     case 'conversation.created':
@@ -142,6 +145,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       // A new conversation of a team that assigns automatically (ADR-0031). Its first message is dispatched after
       // this row, so the new-conversation push goes to the member chosen, or to everyone when nobody was.
       if (row.topic === 'conversation.created') await autoAssign(env, db, row.workspaceId, row.aggregateId, 'start');
+      // Rules for a new conversation (ADR-0040), after routing chose its team and automatic assignment had its turn.
+      if (row.topic === 'conversation.created') await queueAutomation(env, db, row.workspaceId, { trigger: 'conversation_started', conversationId: row.aggregateId });
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: row.topic });
       // Its message in Slack, or a line in its thread for a new assignee or status (ADR-0039).
