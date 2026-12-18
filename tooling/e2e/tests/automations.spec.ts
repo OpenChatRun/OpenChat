@@ -82,3 +82,31 @@ test('a supervisor creates a follow-up email rule on the Automations page', asyn
   await row.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(row).toHaveCount(0);
 });
+
+/** ADR-0040 step 3: ready-made rules open the editor filled in, and are saved only on Save. */
+test('a supervisor starts from ready-made rules', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+  const starters = page.getByRole('group', { name: 'Or start from a ready-made rule:' });
+  const rules = page.getByRole('list', { name: 'Automation rules, in the order they run' }).getByRole('listitem');
+
+  await starters.getByRole('button', { name: 'Resolve after 7 days without an answer' }).click();
+  const form = page.getByRole('form', { name: 'New rule' });
+  const name = `Resolve ${Date.now()}`;
+  await expect(form.getByRole('combobox', { name: 'When' })).toHaveValue('waiting_for_customer');
+  await expect(form.getByRole('spinbutton', { name: 'How long' })).toHaveValue('7');
+  await expect(form.getByRole('combobox', { name: 'Unit' })).toHaveValue('days');
+  await form.getByLabel('Rule name').fill(name);
+  await form.getByRole('button', { name: 'Save' }).click();
+  const row = rules.filter({ hasText: name });
+  await expect(row).toContainText('then set it to Resolved.');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(row).toHaveCount(0);
+
+  await starters.getByRole('button', { name: 'Tag billing questions' }).click();
+  await expect(form.getByRole('textbox', { name: 'Message contains' })).toHaveValue('refund, invoice, billing, payment, receipt, charge');
+  await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(form).toHaveCount(0);
+});

@@ -255,6 +255,14 @@ Every rule that matches runs, top to bottom, so a later rule sees what an earlie
 
 What a rule does never starts another rule. The conversation shows what rules did under **Done by rules**, and a rule's note says which rule wrote it; it is in the name of the supervisor who last saved the rule, because a note is always a member's. Rules run a moment after the event, in the background. Changes to rules are in the audit log, and API keys can read rules but not change them.
 
+### Ready-made rules
+
+Below **New rule**, three ready-made rules open the editor already filled in, in the dashboard's language. Nothing is saved until you read it, change what you like and choose **Save**.
+
+- **Outside opening hours**: when a conversation starts outside the website's opening hours (on the **Websites** page, see above), send the customer "Thanks for your message. We are closed now, and will answer as soon as we are back." A website with no opening hours is always open, so the rule does nothing there. It answers once, when the conversation starts, not every message.
+- **Tag billing questions**: when the customer sends a message, the first included, and it contains refund, invoice, billing, payment, receipt or charge, add the tag **Billing**. If the workspace has no tag of that name, choosing **Save** makes it.
+- **Resolve after 7 days without an answer**: when your team wrote last and the customer has not answered for 7 days, set the conversation to Resolved.
+
 ### Sending the customer a message
 
 A rule's message is written in the rule, or is one of your [saved replies](inbox.md), whose words are read when the rule runs: change the saved reply, and the rule says the new words. The customer gets it from your website, on the conversation's own channel, as a reply would go; your team sees it marked with the rule's name. The channel's own rules still apply: WhatsApp, Messenger and Instagram take messages only within 24 hours of the customer's last one, and a customer who blocked your Telegram bot gets nothing. Then nothing is sent, and **Runs** says why. A rule whose saved reply was deleted sends nothing either.

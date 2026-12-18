@@ -178,6 +178,8 @@ interface Draft {
   actions: AutomationAction[];
   /** The words of each words condition as typed, by its place in the list. */
   wordsText: Record<number, string>;
+  /** A tag a ready-made rule names that the workspace lacks: made on Save, for an "add a tag" action left unchosen. */
+  newTag?: string;
 }
 
 const draftOf = (rule: AutomationRule): Draft => {
@@ -185,6 +187,31 @@ const draftOf = (rule: AutomationRule): Draft => {
   const unit = unitOf(minutes);
   return { id: rule.id, name: rule.name, trigger: rule.trigger, includeFirstMessage: rule.includeFirstMessage, waitValue: String(minutes / UNIT_MINUTES[unit]), waitUnit: unit, conditions: rule.conditions, actions: rule.actions, wordsText: {} };
 };
+
+const blankDraft = (): Draft => ({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, waitValue: '1', waitUnit: 'hours', conditions: [], actions: [blankAction('add_tag')], wordsText: {} });
+
+/**
+ * Ready-made rules (ADR-0040 step 3). Each opens the editor filled in, to read and change before saving; nothing is
+ * saved until the supervisor chooses Save. Their names, words and message are in the dashboard's language.
+ */
+const STARTERS = [
+  {
+    label: 'autoStarterHours',
+    draft: (): Draft => ({ ...blankDraft(), name: t('autoStarterHours'), conditions: [{ type: 'opening_hours', inside: false }], actions: [{ type: 'send_message', content: t('autoStarterHoursMessage') }] }),
+  },
+  {
+    label: 'autoStarterBilling',
+    draft: (tags: readonly { id: string; name: string }[]): Draft => {
+      const words = t('autoStarterBillingWords').split(',').map((w) => w.trim()).filter(Boolean);
+      const tag = tags.find((x) => x.name.trim().toLowerCase() === t('autoStarterBillingTag').toLowerCase());
+      return { ...blankDraft(), name: t('autoStarterBilling'), trigger: 'customer_message', includeFirstMessage: true, conditions: [{ type: 'message_contains', words }], actions: [{ type: 'add_tag', tagId: tag?.id ?? '' }], ...(tag ? {} : { newTag: t('autoStarterBillingTag') }) };
+    },
+  },
+  {
+    label: 'autoStarterResolve',
+    draft: (): Draft => ({ ...blankDraft(), name: t('autoStarterResolve'), trigger: 'waiting_for_customer', waitValue: '7', waitUnit: 'days', actions: [{ type: 'set_status', status: 'resolved' }] }),
+  },
+] as const;
 
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
@@ -332,15 +359,22 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
   const done = () => client.invalidateQueries({ queryKey: rulesKey(workspaceId) });
 
   const save = useMutation({
-    mutationFn: (draft: Draft) => {
+    mutationFn: async (draft: Draft) => {
       const minutes = draftMinutes(draft);
+      // A ready-made rule's tag the workspace lacks is made now, only if an action still wants it.
+      let actions = draft.actions;
+      if (draft.newTag && actions.some((a) => a.type === 'add_tag' && a.tagId === '')) {
+        const tag = await api.createTag(workspaceId, draft.newTag);
+        actions = actions.map((a) => (a.type === 'add_tag' && a.tagId === '' ? { ...a, tagId: tag.id } : a));
+        void client.invalidateQueries({ queryKey: ['tags', workspaceId] });
+      }
       const body: AutomationRuleInput = {
         name: draft.name.trim(),
         trigger: draft.trigger,
         includeFirstMessage: draft.includeFirstMessage,
         ...(isTimed(draft.trigger) && minutes !== null ? { afterMinutes: minutes } : {}),
         conditions: draft.conditions,
-        actions: draft.actions.map((a) => (a.type === 'send_message' && a.content !== undefined ? { type: a.type, content: a.content.trim() } : a)),
+        actions: actions.map((a) => (a.type === 'send_message' && a.content !== undefined ? { type: a.type, content: a.content.trim() } : a)),
       };
       return draft.id ? api.updateAutomationRule(workspaceId, draft.id, body) : api.createAutomationRule(workspaceId, body);
     },
@@ -409,9 +443,19 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
         </ol>
       )}
       {!editing && (
-        <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, waitValue: '1', waitUnit: 'hours', conditions: [], actions: [blankAction('add_tag')], wordsText: {} })}>
-          {t('autoNew')}
-        </button>
+        <div className="space-y-2">
+          <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open(blankDraft())}>
+            {t('autoNew')}
+          </button>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('autoStarters')}>
+            <span className={quiet}>{t('autoStarters')}</span>
+            {STARTERS.map((starter) => (
+              <button key={starter.label} type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open(starter.draft(tags.data?.data ?? []))}>
+                {t(starter.label)}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {list.length >= limit && <p className={quiet}>{t('autoLimit', { n: limit })}</p>}
       {editing && (
@@ -467,7 +511,8 @@ function Editor({
   const setAction = (index: number, a: AutomationAction) => setDraft({ ...draft, actions: draft.actions.map((x, i) => (i === index ? a : x)) });
   const conditionTypes = CONDITION_TYPES.filter(([type]) => type !== 'message_contains' || draft.trigger === 'customer_message');
   const actionTypes = ACTION_TYPES.filter(([type]) => type !== 'send_follow_up_email' || draft.trigger === 'conversation_quiet');
-  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every(actionComplete) && ruleShapeOk(draft);
+  const tagMadeOnSave = (a: AutomationAction) => a.type === 'add_tag' && a.tagId === '' && !!draft.newTag;
+  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every((a) => actionComplete(a) || tagMadeOnSave(a)) && ruleShapeOk(draft);
   const needsWordsOrHours = draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours');
   const select = (label: string, value: string, options: Named[], onChange: (id: string) => void) => (
     <select className="field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -551,7 +596,12 @@ function Editor({
         return <p className={quiet}>{t('autoAssignAutoHelp')}</p>;
       case 'add_tag':
       case 'remove_tag':
-        return select(label, a.tagId, tags, (tagId) => setAction(index, { ...a, tagId }));
+        return (
+          <div className="space-y-1">
+            {select(label, a.tagId, tags, (tagId) => setAction(index, { ...a, tagId }))}
+            {tagMadeOnSave(a) && <p className={quiet}>{t('autoNewTagOnSave', { name: draft.newTag! })}</p>}
+          </div>
+        );
       case 'add_note':
         return <textarea className="field w-full" rows={2} aria-label={label} maxLength={2000} value={a.content} onChange={(e) => setAction(index, { ...a, content: e.target.value })} />;
       case 'set_status':

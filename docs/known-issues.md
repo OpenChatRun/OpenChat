@@ -145,7 +145,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Automation rules
 
-- **Steps 1 and 2 of [ADR-0040](architecture/decisions/0040-automation-rules.md).** The ready-made rules of step 3 are not there yet.
+- **Ready-made rules are three**, and their words are a starting point: "Tag billing questions" looks for a few billing words in the dashboard's language only, so a customer writing in another language does not match until you add their words.
 - **A rule's message comes from the website**, shown in the widget as a greeting is, with no person's name. It is not emailed to a website visitor who has left, as a person's reply would be ([replies by email](guide/admin.md#replies-by-email)).
 - **A WhatsApp rule's message is free text**, so it is refused outside the 24 hours; rules cannot send WhatsApp templates.
 - **Older follow-up rules are moved one by one**, by a supervisor, from the Email tab. Until then they keep running there, for website conversations only, as before. The follow-up rule routes are deprecated in the API.
