@@ -1003,8 +1003,10 @@ export const telegramConnections = sqliteTable(
 
 // ---------- Slack (ADR-0039) ----------
 
-/** A workspace's Slack workspace. One each: connecting again replaces it. */
-export const slackConnections = sqliteTable('slack_connections', {
+/** A workspace's Slack workspace. One each: connecting again replaces it. Found by team when Slack sends an event. */
+export const slackConnections = sqliteTable(
+  'slack_connections',
+  {
   workspaceId: text('workspace_id')
     .primaryKey()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
@@ -1019,7 +1021,9 @@ export const slackConnections = sqliteTable('slack_connections', {
   /** Who connected it. Not a foreign key: the connection outlives a person leaving. */
   connectedByUserId: text('connected_by_user_id'),
   createdAt: ts('created_at'),
-});
+  },
+  (t) => [index('slack_connections_team_idx').on(t.teamId)],
+);
 
 /** The channel a website's conversations are posted to. A website with none is not posted. */
 export const slackChannels = sqliteTable(
@@ -1051,13 +1055,31 @@ export const slackThreads = sqliteTable(
     threadTs: text('thread_ts'),
     /** The `seq` of the last message posted. */
     postedSeq: integer('posted_seq').notNull().default(0),
+    /** The last assignment or status change posted (step 3), by `created_at` and ID. Null: none yet. */
+    eventsAt: integer('events_at'),
+    eventsId: text('events_id'),
     leaseUntil: integer('lease_until'),
     createdAt: ts('created_at'),
   },
   (t) => [
     primaryKey({ name: 'slack_threads_pk', columns: [t.workspaceId, t.conversationId] }),
+    // A reply in Slack finds its conversation by the thread.
+    index('slack_threads_thread_idx').on(t.channelId, t.threadTs),
     foreignKey({ name: 'slack_threads_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
   ],
+);
+
+/**
+ * An event Slack sent, by its ID, kept a day so that one Slack sends again is acted on once (step 3). Housekeeping
+ * deletes the rest.
+ */
+export const slackEvents = sqliteTable(
+  'slack_events',
+  {
+    eventId: text('event_id').primaryKey(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [index('slack_events_created_idx').on(t.createdAt)],
 );
 
 /** An Add to Slack under way: only the hash of the state is kept, for ten minutes, and it is used once. */
@@ -2025,4 +2047,6 @@ export const TABLES_WITHOUT_WORKSPACE = [
   'workspaces',
   'job_receipts',
   'failed_jobs',
+  // Slack's event IDs (ADR-0039): kept before the event's workspace is known, and only to tell a repeat.
+  'slack_events',
 ] as const;

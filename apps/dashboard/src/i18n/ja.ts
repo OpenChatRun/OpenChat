@@ -535,6 +535,7 @@ export const ja: Messages = {
   slackDisconnect: "接続を解除",
   slackDisconnectConfirm: "Slack ワークスペース {team} の接続を解除しますか？新しい会話は投稿されなくなります。Slack にあるメッセージは残ります。",
   slackChannelsHelp: "公開チャンネルのみ。選んだチャンネルに OpenChat が参加します。",
+  slackAnswerHelp: "Slack で会話のスレッドに返信すると、お客様に回答できます。note: で始めると社内メモになります。OpenChat は Slack アカウントのメールアドレスであなたを識別するため、ここで使っているものと同じである必要があります。",
   slackNotPosted: "投稿しない",
   helpIntro: '訪問者が読んで検索できる記事を、ウェブサイトごとの公開アドレスで提供します。',
   helpSupervisorOnly: 'ヘルプセンターを変更できるのはスーパーバイザーだけです。下書きを含むすべての記事を読めます。',
@@ -1046,4 +1047,9 @@ export const ja: Messages = {
   auditSlackDisconnected: "{actor} が Slack ワークスペース {team} の接続を解除しました",
   auditSlackChannelSet: "{actor} がウェブサイトの Slack チャンネルを #{channel} にしました",
   auditSlackChannelCleared: "{actor} がウェブサイトの Slack への投稿を止めました",
+  auditSlackRemovedInSlack: "Slack で OpenChat が削除されたため、{actor} が Slack ワークスペース {team} の接続を解除しました",
+  auditSlackReplied: "{actor} が Slack からお客様に返信しました",
+  auditSlackNoted: "{actor} が Slack からメモを追加しました",
+  auditSlackAssigned: "{actor} が Slack から会話を担当しました",
+  auditSlackResolved: "{actor} が Slack から会話を解決しました",
 };

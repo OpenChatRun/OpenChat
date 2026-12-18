@@ -1,12 +1,15 @@
 /**
- * Slack (ADR-0039 step 2), for supervisors: Add to Slack, a channel per website, and Disconnect. Each is for a
+ * Slack (ADR-0039), for supervisors: Add to Slack, a channel per website, and Disconnect. Each is for a
  * signed-in person, never an API key: a connection made with a key would outlive the key. Add to Slack's return
  * address has no bearer token; its state, used once, says whose it is, and must match this browser's cookie.
+ * Slack's own addresses, for events and button presses (step 3), are in ../slack-events.ts.
  */
 import {
   disconnectSlackRoute,
   getSlackRoute,
   listSlackChannelsRoute,
+  receiveSlackEventsRoute,
+  receiveSlackInteractionsRoute,
   setSlackChannelRoute,
   slackOAuthCallbackRoute,
   startSlackConnectRoute,
@@ -16,6 +19,7 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { App, AppEnv } from '../context';
 import { slackDeps } from '../slack';
+import { receiveSlackEvents, receiveSlackInteractions } from '../slack-events';
 import { refuseApiKey } from './auth';
 
 const SLACK_BY_PEOPLE = 'Slack is connected and changed by a signed-in person';
@@ -54,6 +58,10 @@ export function registerSlackRoutes(app: App) {
     }
     return c.redirect(`/integrations?slack=${outcome}`, 302) as never;
   });
+
+  // Nothing is read until the signature is checked.
+  app.openapi(receiveSlackEventsRoute, (c) => receiveSlackEvents(c) as never);
+  app.openapi(receiveSlackInteractionsRoute, (c) => receiveSlackInteractions(c) as never);
 
   app.openapi(listSlackChannelsRoute, async (c) => {
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);

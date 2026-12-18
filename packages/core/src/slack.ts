@@ -269,7 +269,9 @@ const CHANNEL_WORDS: Record<string, string> = {
   telegram: 'Telegram',
 };
 
-export const conversationLink = (publicBaseUrl: string, conversationId: string) => `${publicBaseUrl.replace(/\/$/, '')}/inbox/${conversationId}`;
+/** The conversation in the dashboard, in its own workspace whichever one the browser had open. */
+export const conversationLink = (publicBaseUrl: string, conversationId: string, workspaceId: string) =>
+  `${publicBaseUrl.replace(/\/$/, '')}/inbox/${conversationId}?workspace=${encodeURIComponent(workspaceId)}`;
 
 function body(message: SlackMessage, link: string): string {
   const files = message.filenames.map((name) => `📎 <${link}|${slackEscape(name).replaceAll('|', '¦')}>`);
@@ -292,7 +294,14 @@ export function slackParentMessage(input: { contactName: string | null; channel:
   const first = input.first ? clip(body(input.first, input.link)) : '';
   const blocks = [
     { type: 'section', text: { type: 'mrkdwn', text: clip([headline, first].filter(Boolean).join('\n')) } },
-    // A link, not a button: Slack sends a button's press to the app's interactivity address, which comes with step 3.
+    // Pressed in Slack, each comes to /api/v1/slack/interactions and acts as the member with the presser's email address.
+    {
+      type: 'actions',
+      elements: [
+        { type: 'button', action_id: SLACK_ACTIONS.assign, text: { type: 'plain_text', text: 'Assign to me' } },
+        { type: 'button', action_id: SLACK_ACTIONS.resolve, text: { type: 'plain_text', text: 'Resolve' } },
+      ],
+    },
     { type: 'context', elements: [{ type: 'mrkdwn', text: `<${input.link}|Open in OpenChat>` }] },
   ];
   return { text: clip(`${headline}${first ? `: ${first}` : ''}`), blocks: JSON.stringify(blocks), unfurl_links: 'false', unfurl_media: 'false' };
@@ -302,4 +311,99 @@ export function slackParentMessage(input: { contactName: string | null; channel:
 export function slackThreadMessage(message: SlackMessage, link: string): Record<string, string> {
   const note = message.visibility === 'internal' ? '🔒 Note · ' : '';
   return { text: clip(`*${note}${slackEscape(sender(message))}*\n${body(message, link)}`), unfurl_links: 'false', unfurl_media: 'false' };
+}
+
+// ---------- Step 3: what Slack sends ----------
+
+/** The buttons on a conversation's message in Slack. */
+export const SLACK_ACTIONS = { assign: 'openchat_assign', resolve: 'openchat_resolve' } as const;
+
+/** A request from Slack older than this is refused, so that a recorded one cannot be sent again later. */
+export const SLACK_REQUEST_MAX_AGE_SECONDS = 5 * 60;
+
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Compares in time that does not depend on where the strings differ. */
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+
+/**
+ * Slack signs each request with the app's signing secret: `v0=` and the HMAC-SHA256 of `v0:<timestamp>:<body>`, in hex.
+ * False for a wrong or missing signature, or a timestamp more than five minutes from now.
+ */
+export async function verifySlackSignature(input: { secret: string; timestamp: string | undefined; signature: string | undefined; body: string; nowSeconds: number }): Promise<boolean> {
+  const { secret, timestamp, signature, body, nowSeconds } = input;
+  if (!timestamp || !signature || !/^\d{1,12}$/.test(timestamp)) return false;
+  if (Math.abs(nowSeconds - Number(timestamp)) > SLACK_REQUEST_MAX_AGE_SECONDS) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const expected = `v0=${hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`v0:${timestamp}:${body}`)))}`;
+  return sameText(expected, signature);
+}
+
+/**
+ * What a person wrote in Slack, as plain words for the customer: links as their text and address, mentions as names
+ * Slack gave or a word, and Slack's escapes undone.
+ */
+export function slackTextToPlain(text: string): string {
+  return text
+    .replace(/<([^<>|]+)\|([^<>]*)>/g, (_, target: string, label: string) => {
+      if (target.startsWith('#') || target.startsWith('@') || target.startsWith('!')) return `${target.startsWith('#') ? '#' : '@'}${label}`;
+      const address = target.replace(/^mailto:/, '');
+      return label === address || address.endsWith(`//${label}`) || !label ? address : `${label} (${address})`;
+    })
+    .replace(/<([^<>]+)>/g, (_, target: string) => {
+      if (target.startsWith('@')) return '@someone';
+      if (target.startsWith('#')) return '#channel';
+      if (target.startsWith('!')) return `@${target.slice(1).split('^')[0]}`;
+      return target.replace(/^mailto:/, '');
+    })
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .trim();
+}
+
+/** `note:` at the start, in any case, makes a reply in Slack an internal note. */
+export function slackReply(text: string): { type: 'text' | 'internal_note'; content: string } {
+  const plain = slackTextToPlain(text);
+  const note = /^note:\s*/i.exec(plain);
+  return note ? { type: 'internal_note', content: plain.slice(note[0].length).trim() } : { type: 'text', content: plain };
+}
+
+export interface SlackLineEvent {
+  type: 'assigned' | 'status_changed';
+  actorType: 'visitor' | 'member' | 'system';
+  actorName: string | null;
+  assigned: boolean;
+  assigneeName: string | null;
+  status: string | null;
+}
+
+/** An assignment or a change of status, as one short line in the thread. */
+export function slackEventLine(event: SlackLineEvent): string {
+  const actor = event.actorType === 'member' ? slackEscape(event.actorName?.trim() || 'a member of the team') : null;
+  const by = actor ? ` by ${actor}` : event.actorType === 'visitor' ? ' by the customer' : '';
+  if (event.type === 'assigned') {
+    if (!event.assigned) return `👤 Unassigned${by}`;
+    const who = slackEscape(event.assigneeName?.trim() || 'a member of the team');
+    if (event.actorType === 'system') return `👤 Assigned to *${who}* automatically`;
+    if (actor && event.actorName === event.assigneeName) return `👤 *${who}* took the conversation`;
+    return `👤 Assigned to *${who}*${by}`;
+  }
+  switch (event.status) {
+    case 'resolved':
+      return `✅ Resolved${by}`;
+    case 'open':
+      return `↩️ Reopened${by}`;
+    case 'pending':
+      return `⏸️ Marked pending${by}`;
+    case 'archived':
+      return `🗄️ Archived${by}`;
+    default:
+      return `Status changed${by}`;
+  }
 }

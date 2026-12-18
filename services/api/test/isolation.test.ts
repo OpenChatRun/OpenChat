@@ -162,6 +162,8 @@ const CASES: Record<string, Case> = {
   setSlackChannel: { kind: 'workspace', body: { channelId: null }, ownerStatus: 200 },
   disconnectSlack: { kind: 'workspace', ownerStatus: 204 },
   slackOAuthCallback: { kind: 'public', reason: 'Acts only for a state made for a supervisor, used once, that matches the browser’s cookie. Covered in slack.test.ts' },
+  receiveSlackEvents: { kind: 'public', reason: "From Slack: refused unless signed with the app's signing secret in the last five minutes, and acts only on threads OpenChat started, as the member with the Slack user's email. Covered in slack.test.ts" },
+  receiveSlackInteractions: { kind: 'public', reason: "From Slack: signed as events are, and acts only on the conversation whose Slack message the button is on, as the member with the presser's email. Covered in slack.test.ts" },
   setConversationTags: { kind: 'workspace', body: { tagIds: [] }, ownerStatus: 204 },
   connectSiteVisitors: { kind: 'public', reason: "Names a website by its public key and needs one of its allowed origins; adds an anonymous row to that website's list only. Covered in site-visitors.test.ts" },
   connectRealtime: { kind: 'public', reason: 'Takes a signed ticket, which names exactly what it may reach. Covered in realtime.test.ts' },

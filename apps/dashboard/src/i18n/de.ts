@@ -535,6 +535,7 @@ export const de: Messages = {
   slackDisconnect: "Trennen",
   slackDisconnectConfirm: "Slack-Workspace {team} trennen? Neue Unterhaltungen werden nicht mehr gepostet. Nachrichten in Slack bleiben dort.",
   slackChannelsHelp: "Nur öffentliche Kanäle. OpenChat tritt dem gewählten Kanal bei.",
+  slackAnswerHelp: "Antworte im Thread einer Unterhaltung in Slack, um dem Kunden zu antworten; beginne mit note:, um eine interne Notiz hinzuzufügen. OpenChat erkennt dich an der E-Mail-Adresse deines Slack-Kontos, die dieselbe wie hier sein muss.",
   slackNotPosted: "Nicht gepostet",
   helpIntro: 'Artikel, die Besucher lesen und durchsuchen können, unter einer öffentlichen Adresse pro Website.',
   helpSupervisorOnly: 'Nur Supervisoren können das Hilfe-Center ändern. Du kannst alle Artikel lesen, auch Entwürfe.',
@@ -1046,4 +1047,9 @@ export const de: Messages = {
   auditSlackDisconnected: "{actor} hat den Slack-Workspace {team} getrennt",
   auditSlackChannelSet: "{actor} hat den Slack-Kanal #{channel} für eine Website gewählt",
   auditSlackChannelCleared: "{actor} hat das Posten einer Website in Slack beendet",
+  auditSlackRemovedInSlack: "{actor} hat den Slack-Workspace {team} getrennt, weil OpenChat dort in Slack entfernt wurde",
+  auditSlackReplied: "{actor} hat einem Kunden aus Slack geantwortet",
+  auditSlackNoted: "{actor} hat aus Slack eine Notiz hinzugefügt",
+  auditSlackAssigned: "{actor} hat aus Slack eine Unterhaltung übernommen",
+  auditSlackResolved: "{actor} hat aus Slack eine Unterhaltung erledigt",
 };

@@ -38,6 +38,7 @@ function ChannelPicker({ workspaceId, state }: { workspaceId: string; state: Non
   return (
     <div className="space-y-2">
       <p className={quiet}>{t('slackChannelsHelp')}</p>
+      <p className={quiet}>{t('slackAnswerHelp')}</p>
       {channels.error ? <p className="error" role="alert">{errorMessage(channels.error)}</p> : null}
       {set.error ? <p className="error" role="alert">{errorMessage(set.error)}</p> : null}
       <ul className="space-y-2">

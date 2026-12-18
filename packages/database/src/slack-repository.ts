@@ -46,6 +46,12 @@ const auditRow = (workspaceId: string, actor: { memberId: string } | { userId: s
   binds: [newId('audit'), workspaceId, 'memberId' in actor ? actor.memberId : actor.userId, action, JSON.stringify(metadata)],
 });
 
+/**
+ * A reply or note written in Slack has a client message ID that starts with this, made from Slack's event ID, so that
+ * Slack sending the event again stores nothing twice, and the posting job knows not to post it back to the thread.
+ */
+export const SLACK_CLIENT_PREFIX = 'slack:';
+
 export function slackRepository(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   const w = ctx.workspaceId;
@@ -244,6 +250,9 @@ export interface SlackConversation {
 
 export interface SlackMessage {
   seq: number;
+  createdAt: number;
+  /** Written in Slack (step 3): it is in the thread already, so it is not posted again. */
+  fromSlack: boolean;
   senderType: 'visitor' | 'member' | 'system';
   senderName: string | null;
   assistant: boolean;
@@ -268,7 +277,8 @@ export async function slackConversation(database: Database, workspaceId: string,
 export async function slackMessagesAfter(database: Database, workspaceId: string, conversationId: string, afterSeq: number, limit: number): Promise<SlackMessage[]> {
   const { results } = await rawHandle(database)
     .prepare(
-      `SELECT m.seq, m.sender_type AS senderType, m.visibility, m.message_type AS type, m.content,
+      `SELECT m.seq, m.created_at AS createdAt, m.sender_type AS senderType,
+              (m.sender_type = 'member' AND m.client_message_id LIKE '${SLACK_CLIENT_PREFIX}%') AS fromSlack, m.visibility, m.message_type AS type, m.content,
               CASE WHEN m.sender_type = 'member' THEN u.name WHEN m.sender_type = 'visitor' THEN ct.name END AS senderName,
               m.assistant_id IS NOT NULL AS assistant,
               (SELECT json_group_array(a.filename) FROM attachments a WHERE a.workspace_id = m.workspace_id AND a.message_id = m.id) AS filenames
@@ -281,6 +291,148 @@ export async function slackMessagesAfter(database: Database, workspaceId: string
         ORDER BY m.seq LIMIT ?4`,
     )
     .bind(workspaceId, conversationId, afterSeq, limit)
-    .all<Omit<SlackMessage, 'assistant' | 'filenames'> & { assistant: number; filenames: string | null }>();
-  return results.map((row) => ({ ...row, assistant: row.assistant === 1, filenames: row.filenames ? (JSON.parse(row.filenames) as (string | null)[]).filter((name): name is string => typeof name === 'string') : [] }));
+    .all<Omit<SlackMessage, 'assistant' | 'filenames' | 'fromSlack'> & { assistant: number; fromSlack: number; filenames: string | null }>();
+  return results.map((row) => ({ ...row, assistant: row.assistant === 1, fromSlack: row.fromSlack === 1, filenames: row.filenames ? (JSON.parse(row.filenames) as (string | null)[]).filter((name): name is string => typeof name === 'string') : [] }));
+}
+
+// ---------- Step 3: what Slack sends ----------
+
+/** Keeps a key for an event Slack sent. False if it was kept before: Slack sent it again, and it was acted on once. */
+export async function recordSlackEvent(database: Database, key: string): Promise<boolean> {
+  const result = await rawHandle(database).prepare(`INSERT INTO slack_events (event_id, created_at) VALUES (?1, ${DB_NOW_MS}) ON CONFLICT (event_id) DO NOTHING`).bind(key).run();
+  return result.meta.changes === 1;
+}
+
+/** The conversation a Slack thread belongs to, with its workspace's connection to that Slack team. */
+export async function slackThreadFor(
+  database: Database,
+  input: { teamId: string; channelId: string; threadTs: string },
+): Promise<{ conversationId: string; connection: SlackConnectionWithToken } | null> {
+  const raw = await rawHandle(database)
+    .prepare(
+      `SELECT t.conversation_id AS conversationId, k.workspace_id AS workspaceId, k.team_id AS teamId, k.team_name AS teamName, k.bot_user_id AS botUserId,
+              k.created_at AS createdAt, k.token_sealed AS token, k.key_version AS keyVersion
+         FROM slack_threads t JOIN slack_connections k ON k.workspace_id = t.workspace_id
+        WHERE t.channel_id = ?2 AND t.thread_ts = ?3 AND k.team_id = ?1
+        LIMIT 1`,
+    )
+    .bind(input.teamId, input.channelId, input.threadTs)
+    .first<RawConnection & { conversationId: string }>();
+  return raw ? { conversationId: raw.conversationId, connection: toConnection(raw) } : null;
+}
+
+/** Every workspace connected to a Slack team, which removing the app from that team disconnects. */
+export async function slackConnectionsForTeam(database: Database, teamId: string): Promise<SlackConnectionWithToken[]> {
+  const { results } = await rawHandle(database).prepare(`SELECT ${CONNECTION} FROM slack_connections WHERE team_id = ?1`).bind(teamId).all<RawConnection>();
+  return results.map(toConnection);
+}
+
+/** Slack said OpenChat was removed from the team, or its tokens revoked: each connection goes, with an audit row by the system. */
+export async function forgetSlackTeam(database: Database, teamId: string, reason: string): Promise<number> {
+  const d1 = rawHandle(database);
+  const connections = await slackConnectionsForTeam(database, teamId);
+  for (const connection of connections) {
+    const w = connection.workspaceId;
+    const same = `EXISTS (SELECT 1 FROM slack_connections WHERE workspace_id = ?1 AND team_id = ?2)`;
+    await d1.batch([
+      d1
+        .prepare(
+          `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+           SELECT ?3, ?1, 'system', NULL, 'slack.removed_in_slack', 'slack', ?1, json_object('team', ?4, 'reason', ?5), ${DB_NOW_MS} WHERE ${same}`,
+        )
+        .bind(w, teamId, newId('audit'), connection.teamName, reason),
+      d1.prepare(`DELETE FROM slack_threads WHERE workspace_id = ?1 AND ${same}`).bind(w, teamId),
+      d1.prepare(`DELETE FROM slack_channels WHERE workspace_id = ?1 AND ${same}`).bind(w, teamId),
+      d1.prepare(`DELETE FROM slack_connections WHERE workspace_id = ?1 AND team_id = ?2`).bind(w, teamId),
+    ]);
+  }
+  return connections.length;
+}
+
+/**
+ * The member of the workspace whose account has this email address, if they may act: an active member, not removed,
+ * whose account is not disabled. The context is theirs, so whatever they do from Slack meets their role's rules.
+ */
+export async function slackMemberByEmail(database: Database, workspaceId: string, email: string): Promise<{ ctx: WorkspaceContext; userId: string; name: string } | null> {
+  const row = await rawHandle(database)
+    .prepare(
+      `SELECT m.id AS memberId, ${effectiveRole('m')} AS role, u.id AS userId, u.name AS name
+         FROM users u JOIN workspace_members m ON m.user_id = u.id
+        WHERE u.email = ?2 AND m.workspace_id = ?1 AND m.status = 'active' AND m.removed_at IS NULL AND u.disabled_at IS NULL`,
+    )
+    .bind(workspaceId, email)
+    .first<{ memberId: string; role: WorkspaceContext['role']; userId: string; name: string }>();
+  return row ? { ctx: { workspaceId, memberId: row.memberId, role: row.role } as WorkspaceContext, userId: row.userId, name: row.name } : null;
+}
+
+/** What a member did from Slack, in the audit log as theirs, from Slack. */
+export async function auditFromSlack(database: Database, workspaceId: string, userId: string, action: string, conversationId: string): Promise<void> {
+  await rawHandle(database)
+    .prepare(
+      `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+       VALUES (?1, ?2, 'user', ?3, ?4, 'conversation', ?5, json_object('via', 'slack'), ${DB_NOW_MS})`,
+    )
+    .bind(newId('audit'), workspaceId, userId, action, conversationId)
+    .run();
+}
+
+export interface SlackConversationEvent {
+  id: string;
+  createdAt: number;
+  type: 'assigned' | 'status_changed';
+  actorType: 'visitor' | 'member' | 'system';
+  actorName: string | null;
+  /** For `assigned`: who, by name, or null for nobody. */
+  assigneeName: string | null;
+  assigned: boolean;
+  /** For `status_changed`. */
+  status: string | null;
+}
+
+/** Assignment and status changes after the last one posted, oldest first. */
+export async function slackEventsAfter(database: Database, workspaceId: string, conversationId: string, limit: number): Promise<SlackConversationEvent[]> {
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT e.id, e.created_at AS createdAt, e.event_type AS type, e.actor_type AS actorType,
+              CASE WHEN e.actor_type = 'member' THEN au.name END AS actorName,
+              json_extract(e.metadata_json, '$.assignedMemberId') IS NOT NULL AS assigned,
+              tu.name AS assigneeName,
+              json_extract(e.metadata_json, '$.status') AS status
+         FROM conversation_events e
+         JOIN slack_threads t ON t.workspace_id = e.workspace_id AND t.conversation_id = e.conversation_id
+         LEFT JOIN workspace_members am ON e.actor_type = 'member' AND am.workspace_id = e.workspace_id AND am.id = e.actor_id
+         LEFT JOIN users au ON au.id = am.user_id
+         LEFT JOIN workspace_members tm ON tm.workspace_id = e.workspace_id AND tm.id = json_extract(e.metadata_json, '$.assignedMemberId')
+         LEFT JOIN users tu ON tu.id = tm.user_id
+        WHERE e.workspace_id = ?1 AND e.conversation_id = ?2 AND e.event_type IN ('assigned', 'status_changed')
+          AND (t.events_at IS NULL OR (e.created_at, e.id) > (t.events_at, t.events_id))
+        ORDER BY e.created_at, e.id LIMIT ?3`,
+    )
+    .bind(workspaceId, conversationId, limit)
+    .all<Omit<SlackConversationEvent, 'assigned'> & { assigned: number }>();
+  return results.map((row) => ({ ...row, assigned: row.assigned === 1 }));
+}
+
+export async function advanceSlackEvents(database: Database, workspaceId: string, conversationId: string, event: { createdAt: number; id: string }): Promise<void> {
+  await rawHandle(database)
+    .prepare(
+      `UPDATE slack_threads SET events_at = ?3, events_id = ?4
+        WHERE workspace_id = ?1 AND conversation_id = ?2 AND (events_at IS NULL OR (events_at, events_id) < (?3, ?4))`,
+    )
+    .bind(workspaceId, conversationId, event.createdAt, event.id)
+    .run();
+}
+
+/** Whether the conversation's message is in Slack already. */
+export async function slackThreadPosted(database: Database, workspaceId: string, conversationId: string): Promise<boolean> {
+  const row = await rawHandle(database)
+    .prepare(`SELECT 1 AS ok FROM slack_threads WHERE workspace_id = ?1 AND conversation_id = ?2 AND thread_ts IS NOT NULL`)
+    .bind(workspaceId, conversationId)
+    .first<{ ok: number }>();
+  return row !== null;
+}
+
+/** Forgets an event key, when it could not be queued: Slack sends it again, and it is taken then. */
+export async function forgetSlackEvent(database: Database, key: string): Promise<void> {
+  await rawHandle(database).prepare(`DELETE FROM slack_events WHERE event_id = ?1`).bind(key).run();
 }

@@ -112,6 +112,18 @@ changes are not posted yet, and the conversation's message has no buttons until 
 under way is kept in a fourth table, `slack_oauth_states` ([data model](../data-model.md)); Slack's event IDs come with
 step 3.
 
+**Step 3, as built.** Slack's events and button presses come to `/api/v1/slack/events` and `/api/v1/slack/interactions`,
+checked with the signing secret and refused after five minutes. The request keeps the event's key in `slack_events`
+(migration 0061, a day) and queues a `slack.event` job, which asks Slack for the person's email address and acts as the
+member through the dashboard's own code. A reply from Slack is an ordinary message whose client message ID is
+`slack:<event_id>`, which also keeps the posting job from posting it back. Assignment and status changes are posted as
+lines in the thread, read from `conversation_events`. A reply OpenChat refuses is explained in the thread; someone with no
+account, or a press with nothing to do, hears so ephemerally. Files added in Slack are not sent, and Slack's mentions
+become `@someone`. Removal, by `app_uninstalled` or `tokens_revoked` for bot tokens, disconnects every workspace
+connected to that Slack team, with an audit row by the system. **Open in OpenChat** carries `?workspace=`, so it opens
+the conversation's own workspace. The buttons do not change the conversation's message: the line in the thread says
+what happened.
+
 ## Open questions
 
 1. **Whose app.** One app per installation, set by its operator, with a manifest to make it (recommended), or a Slack

@@ -6,6 +6,7 @@ describe('slackManifest', () => {
     const manifest = slackManifest('https://chat.example.com/');
     expect(manifest.oauth_config.redirect_urls).toEqual(['https://chat.example.com/api/v1/slack/oauth/callback']);
     expect(manifest.settings.event_subscriptions.request_url).toBe('https://chat.example.com/api/v1/slack/events');
+    expect(manifest.settings.event_subscriptions.bot_events).toEqual(['message.channels', 'app_uninstalled', 'tokens_revoked']);
     expect(manifest.settings.interactivity.request_url).toBe('https://chat.example.com/api/v1/slack/interactions');
     expect(manifest.settings.token_rotation_enabled).toBe(false);
     expect(manifest.settings.org_deploy_enabled).toBe(false);

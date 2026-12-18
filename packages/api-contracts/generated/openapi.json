@@ -52,7 +52,7 @@
     },
     {
       "name": "slack",
-      "description": "A workspace's Slack connection (ADR-0039): Add to Slack, and the channel each website's conversations are posted to."
+      "description": "A workspace's Slack connection (ADR-0039): Add to Slack, the channel each website's conversations are posted to, and what Slack sends back: replies, notes and buttons from threads, and the app's removal."
     }
   ],
   "servers": [
@@ -7681,6 +7681,92 @@
         "responses": {
           "302": {
             "description": "To the Integrations page"
+          }
+        }
+      }
+    },
+    "/api/v1/slack/events": {
+      "post": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "receiveSlackEvents",
+        "summary": "Slack's Events API: replies in a conversation's thread, and the app's removal",
+        "description": "Signed by Slack with the installation app's signing secret, and refused if more than five minutes old. Answers Slack's `url_verification` with its challenge. Each event is acted on once, by its ID, in a background job. The body, at most 1 MB, is not described here, because it is read only after the signature is checked.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-slack-signature",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-slack-request-timestamp",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted, or the challenge"
+          },
+          "401": {
+            "description": "The signature is wrong or missing, or the request is too old"
+          },
+          "404": {
+            "description": "This installation has not set up Slack"
+          },
+          "413": {
+            "description": "Over 1 MB"
+          }
+        }
+      }
+    },
+    "/api/v1/slack/interactions": {
+      "post": {
+        "tags": [
+          "slack"
+        ],
+        "operationId": "receiveSlackInteractions",
+        "summary": "A button pressed on a conversation's message in Slack: Assign to me, or Resolve",
+        "description": "Form-encoded, as Slack sends it, and signed in the same way as events. The press is acted on in a background job, as the member whose account has the presser's email address.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-slack-signature",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "x-slack-request-timestamp",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "The signature is wrong or missing, or the request is too old"
+          },
+          "404": {
+            "description": "This installation has not set up Slack"
+          },
+          "413": {
+            "description": "Over 1 MB"
           }
         }
       }

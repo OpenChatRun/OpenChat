@@ -545,6 +545,7 @@ export const he: Messages = {
   slackDisconnect: "ניתוק",
   slackDisconnectConfirm: "לנתק את סביבת העבודה של Slack ‏{team}? שיחות חדשות לא יפורסמו עוד. הודעות שכבר ב־Slack יישארו שם.",
   slackChannelsHelp: "ערוצים ציבוריים בלבד. ‏OpenChat מצטרף לערוץ שבחרתם.",
+  slackAnswerHelp: "השיבו בשרשור של שיחה ב־Slack כדי לענות ללקוח; התחילו ב־note: כדי להוסיף הערה פנימית. OpenChat מזהה אתכם לפי כתובת האימייל של חשבון ה־Slack שלכם, שצריכה להיות זו שבה אתם משתמשים כאן.",
   slackNotPosted: "לא מפורסם",
   helpIntro: 'מאמרים שהמבקרים שלכם יכולים לקרוא ולחפש בהם, בכתובת ציבורית לכל אתר.',
   helpSupervisorOnly: 'רק מפקחים יכולים לשנות את מרכז העזרה. אפשר לקרוא כל מאמר, כולל טיוטות.',
@@ -1057,4 +1058,9 @@ export const he: Messages = {
   auditSlackDisconnected: "{actor} ניתק/ה את סביבת העבודה של Slack ‏{team}",
   auditSlackChannelSet: "{actor} בחר/ה בערוץ Slack ‏#{channel} לאתר",
   auditSlackChannelCleared: "{actor} הפסיק/ה לפרסם אתר ב־Slack",
+  auditSlackRemovedInSlack: "{actor} ניתק/ה את סביבת העבודה של Slack ‏{team}, כי OpenChat הוסר ממנה ב־Slack",
+  auditSlackReplied: "{actor} השיב/ה ללקוח מ־Slack",
+  auditSlackNoted: "{actor} הוסיף/ה הערה מ־Slack",
+  auditSlackAssigned: "{actor} לקח/ה שיחה מ־Slack",
+  auditSlackResolved: "{actor} סגר/ה שיחה מ־Slack",
 };

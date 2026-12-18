@@ -87,6 +87,11 @@ Slack. OpenChat keeps only the channel and where each conversation's thread is. 
 contact in OpenChat does not remove what is already in Slack; delete it there too. Say in your privacy notice that
 conversations can be shared with your team's Slack.
 
+Replies written in a thread come back into OpenChat as the member's own replies and notes. To know which member wrote
+one, OpenChat asks Slack for the writer's email address each time and compares it with members' addresses; it does not
+keep it. It reads only replies in the threads it started, never the rest of a channel. Slack's event IDs are kept a day,
+so that an event Slack sends twice is acted on once.
+
 ## Your privacy notice
 
 Tell visitors, in your website's privacy notice, that the chat is run by your company, what it keeps, for how long, and who to ask about it. If push is used, mention the relay. If the AI assistant answers visitors, say that an AI may answer, using Cloudflare Workers AI in your company's account. If a website shows its visitors, say that your team can see who is on the site and what is listed. The [legal drafts](../legal/README.md) for the project's own relay may help, but are not in force.

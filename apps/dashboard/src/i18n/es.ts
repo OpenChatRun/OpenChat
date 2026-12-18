@@ -535,6 +535,7 @@ export const es: Messages = {
   slackDisconnect: "Desconectar",
   slackDisconnectConfirm: "¿Desconectar el espacio de Slack {team}? Las conversaciones nuevas dejarán de publicarse. Los mensajes ya en Slack se quedan allí.",
   slackChannelsHelp: "Solo canales públicos. OpenChat se une al canal que elijas.",
+  slackAnswerHelp: "Responde en el hilo de una conversación en Slack para contestar al cliente; empieza con note: para añadir una nota interna. OpenChat te reconoce por el correo de tu cuenta de Slack, que debe ser el mismo que usas aquí.",
   slackNotPosted: "Sin publicar",
   helpIntro: 'Artículos que tus visitantes pueden leer y buscar, en una dirección pública para cada sitio web.',
   helpSupervisorOnly: 'Solo los supervisores pueden cambiar el centro de ayuda. Puedes leer todos los artículos, incluidos los borradores.',
@@ -1046,4 +1047,9 @@ export const es: Messages = {
   auditSlackDisconnected: "{actor} desconectó el espacio de Slack {team}",
   auditSlackChannelSet: "{actor} eligió el canal de Slack #{channel} para un sitio web",
   auditSlackChannelCleared: "{actor} dejó de publicar un sitio web en Slack",
+  auditSlackRemovedInSlack: "{actor} desconectó el espacio de Slack {team}, porque OpenChat se quitó de él en Slack",
+  auditSlackReplied: "{actor} respondió a un cliente desde Slack",
+  auditSlackNoted: "{actor} añadió una nota desde Slack",
+  auditSlackAssigned: "{actor} se asignó una conversación desde Slack",
+  auditSlackResolved: "{actor} resolvió una conversación desde Slack",
 };

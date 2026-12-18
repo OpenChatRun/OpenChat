@@ -202,7 +202,7 @@ export async function expireContacts(database: Database, workspace: RetentionWor
 
 /**
  * What every installation deletes, in chunks of `limit`: expired sessions, one-time links and sign-in codes, old job receipts and
- * failed jobs, expired reply addresses, and visitors who never wrote and gave no address. Returns how many contacts went.
+ * failed jobs, expired reply addresses, Slack's event IDs after a day, and visitors who never wrote and gave no address. Returns how many contacts went.
  */
 export async function purgeHousekeeping(database: Database, limit: number): Promise<number> {
   const d1 = rawHandle(database);
@@ -215,6 +215,7 @@ export async function purgeHousekeeping(database: Database, limit: number): Prom
     chunk('job_receipts', `claimed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.jobReceiptDays * DAY_MS}`),
     chunk('failed_jobs', `failed_at < ${DB_NOW_MS} - ${HOUSEKEEPING.failedJobDays * DAY_MS}`),
     chunk('slack_oauth_states', `expires_at < ${DB_NOW_MS}`),
+    chunk('slack_events', `created_at < ${DB_NOW_MS} - ${DAY_MS}`),
     chunk('conversation_reply_addresses', `created_at < ${DB_NOW_MS} - ${HOUSEKEEPING.replyAddressDays * DAY_MS}`),
   ]);
   const condition = `x.email IS NULL AND x.last_seen_at < ${DB_NOW_MS} - ${HOUSEKEEPING.anonymousContactDays * DAY_MS} AND ${noConversations}`;
