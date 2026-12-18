@@ -122,6 +122,8 @@ export interface StoredMessage {
   /** A note an automation rule wrote (ADR-0040): the rule, and its name at the time. */
   automationRuleId?: string | null;
   automationRuleName?: string | null;
+  /** A chatbot flow's message (ADR-0042): its `flow` metadata, as JSON. */
+  flowJson?: string | null;
 }
 
 export type AssistantMessageKind = 'answer' | 'handover';
@@ -325,7 +327,8 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
     json_extract(m.metadata_json, '$.email') AS emailJson,
     CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.greeting.id') END AS greetingId,
     CASE WHEN m.message_type = 'internal_note' OR m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.automation.ruleId') END AS automationRuleId,
-    CASE WHEN m.message_type = 'internal_note' OR m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.automation.ruleName') END AS automationRuleName
+    CASE WHEN m.message_type = 'internal_note' OR m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.automation.ruleName') END AS automationRuleName,
+    CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.flow') END AS flowJson
   FROM messages m
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
   LEFT JOIN users u ON u.id = sm.user_id

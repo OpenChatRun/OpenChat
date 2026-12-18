@@ -1,5 +1,5 @@
 /**
- * Automation rules (ADR-0040), for supervisors: the list in the order rules run, an on/off switch and ↑/↓ for each, an
+ * Automation rules (ADR-0040), and the Flows tab (ADR-0042, in flows-page.tsx), for supervisors: the list in the order rules run, an on/off switch and ↑/↓ for each, an
  * editor in plain sentences ("When … if … then …"), and each rule's recent runs. Step 2 added messages to the customer,
  * the time triggers and the follow-up email, which moved here from the Email page.
  */
@@ -10,6 +10,7 @@ import { api, errorMessage } from '../app-context';
 import { intlLocale, t, tn, type MessageKey } from '../i18n';
 import { VISITOR_LANGUAGES } from '../i18n/locales';
 import { navigate } from '../routes';
+import { FlowsPanel } from './flows-page';
 
 type Trigger = AutomationRule['trigger'];
 type ConditionType = AutomationCondition['type'];
@@ -48,6 +49,7 @@ const ACTION_TYPES: [ActionType, MessageKey][] = [
   ['set_status', 'autoActStatus'],
   ['send_message', 'autoActMessage'],
   ['send_follow_up_email', 'autoActFollowUp'],
+  ['start_flow', 'autoActStartFlow'],
 ];
 
 const TRIGGERS: [Trigger, MessageKey][] = [
@@ -115,6 +117,8 @@ const blankAction = (type: ActionType): AutomationAction => {
       return { type, content: '' };
     case 'send_follow_up_email':
       return { type };
+    case 'start_flow':
+      return { type, flowId: '' };
   }
 };
 
@@ -156,6 +160,8 @@ const actionComplete = (a: AutomationAction) => {
       return a.content.trim() !== '';
     case 'send_message':
       return a.savedReplyId !== undefined ? a.savedReplyId !== '' : (a.content ?? '').trim() !== '';
+    case 'start_flow':
+      return a.flowId !== '';
     default:
       return true;
   }
@@ -167,7 +173,8 @@ const ruleShapeOk = (draft: Draft) => {
   if (isTimed(draft.trigger) && (minutes === null || minutes < MIN_WAIT || minutes > MAX_WAIT)) return false;
   if (draft.trigger === 'target_missed' && draftWarning(draft) === 'bad') return false;
   if (draft.trigger !== 'conversation_quiet' && draft.actions.some((a) => a.type === 'send_follow_up_email')) return false;
-  if (draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) return false;
+  if (draft.actions.filter((a) => a.type === 'start_flow').length > 1) return false;
+  if (draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message' || a.type === 'start_flow') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) return false;
   return true;
 };
 /** The warning of a `target_missed` rule: null when left empty (when it is missed), or 'bad'. */
@@ -250,6 +257,7 @@ const STARTERS = [
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 const rulesKey = (workspaceId: string) => ['automation-rules', workspaceId];
+export const flowsKey = (workspaceId: string) => ['flows', workspaceId];
 const toggle = <T,>(list: readonly T[], value: T, on: boolean): T[] => (on ? [...list, value] : list.filter((v) => v !== value));
 
 interface Names {
@@ -258,6 +266,7 @@ interface Names {
   member: (id: string) => string;
   tag: (id: string) => string;
   savedReply: (id: string) => string;
+  flow: (id: string) => string;
 }
 
 /** One condition, as the end of "if …". */
@@ -308,6 +317,8 @@ function describeAction(a: AutomationAction, n: Names): string {
       return a.savedReplyId !== undefined ? t('autoDescSavedReply', { title: n.savedReply(a.savedReplyId) }) : t('autoDescMessage');
     case 'send_follow_up_email':
       return t('autoDescFollowUp');
+    case 'start_flow':
+      return t('autoDescStartFlow', { flow: n.flow(a.flowId) });
   }
 }
 
@@ -350,6 +361,9 @@ const OUTCOMES: Record<string, MessageKey> = {
   no_consent: 'autoRunNoConsent',
   email_off: 'autoRunEmailOff',
   not_web: 'autoRunNotWeb',
+  flow_running: 'autoRunFlowRunning',
+  flow_off: 'autoRunFlowOff',
+  channel_unsupported: 'autoRunChannelUnsupported',
 };
 
 function Runs({ workspaceId, ruleId }: { workspaceId: string; ruleId: string }) {
@@ -392,8 +406,11 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
   const members = useQuery({ queryKey: ['members', workspaceId], queryFn: () => api.listMembers(workspaceId), enabled: isSupervisor });
   const tags = useQuery({ queryKey: ['tags', workspaceId], queryFn: () => api.listTags(workspaceId), enabled: isSupervisor });
   const savedReplies = useQuery({ queryKey: ['saved-replies', workspaceId], queryFn: () => api.listSavedReplies(workspaceId), enabled: isSupervisor });
+  const flows = useQuery({ queryKey: flowsKey(workspaceId), queryFn: () => api.listFlows(workspaceId), enabled: isSupervisor });
   const [editing, setEditing] = useState<Draft | null>(null);
   const [showingRuns, setShowingRuns] = useState<string | null>(null);
+  // Rules work behind the scenes; flows talk with the customer (ADR-0042).
+  const [tab, setTab] = useState<'rules' | 'flows'>('rules');
   const done = () => client.invalidateQueries({ queryKey: rulesKey(workspaceId) });
 
   const save = useMutation({
@@ -438,6 +455,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
     member: (id) => memberList.find((m) => m.id === id)?.name ?? '…',
     tag: (id) => tags.data?.data.find((x) => x.id === id)?.name ?? '…',
     savedReply: (id) => savedReplies.data?.data.find((x) => x.id === id)?.title ?? '…',
+    flow: (id) => flows.data?.data.find((x) => x.id === id)?.name ?? '…',
   };
   const move = (index: number, by: -1 | 1) => {
     const ids = list.map((r) => r.id);
@@ -450,9 +468,34 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
     setEditing(draft);
   };
   const error = rules.error ?? switchRule.error ?? reorder.error ?? remove.error;
+  const tabs = (
+    <div role="tablist" aria-label={t('sectionAutomations')} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+      {(['rules', 'flows'] as const).map((item) => (
+        <button
+          key={item}
+          type="button"
+          role="tab"
+          aria-selected={tab === item}
+          className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${tab === item ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
+          onClick={() => setTab(item)}
+        >
+          {t(item === 'rules' ? 'autoRulesTab' : 'flowsTab')}
+        </button>
+      ))}
+    </div>
+  );
+  if (tab === 'flows') {
+    return (
+      <div className="space-y-4">
+        {tabs}
+        <FlowsPanel workspaceId={workspaceId} vocabulary={{ websites: websites.data?.data ?? [], teams: teams.data?.data ?? [], members: memberList.filter((m) => m.status === 'active'), tags: tags.data?.data ?? [], savedReplies: savedReplies.data?.data ?? [] }} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
+      {tabs}
       <p className={quiet}>{t('autoIntro')}</p>
       {error ? <p className="error" role="alert">{errorMessage(error)}</p> : null}
       {rules.isPending && <p className="text-sm" role="status">{t('loading')}</p>}
@@ -502,11 +545,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
         <Editor
           draft={editing}
           setDraft={setEditing}
-          websites={websites.data?.data ?? []}
-          teams={teams.data?.data ?? []}
-          members={memberList.filter((m) => m.status === 'active')}
-          tags={tags.data?.data ?? []}
-          savedReplies={savedReplies.data?.data ?? []}
+          vocabulary={{ websites: websites.data?.data ?? [], teams: teams.data?.data ?? [], members: memberList.filter((m) => m.status === 'active'), tags: tags.data?.data ?? [], savedReplies: savedReplies.data?.data ?? [], flows: flows.data?.data ?? [] }}
           pending={save.isPending}
           error={save.error}
           onSave={() => save.mutate(editing)}
@@ -522,61 +561,42 @@ interface Named {
   name: string;
 }
 
-function Editor({
-  draft,
-  setDraft,
-  websites,
-  teams,
-  members,
-  tags,
-  savedReplies,
-  pending,
-  error,
-  onSave,
-  onCancel,
-}: {
-  draft: Draft;
-  setDraft: (draft: Draft) => void;
+/** The rules' vocabulary (ADR-0042): what conditions and actions can name, for rules and for flows' steps. */
+export interface Vocabulary {
   websites: Named[];
   teams: Named[];
   members: Named[];
   tags: Named[];
   savedReplies: SavedReply[];
-  pending: boolean;
-  error: unknown;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  const setCondition = (index: number, c: AutomationCondition) => setDraft({ ...draft, conditions: draft.conditions.map((x, i) => (i === index ? c : x)) });
-  const setAction = (index: number, a: AutomationAction) => setDraft({ ...draft, actions: draft.actions.map((x, i) => (i === index ? a : x)) });
-  const conditionTypes = CONDITION_TYPES.filter(([type]) => (type !== 'message_contains' || draft.trigger === 'customer_message') && (type !== 'target_kind' || draft.trigger === 'target_missed'));
-  const actionTypes = ACTION_TYPES.filter(([type]) => type !== 'send_follow_up_email' || draft.trigger === 'conversation_quiet');
-  const tagMadeOnSave = (a: AutomationAction) => a.type === 'add_tag' && a.tagId === '' && !!draft.newTag;
-  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every((a) => actionComplete(a) || tagMadeOnSave(a)) && ruleShapeOk(draft);
-  const needsWordsOrHours = draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours');
-  const select = (label: string, value: string, options: Named[], onChange: (id: string) => void) => (
+  flows: Named[];
+}
+
+function select(label: string, value: string, options: Named[], onChange: (id: string) => void) {
+  return (
     <select className="field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{t('autoChoose')}</option>
       {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
     </select>
   );
+}
 
-  const conditionFields = (c: AutomationCondition, index: number) => {
+/** One condition's fields. `wordsText` is the words as typed, kept apart so that a comma can be typed. */
+export function ConditionFields({ condition: c, onChange, v, wordsText, onWordsText }: { condition: AutomationCondition; onChange: (c: AutomationCondition) => void; v: Vocabulary; wordsText?: string | undefined; onWordsText: (text: string, c: AutomationCondition) => void }) {
     const label = t(CONDITION_TYPES.find(([type]) => type === c.type)![1]);
     switch (c.type) {
       case 'website':
-        return <Checks legend={label} options={websites.map((w) => w.id)} chosen={c.websiteIds} label={(id) => websites.find((w) => w.id === id)?.name ?? id} onChange={(websiteIds) => setCondition(index, { ...c, websiteIds })} />;
+        return <Checks legend={label} options={v.websites.map((w) => w.id)} chosen={c.websiteIds} label={(id) => v.websites.find((w) => w.id === id)?.name ?? id} onChange={(websiteIds) => onChange({ ...c, websiteIds })} />;
       case 'channel':
-        return <Checks legend={label} options={CHANNELS} chosen={c.channels} label={channelName} onChange={(channels) => setCondition(index, { ...c, channels })} />;
+        return <Checks legend={label} options={CHANNELS} chosen={c.channels} label={channelName} onChange={(channels) => onChange({ ...c, channels })} />;
       case 'language':
-        return <Checks legend={label} options={VISITOR_LANGUAGES.map(([code]) => code)} chosen={c.languages} label={languageName} onChange={(languages) => setCondition(index, { ...c, languages })} />;
+        return <Checks legend={label} options={VISITOR_LANGUAGES.map(([code]) => code)} chosen={c.languages} label={languageName} onChange={(languages) => onChange({ ...c, languages })} />;
       case 'team':
-        return <Checks legend={label} options={teams.map((x) => x.id)} chosen={c.teamIds} label={(id) => teams.find((x) => x.id === id)?.name ?? id} onChange={(teamIds) => setCondition(index, { ...c, teamIds })} />;
+        return <Checks legend={label} options={v.teams.map((x) => x.id)} chosen={c.teamIds} label={(id) => v.teams.find((x) => x.id === id)?.name ?? id} onChange={(teamIds) => onChange({ ...c, teamIds })} />;
       case 'status':
-        return <Checks legend={label} options={STATUSES} chosen={c.statuses} label={statusName} onChange={(statuses) => setCondition(index, { ...c, statuses })} />;
+        return <Checks legend={label} options={STATUSES} chosen={c.statuses} label={statusName} onChange={(statuses) => onChange({ ...c, statuses })} />;
       case 'assigned':
         return (
-          <select className="field" aria-label={label} value={c.assigned ? 'yes' : 'no'} onChange={(e) => setCondition(index, { ...c, assigned: e.target.value === 'yes' })}>
+          <select className="field" aria-label={label} value={c.assigned ? 'yes' : 'no'} onChange={(e) => onChange({ ...c, assigned: e.target.value === 'yes' })}>
             <option value="no">{t('autoDescUnassigned')}</option>
             <option value="yes">{t('autoDescAssigned')}</option>
           </select>
@@ -584,11 +604,11 @@ function Editor({
       case 'tag':
         return (
           <div className="flex flex-wrap gap-2">
-            <select className="field" aria-label={t('autoTagHasOrLacks')} value={c.has ? 'has' : 'lacks'} onChange={(e) => setCondition(index, { ...c, has: e.target.value === 'has' })}>
+            <select className="field" aria-label={t('autoTagHasOrLacks')} value={c.has ? 'has' : 'lacks'} onChange={(e) => onChange({ ...c, has: e.target.value === 'has' })}>
               <option value="has">{t('autoHas')}</option>
               <option value="lacks">{t('autoLacks')}</option>
             </select>
-            {select(label, c.tagId, tags, (tagId) => setCondition(index, { ...c, tagId }))}
+            {select(label, c.tagId, v.tags, (tagId) => onChange({ ...c, tagId }))}
           </div>
         );
       case 'message_contains':
@@ -599,17 +619,17 @@ function Editor({
               className="field w-full"
               aria-label={label}
               maxLength={1000}
-              value={draft.wordsText[index] ?? c.words.join(', ')}
+              value={wordsText ?? c.words.join(', ')}
               onChange={(e) => {
                 const words = e.target.value.split(',').map((w) => w.trim()).filter(Boolean).slice(0, 20).map((w) => w.slice(0, 50));
-                setDraft({ ...draft, wordsText: { ...draft.wordsText, [index]: e.target.value }, conditions: draft.conditions.map((x, i) => (i === index ? { ...c, words } : x)) });
+                onWordsText(e.target.value, { ...c, words });
               }}
             />
           </label>
         );
       case 'opening_hours':
         return (
-          <select className="field" aria-label={label} value={c.inside ? 'inside' : 'outside'} onChange={(e) => setCondition(index, { ...c, inside: e.target.value === 'inside' })}>
+          <select className="field" aria-label={label} value={c.inside ? 'inside' : 'outside'} onChange={(e) => onChange({ ...c, inside: e.target.value === 'inside' })}>
             <option value="outside">{t('autoDescOutsideHours')}</option>
             <option value="inside">{t('autoDescInsideHours')}</option>
           </select>
@@ -617,38 +637,40 @@ function Editor({
       case 'attribute':
         return (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <input className="field w-36" aria-label={t('autoAttributeKey')} placeholder={t('autoAttributeKey')} maxLength={40} value={c.key} onChange={(e) => setCondition(index, { ...c, key: e.target.value })} />
+            <input className="field w-36" aria-label={t('autoAttributeKey')} placeholder={t('autoAttributeKey')} maxLength={40} value={c.key} onChange={(e) => onChange({ ...c, key: e.target.value })} />
             <span>=</span>
-            <input className="field w-36" aria-label={t('autoAttributeValue')} placeholder={t('autoAttributeValue')} maxLength={255} value={c.value} onChange={(e) => setCondition(index, { ...c, value: e.target.value })} />
+            <input className="field w-36" aria-label={t('autoAttributeValue')} placeholder={t('autoAttributeValue')} maxLength={255} value={c.value} onChange={(e) => onChange({ ...c, value: e.target.value })} />
           </div>
         );
       case 'target_kind':
-        return <Checks legend={label} options={CLOCK_KINDS} chosen={c.kinds} label={clockName} onChange={(kinds) => setCondition(index, { ...c, kinds })} />;
+        return <Checks legend={label} options={CLOCK_KINDS} chosen={c.kinds} label={clockName} onChange={(kinds) => onChange({ ...c, kinds })} />;
     }
-  };
+  
+}
 
-  const actionFields = (a: AutomationAction, index: number) => {
+/** One action's fields. `newTag` names a tag a ready-made rule will make on Save. `index` keeps radio groups apart. */
+export function ActionFields({ action: a, onChange, v, index, newTag }: { action: AutomationAction; onChange: (a: AutomationAction) => void; v: Vocabulary; index: number | string; newTag?: string | undefined }) {
     const label = t(ACTION_TYPES.find(([type]) => type === a.type)![1]);
     switch (a.type) {
       case 'set_team':
-        return select(label, a.teamId, teams, (teamId) => setAction(index, { ...a, teamId }));
+        return select(label, a.teamId, v.teams, (teamId) => onChange({ ...a, teamId }));
       case 'assign':
-        return select(label, a.memberId, members, (memberId) => setAction(index, { ...a, memberId }));
+        return select(label, a.memberId, v.members, (memberId) => onChange({ ...a, memberId }));
       case 'assign_automatically':
         return <p className={quiet}>{t('autoAssignAutoHelp')}</p>;
       case 'add_tag':
       case 'remove_tag':
         return (
           <div className="space-y-1">
-            {select(label, a.tagId, tags, (tagId) => setAction(index, { ...a, tagId }))}
-            {tagMadeOnSave(a) && <p className={quiet}>{t('autoNewTagOnSave', { name: draft.newTag! })}</p>}
+            {select(label, a.tagId, v.tags, (tagId) => onChange({ ...a, tagId }))}
+            {newTag && <p className={quiet}>{t('autoNewTagOnSave', { name: newTag })}</p>}
           </div>
         );
       case 'add_note':
-        return <textarea className="field w-full" rows={2} aria-label={label} maxLength={2000} value={a.content} onChange={(e) => setAction(index, { ...a, content: e.target.value })} />;
+        return <textarea className="field w-full" rows={2} aria-label={label} maxLength={2000} value={a.content} onChange={(e) => onChange({ ...a, content: e.target.value })} />;
       case 'set_status':
         return (
-          <select className="field" aria-label={label} value={a.status} onChange={(e) => setAction(index, { ...a, status: e.target.value === 'resolved' ? 'resolved' : 'pending' })}>
+          <select className="field" aria-label={label} value={a.status} onChange={(e) => onChange({ ...a, status: e.target.value === 'resolved' ? 'resolved' : 'pending' })}>
             <option value="pending">{statusName('pending')}</option>
             <option value="resolved">{statusName('resolved')}</option>
           </select>
@@ -660,25 +682,57 @@ function Editor({
             <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
               <legend className="sr-only">{label}</legend>
               <label className="flex items-center gap-1.5">
-                <input type="radio" name={`message-${index}`} checked={!saved} onChange={() => setAction(index, { type: 'send_message', content: '' })} />
+                <input type="radio" name={`message-${index}`} checked={!saved} onChange={() => onChange({ type: 'send_message', content: '' })} />
                 {t('autoMessageWrite')}
               </label>
               <label className="flex items-center gap-1.5">
-                <input type="radio" name={`message-${index}`} checked={saved} onChange={() => setAction(index, { type: 'send_message', savedReplyId: '' })} />
+                <input type="radio" name={`message-${index}`} checked={saved} onChange={() => onChange({ type: 'send_message', savedReplyId: '' })} />
                 {t('autoMessageSaved')}
               </label>
             </fieldset>
             {saved
-              ? select(t('autoSavedReply'), a.savedReplyId ?? '', savedReplies.map((r) => ({ id: r.id, name: r.title })), (savedReplyId) => setAction(index, { type: 'send_message', savedReplyId }))
-              : <textarea className="field w-full" rows={3} aria-label={t('autoMessageText')} maxLength={2000} value={a.content ?? ''} onChange={(e) => setAction(index, { type: 'send_message', content: e.target.value })} />}
+              ? select(t('autoSavedReply'), a.savedReplyId ?? '', v.savedReplies.map((r) => ({ id: r.id, name: r.title })), (savedReplyId) => onChange({ type: 'send_message', savedReplyId }))
+              : <textarea className="field w-full" rows={3} aria-label={t('autoMessageText')} maxLength={2000} value={a.content ?? ''} onChange={(e) => onChange({ type: 'send_message', content: e.target.value })} />}
           </div>
         );
       }
       case 'send_follow_up_email':
         return <p className={quiet}>{t('autoFollowUpHelp')}</p>;
+      case 'start_flow':
+        return (
+          <div className="space-y-1">
+            {select(label, a.flowId, v.flows, (flowId) => onChange({ ...a, flowId }))}
+            <p className={quiet}>{t('autoStartFlowHelp')}</p>
+          </div>
+        );
     }
-  };
+  
+}
 
+function Editor({
+  draft,
+  setDraft,
+  vocabulary,
+  pending,
+  error,
+  onSave,
+  onCancel,
+}: {
+  draft: Draft;
+  setDraft: (draft: Draft) => void;
+  vocabulary: Vocabulary;
+  pending: boolean;
+  error: unknown;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const setCondition = (index: number, c: AutomationCondition) => setDraft({ ...draft, conditions: draft.conditions.map((x, i) => (i === index ? c : x)) });
+  const setAction = (index: number, a: AutomationAction) => setDraft({ ...draft, actions: draft.actions.map((x, i) => (i === index ? a : x)) });
+  const conditionTypes = CONDITION_TYPES.filter(([type]) => (type !== 'message_contains' || draft.trigger === 'customer_message') && (type !== 'target_kind' || draft.trigger === 'target_missed'));
+  const actionTypes = ACTION_TYPES.filter(([type]) => type !== 'send_follow_up_email' || draft.trigger === 'conversation_quiet');
+  const tagMadeOnSave = (a: AutomationAction) => a.type === 'add_tag' && a.tagId === '' && !!draft.newTag;
+  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every((a) => actionComplete(a) || tagMadeOnSave(a)) && ruleShapeOk(draft);
+  const needsWordsOrHours = draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message' || a.type === 'start_flow') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours');
   return (
     <form
       className="card space-y-4"
@@ -758,7 +812,7 @@ function Editor({
                 <span className="font-medium">{t(CONDITION_TYPES.find(([type]) => type === c.type)![1])}</span>
                 <button type="button" className="button-quiet" onClick={() => setDraft({ ...draft, conditions: draft.conditions.filter((_, i) => i !== index), wordsText: {} })}>{t('remove')}</button>
               </div>
-              {conditionFields(c, index)}
+              <ConditionFields condition={c} v={vocabulary} wordsText={draft.wordsText[index]} onChange={(next) => setCondition(index, next)} onWordsText={(text, next) => setDraft({ ...draft, wordsText: { ...draft.wordsText, [index]: text }, conditions: draft.conditions.map((x, i) => (i === index ? next : x)) })} />
             </li>
           ))}
         </ul>
@@ -781,7 +835,7 @@ function Editor({
                 </select>
                 {draft.actions.length > 1 && <button type="button" className="button-quiet" onClick={() => setDraft({ ...draft, actions: draft.actions.filter((_, i) => i !== index) })}>{t('remove')}</button>}
               </div>
-              {actionFields(a, index)}
+              <ActionFields action={a} v={vocabulary} index={index} newTag={tagMadeOnSave(a) ? draft.newTag : undefined} onChange={(next) => setAction(index, next)} />
             </li>
           ))}
         </ol>

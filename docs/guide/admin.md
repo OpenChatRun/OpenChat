@@ -298,6 +298,35 @@ The follow-up email is an action of rules that wait for a quiet conversation: **
 
 Follow-up rules made on the Email tab before still work there. Choose **Move to Automations** on the Email tab to bring one here, with its name, time and switch; it is not sent twice for a quiet period it already followed up.
 
+### Flows
+
+A flow is a short scripted chat with the customer in your website chat, on the **Flows** tab of **Automations**
+([ADR-0042](../architecture/decisions/0042-chatbot-flows.md)). A flow is a list of steps, written as an outline:
+
+- **Message**: words, or one of your saved replies.
+- **Question with buttons**: 2 to 10 buttons. The customer taps one, or types its words or its number. Each button,
+  and **When they write something else**, may have steps of its own, indented under it. With no steps for something
+  else, the question is asked once more, and then the team takes over.
+- **Ask for details**: an email address, phone number, name or contact attribute, kept on the contact. An answer that
+  does not look right is asked for once more.
+- **Check**: conditions, as a rule's, with steps for **If it holds** and **If not**.
+- **Do**: one to five of a rule's actions, such as a tag or a team.
+- **Hand over**: to the team, to the AI assistant, or resolve the conversation. It ends the flow.
+
+After a button's or check's steps, the flow carries on with the step after the question. At the end of its steps, a
+flow hands over to the team. **Try it** shows the flow as a visitor would see it, sending and saving nothing. Saving
+puts the new steps to use at once; a flow already running in a conversation keeps the steps it started with.
+
+A flow starts when a rule says so: add a rule with the action **Start a flow**, such as "When a conversation starts, if
+the website is Shop, start the flow Welcome". Flows work in the website chat only for now; on other channels the rule
+does nothing, and its run says why. One flow runs in a conversation at a time, and at most 5 start in one conversation
+in 24 hours.
+
+While a flow runs, the AI assistant and rules for the customer's messages wait, and response-time clocks for a reply
+start at the hand-over. A team member who writes to the customer takes over, and the flow stops. A customer who does not
+answer a question for 30 minutes is handed to the team. **Runs** shows each flow's last 50 runs and how they ended.
+Changes to flows are in the audit log.
+
 ## Follow-up emails
 
 Follow-up emails are now [automation rules](#the-follow-up-email): **When** the conversation goes quiet, **then** send the follow-up email. The **Email** tab points there. Follow-up rules made on the Email tab before still run, and are listed there with a switch, **Move to Automations** and **Delete**; new ones are made on the Automations page. Older follow-up rules send one email when an open website conversation has had no messages for a set time. Either way, it goes only to visitors who gave an email address and ticked the box to allow it, with a fixed text, no message content, and a link to unsubscribe.

@@ -41,6 +41,7 @@ import type { Env } from './env';
 import { queueSlackSync } from './slack';
 import { queueAutomation } from './automation';
 import { queueTargets, sweepTargets } from './targets';
+import { flowTakesMessage, sweepFlows } from './flows';
 import { sweepFollowUps } from './email/follow-ups';
 import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
@@ -125,7 +126,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const notAQuestion = shown.messenger?.unsupported === 'reaction' || shown.messenger?.unsupported === 'unsent' || shown.telegram?.reaction === true || shown.telegram?.started === true;
       // A widget visitor past their share of the AI today (see abuse-limits.md) is handed over, and not translated by itself.
       const overShare = overShareOf(row.payloadJson);
-      if (!notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType, overShare.assistant === true);
+      // A chatbot flow running in the conversation has the customer's message (ADR-0042): no assistant, no rules for it.
+      const toFlow = message.senderType === 'visitor' && shown.visibility === 'public' && (await flowTakesMessage(env, db, row.workspaceId, message.conversationId, message.id));
+      if (!toFlow && !notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType, overShare.assistant === true);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
@@ -134,7 +137,7 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
       if (!overShare.translation) await queueTranslation(env, row, message);
       // The customer's own words start automation rules (ADR-0040); a reaction, an unsent message or Start carries none.
-      if (message.senderType === 'visitor' && !notAQuestion) await queueAutomation(env, db, row.workspaceId, { trigger: 'customer_message', conversationId: message.conversationId, messageId: message.id });
+      if (message.senderType === 'visitor' && !notAQuestion && !toFlow) await queueAutomation(env, db, row.workspaceId, { trigger: 'customer_message', conversationId: message.conversationId, messageId: message.id });
       return;
     }
     case 'conversation.created':
@@ -312,6 +315,7 @@ export async function sweepOutbox(env: Env, scheduledTime: number): Promise<void
   await sweepFollowUps(env, db);
   await sweepReplyEmails(env, db);
   await sweepTargets(env, db);
+  await sweepFlows(env, db);
   if (new Date(scheduledTime).getUTCMinutes() === 0) {
     await purgeDispatchedOutbox(db, PURGE_AGE_MS, PURGE_LIMIT);
     await sweepAttachments(env, db);

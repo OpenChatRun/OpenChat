@@ -64,6 +64,16 @@ The email on a contact comes only from the visitor, through the widget's own for
 - **Answering.** The visitor's first message sends `greetingId`, with createVisitorConversation, or sendVisitorMessage into a resolved conversation. The server reads the greeting's words from the website's settings, never from the request, and inserts them in the same batch, before the visitor's message, as a system text message with `metadata_json.greeting.id`, under the client ID `greeting:<the visitor's client ID>`, so a retry adds neither again. An unknown ID is ignored, and so is any `greetingId` sent into a conversation that is open or pending, checked in the insert itself. Visitors see such a message with `greeting: true`; members see `greeting: { id }`, on the team's side of the conversation, labelled **Greeting**. A conversation that opens with a greeting still notifies as a new conversation.
 - **Analytics** counts, for each greeting ID, the conversations in the period that opened with it, and how many of those a person answered. The dashboard names them by their current words.
 
+## Flows
+
+[ADR-0042](decisions/0042-chatbot-flows.md) step 1. A flow's messages reach the widget as system messages with
+`greeting: true`, so they sit on the team's side with the website's name, and a question carries
+`flow: { stepId, choices: [{ id, label }] }`. The widget shows the choices as buttons under the last message while it is
+the newest and nothing is sending. A tap sends the label as the visitor's message with
+`flowChoice: { stepId, choiceId }`; the server stores it as `metadata_json.flowAnswer` and matches the run's waiting
+step by the choice, so a label that matches two buttons, or a stale tap, cannot pick the wrong branch. Typing the
+label or its number works too.
+
 ## Visitors on the site
 
 [ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md), part 2. A website with `showVisitors` in its settings gets `siteVisitors: true` in the bootstrap, unless the installation set `VISITOR_LIST=off` or `VISITOR_PAGE=off`, or its configuration has no `SITE_VISITORS` binding. The widget then puts the tab on the dashboard's **Visitors** page:

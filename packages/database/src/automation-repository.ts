@@ -10,7 +10,7 @@
 import { newId } from '@openchat/shared';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
-import { messageStatements } from './internal/message-statements';
+import { FLOW_ACTIVE, messageStatements } from './internal/message-statements';
 import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 import { TELEGRAM_BLOCKED } from './telegram-outbound';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
@@ -318,12 +318,14 @@ export interface AutomationFacts {
   tagIdsJson: string;
   attributesJson: string | null;
   websiteSettingsJson: string | null;
-  /** The AI assistant may still be answering: its state allows it and the website's assistant is on. */
+  /** The AI assistant may still be answering: its state allows it, the website's assistant is on, and no flow runs. */
   assistantMayAnswer: number;
   /** What a channel's rules for a reply read (ADR-0026 to 0028, 0036), for a rule's message. */
   whatsappLastCustomerMessageAt: number | null;
   messengerLastCustomerMessageAt: number | null;
   telegramBlocked: number | null;
+  /** A chatbot flow runs or waits in the conversation (ADR-0042). */
+  flowActive: number;
 }
 
 export function automationFacts(database: Database, workspaceId: string, conversationId: string): Promise<AutomationFacts | null> {
@@ -334,7 +336,9 @@ export function automationFacts(database: Database, workspaceId: string, convers
               (SELECT COALESCE(json_group_array(t.tag_id), '[]') FROM conversation_tags t WHERE t.workspace_id = c.workspace_id AND t.conversation_id = c.id) AS tagIdsJson,
               k.attributes_json AS attributesJson, s.settings_json AS websiteSettingsJson,
               ((c.assistant_state IS NULL OR c.assistant_state = 'answering') AND c.assigned_member_id IS NULL
-               AND EXISTS (SELECT 1 FROM assistant_settings a WHERE a.workspace_id = c.workspace_id AND a.website_id = c.website_id AND a.enabled = 1)) AS assistantMayAnswer,
+               AND EXISTS (SELECT 1 FROM assistant_settings a WHERE a.workspace_id = c.workspace_id AND a.website_id = c.website_id AND a.enabled = 1)
+               AND NOT ${FLOW_ACTIVE}) AS assistantMayAnswer,
+              ${FLOW_ACTIVE} AS flowActive,
               CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
               CASE WHEN c.channel_kind IN ('messenger', 'instagram') THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
               CASE WHEN c.channel_kind = 'telegram' THEN ${TELEGRAM_BLOCKED} END AS telegramBlocked

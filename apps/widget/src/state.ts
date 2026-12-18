@@ -24,6 +24,10 @@ export interface ChatMessage {
   original: { language: string; content: string } | null;
   /** The website's greeting that the visitor answered (ADR-0032): shown as from the website, like the welcome message. */
   greeting: boolean;
+  /** A chatbot flow's question (ADR-0042): its buttons, shown under it while it is the last message. */
+  choices: { stepId: string; choices: { id: string; label: string }[] } | null;
+  /** A button tapped, sent with its label. */
+  flowChoice: { stepId: string; choiceId: string } | null;
 }
 
 export const fromServer = (message: VisitorMessage): ChatMessage => ({
@@ -44,9 +48,11 @@ export const fromServer = (message: VisitorMessage): ChatMessage => ({
   pendingFile: null,
   original: message.original ?? null,
   greeting: message.greeting === true,
+  choices: message.flow ? { stepId: message.flow.stepId, choices: message.flow.choices } : null,
+  flowChoice: null,
 });
 
-export const pendingMessage = (clientMessageId: string, content: string, pendingFile: string | null = null): ChatMessage => ({
+export const pendingMessage = (clientMessageId: string, content: string, pendingFile: string | null = null, flowChoice: ChatMessage['flowChoice'] = null): ChatMessage => ({
   key: clientMessageId,
   id: null,
   seq: null,
@@ -63,6 +69,8 @@ export const pendingMessage = (clientMessageId: string, content: string, pending
   pendingFile,
   original: null,
   greeting: false,
+  choices: null,
+  flowChoice,
 });
 
 /** Committed messages in order, then what is still on its way. A socket, a response, and a catch-up can each bring the same message. */

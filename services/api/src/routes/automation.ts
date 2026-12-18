@@ -1,5 +1,10 @@
 import {
   createAutomationRuleRoute,
+  createFlowRoute,
+  deleteFlowRoute,
+  listFlowRunsRoute,
+  listFlowsRoute,
+  updateFlowRoute,
   deleteAutomationRuleRoute,
   listAutomationRulesRoute,
   listAutomationRunsRoute,
@@ -10,6 +15,11 @@ import {
 } from '@openchat/api-contracts';
 import {
   createAutomationRule,
+  createFlow,
+  deleteFlow,
+  listFlowRuns,
+  listFlows,
+  updateFlow,
   deleteAutomationRule,
   listAutomationRules,
   listAutomationRuns,
@@ -24,8 +34,9 @@ import { authDeps, type App, type AppEnv } from '../context';
 import { refuseApiKey } from './auth';
 
 const WRITE_REFUSED = 'Automation rules are changed by a signed-in person';
+const FLOW_WRITE_REFUSED = 'Flows are changed by a signed-in person';
 
-/** Automation rules (ADR-0040), and a conversation's timeline. API keys read rules; only people change them. */
+/** Automation rules (ADR-0040), chatbot flows (ADR-0042), and a conversation's timeline. API keys read rules; only people change them. */
 export function registerAutomationRoutes(app: App) {
   const scoped = async (c: Context<AppEnv>, workspaceId: string) => {
     const { db } = await authDeps(c.env);
@@ -75,6 +86,39 @@ export function registerAutomationRoutes(app: App) {
     const { workspaceId, automationRuleId: ruleId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
     return c.json(await listAutomationRuns(db, ctx, ruleId), 200);
+  });
+
+  // Chatbot flows (ADR-0042): read with an API key, changed by people, as rules are.
+  app.openapi(listFlowsRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await listFlows(db, ctx), 200);
+  });
+
+  app.openapi(createFlowRoute, async (c) => {
+    const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    refuseApiKey(c, FLOW_WRITE_REFUSED);
+    return c.json(await createFlow(db, ctx, c.req.valid('json')), 201);
+  });
+
+  app.openapi(updateFlowRoute, async (c) => {
+    const { workspaceId, flowId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    refuseApiKey(c, FLOW_WRITE_REFUSED);
+    return c.json(await updateFlow(db, ctx, flowId, c.req.valid('json')), 200);
+  });
+
+  app.openapi(deleteFlowRoute, async (c) => {
+    const { workspaceId, flowId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    refuseApiKey(c, FLOW_WRITE_REFUSED);
+    await deleteFlow(db, ctx, flowId);
+    return c.body(null, 204);
+  });
+
+  app.openapi(listFlowRunsRoute, async (c) => {
+    const { workspaceId, flowId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    return c.json(await listFlowRuns(db, ctx, flowId), 200);
   });
 
   app.openapi(listConversationEventsRoute, async (c) => {

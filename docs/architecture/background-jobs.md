@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `flow.run`, `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -397,3 +397,10 @@ The minute's sweep looks at up to 100 conversations whose `next_target_at` has c
 | 5,000 messages/s per queue; `Too Many Requests` beyond | Treated as a failed dispatch; the outbox sweep recovers it |
 | 6 simultaneous connections per invocation | Relay and email fan-out use a concurrency of 6 |
 | Multi-tenant fairness | No per-tenant queues. Limit each workspace at the source. Revisit if one tenant's backlog affects others |
+
+## Chatbot flows
+
+[ADR-0042](decisions/0042-chatbot-flows.md) step 1. A rule's **Start a flow** inserts the run (`flow_runs_start_uq` on `rule:<rule>:<event>`, so a repeat starts nothing) and moves it through steps that need no answer: messages, checks, actions and hand-overs. Each message's client ID is `flow:<run>:<step>:<attempt>`, so a retry adds none, and each move is a compare-and-set on the run's state, step and attempts. A question sets the run to `waiting` with `due_at` 30 minutes ahead.
+
+Dispatching a visitor's public `message.created` in a conversation with a waiting or running run queues `flow.run` (`{ messageId }`, keyed `flow.run:<message>`) on `oc-jobs` instead of the AI assistant and the rules for customer messages. The job matches the first customer message after the question to a button, or checks it as a detail, and carries on. A message that arrives while the run is still `running` is taken when it reaches its question. The minute's sweep, after the targets sweep, looks at up to 100 active runs past `due_at`: a `waiting` one becomes `timed_out` and is handed to the team; a `running` one, stalled for 2 minutes, is carried on. A hand-over writes the conversation's change and an outbox `conversation.updated` row in one batch.
+

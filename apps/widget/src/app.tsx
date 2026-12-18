@@ -103,6 +103,22 @@ function MemberMessage({ name, text }: { name: string | null; text: string }) {
   );
 }
 
+/** A chatbot flow's buttons (ADR-0042), under its question while nothing has come after it. Typing an answer works too. */
+function Choices({ message, controller }: { message: ChatMessage | undefined; controller: Controller }) {
+  const S = useContext(Language).S;
+  if (!message?.choices || message.mine) return null;
+  const { stepId, choices } = message.choices;
+  return (
+    <div class="oc-choices" role="group" aria-label={S.choices}>
+      {choices.map((choice) => (
+        <button key={choice.id} type="button" class="oc-choice" onClick={() => void controller.choose(stepId, choice.id, choice.label)}>
+          {choice.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A greeting above the button while the panel is closed. Choosing it opens the chat, where the visitor can answer. */
 function FloatingGreeting({ controller, message, from, button }: { controller: Controller; message: string; from: string | null; button: HTMLButtonElement }) {
   const { S, locale } = useContext(Language);
@@ -596,6 +612,7 @@ export function App({
         )}
         {welcome && !(greeting && sent.length === 0) && <WebsiteMessage text={welcome} />}
         {sent.map(row)}
+        {sending.length === 0 && <Choices message={sent[sent.length - 1]} controller={controller} />}
         {greeting && (greeting.invite ? <MemberMessage name={greeting.invite.name} text={greeting.message} /> : <WebsiteMessage text={greeting.message} />)}
         {sending.map(row)}
       </div>

@@ -347,7 +347,7 @@ export function createController(deps: ControllerDeps) {
   const answering = (greeting: NonNullable<ChatState['greeting']>) => (greeting.invite ? { invite: greeting.invite.token } : { greetingId: greeting.id });
 
   const deliver = async (message: ChatMessage) => {
-    const input = { clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}) };
+    const input = { clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}), ...(message.flowChoice ? { flowChoice: message.flowChoice } : {}) };
     const upload = outgoing.get(message.key);
     for (let attempt = 0; ; attempt++) {
       try {
@@ -477,6 +477,14 @@ export function createController(deps: ControllerDeps) {
       const text = content.trim();
       if (!text) return Promise.resolve();
       const message = pendingMessage(newClientMessageId(deps.crypto ?? crypto), text);
+      update({ messages: [...state.messages, message] });
+      return enqueue(message);
+    },
+
+    /** A button of a chatbot flow's question (ADR-0042): its label, sent as the visitor's message, with which button it was. */
+    choose(stepId: string, choiceId: string, label: string) {
+      if (!state.conversation) return Promise.resolve();
+      const message = pendingMessage(newClientMessageId(deps.crypto ?? crypto), label, null, { stepId, choiceId });
       update({ messages: [...state.messages, message] });
       return enqueue(message);
     },

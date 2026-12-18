@@ -63,7 +63,9 @@ export function toVisitorEvent(event: DomainEvent, options: { showAgentNames?: b
             // A member's reply sent translated: what they wrote, field by field.
             ...(message.sender.type === 'member' && message.original ? { original: { language: message.original.language, content: message.original.content } } : {}),
             // A greeting, or a rule's message (ADR-0040): from the website. Which rule is for the team.
-            ...(message.sender.type === 'system' && (message.greeting || message.automation) ? { greeting: true } : {}),
+            ...(message.sender.type === 'system' && (message.greeting || message.automation || message.flow) ? { greeting: true } : {}),
+            // A flow's question (ADR-0042): its step and buttons, field by field. Which flow is for the team.
+            ...(message.sender.type === 'system' && message.flow?.choices ? { flow: { stepId: message.flow.stepId, choices: message.flow.choices.map((c) => ({ id: c.id, label: c.label })) } } : {}),
           },
         },
       };

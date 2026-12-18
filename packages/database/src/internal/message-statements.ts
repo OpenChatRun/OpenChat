@@ -56,7 +56,15 @@ export interface MessageStatementsInput {
    * `perDay` messages from rules in the last 24 hours, counted in the same statement.
    */
   automationSend?: { perDay: number };
+  /**
+   * A chatbot flow's message (ADR-0042), as a system message: inserted only while the run is `running`, so that a
+   * member who took over, or a time-out, stops what the flow still had to say. Sent on the conversation's channel.
+   */
+  flowRunId?: string;
 }
+
+/** A chatbot flow running or waiting in the conversation (ADR-0042), for a query with conversations as c. */
+export const FLOW_ACTIVE = `EXISTS (SELECT 1 FROM flow_runs fr WHERE fr.workspace_id = c.workspace_id AND fr.conversation_id = c.id AND fr.state IN ('running', 'waiting'))`;
 
 /** Messages from automation rules, for a query with conversations as c: the last 24 hours'. */
 const AUTOMATION_SENT_TODAY = `(SELECT COUNT(*) FROM messages r WHERE r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.sender_type = 'system'
@@ -117,7 +125,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                      ELSE 'file' END,
                 ?2, ?7, ${DB_NOW_MS}, ?12,
                 -- A reply on WhatsApp, Messenger or Instagram, by a member or the assistant, waits for the send job (ADR-0026 to 0028).
-                CASE WHEN ?2 <> 'public' OR NOT (?4 = 'member' OR ?12 IS NOT NULL OR ?18 IS NOT NULL) THEN COALESCE(?13, '{}')
+                CASE WHEN ?2 <> 'public' OR NOT (?4 = 'member' OR ?12 IS NOT NULL OR ?18 IS NOT NULL OR ?19 IS NOT NULL) THEN COALESCE(?13, '{}')
                      WHEN c.channel = 'whatsapp' THEN json_set(COALESCE(?13, '{}'), '$.whatsapp.delivery', 'sending')
                      WHEN c.channel_kind IN ('messenger', 'instagram') THEN json_set(COALESCE(?13, '{}'), '$.messenger.delivery', 'sending')
                      -- And on Telegram (ADR-0036 step 2).
@@ -129,10 +137,11 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
             AND (?17 IS NULL OR (c.website_id = ?17 AND COALESCE(c.channel_kind, c.channel) = 'web'))
             AND (SELECT COUNT(*) FROM attachments a WHERE ${claimable}) = json_array_length(?11)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL
-                 AND (c.assistant_state IS NULL OR c.assistant_state = 'answering')
+                 AND (c.assistant_state IS NULL OR c.assistant_state = 'answering') AND NOT ${FLOW_ACTIVE}
                  AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.id = ?12 AND s.website_id = c.website_id AND s.enabled = 1)))
             AND (?16 IS NULL OR c.status NOT IN ('open', 'pending'))
             AND (?18 IS NULL OR ${AUTOMATION_SENT_TODAY} < ?18)
+            AND (?19 IS NULL OR EXISTS (SELECT 1 FROM flow_runs fr WHERE fr.workspace_id = c.workspace_id AND fr.id = ?19 AND fr.conversation_id = c.id AND fr.state = 'running'))
          ON CONFLICT (workspace_id, conversation_id, client_message_id) DO NOTHING`,
       )
       .bind(
@@ -154,6 +163,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
         input.onlyWhenClosed ? 1 : null,
         input.ownerWebsiteId ?? null,
         input.automationSend?.perDay ?? null,
+        input.flowRunId ?? null,
       ),
     // Only with the message just inserted: a replay's ID matches nothing.
     d1
@@ -176,6 +186,13 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
           WHERE workspace_id = ?4 AND id = ?5 AND status <> 'open' AND ?6 = 'visitor' AND ${inserted}`,
       )
       .bind(id, newId('event'), input.sender.id, w, c, input.sender.type),
+    // A member's reply ends a chatbot flow (ADR-0042), as it ends the assistant's part: the flow says nothing more.
+    d1
+      .prepare(
+        `UPDATE flow_runs SET state = 'taken_over', due_at = NULL, ended_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS}
+          WHERE workspace_id = ?2 AND conversation_id = ?3 AND state IN ('running', 'waiting') AND ?4 = 'member' AND ?5 = 'public' AND ${inserted}`,
+      )
+      .bind(id, w, c, input.sender.type, visibility),
     // Before the update below changes it: a colleague stepping in ends the assistant's part, and the inbox hears.
     d1
       .prepare(

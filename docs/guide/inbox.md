@@ -133,6 +133,13 @@ Tags help find and group conversations. Type a tag to add it to the conversation
 
 An installation admin who is a member of the workspace also sees **Export data** and **Erase contact** on the card. See [privacy and data](privacy.md#a-persons-request-about-their-data).
 
+## Flows in a conversation
+
+A flow's messages show on the team's side of the conversation, labelled with the flow's name, and a question shows the
+buttons the customer was offered. The customer's taps are their messages. What the flow did, such as adding a tag, is
+under **Done by rules**. Writing to the customer yourself stops the flow, and the conversation is yours as any other.
+See [flows](admin.md#flows).
+
 ## Analytics
 
 For supervisors. **Analytics**, in the rail, shows what happened to the conversations started in the last 7, 30 or 90 days, where a day is a day on your own clock:

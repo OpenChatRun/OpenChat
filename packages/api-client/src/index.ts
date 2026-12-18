@@ -51,6 +51,9 @@ import type {
   createResponseTargetRoute,
   createAutomationRuleRoute,
   listAutomationRunsRoute,
+  listFlowsRoute,
+  createFlowRoute,
+  listFlowRunsRoute,
   listConversationEventsRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
@@ -122,6 +125,10 @@ export type AutomationRuleInput = BodyOf<typeof createAutomationRuleRoute>;
 export type AutomationCondition = AutomationRule['conditions'][number];
 export type AutomationAction = AutomationRule['actions'][number];
 export type AutomationRun = Json200<typeof listAutomationRunsRoute>['data'][number];
+export type Flow = Json200<typeof listFlowsRoute>['data'][number];
+export type FlowInput = BodyOf<typeof createFlowRoute>;
+export type FlowStep = Flow['steps'][number];
+export type FlowRun = Json200<typeof listFlowRunsRoute>['data'][number];
 export type ResponseTarget = Json200<typeof listResponseTargetsRoute>['data'][number];
 export type ResponseTargetInput = BodyOf<typeof createResponseTargetRoute>;
 export type ResponseTargetCondition = ResponseTarget['conditions'][number];
@@ -471,6 +478,11 @@ export function createClient(options: ClientOptions) {
     updateResponseTarget: (workspaceId: string, targetId: string, change: Partial<ResponseTargetInput>) => request<ResponseTarget>('PATCH', `${workspace(workspaceId)}/response-targets/${encodeURIComponent(targetId)}`, change),
     deleteResponseTarget: (workspaceId: string, targetId: string) => request<void>('DELETE', `${workspace(workspaceId)}/response-targets/${encodeURIComponent(targetId)}`),
     reorderResponseTargets: (workspaceId: string, targetIds: string[]) => request<{ data: ResponseTarget[]; limit: number }>('PUT', `${workspace(workspaceId)}/response-targets/order`, { targetIds }),
+    listFlows: (workspaceId: string) => get<{ data: Flow[]; limit: number }>(`${workspace(workspaceId)}/flows`),
+    createFlow: (workspaceId: string, input: FlowInput) => request<Flow>('POST', `${workspace(workspaceId)}/flows`, input),
+    updateFlow: (workspaceId: string, flowId: string, change: Partial<FlowInput>) => request<Flow>('PATCH', `${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}`, change),
+    deleteFlow: (workspaceId: string, flowId: string) => request<void>('DELETE', `${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}`),
+    listFlowRuns: (workspaceId: string, flowId: string) => get<{ data: FlowRun[] }>(`${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}/runs`),
     listAutomationRuns: (workspaceId: string, ruleId: string) => get<{ data: AutomationRun[] }>(`${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}/runs`),
     listConversationEvents: (workspaceId: string, conversationId: string) => get<{ data: ConversationEvent[] }>(`${workspace(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/events`),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),

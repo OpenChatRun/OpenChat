@@ -562,10 +562,10 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   const echo = message.messenger?.echo === true;
   // A website's greeting the visitor answered (ADR-0032) is the team's words too, written in advance.
   // So is a message an automation rule sent the customer (ADR-0040 step 2): from the website, marked as the rule's.
-  const greeting = message.greeting !== undefined || (message.automation !== undefined && message.sender.type === 'system');
+  const greeting = message.greeting !== undefined || ((message.automation !== undefined || message.flow !== undefined) && message.sender.type === 'system');
   const fromTeam = message.sender.type === 'member' || ai || echo || greeting;
   // A note an automation rule wrote (ADR-0040) is the rule's, though it is in the name of whoever last saved it.
-  const sender = message.automation ? t('automationRuleNamed', { name: message.automation.ruleName }) : ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
+  const sender = message.automation ? t('automationRuleNamed', { name: message.automation.ruleName }) : message.flow && message.sender.type === 'system' ? t('flowNamed', { name: message.flow.flowName }) : ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;
   const look = note
     ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
     : ai || greeting
@@ -589,6 +589,7 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
           message.content && <div dir="auto" className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
         {message.attachments.map((file) => <AttachmentView key={file.id} file={file} />)}
+        {message.flow?.choices && <p className="mt-1 text-xs opacity-80">{t('flowButtonsShown', { list: message.flow.choices.map((c) => c.label).join(' · ') })}</p>}
         {message.email && !message.email.delivery && <EmailNote state={message.email} />}
         {message.email?.delivery && <EmailDelivery workspaceId={workspaceId} message={message} />}
         {message.whatsapp && <WhatsAppNote state={message.whatsapp} />}
