@@ -1995,6 +1995,97 @@
               "other"
             ],
             "description": "WhatsApp message templates members sent in the period (ADR-0034), whichever conversation they went in, by Meta's category, to compare with Meta's bill. Failed ones are not counted. From API minor 24."
+          },
+          "responseTargets": {
+            "type": "object",
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "first_reply",
+                        "next_reply",
+                        "resolution"
+                      ]
+                    },
+                    "met": {
+                      "type": "integer"
+                    },
+                    "missed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "met",
+                    "missed"
+                  ]
+                }
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "targetId": {
+                      "type": "string"
+                    },
+                    "targetName": {
+                      "type": "string"
+                    },
+                    "met": {
+                      "type": "integer"
+                    },
+                    "missed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "targetId",
+                    "targetName",
+                    "met",
+                    "missed"
+                  ]
+                },
+                "description": "Most clocks first. A deleted target keeps the name it had."
+              },
+              "teams": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "teamId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "met": {
+                      "type": "integer"
+                    },
+                    "missed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "teamId",
+                    "met",
+                    "missed"
+                  ]
+                },
+                "description": "By the team the conversation is in now; null for none."
+              }
+            },
+            "required": [
+              "kinds",
+              "targets",
+              "teams"
+            ],
+            "description": "Response-time clocks of these conversations that were met or missed (ADR-0041). A clock still running and not yet due is not counted. From API minor 36."
           }
         },
         "required": [
@@ -2419,7 +2510,8 @@
                 "conversation.created",
                 "conversation.updated",
                 "message.created",
-                "contact.merged"
+                "contact.merged",
+                "conversation.target_missed"
               ]
             }
           },
@@ -3493,6 +3585,13 @@
             ],
             "description": "For `conversation_quiet` and `waiting_for_customer`: how long. Null for the others. From API minor 34."
           },
+          "warningMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `target_missed`: how long before the clock is due it runs. Null for when it is missed, and for the other triggers. From API minor 36."
+          },
           "conditions": {
             "type": "array",
             "items": {
@@ -3522,6 +3621,7 @@
           "trigger",
           "includeFirstMessage",
           "afterMinutes",
+          "warningMinutes",
           "conditions",
           "actions",
           "createdAt",
@@ -3534,9 +3634,10 @@
           "conversation_started",
           "customer_message",
           "conversation_quiet",
-          "waiting_for_customer"
+          "waiting_for_customer",
+          "target_missed"
         ],
-        "description": "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website)."
+        "description": "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website). From API minor 36, `target_missed`: once per response-time clock (ADR-0041), when it is missed, or `warningMinutes` before it is due; not for a time before the rule was last saved."
       },
       "AutomationCondition": {
         "oneOf": [
@@ -3747,6 +3848,36 @@
             "required": [
               "type",
               "words"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "target_kind"
+                ]
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "first_reply",
+                    "next_reply",
+                    "resolution"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 3,
+                "description": "From API minor 36, for `target_missed` only: which response-time clocks."
+              }
+            },
+            "required": [
+              "type",
+              "kinds"
             ],
             "additionalProperties": false
           },
@@ -8972,11 +9103,12 @@
                         "conversation.created",
                         "conversation.updated",
                         "message.created",
-                        "contact.merged"
+                        "contact.merged",
+                        "conversation.target_missed"
                       ]
                     },
                     "minItems": 1,
-                    "maxItems": 4
+                    "maxItems": 5
                   },
                   "websiteIds": {
                     "type": [
@@ -9082,11 +9214,12 @@
                         "conversation.created",
                         "conversation.updated",
                         "message.created",
-                        "contact.merged"
+                        "contact.merged",
+                        "conversation.target_missed"
                       ]
                     },
                     "minItems": 1,
-                    "maxItems": 4
+                    "maxItems": 5
                   },
                   "websiteIds": {
                     "type": [
@@ -12216,7 +12349,7 @@
         ],
         "operationId": "createAutomationRule",
         "summary": "Add an automation rule, last in the list. For supervisors; not with an API key. From API minor 33.",
-        "description": "A workspace holds 50: `too_many_rules`. A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
+        "description": "A workspace holds 50: `too_many_rules`. A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `target_kind` or `warningMinutes` with any trigger but `target_missed`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
         "security": [
           {
             "bearerAuth": []
@@ -12261,6 +12394,15 @@
                     "minimum": 5,
                     "maximum": 43200,
                     "description": "Needed by `conversation_quiet` and `waiting_for_customer`, and refused by the others."
+                  },
+                  "warningMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200,
+                    "description": "For `target_missed` only. Omitted or null: when the clock is missed."
                   },
                   "conditions": {
                     "type": "array",
@@ -12320,7 +12462,7 @@
         ],
         "operationId": "updateAutomationRule",
         "summary": "Change an automation rule, or turn it on or off. For supervisors; not with an API key. From API minor 33.",
-        "description": "A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
+        "description": "A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `target_kind` or `warningMinutes` with any trigger but `target_missed`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
         "security": [
           {
             "bearerAuth": []
@@ -12370,6 +12512,15 @@
                     "type": "integer",
                     "minimum": 5,
                     "maximum": 43200
+                  },
+                  "warningMinutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200,
+                    "description": "For `target_missed` only. Null takes the warning away."
                   },
                   "conditions": {
                     "type": "array",

@@ -160,7 +160,9 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Response-time targets
 
-- **Step 1 of [ADR-0041](architecture/decisions/0041-response-time-targets.md) is built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**. A missed target cannot yet start an automation rule or a webhook, and analytics do not count targets met (steps 2 and 3).
+- **Steps 1 and 2 of [ADR-0041](architecture/decisions/0041-response-time-targets.md) are built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**, automation rules and webhooks on a miss, and Analytics.
+- **A rule's warning counts in clock time**, before a due time that itself counts only opening hours: a 30-minute warning before a clock due at 9:15 when the website opens at 9:00 comes at 8:45.
+- **Analytics counts clocks of conversations started in the period**, met or missed so far. A clock still running and not yet due is not counted, and a conversation started last month whose clock was missed today counts under 30 days, not 7.
 - **The phone apps do not show targets** or their marks.
 - **A miss is noticed within about a minute** of its due time, by the background sweep, which looks at 100 conversations a minute. Saving a target looks again at up to 10,000 open and pending conversations, 100 a minute, so a large inbox takes a while to show the new times.
 - **Opening hours are the website's.** WhatsApp, Messenger, Instagram, Telegram and email conversations belong to a website too, and use its hours. A website with no opening hours counts all hours.

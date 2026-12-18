@@ -15,7 +15,7 @@ import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 import { TELEGRAM_BLOCKED } from './telegram-outbound';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 
-export const AUTOMATION_TRIGGERS = ['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer'] as const;
+export const AUTOMATION_TRIGGERS = ['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer', 'target_missed'] as const;
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
 /** The triggers that look at time passing (ADR-0040 step 2), checked by the sweep of `next_automation_at`. */
 export const AUTOMATION_TIME_TRIGGERS = ['conversation_quiet', 'waiting_for_customer'] as const;

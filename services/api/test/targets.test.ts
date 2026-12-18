@@ -1,16 +1,18 @@
 /**
- * Response-time targets (ADR-0041 step 1): the list, the clocks a conversation gets, met and missed, the inbox's
- * Due soonest and Overdue, and tenancy. Jobs are run by hand, as the queue would run them.
+ * Response-time targets (ADR-0041 steps 1 and 2): the list, the clocks a conversation gets, met and missed, the inbox's
+ * Due soonest and Overdue, tenancy, and acting on a miss: automation rules, webhooks and Analytics. Jobs are run by
+ * hand, as the queue would run them.
  */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { hashPassword } from '@openchat/auth';
+import { generateDataKey, hashPassword } from '@openchat/auth';
 import type { JobEnvelope } from '@openchat/shared';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sweepOutbox } from '../src/dispatch';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { runTargetsJob, TARGETS_UPDATE_JOB } from '../src/targets';
+import { runWebhookJob, WEBHOOK_DELIVER_JOB } from '../src/webhooks';
 
 const ORIGIN = 'https://chat.example.com';
 const SITE = 'https://shop.example';
@@ -22,7 +24,7 @@ const LONG_AGO = 1_000;
 
 const jobs: JobEnvelope[] = [];
 const queue = (into: JobEnvelope[]) => ({ send: async (job: JobEnvelope) => void into.push(job), sendBatch: async (messages: { body: JobEnvelope }[]) => void into.push(...messages.map((m) => m.body)) });
-const testEnv = { ...env, JOBS_QUEUE: queue(jobs), NOTIFICATIONS_QUEUE: queue([]), EMAIL_QUEUE: queue([]), EMAIL_PROVIDER: 'console', SYSTEM_EMAIL_FROM: 'no-reply@mail.example.com' } as unknown as Env;
+const testEnv = { ...env, DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }), JOBS_QUEUE: queue(jobs), NOTIFICATIONS_QUEUE: queue([]), EMAIL_QUEUE: queue([]), EMAIL_PROVIDER: 'console', SYSTEM_EMAIL_FROM: 'no-reply@mail.example.com' } as unknown as Env;
 
 let counter = 0;
 async function call(method: string, path: string, options: { token?: string; body?: unknown; origin?: string } = {}) {
@@ -106,7 +108,7 @@ async function longAgo(id: string, minutesAgo: number) {
 beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await env.DB.batch(
-    ['response_target_events', 'response_targets', 'automation_runs', 'automation_rules', 'conversation_tags', 'tags', 'api_keys', 'team_members', 'routing_rules', 'teams', 'outbox', 'audit_log', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) =>
+    ['webhook_attempts', 'webhook_endpoints', 'response_target_events', 'response_targets', 'automation_runs', 'automation_rules', 'conversation_tags', 'tags', 'api_keys', 'team_members', 'routing_rules', 'teams', 'outbox', 'audit_log', 'conversation_read_cursors', 'conversation_events', 'messages', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_sessions', 'workspaces', 'users', 'installation'].map((t) =>
       env.DB.prepare(`DELETE FROM ${t}`),
     ),
   );
@@ -131,7 +133,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.DB.batch(['response_target_events', 'response_targets'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['webhook_attempts', 'webhook_endpoints', 'automation_runs', 'automation_rules', 'response_target_events', 'response_targets'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare(`UPDATE conversations SET status = 'resolved', target_id = NULL, target_reply_kind = NULL, target_reply_started_at = NULL, target_reply_due_at = NULL, target_resolve_started_at = NULL, target_resolve_paused_at = NULL, target_resolve_paused_minutes = 0, target_resolve_due_at = NULL, target_resolved_at = NULL, target_due_at = NULL, next_target_at = NULL`).run();
   jobs.length = 0;
 });
@@ -267,5 +269,123 @@ describe('a conversation’s clocks', () => {
     // Deleting asks the sweep to look again.
     await sweepOutbox(testEnv, Date.now());
     expect((await conversation(id)).responseTargets).toBeNull();
+  });
+});
+
+describe('acting on a miss (step 2)', () => {
+  const postRule = (body: Record<string, unknown>) =>
+    call('POST', `${W}/automation-rules`, { token: boss, body: { name: 'Late', trigger: 'target_missed', conditions: [], actions: [{ type: 'add_note', content: 'This one is late' }], ...body } });
+  /** As if saved long ago, so that it acts on clocks due before now. */
+  const savedLongAgo = () => env.DB.prepare(`UPDATE automation_rules SET updated_at = ?1`).bind(LONG_AGO).run();
+  const runs = async () => (await env.DB.prepare(`SELECT trigger_key AS triggerKey, outcome FROM automation_runs ORDER BY created_at`).all<{ triggerKey: string; outcome: string }>()).results;
+  const notes = async (id: string) =>
+    (await env.DB.prepare(`SELECT content FROM messages WHERE conversation_id = ?1 AND visibility = 'internal'`).bind(id).all<{ content: string }>()).results.map((r) => r.content);
+
+  it('takes a warning and a kind only for target_missed', async () => {
+    expect(await statusAndCode(await postRule({ trigger: 'conversation_started', warningMinutes: 15 }))).toEqual([400, 'validation_failed']);
+    expect(await statusAndCode(await postRule({ trigger: 'conversation_started', conditions: [{ type: 'target_kind', kinds: ['first_reply'] }] }))).toEqual([400, 'validation_failed']);
+    const made = await json<{ id: string; trigger: string; warningMinutes: number | null; conditions: unknown[] }>(
+      await postRule({ warningMinutes: 15, conditions: [{ type: 'target_kind', kinds: ['first_reply'] }] }),
+    );
+    expect(made).toMatchObject({ trigger: 'target_missed', warningMinutes: 15, conditions: [{ type: 'target_kind', kinds: ['first_reply'] }] });
+    // Null takes the warning away; the trigger stays.
+    const changed = await json<{ warningMinutes: number | null }>(await call('PATCH', `${W}/automation-rules/${made.id}`, { token: boss, body: { warningMinutes: null } }));
+    expect(changed.warningMinutes).toBeNull();
+  });
+
+  it('runs a rule once when a clock is missed, for its kind only', async () => {
+    await createTarget({ firstReplyMinutes: 60, resolutionMinutes: 2880 });
+    expect((await postRule({ conditions: [{ type: 'target_kind', kinds: ['first_reply'] }] })).status).toBe(201);
+    expect((await postRule({ name: 'Resolve late', conditions: [{ type: 'target_kind', kinds: ['resolution'] }] })).status).toBe(201);
+    await savedLongAgo();
+    const id = await startConversation('Hello?');
+    await drain();
+    await longAgo(id, 90);
+    await sweepOutbox(testEnv, Date.now());
+    const done = await runs();
+    expect(done).toEqual([{ triggerKey: expect.stringMatching(/^target:first_reply:\d+$/) as unknown as string, outcome: 'done' }]);
+    expect(await notes(id)).toEqual(['This one is late']);
+    // Looked at again, the rule does not run again.
+    await env.DB.prepare(`UPDATE conversations SET next_target_at = ?2 WHERE id = ?1`).bind(id, Date.now() - 1).run();
+    await sweepOutbox(testEnv, Date.now());
+    await memberWrites(id, 'Sorry for the wait');
+    await drain();
+    expect((await runs()).length).toBe(1);
+  });
+
+  it('does nothing for a clock due before the rule was saved', async () => {
+    await createTarget({ firstReplyMinutes: 60 });
+    const id = await startConversation('Hello?');
+    await drain();
+    await longAgo(id, 90);
+    expect((await postRule({})).status).toBe(201);
+    await sweepOutbox(testEnv, Date.now());
+    expect(await outcomes(id)).toEqual([{ kind: 'first_reply', outcome: 'missed', ended: 0 }]);
+    expect(await runs()).toEqual([]);
+  });
+
+  it('runs a rule with a warning before the clock is due, and wakes the sweep for it', async () => {
+    await createTarget({ firstReplyMinutes: 60 });
+    expect((await postRule({ warningMinutes: 30 })).status).toBe(201);
+    await savedLongAgo();
+    const id = await startConversation('Hello?');
+    await drain();
+    // Due in an hour, so the next look is in half an hour, for the warning.
+    const row = await env.DB.prepare(`SELECT target_reply_due_at AS due, next_target_at AS next FROM conversations WHERE id = ?1`).bind(id).first<{ due: number; next: number }>();
+    expect(row!.due - row!.next).toBe(30 * MIN);
+    expect(await runs()).toEqual([]);
+    // 40 minutes in: due in 20, inside the warning.
+    await longAgo(id, 40);
+    await sweepOutbox(testEnv, Date.now());
+    expect(await runs()).toMatchObject([{ outcome: 'done' }]);
+    expect(await outcomes(id)).toEqual([]);
+  });
+
+  it('tells webhooks of each miss once, without message content', async () => {
+    await createTarget({ name: 'Standard', firstReplyMinutes: 60 });
+    const added = await call('POST', `${W}/webhooks`, { token: boss, body: { url: 'https://hooks.example.com/openchat', events: ['conversation.target_missed'] } });
+    expect(added.status, await added.clone().text()).toBe(201);
+    const id = await startConversation('My secret order number is 1234');
+    await drain();
+    await longAgo(id, 90);
+    await sweepOutbox(testEnv, Date.now());
+    await env.DB.prepare(`UPDATE conversations SET next_target_at = ?2 WHERE id = ?1`).bind(id, Date.now() - 1).run();
+    await sweepOutbox(testEnv, Date.now());
+    const deliveries = jobs.filter((j) => j.type === WEBHOOK_DELIVER_JOB && (j.payload as { eventType: string }).eventType === 'conversation.target_missed');
+    expect(deliveries.length).toBe(1);
+
+    const received: string[] = [];
+    const fetcher = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      received.push(String(init?.body));
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    await runWebhookJob(deliveries[0]!, testEnv, fetcher);
+    expect(received.length).toBe(1);
+    const body = JSON.parse(received[0]!) as { type: string; data: { conversation: { id: string }; target: Record<string, unknown> } };
+    expect(body.type).toBe('conversation.target_missed');
+    expect(body.data.conversation.id).toBe(id);
+    expect(body.data.target).toMatchObject({ targetName: 'Standard', kind: 'first_reply' });
+    expect(received[0]).not.toContain('1234');
+  });
+
+  it('counts met and missed clocks in Analytics', async () => {
+    const target = await createTarget({ name: 'Standard', firstReplyMinutes: 60 });
+    const late = await startConversation('Hello?');
+    const quick = await startConversation('Hi');
+    await drain();
+    await memberWrites(quick);
+    await drain();
+    await longAgo(late, 90);
+    await sweepOutbox(testEnv, Date.now());
+    const analytics = await json<{ responseTargets: { kinds: { kind: string; met: number; missed: number }[]; targets: unknown[]; teams: unknown[] } }>(
+      await call('GET', `${W}/analytics?days=7`, { token: boss }),
+    );
+    expect(analytics.responseTargets.kinds).toEqual([
+      { kind: 'first_reply', met: 1, missed: 1 },
+      { kind: 'next_reply', met: 0, missed: 0 },
+      { kind: 'resolution', met: 0, missed: 0 },
+    ]);
+    expect(analytics.responseTargets.targets).toEqual([{ targetId: target.id, targetName: 'Standard', met: 1, missed: 1 }]);
+    expect(analytics.responseTargets.teams).toEqual([{ teamId: null, met: 1, missed: 1 }]);
   });
 });

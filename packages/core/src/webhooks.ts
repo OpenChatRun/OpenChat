@@ -9,7 +9,7 @@ import { requireCapability } from './workspaces';
 
 export const WEBHOOK_SECRET_PREFIX = 'ocw_';
 export const PING_EVENT = 'ping';
-export type WebhookEvent = 'conversation.created' | 'conversation.updated' | 'message.created' | 'contact.merged';
+export type WebhookEvent = 'conversation.created' | 'conversation.updated' | 'message.created' | 'contact.merged' | 'conversation.target_missed';
 
 const notConfigured = () => new AppError(503, 'not_configured', 'Webhooks need DATA_ENCRYPTION_KEY, which this installation does not have');
 
@@ -80,7 +80,7 @@ export interface WebhookDeps {
 
 /** Events in a fixed order and once each, website IDs once each. */
 function normalise(input: WebhookEndpointInput, installationHost: string | string[]): WebhookEndpointInput {
-  const events = (['conversation.created', 'conversation.updated', 'message.created', 'contact.merged'] as const).filter((e) => input.events.includes(e));
+  const events = (['conversation.created', 'conversation.updated', 'message.created', 'contact.merged', 'conversation.target_missed'] as const).filter((e) => input.events.includes(e));
   return { url: checkWebhookUrl(input.url, installationHost), events, websiteIds: input.websiteIds === null ? null : [...new Set(input.websiteIds)], includeNotes: input.includeNotes };
 }
 

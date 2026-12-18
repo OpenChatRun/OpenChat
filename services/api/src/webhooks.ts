@@ -12,6 +12,7 @@ import {
   getInstallation,
   messageForDispatch,
   openDatabase,
+  targetOutcome,
   recordWebhookAttempt,
   releaseJob,
   webhookDisabledNotice,
@@ -81,6 +82,21 @@ export async function queueContactWebhooks(env: Env, db: Database, row: OutboxRo
   await env.JOBS_QUEUE.sendBatch(endpoints.map((endpointId) => ({ body: webhookJob(row.workspaceId, { endpointId, eventId: row.id, eventType: 'contact.merged', aggregateId: row.aggregateId, attempt: 1 }, occurredAt) })));
 }
 
+/**
+ * For response-time misses recorded now (ADR-0041 step 2): a job for each endpoint that wants
+ * `conversation.target_missed`, for the conversation's website. The event's ID is the outcome's, so each miss is sent
+ * once to each endpoint.
+ */
+export async function queueTargetWebhooks(env: Env, db: Database, workspaceId: string, conversationId: string, outcomeIds: string[]): Promise<void> {
+  if (webhooksOff(env)) return;
+  const endpoints = await webhookEndpointsFor(db, { workspaceId, conversationId, type: 'conversation.target_missed', internal: false });
+  if (endpoints.length === 0) return;
+  const occurredAt = new Date().toISOString();
+  await env.JOBS_QUEUE.sendBatch(
+    outcomeIds.flatMap((eventId) => endpoints.map((endpointId) => ({ body: webhookJob(workspaceId, { endpointId, eventId, eventType: 'conversation.target_missed', aggregateId: conversationId, attempt: 1 }, occurredAt) }))),
+  );
+}
+
 /** The body, from what D1 holds now. Null if what it is about is gone, such as by erasure, and so is not sent. */
 async function eventData(db: Database, workspaceId: string, payload: WebhookJobPayload, includeNotes: boolean): Promise<Record<string, unknown> | null> {
   if (payload.eventType === PING_EVENT || payload.aggregateId === null) return {};
@@ -90,6 +106,13 @@ async function eventData(db: Database, workspaceId: string, payload: WebhookJobP
   }
   let conversationId = payload.aggregateId;
   let message: ReturnType<typeof toMessage> | undefined;
+  // The miss: which target, which clock, and when it was due. No message content.
+  let target: Record<string, unknown> | undefined;
+  if (payload.eventType === 'conversation.target_missed') {
+    const outcome = await targetOutcome(db, workspaceId, payload.eventId);
+    if (!outcome || outcome.conversationId !== conversationId) return null;
+    target = { targetId: outcome.targetId, targetName: outcome.targetName, kind: outcome.kind, startedAt: new Date(outcome.startedAt).toISOString(), dueAt: new Date(outcome.dueAt).toISOString() };
+  }
   if (payload.eventType === 'message.created') {
     const stored = await messageForDispatch(db, workspaceId, payload.aggregateId);
     if (!stored) return null;
@@ -105,7 +128,9 @@ async function eventData(db: Database, workspaceId: string, payload: WebhookJobP
   delete conversation.lastReadSeq;
   // The inbox preview of the newest message may be the start of a note.
   if (!includeNotes && conversation.lastMessage?.type === 'internal_note') conversation.lastMessage = null;
-  return message ? { conversation, message } : { conversation };
+  // A miss says which conversation and clock, and nothing anyone wrote (ADR-0041).
+  if (target) conversation.lastMessage = null;
+  return message ? { conversation, message } : target ? { conversation, target } : { conversation };
 }
 
 type Outcome = { ok: true; statusCode: number } | { ok: false; statusCode: number | null; error: 'timeout' | 'network' | 'redirect' | 'http' };

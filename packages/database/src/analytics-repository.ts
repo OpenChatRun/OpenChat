@@ -14,6 +14,16 @@ export interface AnalyticsConversationRow {
   greetingId: string | null;
 }
 
+/** Response-time outcomes (ADR-0041) of the period's conversations, by target, team and kind. */
+export interface AnalyticsTargetRow {
+  targetId: string;
+  targetName: string;
+  teamId: string | null;
+  kind: 'first_reply' | 'next_reply' | 'resolution';
+  met: number;
+  missed: number;
+}
+
 export interface AnalyticsMemberRow {
   memberId: string;
   replies: number;
@@ -24,15 +34,19 @@ export interface AnalyticsMemberRow {
 export const ANALYTICS_MAX_CONVERSATIONS = 10_000;
 
 /** ?5 is a team, or null for every conversation: by the team they have now, not the one they started in (ADR-0031). */
-const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 AND (?5 IS NULL OR team_id = ?5) ORDER BY created_at LIMIT`;
+const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating, team_id FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 AND (?5 IS NULL OR team_id = ?5) ORDER BY created_at LIMIT`;
 const BY_A_PERSON = `m.sender_type = 'member' AND m.visibility = 'public' AND m.assistant_id IS NULL`;
 
 export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   return {
     /** One batch, so both answers are of the same moment. */
-    async period(from: number, to: number, team: string | null = null): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean; templates: { category: string; sent: number }[] }> {
-      const [conversations, members, templates] = await d1.batch([
+    async period(
+      from: number,
+      to: number,
+      team: string | null = null,
+    ): Promise<{ conversations: AnalyticsConversationRow[]; members: AnalyticsMemberRow[]; truncated: boolean; templates: { category: string; sent: number }[]; targets: AnalyticsTargetRow[] }> {
+      const [conversations, members, templates, targets] = await d1.batch([
         d1
           .prepare(
             `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
@@ -64,6 +78,16 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
               GROUP BY category`,
           )
           .bind(ctx.workspaceId, from, to, team),
+        // Each clock's outcome once (response_target_events_conversation_idx). A deleted target keeps its name here.
+        d1
+          .prepare(
+            `SELECT e.target_id AS targetId, MAX(e.target_name) AS targetName, c.team_id AS teamId, e.kind,
+                    SUM(e.outcome = 'met') AS met, SUM(e.outcome = 'missed') AS missed
+               FROM (${COHORT} ?4) c
+               JOIN response_target_events e ON e.workspace_id = c.workspace_id AND e.conversation_id = c.id
+              GROUP BY e.target_id, c.team_id, e.kind`,
+          )
+          .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS, team),
       ]);
       const rows = conversations!.results as unknown as AnalyticsConversationRow[];
       return {
@@ -71,6 +95,7 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
         members: members!.results as unknown as AnalyticsMemberRow[],
         truncated: rows.length > ANALYTICS_MAX_CONVERSATIONS,
         templates: templates!.results as unknown as { category: string; sent: number }[],
+        targets: targets!.results as unknown as AnalyticsTargetRow[],
       };
     },
   };
