@@ -1,6 +1,8 @@
 # ADR-0041: Response-time targets
 
-**Status:** Proposed, 2026-12-18. The [open questions](#open-questions) need the owner's answers.
+**Status:** Accepted, 2026-12-18, by the owner, with the recommended answer to each [open question](#open-questions):
+clocks count in the website's opening hours when it has them, and all hours when it does not; no push of its own when
+a target is missed; supervisors and above edit targets; targets on every Cloud plan.
 
 ## Context
 
