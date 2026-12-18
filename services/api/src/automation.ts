@@ -1,5 +1,5 @@
 /**
- * The automation engine (ADR-0040 step 1). `automation.run` is queued from dispatch, after commit, when a conversation
+ * The automation engine (ADR-0040). `automation.run` is queued from dispatch, after commit, when a conversation
  * starts and when the customer sends a message. It reads the workspace's enabled rules for that trigger, in order,
  * and runs each whose conditions hold, once per event: `automation_runs` is unique on the rule, the conversation and
  * the event (`start`, or `message:<seq>`), so a job run twice does nothing twice.
@@ -8,25 +8,37 @@
  * it reaches no trigger. A later rule in the list sees what an earlier one changed, as its conditions read the
  * conversation as it is.
  *
+ * The time triggers (step 2) are looked at by the minute's sweep of `conversations.next_automation_at`, as follow-up
+ * email rules are: see runTimeRules. Their event is the quiet period, named by the last public message no rule sent.
+ *
+ * A rule's message to the customer is a system message marked as the rule's. It is not the customer's, so it reaches no
+ * trigger, and it starts no quiet period.
+ *
  * Every action is safe to repeat. A run that died part way is on record as 'running', and its retry does its actions
  * again: those already done change nothing, and its note has a client message ID of its own.
  */
-import { automationConditionsHold, parseAutomationRule } from '@openchat/core';
+import { automationConditionsHold, automationSendRefusal, parseAutomationRule, type ParsedRule } from '@openchat/core';
 import {
   automationAssign,
   automationFacts,
   automationMessage,
   automationNote,
+  automationSendMessage,
   automationSetStatus,
   automationSetTeam,
   automationTag,
   claimAutomationRun,
+  conversationForFollowUp,
   enabledAutomationRules,
+  enabledTimeRules,
   finishAutomationRun,
   openDatabase,
+  quietPeriod,
+  savedReplyContent,
   workspaceHasAutomation,
   type AutomationActionResult,
   type AutomationActor,
+  type AutomationRuleRow,
   type AutomationTrigger,
   type Database,
 } from '@openchat/database';
@@ -35,6 +47,13 @@ import type { Env } from './env';
 import { assignConversation, shareOutWaiting } from './auto-assign';
 import { assistantCanReply } from './assistant/reply';
 import { dispatchNow, dispatchOutboxRows } from './dispatch';
+import { emailConfigured, envelope } from './email/delivery';
+
+/** The follow-up email's job (ADR-0029's sender), which `send_follow_up_email` queues. */
+export const FOLLOW_UP_JOB = 'email.follow_up';
+
+/** What the follow-up email's job is given. `quiet` marks one a rule queued, whose quiet period is named as rules name it. */
+export type FollowUpPayload = { ruleId: string; conversationId: string; triggerKey: string; quiet?: true };
 
 export const AUTOMATION_RUN_JOB = 'automation.run';
 
@@ -82,23 +101,61 @@ export async function runAutomationJob(job: JobEnvelope, env: Env): Promise<void
     triggerKey = `message:${found.seq}`;
     message = { content: found.content, first: found.first === 1 };
   }
+  const parsed = rules.map((row) => ({ row, rule: parseAutomationRule(row) })).filter((r): r is { row: AutomationRuleRow; rule: ParsedRule } => r.rule !== null && !(message?.first && !r.rule.includeFirstMessage));
+  await runRules(env, db, { workspaceId, conversationId, triggerKey, message: message?.content ?? null, timed: false }, parsed);
+}
 
-  const changed: string[] = [conversationId];
-  const freed = new Set<string>();
+/**
+ * The time triggers for one conversation, from the sweep (ADR-0040 step 2): each enabled rule whose wait is up runs
+ * once in the quiet period. Open and pending conversations only. Returns when the next rule's wait is up, if one is
+ * still to come, for the sweep to look again then.
+ */
+export async function runTimeRules(env: Env, db: Database, workspaceId: string, conversationId: string): Promise<{ later: number | null; lastPublicSeq: number } | null> {
+  const rules = await enabledTimeRules(db, workspaceId);
+  if (rules.length === 0) return null;
+  const period = await quietPeriod(db, workspaceId, conversationId);
+  if (!period || period.periodSeq === null || (period.status !== 'open' && period.status !== 'pending')) return null;
+  const now = Date.now();
+  let later: number | null = null;
+  const due: { row: AutomationRuleRow; rule: ParsedRule }[] = [];
   for (const row of rules) {
     const rule = parseAutomationRule(row);
-    // Written by a newer server, or by hand: it never runs here.
-    if (!rule) continue;
-    if (message?.first && !rule.includeFirstMessage) continue;
+    if (!rule || rule.afterMinutes === null) continue;
+    // Waiting for the customer: the team spoke last, whether a member, the assistant, the website or a rule.
+    if (rule.trigger === 'waiting_for_customer' && period.lastSender === 'visitor') continue;
+    // From the last message, and never sooner than the wait after the rule was saved: a new rule does not fire at once on every old conversation.
+    const at = Math.max(period.lastAt, rule.updatedAt) + rule.afterMinutes * 60_000;
+    if (at > now) {
+      later = later === null ? at : Math.min(later, at);
+      continue;
+    }
+    due.push({ row, rule });
+  }
+  // The key is the bare public sequence number, as follow-up email rules have always had it: a rule moved from the
+  // Email tab keeps its ID, and so finds the quiet periods it followed up on already.
+  if (due.length > 0) await runRules(env, db, { workspaceId, conversationId, triggerKey: String(period.periodSeq), message: null, timed: true }, due);
+  return { later, lastPublicSeq: period.lastPublicSeq };
+}
+
+type RunEvent = { workspaceId: string; conversationId: string; triggerKey: string; message: string | null; timed: boolean };
+
+async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: AutomationRuleRow; rule: ParsedRule }[]): Promise<void> {
+  const { workspaceId, conversationId, triggerKey } = event;
+  const changed: string[] = [conversationId];
+  const freed = new Set<string>();
+  for (const { row, rule } of rules) {
     const facts = await automationFacts(db, workspaceId, conversationId);
     // Gone, or spam: spam is in the Spam view only, and no rule touches it.
     if (!facts || facts.spam === 1) return;
-    if (!automationConditionsHold(rule.conditions, facts, message?.content ?? null, Date.now())) continue;
+    // A time rule is for open and pending conversations, as they are now: an earlier rule may have resolved it.
+    if (event.timed && facts.status !== 'open' && facts.status !== 'pending') return;
+    if (!automationConditionsHold(rule.conditions, facts, event.message, Date.now())) continue;
 
     const run = { workspaceId, ruleId: rule.id, conversationId, triggerKey };
     if ((await claimAutomationRun(db, run)) === 'done') continue;
-    // The assistant answers first (ADR-0040): a rule does nothing to a conversation it may still be answering.
-    if (facts.assistantMayAnswer === 1 && assistantCanReply(env)) {
+    // The assistant answers first (ADR-0040): a rule does nothing to a conversation it may still be answering. A quiet
+    // period has no answer coming, so the time triggers do not wait for one.
+    if (!event.timed && facts.assistantMayAnswer === 1 && assistantCanReply(env)) {
       await finishAutomationRun(db, { ...run, outcome: 'assistant_answering' });
       continue;
     }
@@ -106,7 +163,9 @@ export async function runAutomationJob(job: JobEnvelope, env: Env): Promise<void
     const actor: AutomationActor = { workspaceId, conversationId, ruleId: rule.id, ruleName: rule.name };
     let outcome = 'done';
     for (const [index, action] of rule.actions.entries()) {
-      let result: AutomationActionResult | 'not_assigned' | 'no_author' = 'done';
+      let result: AutomationActionResult | string = 'done';
+      // Made from the run, so a repeat of it writes nothing twice.
+      const clientMessageId = `automation:${rule.id}:${triggerKey}:${index}`;
       switch (action.type) {
         case 'set_team':
           result = await automationSetTeam(db, actor, action.teamId);
@@ -125,7 +184,7 @@ export async function runAutomationJob(job: JobEnvelope, env: Env): Promise<void
           break;
         case 'add_note': {
           const id = newId('message');
-          result = await automationNote(db, actor, { id, clientMessageId: `automation:${rule.id}:${triggerKey}:${index}`, content: action.content, authorMemberId: row.editedByMemberId });
+          result = await automationNote(db, actor, { id, clientMessageId, content: action.content, authorMemberId: row.editedByMemberId });
           if (result === 'done') changed.push(id);
           break;
         }
@@ -135,6 +194,27 @@ export async function runAutomationJob(job: JobEnvelope, env: Env): Promise<void
           if (result === 'done' && action.status === 'resolved' && status.assignee) freed.add(status.assignee);
           break;
         }
+        case 'send_message': {
+          // A saved reply's words as they are now. Deleted since: nothing is sent.
+          const content = action.savedReplyId === undefined ? (action.content ?? null) : await savedReplyContent(db, workspaceId, action.savedReplyId);
+          if (content === null || content.trim() === '') {
+            result = 'no_saved_reply';
+            break;
+          }
+          // What the channel would refuse a member's reply for. Not retried: the run records it.
+          const refusal = automationSendRefusal(facts);
+          if (refusal) {
+            result = refusal;
+            break;
+          }
+          const id = newId('message');
+          result = await automationSendMessage(db, actor, { id, clientMessageId, content });
+          if (result === 'done') changed.push(id);
+          break;
+        }
+        case 'send_follow_up_email':
+          result = await queueFollowUp(env, db, { workspaceId, conversationId, ruleId: rule.id, triggerKey, channel: facts.channel });
+          break;
       }
       // The first refusal is the run's outcome; the other actions still run.
       if (result !== 'done' && result !== 'unchanged' && outcome === 'done') outcome = result;
@@ -146,4 +226,20 @@ export async function runAutomationJob(job: JobEnvelope, env: Env): Promise<void
   await dispatchNow(env, workspaceId, changed);
   // A resolved conversation frees its member's place for one waiting (ADR-0031).
   if (freed.size > 0) await shareOutWaiting(env, workspaceId, [...freed], (rows) => dispatchOutboxRows(env, rows));
+}
+
+/**
+ * The follow-up email, with its own rules (ADR-0029 and M4): a website visitor who gave an address and agreed to
+ * follow-ups, an installation that sends email. Its job checks again just before sending, with suppression and the
+ * daily limits, and sends it once.
+ */
+async function queueFollowUp(env: Env, db: Database, input: { workspaceId: string; conversationId: string; ruleId: string; triggerKey: string; channel: string }): Promise<string> {
+  if (input.channel !== 'web') return 'not_web';
+  if (!emailConfigured(env)) return 'email_off';
+  const conversation = await conversationForFollowUp(db, input.workspaceId, input.conversationId);
+  if (!conversation) return 'gone';
+  if (conversation.hasEmail !== 1 || conversation.hasConsent !== 1) return 'no_consent';
+  const payload: FollowUpPayload = { ruleId: input.ruleId, conversationId: input.conversationId, triggerKey: input.triggerKey, quiet: true };
+  await env.EMAIL_QUEUE.send(envelope(FOLLOW_UP_JOB, `${FOLLOW_UP_JOB}:${input.ruleId}:${input.conversationId}:${input.triggerKey}`, input.workspaceId, payload));
+  return 'done';
 }

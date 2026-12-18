@@ -1,5 +1,6 @@
 /**
- * Following up when a conversation goes quiet. Only the time since the last public message counts: nothing here hears
+ * Following up when a conversation goes quiet, and the time triggers of automation rules (ADR-0040 step 2), which the
+ * same sweep looks at. Only the time since the last public message counts: nothing here hears
  * about browsers or sockets, so closing a tab decides nothing. See docs/architecture/background-jobs.md.
  */
 import { emailRecipientHash, followUpEmail, newUnsubscribeHeaders } from '@openchat/core';
@@ -12,22 +13,22 @@ import {
   followUpFactsForSend,
   getInstallation,
   openDatabase,
+  quietPeriod,
   replyEmailsToday,
   scheduleFollowUpCheck,
   type Database,
 } from '@openchat/database';
 import type { EmailProvider } from '@openchat/email';
 import { createLogger, type JobEnvelope } from '@openchat/shared';
+import { FOLLOW_UP_JOB, runTimeRules, type FollowUpPayload } from '../automation';
 import type { Env } from '../env';
 import { deliverOnce, emailConfigured, envelope, systemFrom } from './delivery';
 import { MAX_PER_ADDRESS, MAX_PER_WORKSPACE } from './replies';
 
 export const EVALUATE_JOB = 'automation.evaluate';
-export const FOLLOW_UP_JOB = 'email.follow_up';
+export { FOLLOW_UP_JOB };
 
 const SWEEP_LIMIT = 200;
-
-type FollowUpPayload = { ruleId: string; conversationId: string; triggerKey: string };
 
 /**
  * Clearing after queueing means a crash between them queues twice, which the claim below absorbs. Batched, because
@@ -35,10 +36,10 @@ type FollowUpPayload = { ruleId: string; conversationId: string; triggerKey: str
  */
 export async function sweepFollowUps(env: Env, db: Database): Promise<void> {
   const due = await dueFollowUpConversations(db, SWEEP_LIMIT);
-  if (emailConfigured(env)) {
-    const jobs = due.map((row) => ({ body: envelope(EVALUATE_JOB, `${EVALUATE_JOB}:${row.id}:${row.dueAt}`, row.workspaceId, { conversationId: row.id }) }));
-    for (let i = 0; i < jobs.length; i += 100) await env.JOBS_QUEUE.sendBatch(jobs.slice(i, i + 100));
-  }
+  // With no email too, where automation rules' time triggers (ADR-0040) need none.
+  const email = emailConfigured(env);
+  const jobs = due.filter((row) => email || row.timed === 1).map((row) => ({ body: envelope(EVALUATE_JOB, `${EVALUATE_JOB}:${row.id}:${row.dueAt}`, row.workspaceId, { conversationId: row.id }) }));
+  for (let i = 0; i < jobs.length; i += 100) await env.JOBS_QUEUE.sendBatch(jobs.slice(i, i + 100));
   await clearFollowUpDue(db, due);
 }
 
@@ -46,6 +47,9 @@ async function handleEvaluate(job: JobEnvelope, env: Env): Promise<void> {
   const db = openDatabase(env.DB);
   const workspaceId = job.workspaceId!;
   const { conversationId } = job.payload as { conversationId: string };
+  const timed = await runTimeRules(env, db, workspaceId, conversationId);
+  if (timed?.later != null) await scheduleFollowUpCheck(db, { workspaceId, conversationId, lastPublicSeq: timed.lastPublicSeq, at: timed.later });
+  if (!emailConfigured(env)) return;
   const conversation = await conversationForFollowUp(db, workspaceId, conversationId);
   if (!conversation || conversation.status !== 'open' || !conversation.lastPublicAt) return;
   const triggerKey = String(conversation.lastPublicSeq);
@@ -71,10 +75,13 @@ async function handleEvaluate(job: JobEnvelope, env: Env): Promise<void> {
 async function handleFollowUp(job: JobEnvelope, env: Env, email: EmailProvider): Promise<void> {
   const db = openDatabase(env.DB);
   const workspaceId = job.workspaceId!;
-  const { ruleId, conversationId, triggerKey } = job.payload as FollowUpPayload;
+  const { ruleId, conversationId, triggerKey, quiet } = job.payload as FollowUpPayload;
   const [facts, installation] = await Promise.all([followUpFactsForSend(db, { workspaceId, conversationId, ruleId }), getInstallation(db)]);
   if (!facts || !installation) return;
-  const stillQuiet = facts.status === 'open' && String(facts.lastPublicSeq) === triggerKey;
+  // From an automation rule (ADR-0040 step 2): open or pending, and the quiet period it was for, as rules name it.
+  const stillQuiet = quiet
+    ? (facts.status === 'open' || facts.status === 'pending') && String((await quietPeriod(db, workspaceId, conversationId))?.periodSeq) === triggerKey
+    : facts.status === 'open' && String(facts.lastPublicSeq) === triggerKey;
   if (!stillQuiet || facts.ruleEnabled !== 1 || !facts.email || facts.hasConsent !== 1 || facts.suppressed !== 0) return;
   // The visitor already has this last message by email (ADR-0029). Two emails about one reply is one too many.
   if (facts.replyEmailedSeq >= facts.lastPublicSeq) return;

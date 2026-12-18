@@ -145,7 +145,12 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Automation rules
 
-- **Step 1 of [ADR-0040](architecture/decisions/0040-automation-rules.md) only.** Rules cannot yet send messages to customers, and there are no rules for quiet conversations; follow-up emails stay on the Email tab.
+- **Steps 1 and 2 of [ADR-0040](architecture/decisions/0040-automation-rules.md).** The ready-made rules of step 3 are not there yet.
+- **A rule's message comes from the website**, shown in the widget as a greeting is, with no person's name. It is not emailed to a website visitor who has left, as a person's reply would be ([replies by email](guide/admin.md#replies-by-email)).
+- **A WhatsApp rule's message is free text**, so it is refused outside the 24 hours; rules cannot send WhatsApp templates.
+- **Older follow-up rules are moved one by one**, by a supervisor, from the Email tab. Until then they keep running there, for website conversations only, as before. The follow-up rule routes are deprecated in the API.
+- **Saving or switching on a rule that waits schedules at most 10,000 open and pending conversations** at once. Others are looked at after their next message.
+- **The clock of a rule that waits starts again when the rule is saved**, also for a change of name.
 - **A rule's notes are in the name of the supervisor who last saved it**, marked as the rule's, because a note is always a member's. If that person leaves, the rule's notes are not written until someone saves the rule again; its runs say so.
 - **Whole words are letters and digits between spaces or punctuation.** In Chinese and Japanese, which do not put spaces between words, a word inside a sentence does not match.
 - **Rules do nothing while the AI assistant may answer** a conversation, and they do not see what it does. A rule for a new conversation on a website whose assistant is on is skipped.

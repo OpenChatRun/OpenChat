@@ -247,19 +247,36 @@ When a reply has gone by email, the follow-up email for that same reply is not s
 
 A supervisor finds **Automations** in the sidebar ([ADR-0040](../architecture/decisions/0040-automation-rules.md)). An automation rule reads as a sentence: **When** something happens, **if** some conditions hold, **then** do one to five things, in order.
 
-- **When**: a conversation starts (after the routing rules on the Teams tab have chosen its team), or the customer sends a message. A rule for messages leaves out the message that started the conversation unless you tick **The message that starts the conversation counts too**.
+- **When**: a conversation starts (after the routing rules on the Teams tab have chosen its team), or the customer sends a message. A rule for messages leaves out the message that started the conversation unless you tick **The message that starts the conversation counts too**. Or after a while: **the conversation goes quiet**, when nobody has written for a set time, or **the customer has not answered**, when the last message was your team's (a person, the AI assistant, a greeting or a rule's message) and the customer has not answered for a set time. The time is from 5 minutes to 30 days.
 - **If**, all of: the website, the channel, the visitor's language, the team, the status, whether someone has it, whether it has or lacks a tag, whether the message contains any of some words (whole words, any case; for messages only), inside or outside the website's opening hours, and a contact attribute equal to a value (from [`OpenChatConfig.attributes`](widget.md#telling-your-team-who-the-visitor-is)). With no conditions, a rule always matches.
-- **Then**: put it in a team, assign it to a member, assign it automatically (to someone free in its team, when the team assigns automatically), add or remove a tag, add an internal note, or set it to pending or resolved.
+- **Then**: put it in a team, assign it to a member, assign it automatically (to someone free in its team, when the team assigns automatically), add or remove a tag, add an internal note, set it to pending or resolved, send the customer a message, or, when it goes quiet, send the follow-up email.
 
 Every rule that matches runs, top to bottom, so a later rule sees what an earlier one changed. Move a rule with ↑ and ↓, and switch it off without deleting it. A workspace has up to 50 rules. Each rule runs once for each event, and **Runs** shows its last 50 with how each went: done, partly done (something it names was deleted, nobody was free, or whoever last saved it has left, so its note was not written), or skipped because the AI assistant was still answering. Rules do nothing to a conversation the assistant is answering, nor to spam.
 
 What a rule does never starts another rule. The conversation shows what rules did under **Done by rules**, and a rule's note says which rule wrote it; it is in the name of the supervisor who last saved the rule, because a note is always a member's. Rules run a moment after the event, in the background. Changes to rules are in the audit log, and API keys can read rules but not change them.
 
-Sending messages to customers, and rules for quiet conversations, come later. Follow-up emails stay on the Email tab until then.
+### Sending the customer a message
+
+A rule's message is written in the rule, or is one of your [saved replies](inbox.md), whose words are read when the rule runs: change the saved reply, and the rule says the new words. The customer gets it from your website, on the conversation's own channel, as a reply would go; your team sees it marked with the rule's name. The channel's own rules still apply: WhatsApp, Messenger and Instagram take messages only within 24 hours of the customer's last one, and a customer who blocked your Telegram bot gets nothing. Then nothing is sent, and **Runs** says why. A rule whose saved reply was deleted sends nothing either.
+
+Two limits keep rules from talking too much:
+
+- **At most 3 messages from rules in one conversation in any 24 hours.** A fourth is not sent, and its run says so.
+- **A rule that answers the customer's messages needs a "Message contains" or an "Opening hours" condition**, so that it cannot answer every message. For example: when the customer sends a message, if it is outside opening hours, send "We are closed now, and will answer in the morning."
+
+### Rules that wait
+
+A rule for a quiet conversation, or one waiting for the customer, runs once each time the conversation goes quiet, and again only after someone writes. A rule's own message does not count as someone writing, so a reminder is sent once, not every few hours. Only open and pending conversations count; resolved ones are left alone. A new or changed rule waits its full time from when you save it, so it does not fire at once on every old conversation. "Message contains" cannot be used with these, as there is no new message to look at.
+
+### The follow-up email
+
+The follow-up email is an action of rules that wait for a quiet conversation: **When** the conversation goes quiet, **then** send the follow-up email. It keeps its own rules: it goes only to website visitors who gave an email address and ticked the box to allow it, never to an address on the list of addresses not to email, with a fixed text, no message content and a link to unsubscribe. Runs say when it was not sent because there was no address or no agreement, the conversation is not from your website, or the installation does not send email.
+
+Follow-up rules made on the Email tab before still work there. Choose **Move to Automations** on the Email tab to bring one here, with its name, time and switch; it is not sent twice for a quiet period it already followed up.
 
 ## Follow-up emails
 
-In each workspace, on its **Email** tab, a supervisor can add follow-up rules: send one email when an open conversation has had no messages for a set time, such as 60 minutes. It goes only to visitors who gave an email address and ticked the box to allow it. It has a fixed text, with no message content, and a link to unsubscribe.
+Follow-up emails are now [automation rules](#the-follow-up-email): **When** the conversation goes quiet, **then** send the follow-up email. The **Email** tab points there. Follow-up rules made on the Email tab before still run, and are listed there with a switch, **Move to Automations** and **Delete**; new ones are made on the Automations page. Older follow-up rules send one email when an open website conversation has had no messages for a set time. Either way, it goes only to visitors who gave an email address and ticked the box to allow it, with a fixed text, no message content, and a link to unsubscribe.
 
 **Addresses not to email** lists who will get no more follow-ups or replies by email, and why: unsubscribed, bounced, reported as unwanted, or added by hand. Every email to a visitor ends with "Didn't start this chat?" and a link to report it, because the address in the chat is whatever the visitor typed. Someone who reports an email is listed as reported as unwanted, as is anyone whose mail provider says they marked it as spam. You can add an address, and remove those added by hand.
 

@@ -2,9 +2,15 @@ import { newId } from '@openchat/shared';
 import { DB_NOW_MS } from './handle';
 import { liveContactSql } from '../contact-merge';
 
-/** The shortest wait in the workspace, in the update below. NULL with no rule enabled, which clears the time. */
+/**
+ * The shortest wait of the workspace's rules that look at quiet conversations, in the update below: follow-up email
+ * rules for website conversations, and automation rules' time triggers (ADR-0040 step 2) for every channel. NULL with
+ * no such rule enabled, which clears the time.
+ */
 const SHORTEST_FOLLOW_UP_WAIT_MS = `(SELECT MIN(json_extract(r.conditions_json, '$.inactiveMinutes')) * 60000 FROM automation_rules r
-     WHERE r.workspace_id = ?4 AND r.trigger_type = 'conversation_inactive' AND r.enabled = 1)`;
+     WHERE r.workspace_id = ?4 AND r.enabled = 1
+       AND (r.trigger_type IN ('conversation_quiet', 'waiting_for_customer')
+            OR (r.trigger_type = 'conversation_inactive' AND COALESCE(conversations.channel_kind, conversations.channel) = 'web')))`;
 
 /** Whether the workspace emails unread replies (ADR-0029), in the update below. */
 const REPLY_EMAILS_ON = `(SELECT w.reply_email_enabled FROM workspaces w WHERE w.id = ?4) = 1`;
@@ -44,7 +50,17 @@ export interface MessageStatementsInput {
   onlyWhenClosed?: boolean;
   /** A widget visitor past their share of the AI today: carried on the outbox row, so dispatch leaves the AI out. */
   overShare?: OverShare | undefined;
+  /**
+   * A message an automation rule sends the customer (ADR-0040 step 2), as a system message: sent on the
+   * conversation's channel as a member's reply is, and inserted only while the conversation has had fewer than
+   * `perDay` messages from rules in the last 24 hours, counted in the same statement.
+   */
+  automationSend?: { perDay: number };
 }
+
+/** Messages from automation rules, for a query with conversations as c: the last 24 hours'. */
+const AUTOMATION_SENT_TODAY = `(SELECT COUNT(*) FROM messages r WHERE r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.sender_type = 'system'
+      AND r.created_at > ${DB_NOW_MS} - 86400000 AND json_extract(r.metadata_json, '$.automation.ruleId') IS NOT NULL)`;
 
 /** What a visitor's message may not have, being past the visitor's or their address's share of it today. */
 export interface OverShare {
@@ -101,7 +117,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                      ELSE 'file' END,
                 ?2, ?7, ${DB_NOW_MS}, ?12,
                 -- A reply on WhatsApp, Messenger or Instagram, by a member or the assistant, waits for the send job (ADR-0026 to 0028).
-                CASE WHEN ?2 <> 'public' OR NOT (?4 = 'member' OR ?12 IS NOT NULL) THEN COALESCE(?13, '{}')
+                CASE WHEN ?2 <> 'public' OR NOT (?4 = 'member' OR ?12 IS NOT NULL OR ?18 IS NOT NULL) THEN COALESCE(?13, '{}')
                      WHEN c.channel = 'whatsapp' THEN json_set(COALESCE(?13, '{}'), '$.whatsapp.delivery', 'sending')
                      WHEN c.channel_kind IN ('messenger', 'instagram') THEN json_set(COALESCE(?13, '{}'), '$.messenger.delivery', 'sending')
                      -- And on Telegram (ADR-0036 step 2).
@@ -116,6 +132,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                  AND (c.assistant_state IS NULL OR c.assistant_state = 'answering')
                  AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.id = ?12 AND s.website_id = c.website_id AND s.enabled = 1)))
             AND (?16 IS NULL OR c.status NOT IN ('open', 'pending'))
+            AND (?18 IS NULL OR ${AUTOMATION_SENT_TODAY} < ?18)
          ON CONFLICT (workspace_id, conversation_id, client_message_id) DO NOTHING`,
       )
       .bind(
@@ -136,6 +153,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
         input.original?.language ?? null,
         input.onlyWhenClosed ? 1 : null,
         input.ownerWebsiteId ?? null,
+        input.automationSend?.perDay ?? null,
       ),
     // Only with the message just inserted: a replay's ID matches nothing.
     d1
@@ -174,7 +192,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
                 last_message_at = ${DB_NOW_MS},
                 last_visitor_message_at = CASE WHEN ?3 = 'visitor' THEN ${DB_NOW_MS} ELSE last_visitor_message_at END,
                 last_agent_message_at = CASE WHEN ?3 = 'member' AND ?2 = 'public' THEN ${DB_NOW_MS} ELSE last_agent_message_at END,
-                next_automation_at = CASE WHEN ?2 = 'public' AND COALESCE(channel_kind, channel) = 'web' THEN ${DB_NOW_MS} + ${SHORTEST_FOLLOW_UP_WAIT_MS} ELSE next_automation_at END,
+                next_automation_at = CASE WHEN ?2 = 'public' THEN ${DB_NOW_MS} + ${SHORTEST_FOLLOW_UP_WAIT_MS} ELSE next_automation_at END,
                 next_reply_email_at = CASE WHEN ?2 = 'public' AND ?3 <> 'visitor' AND COALESCE(channel_kind, channel) = 'web' AND ${REPLY_EMAILS_ON}
                                            THEN COALESCE(next_reply_email_at, ${DB_NOW_MS} + ${REPLY_EMAIL_FIRST_CHECK_MS}) ELSE next_reply_email_at END,
                 status = CASE WHEN ?3 = 'visitor' THEN 'open' ELSE status END,

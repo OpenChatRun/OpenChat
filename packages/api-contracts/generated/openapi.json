@@ -445,6 +445,21 @@
                       },
                       "greeting": {
                         "$ref": "#/components/schemas/GreetingRef"
+                      },
+                      "automation": {
+                        "type": "object",
+                        "properties": {
+                          "ruleId": {
+                            "type": "string"
+                          },
+                          "ruleName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ruleId",
+                          "ruleName"
+                        ]
                       }
                     },
                     "required": [
@@ -3380,6 +3395,13 @@
             "type": "boolean",
             "description": "For `customer_message`: whether the message that started the conversation counts."
           },
+          "afterMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `conversation_quiet` and `waiting_for_customer`: how long. Null for the others. From API minor 34."
+          },
           "conditions": {
             "type": "array",
             "items": {
@@ -3408,6 +3430,7 @@
           "position",
           "trigger",
           "includeFirstMessage",
+          "afterMinutes",
           "conditions",
           "actions",
           "createdAt",
@@ -3418,9 +3441,11 @@
         "type": "string",
         "enum": [
           "conversation_started",
-          "customer_message"
+          "customer_message",
+          "conversation_quiet",
+          "waiting_for_customer"
         ],
-        "description": "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`."
+        "description": "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website)."
       },
       "AutomationCondition": {
         "oneOf": [
@@ -3828,6 +3853,50 @@
               "status"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "send_message"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "The words, written in the rule."
+              },
+              "savedReplyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Or a saved reply, whose words are read when the rule runs."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "description": "From API minor 34. To the customer, from the website, on the conversation's own channel, with its rules: WhatsApp's, Messenger's and Instagram's 24 hours, a Telegram bot the customer blocked. At most 3 messages from rules in a conversation in 24 hours. With `customer_message`, the rule needs a `message_contains` or `opening_hours` condition."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "send_follow_up_email"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "description": "From API minor 34, with `conversation_quiet` only. The follow-up email: to a website visitor who gave an email address and agreed to follow-ups, with a fixed text and a link to unsubscribe, when the installation can send email."
           }
         ]
       },
@@ -3839,7 +3908,7 @@
           },
           "outcome": {
             "type": "string",
-            "description": "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. Others may come."
+            "description": "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. Others may come."
           },
           "createdAt": {
             "type": "string"
@@ -4832,7 +4901,7 @@
               "ruleId",
               "ruleName"
             ],
-            "description": "An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33."
+            "description": "An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message."
           },
           "translations": {
             "type": "array",
@@ -10708,7 +10777,8 @@
           "email"
         ],
         "operationId": "listFollowUpRules",
-        "summary": "Rules for following up on quiet conversations. For supervisors.",
+        "deprecated": true,
+        "summary": "Rules for following up on quiet conversations. For supervisors. Deprecated from API minor 34: use automation rules with `send_follow_up_email`, and moveFollowUpRule.",
         "security": [
           {
             "bearerAuth": []
@@ -10763,6 +10833,7 @@
           "email"
         ],
         "operationId": "createFollowUpRule",
+        "deprecated": true,
         "summary": "Add a rule. For supervisors.",
         "description": "A rule only ever emails an open conversation whose visitor gave an address and consent. It first applies after the next public message in a conversation.",
         "security": [
@@ -10842,6 +10913,7 @@
           "email"
         ],
         "operationId": "updateFollowUpRule",
+        "deprecated": true,
         "summary": "Change a rule. For supervisors.",
         "security": [
           {
@@ -10921,6 +10993,7 @@
           "email"
         ],
         "operationId": "deleteFollowUpRule",
+        "deprecated": true,
         "summary": "Delete a rule. For supervisors.",
         "security": [
           {
@@ -11850,7 +11923,7 @@
         ],
         "operationId": "createAutomationRule",
         "summary": "Add an automation rule, last in the list. For supervisors; not with an API key. From API minor 33.",
-        "description": "A workspace holds 50: `too_many_rules`. A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.",
+        "description": "A workspace holds 50: `too_many_rules`. A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
         "security": [
           {
             "bearerAuth": []
@@ -11889,6 +11962,12 @@
                   "includeFirstMessage": {
                     "type": "boolean",
                     "description": "Off when omitted on create."
+                  },
+                  "afterMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 43200,
+                    "description": "Needed by `conversation_quiet` and `waiting_for_customer`, and refused by the others."
                   },
                   "conditions": {
                     "type": "array",
@@ -11948,7 +12027,7 @@
         ],
         "operationId": "updateAutomationRule",
         "summary": "Change an automation rule, or turn it on or off. For supervisors; not with an API key. From API minor 33.",
-        "description": "A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.",
+        "description": "A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.",
         "security": [
           {
             "bearerAuth": []
@@ -11993,6 +12072,11 @@
                   },
                   "includeFirstMessage": {
                     "type": "boolean"
+                  },
+                  "afterMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 43200
                   },
                   "conditions": {
                     "type": "array",
@@ -12284,6 +12368,61 @@
                   "required": [
                     "data"
                   ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/follow-up-rules/{ruleId}/move": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "moveFollowUpRule",
+        "summary": "Turn a follow-up rule into an automation rule, last in the list, keeping its ID, name, wait and switch. For supervisors; not with an API key. From API minor 34.",
+        "description": "The rule becomes `conversation_quiet`, with its wait as `afterMinutes`, a `channel` condition for websites, and `send_follow_up_email`. It counts from now, so no follow-up goes twice. A workspace holds 50 automation rules: `too_many_rules`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "ruleId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRule"
                 }
               }
             }

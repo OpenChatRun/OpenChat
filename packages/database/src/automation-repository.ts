@@ -11,9 +11,19 @@ import { newId } from '@openchat/shared';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
+import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
+import { TELEGRAM_BLOCKED } from './telegram-outbound';
+import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 
-export const AUTOMATION_TRIGGERS = ['conversation_started', 'customer_message'] as const;
+export const AUTOMATION_TRIGGERS = ['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer'] as const;
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
+/** The triggers that look at time passing (ADR-0040 step 2), checked by the sweep of `next_automation_at`. */
+export const AUTOMATION_TIME_TRIGGERS = ['conversation_quiet', 'waiting_for_customer'] as const;
+export type AutomationTimeTrigger = (typeof AUTOMATION_TIME_TRIGGERS)[number];
+/** Messages rules may send one conversation in 24 hours (ADR-0040). */
+export const AUTOMATION_MESSAGES_PER_DAY = 3;
+/** Open and pending conversations a time rule schedules a look at when it is saved. More wait for their next message. */
+const SCHEDULED_ON_SAVE = 10_000;
 /** A workspace's automation rules, follow-up email rules not counted. */
 export const MAX_AUTOMATION_RULES = 50;
 /** A rule's runs shown on its page. */
@@ -30,6 +40,8 @@ export interface AutomationRuleRow {
   enabled: boolean;
   position: number;
   triggerType: AutomationTrigger;
+  /** For the time triggers: the wait, kept as `conditions_json.inactiveMinutes`, as follow-up email rules keep it. */
+  afterMinutes: number | null;
   conditionsJson: string;
   actionsJson: string;
   createdAt: number;
@@ -37,7 +49,8 @@ export interface AutomationRuleRow {
 }
 
 type RawRule = Omit<AutomationRuleRow, 'enabled'> & { enabled: number };
-const RULE_COLUMNS = `id, name, edited_by_member_id AS editedByMemberId, enabled, COALESCE(position, 0) AS position, trigger_type AS triggerType, conditions_json AS conditionsJson,
+const RULE_COLUMNS = `id, name, edited_by_member_id AS editedByMemberId, enabled, COALESCE(position, 0) AS position, trigger_type AS triggerType,
+  json_extract(conditions_json, '$.inactiveMinutes') AS afterMinutes, conditions_json AS conditionsJson,
   actions_json AS actionsJson, created_at AS createdAt, updated_at AS updatedAt`;
 const toRule = (row: RawRule): AutomationRuleRow => ({ ...row, enabled: row.enabled === 1 });
 
@@ -55,6 +68,7 @@ export interface AutomationReferences {
   teamIds: string[];
   memberIds: string[];
   tagIds: string[];
+  savedReplyIds: string[];
 }
 
 /** Supervisors' side: the list, in order. Every write is audited in the same batch. */
@@ -161,6 +175,48 @@ export function automationRuleRepository(database: Database, ctx: WorkspaceConte
       return this.list();
     },
 
+    /**
+     * A time rule just saved looks at the workspace's open and pending conversations `afterMinutes` from now, at the
+     * latest: it counts from when it was saved, so this is the soonest any of them can be due. Capped: the rest are
+     * looked at after their next message, as every conversation is.
+     */
+    async scheduleTimeRule(afterMinutes: number): Promise<void> {
+      await d1
+        .prepare(
+          `UPDATE conversations SET next_automation_at = MIN(COALESCE(next_automation_at, ${DB_NOW_MS} + ?2 * 60000), ${DB_NOW_MS} + ?2 * 60000)
+            WHERE workspace_id = ?1 AND id IN (SELECT id FROM conversations WHERE workspace_id = ?1 AND status IN ('open', 'pending') LIMIT ${SCHEDULED_ON_SAVE})`,
+        )
+        .bind(w, afterMinutes)
+        .run();
+    },
+
+    /**
+     * A follow-up email rule (the Email tab's) becomes an automation rule, last in the list, keeping its ID, name, wait
+     * and switch: `conversation_quiet` for website conversations, with `send_follow_up_email`. 'full' at the limit,
+     * null if there is no such follow-up rule.
+     */
+    async moveFollowUp(ruleId: string): Promise<AutomationRuleRow | 'full' | null> {
+      const [update] = await d1.batch([
+        d1
+          .prepare(
+            `UPDATE automation_rules
+                SET trigger_type = 'conversation_quiet',
+                    conditions_json = json_object('includeFirstMessage', json('false'), 'all', json_array(json_object('type', 'channel', 'channels', json_array('web'))),
+                                                  'inactiveMinutes', json_extract(conditions_json, '$.inactiveMinutes')),
+                    actions_json = json_array(json_object('type', 'send_follow_up_email')),
+                    position = (SELECT COALESCE(MAX(position) + 1, 0) FROM automation_rules WHERE workspace_id = ?1 AND trigger_type IN (${TRIGGER_LIST})),
+                    edited_by_member_id = ?3, updated_at = ${DB_NOW_MS}
+              WHERE workspace_id = ?1 AND id = ?2 AND trigger_type = 'conversation_inactive'
+                AND (SELECT COUNT(*) FROM automation_rules WHERE workspace_id = ?1 AND trigger_type IN (${TRIGGER_LIST})) < ${MAX_AUTOMATION_RULES}`,
+          )
+          .bind(w, ruleId, ctx.memberId),
+        audit('automation.created', ruleId, 'changes() = 1'),
+      ]);
+      if (update?.meta.changes === 1) return this.get(ruleId);
+      const exists = await d1.prepare(`SELECT 1 AS ok FROM automation_rules WHERE workspace_id = ?1 AND id = ?2 AND trigger_type = 'conversation_inactive'`).bind(w, ruleId).first();
+      return exists ? 'full' : null;
+    },
+
     async runs(ruleId: string): Promise<AutomationRunRow[]> {
       const { results } = await d1
         .prepare(
@@ -180,9 +236,17 @@ export function automationRuleRepository(database: Database, ctx: WorkspaceConte
               AND (SELECT COUNT(*) FROM teams WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?3))) = json_array_length(?3)
               AND (SELECT COUNT(*) FROM workspace_members m JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
                     WHERE m.workspace_id = ?1 AND m.status = 'active' AND m.id IN (SELECT value FROM json_each(?4))) = json_array_length(?4)
-              AND (SELECT COUNT(*) FROM tags WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?5))) = json_array_length(?5) AS ok`,
+              AND (SELECT COUNT(*) FROM tags WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?5))) = json_array_length(?5)
+              AND (SELECT COUNT(*) FROM saved_replies WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?6))) = json_array_length(?6) AS ok`,
         )
-        .bind(w, JSON.stringify([...new Set(refs.websiteIds)]), JSON.stringify([...new Set(refs.teamIds)]), JSON.stringify([...new Set(refs.memberIds)]), JSON.stringify([...new Set(refs.tagIds)]))
+        .bind(
+          w,
+          JSON.stringify([...new Set(refs.websiteIds)]),
+          JSON.stringify([...new Set(refs.teamIds)]),
+          JSON.stringify([...new Set(refs.memberIds)]),
+          JSON.stringify([...new Set(refs.tagIds)]),
+          JSON.stringify([...new Set(refs.savedReplyIds)]),
+        )
         .first<{ ok: number }>();
       return row?.ok === 1;
     },
@@ -256,6 +320,10 @@ export interface AutomationFacts {
   websiteSettingsJson: string | null;
   /** The AI assistant may still be answering: its state allows it and the website's assistant is on. */
   assistantMayAnswer: number;
+  /** What a channel's rules for a reply read (ADR-0026 to 0028, 0036), for a rule's message. */
+  whatsappLastCustomerMessageAt: number | null;
+  messengerLastCustomerMessageAt: number | null;
+  telegramBlocked: number | null;
 }
 
 export function automationFacts(database: Database, workspaceId: string, conversationId: string): Promise<AutomationFacts | null> {
@@ -266,7 +334,10 @@ export function automationFacts(database: Database, workspaceId: string, convers
               (SELECT COALESCE(json_group_array(t.tag_id), '[]') FROM conversation_tags t WHERE t.workspace_id = c.workspace_id AND t.conversation_id = c.id) AS tagIdsJson,
               k.attributes_json AS attributesJson, s.settings_json AS websiteSettingsJson,
               ((c.assistant_state IS NULL OR c.assistant_state = 'answering') AND c.assigned_member_id IS NULL
-               AND EXISTS (SELECT 1 FROM assistant_settings a WHERE a.workspace_id = c.workspace_id AND a.website_id = c.website_id AND a.enabled = 1)) AS assistantMayAnswer
+               AND EXISTS (SELECT 1 FROM assistant_settings a WHERE a.workspace_id = c.workspace_id AND a.website_id = c.website_id AND a.enabled = 1)) AS assistantMayAnswer,
+              CASE WHEN c.channel = 'whatsapp' THEN ${WHATSAPP_LAST_CUSTOMER_MESSAGE} END AS whatsappLastCustomerMessageAt,
+              CASE WHEN c.channel_kind IN ('messenger', 'instagram') THEN ${MESSENGER_LAST_CUSTOMER_MESSAGE} END AS messengerLastCustomerMessageAt,
+              CASE WHEN c.channel_kind = 'telegram' THEN ${TELEGRAM_BLOCKED} END AS telegramBlocked
          FROM conversations c
          LEFT JOIN contacts k ON k.workspace_id = c.workspace_id AND k.id = c.contact_id
          LEFT JOIN websites s ON s.workspace_id = c.workspace_id AND s.id = c.website_id
@@ -470,4 +541,89 @@ export async function automationNote(database: Database, actor: AutomationActor,
   if (insert?.meta.changes === 1) return 'done';
   const conversation = await d1.prepare(`SELECT 1 AS ok FROM conversations WHERE workspace_id = ?1 AND id = ?2`).bind(actor.workspaceId, actor.conversationId).first();
   return conversation ? 'unchanged' : 'gone';
+}
+
+/** The workspace's enabled time rules (ADR-0040 step 2), in order. */
+export async function enabledTimeRules(database: Database, workspaceId: string): Promise<AutomationRuleRow[]> {
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT ${RULE_COLUMNS} FROM automation_rules WHERE workspace_id = ?1 AND trigger_type IN ('conversation_quiet', 'waiting_for_customer') AND enabled = 1
+        ORDER BY position, id LIMIT ${MAX_AUTOMATION_RULES}`,
+    )
+    .bind(workspaceId)
+    .all<RawRule>();
+  return results.map(toRule);
+}
+
+/**
+ * A conversation's quiet period, for the time triggers (ADR-0040 step 2). Messages are its public ones that are not
+ * notices. The time and the last sender come from the last of them; the period is named by the last that no rule sent,
+ * so that a rule's own message never starts a new one, and no rule can set off a rule.
+ */
+export interface QuietPeriod {
+  status: string;
+  /** The conversation's last public message, which a later look is scheduled against. */
+  lastPublicSeq: number;
+  lastAt: number;
+  lastSender: 'visitor' | 'member' | 'system';
+  /** The public sequence number of the last message no rule sent: the run's trigger key. Null if there is none. */
+  periodSeq: number | null;
+}
+
+export async function quietPeriod(database: Database, workspaceId: string, conversationId: string): Promise<QuietPeriod | null> {
+  const row = await rawHandle(database)
+    .prepare(
+      `SELECT c.status, c.last_public_seq AS lastPublicSeq,
+              (SELECT json_object('at', m.created_at, 'sender', m.sender_type) FROM messages m
+                WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.visibility = 'public' AND m.message_type <> 'system'
+                ORDER BY m.seq DESC LIMIT 1) AS lastJson,
+              (SELECT m.public_seq FROM messages m
+                WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.visibility = 'public' AND m.message_type <> 'system'
+                  AND json_extract(m.metadata_json, '$.automation.ruleId') IS NULL
+                ORDER BY m.seq DESC LIMIT 1) AS periodSeq
+         FROM conversations c WHERE c.workspace_id = ?1 AND c.id = ?2`,
+    )
+    .bind(workspaceId, conversationId)
+    .first<{ status: string; lastPublicSeq: number; lastJson: string | null; periodSeq: number | null }>();
+  if (!row?.lastJson) return null;
+  const last = JSON.parse(row.lastJson) as { at: number; sender: QuietPeriod['lastSender'] };
+  return { status: row.status, lastPublicSeq: row.lastPublicSeq, lastAt: last.at, lastSender: last.sender, periodSeq: row.periodSeq };
+}
+
+/** A saved reply's words, read when a rule runs. Null if it was deleted. */
+export async function savedReplyContent(database: Database, workspaceId: string, savedReplyId: string): Promise<string | null> {
+  const row = await rawHandle(database).prepare(`SELECT content FROM saved_replies WHERE workspace_id = ?1 AND id = ?2`).bind(workspaceId, savedReplyId).first<{ content: string }>();
+  return row?.content ?? null;
+}
+
+/**
+ * A message to the customer from a rule (ADR-0040 step 2): a system message, from the website, marked as the rule's,
+ * sent on the conversation's channel as a reply is. `clientMessageId` comes from the run, so a repeat sends nothing
+ * twice. 'limit_reached' when the conversation had its 3 messages from rules in 24 hours, decided in the insert.
+ */
+export async function automationSendMessage(database: Database, actor: AutomationActor, input: { id: string; clientMessageId: string; content: string }): Promise<AutomationActionResult | 'limit_reached'> {
+  const d1 = rawHandle(database);
+  const [insert] = await d1.batch(
+    messageStatements(d1, {
+      id: input.id,
+      workspaceId: actor.workspaceId,
+      conversationId: actor.conversationId,
+      clientMessageId: input.clientMessageId,
+      sender: { type: 'system', id: null },
+      type: 'text',
+      content: input.content,
+      metadata: { automation: { ruleId: actor.ruleId, ruleName: actor.ruleName } },
+      automationSend: { perDay: AUTOMATION_MESSAGES_PER_DAY },
+    }),
+  );
+  if (insert?.meta.changes === 1) return 'done';
+  const row = await d1
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3) AS sent,
+              EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present`,
+    )
+    .bind(actor.workspaceId, actor.conversationId, input.clientMessageId)
+    .first<{ sent: number; present: number }>();
+  if (row?.sent === 1) return 'unchanged';
+  return row?.present === 1 ? 'limit_reached' : 'gone';
 }

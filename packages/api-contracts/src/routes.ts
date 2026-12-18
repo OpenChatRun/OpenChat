@@ -146,8 +146,11 @@ export const getSecurityTxtRoute = createRoute({
  * - 33: automation rules (ADR-0040 step 1): listAutomationRules, createAutomationRule, updateAutomationRule,
  *   deleteAutomationRule, reorderAutomationRules and listAutomationRuns; listConversationEvents; and `automation` on
  *   an internal note a rule wrote.
+ * - 34: automation rules, step 2 (ADR-0040): the `conversation_quiet` and `waiting_for_customer` triggers with
+ *   `afterMinutes`; the `send_message` and `send_follow_up_email` actions; `automation` on a message a rule sent;
+ *   moveFollowUpRule. The follow-up rule routes are deprecated, and keep working.
  */
-export const API_MINOR_VERSION = 33;
+export const API_MINOR_VERSION = 34;
 
 // ---------- Authentication ----------
 
@@ -766,7 +769,8 @@ export const listFollowUpRulesRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/follow-up-rules',
   tags: ['email'],
   operationId: 'listFollowUpRules',
-  summary: 'Rules for following up on quiet conversations. For supervisors.',
+  deprecated: true,
+  summary: 'Rules for following up on quiet conversations. For supervisors. Deprecated from API minor 34: use automation rules with `send_follow_up_email`, and moveFollowUpRule.',
   security: bearer,
   request: { params: workspaceParams },
   responses: { 200: { description: 'Rules', ...json(z.object({ data: z.array(FollowUpRuleSchema) })) }, default: problemResponse },
@@ -777,6 +781,7 @@ export const createFollowUpRuleRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/follow-up-rules',
   tags: ['email'],
   operationId: 'createFollowUpRule',
+  deprecated: true,
   summary: 'Add a rule. For supervisors.',
   description: 'A rule only ever emails an open conversation whose visitor gave an address and consent. It first applies after the next public message in a conversation.',
   security: bearer,
@@ -789,6 +794,7 @@ export const updateFollowUpRuleRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/follow-up-rules/{ruleId}',
   tags: ['email'],
   operationId: 'updateFollowUpRule',
+  deprecated: true,
   summary: 'Change a rule. For supervisors.',
   security: bearer,
   request: {
@@ -810,6 +816,7 @@ export const deleteFollowUpRuleRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/follow-up-rules/{ruleId}',
   tags: ['email'],
   operationId: 'deleteFollowUpRule',
+  deprecated: true,
   summary: 'Delete a rule. For supervisors.',
   security: bearer,
   request: { params: followUpRuleParams },
@@ -990,8 +997,14 @@ export const replaceRoutingRulesRoute = createRoute({
 const AutomationId = z.string().min(1).max(64);
 const AutomationIds = z.array(AutomationId).min(1).max(50);
 export const AutomationTriggerSchema = z
-  .enum(['conversation_started', 'customer_message'])
-  .openapi('AutomationTrigger', { description: '`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`.' });
+  .enum(['conversation_started', 'customer_message', 'conversation_quiet', 'waiting_for_customer'])
+  .openapi('AutomationTrigger', {
+    description:
+      "`conversation_started`: once, when a conversation starts, after routing has chosen its team. `customer_message`: each message the customer sends; the one that started the conversation only with `includeFirstMessage`. From API minor 34, for open and pending conversations, once per quiet period, `afterMinutes` after the last public message no rule sent, and not before `afterMinutes` from when the rule was last saved: `conversation_quiet`, whoever wrote that message; `waiting_for_customer`, when it was the team's (a member, the AI assistant or the website).",
+  });
+
+/** From five minutes to thirty days. */
+export const AutomationAfterMinutes = z.number().int().min(5).max(43_200);
 
 export const AutomationConditionSchema = z
   .discriminatedUnion('type', [
@@ -1024,6 +1037,21 @@ export const AutomationActionSchema = z
     z.strictObject({ type: z.literal('remove_tag'), tagId: AutomationId }),
     z.strictObject({ type: z.literal('add_note'), content: z.string().trim().min(1).max(2000) }),
     z.strictObject({ type: z.literal('set_status'), status: z.enum(['pending', 'resolved']) }),
+    z
+      .strictObject({
+        type: z.literal('send_message'),
+        content: z.string().trim().min(1).max(2000).optional().openapi({ description: 'The words, written in the rule.' }),
+        savedReplyId: AutomationId.optional().openapi({ description: 'Or a saved reply, whose words are read when the rule runs.' }),
+      })
+      .refine((a) => (a.content === undefined) !== (a.savedReplyId === undefined), 'Give the words or a saved reply, not both')
+      .openapi({
+        description:
+          "From API minor 34. To the customer, from the website, on the conversation's own channel, with its rules: WhatsApp's, Messenger's and Instagram's 24 hours, a Telegram bot the customer blocked. At most 3 messages from rules in a conversation in 24 hours. With `customer_message`, the rule needs a `message_contains` or `opening_hours` condition.",
+      }),
+    z.strictObject({ type: z.literal('send_follow_up_email') }).openapi({
+      description:
+        'From API minor 34, with `conversation_quiet` only. The follow-up email: to a website visitor who gave an email address and agreed to follow-ups, with a fixed text and a link to unsubscribe, when the installation can send email.',
+    }),
   ])
   .openapi('AutomationAction');
 
@@ -1035,6 +1063,7 @@ export const AutomationRuleSchema = z
     position: z.number().int().openapi({ description: 'Its place in the list, from 0. Rules run in this order.' }),
     trigger: AutomationTriggerSchema,
     includeFirstMessage: z.boolean().openapi({ description: 'For `customer_message`: whether the message that started the conversation counts.' }),
+    afterMinutes: z.number().int().nullable().openapi({ description: 'For `conversation_quiet` and `waiting_for_customer`: how long. Null for the others. From API minor 34.' }),
     conditions: z.array(AutomationConditionSchema).openapi({ description: 'All must hold. None means always.' }),
     actions: z.array(AutomationActionSchema).openapi({ description: 'Done in order.' }),
     createdAt: z.string(),
@@ -1047,11 +1076,13 @@ const automationRuleFields = {
   enabled: z.boolean().optional().openapi({ description: 'On when omitted on create.' }),
   trigger: AutomationTriggerSchema,
   includeFirstMessage: z.boolean().optional().openapi({ description: 'Off when omitted on create.' }),
+  afterMinutes: AutomationAfterMinutes.optional().openapi({ description: 'Needed by `conversation_quiet` and `waiting_for_customer`, and refused by the others.' }),
   conditions: z.array(AutomationConditionSchema).max(20),
   actions: z.array(AutomationActionSchema).min(1).max(5),
 };
 const automationRuleParams = workspaceParams.extend({ automationRuleId: z.string() });
-const automationErrors = 'A website, team, active member or tag the rule names that is not in this workspace: `invalid_rule`. `message_contains` with `conversation_started`: `validation_failed`.';
+const automationErrors =
+  'A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.';
 
 export const listAutomationRulesRoute = createRoute({
   method: 'get',
@@ -1096,6 +1127,7 @@ export const updateAutomationRuleRoute = createRoute({
             enabled: z.boolean().optional(),
             trigger: AutomationTriggerSchema.optional(),
             includeFirstMessage: z.boolean().optional(),
+            afterMinutes: AutomationAfterMinutes.optional(),
             conditions: automationRuleFields.conditions.optional(),
             actions: automationRuleFields.actions.optional(),
           })
@@ -1134,7 +1166,7 @@ export const AutomationRunSchema = z
     conversationId: z.string(),
     outcome: z.string().openapi({
       description:
-        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. Others may come.",
+        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. Others may come.",
     }),
     createdAt: z.string(),
   })
@@ -1149,6 +1181,19 @@ export const listAutomationRunsRoute = createRoute({
   security: bearer,
   request: { params: automationRuleParams },
   responses: { 200: { description: 'Runs', ...json(z.object({ data: z.array(AutomationRunSchema) })) }, default: problemResponse },
+});
+
+export const moveFollowUpRuleRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/follow-up-rules/{ruleId}/move',
+  tags: ['conversations'],
+  operationId: 'moveFollowUpRule',
+  summary: 'Turn a follow-up rule into an automation rule, last in the list, keeping its ID, name, wait and switch. For supervisors; not with an API key. From API minor 34.',
+  description:
+    'The rule becomes `conversation_quiet`, with its wait as `afterMinutes`, a `channel` condition for websites, and `send_follow_up_email`. It counts from now, so no follow-up goes twice. A workspace holds 50 automation rules: `too_many_rules`.',
+  security: bearer,
+  request: { params: followUpRuleParams },
+  responses: { 200: { description: 'Rule', ...json(AutomationRuleSchema) }, default: problemResponse },
 });
 
 export const ConversationEventSchema = z
@@ -1319,7 +1364,7 @@ export const MessageSchema = z
     metadata: z.record(z.string(), z.unknown()),
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     greeting: GreetingRefSchema.optional().openapi({ description: "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19." }),
-    automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional().openapi({ description: 'An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33.' }),
+    automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional().openapi({ description: 'An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message.' }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
     email: z

@@ -162,14 +162,17 @@ export function followUpRuleRepository(database: Database, ctx: WorkspaceContext
   };
 }
 
-export async function dueFollowUpConversations(database: Database, limit: number): Promise<{ workspaceId: string; id: string; dueAt: number }[]> {
+/** `timed` when the workspace has an enabled automation rule with a time trigger (ADR-0040 step 2), which needs no email. */
+export async function dueFollowUpConversations(database: Database, limit: number): Promise<{ workspaceId: string; id: string; dueAt: number; timed: number }[]> {
   const { results } = await rawHandle(database)
     .prepare(
-      `SELECT workspace_id AS workspaceId, id, next_automation_at AS dueAt
-         FROM conversations WHERE next_automation_at IS NOT NULL AND next_automation_at <= ${DB_NOW_MS} ORDER BY next_automation_at LIMIT ?1`,
+      `SELECT c.workspace_id AS workspaceId, c.id, c.next_automation_at AS dueAt,
+              EXISTS (SELECT 1 FROM automation_rules r WHERE r.workspace_id = c.workspace_id AND r.enabled = 1
+                         AND r.trigger_type IN ('conversation_quiet', 'waiting_for_customer')) AS timed
+         FROM conversations c WHERE c.next_automation_at IS NOT NULL AND c.next_automation_at <= ${DB_NOW_MS} ORDER BY c.next_automation_at LIMIT ?1`,
     )
     .bind(limit)
-    .all<{ workspaceId: string; id: string; dueAt: number }>();
+    .all<{ workspaceId: string; id: string; dueAt: number; timed: number }>();
   return results;
 }
 
