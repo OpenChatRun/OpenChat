@@ -9,6 +9,7 @@
 import { newId } from '@openchat/shared';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
+import { FLOW_ACTIVE } from './internal/message-statements';
 
 /** A workspace's targets. */
 export const MAX_RESPONSE_TARGETS = 20;
@@ -195,6 +196,8 @@ export interface TargetFactsRow {
   lastReplySeq: number | null;
   waitingSince: number | null;
   handoverAt: number | null;
+  /** A chatbot flow runs or waits (ADR-0042): reply clocks wait for it, as for the assistant. */
+  flowActive?: number;
   /** The first member reply at or after the stored reply clock's start. */
   replyAfterStart: number | null;
 }
@@ -215,8 +218,11 @@ export function targetFacts(database: Database, workspaceId: string, conversatio
               r.seq AS lastReplySeq,
               (SELECT MIN(v.created_at) FROM messages v WHERE v.workspace_id = c.workspace_id AND v.conversation_id = c.id
                   AND v.sender_type = 'visitor' AND v.visibility = 'public' AND v.seq > COALESCE(r.seq, 0)) AS waitingSince,
-              (SELECT MAX(h.created_at) FROM messages h WHERE h.workspace_id = c.workspace_id AND h.conversation_id = c.id
-                  AND h.assistant_id IS NOT NULL AND json_extract(h.metadata_json, '$.assistant') = 'handover') AS handoverAt,
+              -- The assistant's last hand-over, or a chatbot flow's end (ADR-0042): a reply clock starts no sooner.
+              MAX(COALESCE((SELECT MAX(h.created_at) FROM messages h WHERE h.workspace_id = c.workspace_id AND h.conversation_id = c.id
+                  AND h.assistant_id IS NOT NULL AND json_extract(h.metadata_json, '$.assistant') = 'handover'), 0),
+                  COALESCE((SELECT MAX(fr.ended_at) FROM flow_runs fr WHERE fr.workspace_id = c.workspace_id AND fr.conversation_id = c.id), 0)) AS handoverAt,
+              ${FLOW_ACTIVE} AS flowActive,
               (SELECT MIN(m.created_at) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id
                   AND ${MEMBER_REPLY} AND m.created_at >= c.target_reply_started_at) AS replyAfterStart
          FROM conversations c

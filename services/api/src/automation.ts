@@ -17,10 +17,14 @@
  * A rule's message to the customer is a system message marked as the rule's. It is not the customer's, so it reaches no
  * trigger, and it starts no quiet period.
  *
+ * `start_flow` (ADR-0042) starts a chatbot flow, done by flows.ts. A rule that starts one does not wait for the AI
+ * assistant: the flow goes first, and the assistant answers only after it hands over. The time triggers wait while a
+ * flow runs.
+ *
  * Every action is safe to repeat. A run that died part way is on record as 'running', and its retry does its actions
  * again: those already done change nothing, and its note has a client message ID of its own.
  */
-import { automationConditionsHold, automationSendRefusal, parseAutomationRule, type ParsedRule } from '@openchat/core';
+import { automationConditionsHold, automationSendRefusal, parseAutomationRule, type AutomationAction, type ParsedRule } from '@openchat/core';
 import {
   automationAssign,
   automationFacts,
@@ -41,6 +45,7 @@ import {
   workspaceHasAutomation,
   type AutomationActionResult,
   type AutomationActor,
+  type AutomationFacts,
   type AutomationRuleRow,
   type AutomationTrigger,
   type Database,
@@ -51,6 +56,7 @@ import { assignConversation, shareOutWaiting } from './auto-assign';
 import { assistantCanReply } from './assistant/reply';
 import { dispatchNow, dispatchOutboxRows } from './dispatch';
 import { emailConfigured, envelope } from './email/delivery';
+import { startFlow } from './flows';
 
 /** The follow-up email's job (ADR-0029's sender), which `send_follow_up_email` queues. */
 export const FOLLOW_UP_JOB = 'email.follow_up';
@@ -205,13 +211,15 @@ async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: A
     if (!facts || facts.spam === 1) return;
     // A time rule is for open and pending conversations, as they are now: an earlier rule may have resolved it.
     if (event.timed && facts.status !== 'open' && facts.status !== 'pending') return;
+    // A conversation waiting on a flow's question is not quiet: the time rules look again after the flow (ADR-0042).
+    if (event.timed && facts.flowActive === 1) return;
     if (!automationConditionsHold(rule.conditions, facts, event.message, Date.now(), event.clockKind ?? null)) continue;
 
     const run = { workspaceId, ruleId: rule.id, conversationId, triggerKey };
     if ((await claimAutomationRun(db, run)) === 'done') continue;
     // The assistant answers first (ADR-0040): a rule does nothing to a conversation it may still be answering. A quiet
     // period has no answer coming, so the time triggers do not wait for one.
-    if (!event.timed && facts.assistantMayAnswer === 1 && assistantCanReply(env)) {
+    if (!event.timed && facts.assistantMayAnswer === 1 && assistantCanReply(env) && !rule.actions.some((a) => a.type === 'start_flow')) {
       await finishAutomationRun(db, { ...run, outcome: 'assistant_answering' });
       continue;
     }
@@ -219,59 +227,8 @@ async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: A
     const actor: AutomationActor = { workspaceId, conversationId, ruleId: rule.id, ruleName: rule.name };
     let outcome = 'done';
     for (const [index, action] of rule.actions.entries()) {
-      let result: AutomationActionResult | string = 'done';
       // Made from the run, so a repeat of it writes nothing twice.
-      const clientMessageId = `automation:${rule.id}:${triggerKey}:${index}`;
-      switch (action.type) {
-        case 'set_team':
-          result = await automationSetTeam(db, actor, action.teamId);
-          break;
-        case 'assign':
-          result = await automationAssign(db, actor, action.memberId);
-          break;
-        case 'assign_automatically': {
-          const to = await assignConversation(env, db, workspaceId, conversationId, 'automation', (rows) => dispatchOutboxRows(env, rows), { id: rule.id, name: rule.name });
-          result = to ? 'done' : 'not_assigned';
-          break;
-        }
-        case 'add_tag':
-        case 'remove_tag':
-          result = await automationTag(db, actor, action.tagId, action.type === 'add_tag');
-          break;
-        case 'add_note': {
-          const id = newId('message');
-          result = await automationNote(db, actor, { id, clientMessageId, content: action.content, authorMemberId: row.editedByMemberId });
-          if (result === 'done') changed.push(id);
-          break;
-        }
-        case 'set_status': {
-          const status = await automationSetStatus(db, actor, action.status);
-          result = status.result;
-          if (result === 'done' && action.status === 'resolved' && status.assignee) freed.add(status.assignee);
-          break;
-        }
-        case 'send_message': {
-          // A saved reply's words as they are now. Deleted since: nothing is sent.
-          const content = action.savedReplyId === undefined ? (action.content ?? null) : await savedReplyContent(db, workspaceId, action.savedReplyId);
-          if (content === null || content.trim() === '') {
-            result = 'no_saved_reply';
-            break;
-          }
-          // What the channel would refuse a member's reply for. Not retried: the run records it.
-          const refusal = automationSendRefusal(facts);
-          if (refusal) {
-            result = refusal;
-            break;
-          }
-          const id = newId('message');
-          result = await automationSendMessage(db, actor, { id, clientMessageId, content });
-          if (result === 'done') changed.push(id);
-          break;
-        }
-        case 'send_follow_up_email':
-          result = await queueFollowUp(env, db, { workspaceId, conversationId, ruleId: rule.id, triggerKey, channel: facts.channel });
-          break;
-      }
+      const result = await doAutomationAction(env, db, actor, action, { clientMessageId: `automation:${rule.id}:${triggerKey}:${index}`, authorMemberId: row.editedByMemberId, facts, triggerKey, changed, freed });
       // The first refusal is the run's outcome; the other actions still run.
       if (result !== 'done' && result !== 'unchanged' && outcome === 'done') outcome = result;
     }
@@ -282,6 +239,62 @@ async function runRules(env: Env, db: Database, event: RunEvent, rules: { row: A
   await dispatchNow(env, workspaceId, changed);
   // A resolved conversation frees its member's place for one waiting (ADR-0031).
   if (freed.size > 0) await shareOutWaiting(env, workspaceId, [...freed], (rows) => dispatchOutboxRows(env, rows));
+}
+
+/**
+ * One action of a rule, or of a flow's Do step (ADR-0042), whose actor names the flow. Safe to repeat. Returns
+ * 'done', 'unchanged', or what refused it. Messages it wrote go in `changed`, and members a resolve freed in `freed`.
+ */
+export async function doAutomationAction(
+  env: Env,
+  db: Database,
+  actor: AutomationActor,
+  action: AutomationAction,
+  context: { clientMessageId: string; authorMemberId: string | null; facts: AutomationFacts; triggerKey: string; changed: string[]; freed: Set<string> },
+): Promise<string> {
+  const { workspaceId, conversationId } = actor;
+  const { facts, changed, freed, clientMessageId } = context;
+  switch (action.type) {
+    case 'set_team':
+      return automationSetTeam(db, actor, action.teamId);
+    case 'assign':
+      return automationAssign(db, actor, action.memberId);
+    case 'assign_automatically': {
+      const to = await assignConversation(env, db, workspaceId, conversationId, 'automation', (rows) => dispatchOutboxRows(env, rows), { id: actor.ruleId, name: actor.ruleName });
+      return to ? 'done' : 'not_assigned';
+    }
+    case 'add_tag':
+    case 'remove_tag':
+      return automationTag(db, actor, action.tagId, action.type === 'add_tag');
+    case 'add_note': {
+      const id = newId('message');
+      const result = await automationNote(db, actor, { id, clientMessageId, content: action.content, authorMemberId: context.authorMemberId });
+      if (result === 'done') changed.push(id);
+      return result;
+    }
+    case 'set_status': {
+      const status = await automationSetStatus(db, actor, action.status);
+      if (status.result === 'done' && action.status === 'resolved' && status.assignee) freed.add(status.assignee);
+      return status.result;
+    }
+    case 'send_message': {
+      // A saved reply's words as they are now. Deleted since: nothing is sent.
+      const content = action.savedReplyId === undefined ? (action.content ?? null) : await savedReplyContent(db, workspaceId, action.savedReplyId);
+      if (content === null || content.trim() === '') return 'no_saved_reply';
+      // What the channel would refuse a member's reply for. Not retried: the run records it.
+      const refusal = automationSendRefusal(facts);
+      if (refusal) return refusal;
+      const id = newId('message');
+      const result = await automationSendMessage(db, actor, { id, clientMessageId, content });
+      if (result === 'done') changed.push(id);
+      return result;
+    }
+    case 'send_follow_up_email':
+      return queueFollowUp(env, db, { workspaceId, conversationId, ruleId: actor.ruleId, triggerKey: context.triggerKey, channel: facts.channel });
+    case 'start_flow':
+      // Keyed by the rule's run, so that a run done twice starts the flow once (ADR-0042).
+      return startFlow(env, db, { workspaceId, conversationId, flowId: action.flowId, channel: facts.channel, startKey: `rule:${actor.ruleId}:${context.triggerKey}` });
+  }
 }
 
 /**

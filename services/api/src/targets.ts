@@ -103,6 +103,7 @@ export async function updateTargets(env: Env, db: Database, workspaceId: string,
     spam: facts.spam === 1,
     createdAt: facts.createdAt,
     assistantState: facts.assistantState,
+    flowActive: facts.flowActive === 1,
   };
   const target = chooseTarget(targets, conversation);
   const previous = stateOf(facts);

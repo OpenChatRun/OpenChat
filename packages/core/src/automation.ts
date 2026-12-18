@@ -25,6 +25,7 @@ import {
   type WorkspaceContext,
 } from '@openchat/database';
 import { AppError, notFound, openingState, toIso } from '@openchat/shared';
+import { flowsExist } from './flows';
 import { messengerWindowOpen, whatsappWindowOpen } from './messaging';
 import { requireCapability } from './workspaces';
 
@@ -101,7 +102,7 @@ const toRule = (row: AutomationRuleRow) => {
   };
 };
 
-const invalidRule = () => new AppError(400, 'invalid_rule', 'The rule names a website, team, member, tag or saved reply that is not in this workspace');
+const invalidRule = () => new AppError(400, 'invalid_rule', 'The rule names a website, team, member, tag, saved reply or flow that is not in this workspace');
 
 function referencesOf(conditions: AutomationCondition[], actions: AutomationAction[]): AutomationReferences {
   const refs: AutomationReferences = { websiteIds: [], teamIds: [], memberIds: [], tagIds: [], savedReplyIds: [] };
@@ -136,10 +137,13 @@ function checkShape(trigger: AutomationTrigger, afterMinutes: number | null, con
     throw shapeRefused('Only a rule for a quiet conversation can send the follow-up email');
   }
   // Each customer message must not get an answer from a rule: only some, or only out of hours (ADR-0040).
-  if (trigger === 'customer_message' && actions.some((a) => a.type === 'send_message') && !conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) {
+  if (trigger === 'customer_message' && actions.some((a) => a.type === 'send_message' || a.type === 'start_flow') && !conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) {
     throw shapeRefused('A rule that answers the customer\'s messages needs a condition on what they say, or on opening hours');
   }
+  if (actions.filter((a) => a.type === 'start_flow').length > 1) throw shapeRefused('A rule starts one flow');
 }
+
+const flowIdsOf = (actions: AutomationAction[]) => actions.flatMap((a) => (a.type === 'start_flow' ? [a.flowId] : []));
 
 /** Why a channel would refuse a rule's message now, as it would refuse a member's reply; null if it would not. */
 export function automationSendRefusal(facts: Pick<AutomationFacts, 'channel' | 'whatsappLastCustomerMessageAt' | 'messengerLastCustomerMessageAt' | 'telegramBlocked'>, now = Date.now()): string | null {
@@ -180,7 +184,7 @@ export async function createAutomationRule(db: Database, ctx: WorkspaceContext, 
   requireCapability(ctx, 'automation.manage');
   checkShape(input.trigger, input.afterMinutes ?? null, input.conditions, input.actions, input.warningMinutes ?? null);
   const repo = automationRuleRepository(db, ctx);
-  if (!(await repo.referencesExist(referencesOf(input.conditions, input.actions)))) throw invalidRule();
+  if (!(await repo.referencesExist(referencesOf(input.conditions, input.actions))) || !(await flowsExist(db, ctx, flowIdsOf(input.actions)))) throw invalidRule();
   const row = await repo.create({
     name: input.name,
     enabled: input.enabled ?? true,
@@ -212,7 +216,7 @@ export async function updateAutomationRule(db: Database, ctx: WorkspaceContext, 
   }
   checkShape(trigger, afterMinutes, conditions, actions, warningMinutes);
   if (change.conditions !== undefined || change.actions !== undefined) {
-    if (!(await repo.referencesExist(referencesOf(change.conditions ?? [], change.actions ?? [])))) throw invalidRule();
+    if (!(await repo.referencesExist(referencesOf(change.conditions ?? [], change.actions ?? []))) || !(await flowsExist(db, ctx, flowIdsOf(change.actions ?? [])))) throw invalidRule();
   }
   const rewritesConditions = change.conditions !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.warningMinutes !== undefined || change.trigger !== undefined;
   const row = await repo.update(ruleId, {

@@ -21,7 +21,7 @@ import {
 } from '@openchat/database';
 import { AppError, canonicalLanguage, createLogger, notFound, toIso } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
-import { issueTicket, visitorSocketUntil } from './messaging';
+import { issueTicket, parseFlowJson, visitorSocketUntil } from './messaging';
 
 export type { VisitorContext };
 
@@ -64,7 +64,14 @@ const toMessage = (row: VisitorMessageRow, ctx: VisitorContext) => ({
   ...(row.senderType === 'member' && row.originalLanguage && row.originalContent !== null ? { original: { language: row.originalLanguage, content: row.originalContent } } : {}),
   // Which greeting is for the team's analytics. The visitor only needs to know it came from the website.
   ...(row.greeting ? { greeting: true } : {}),
+  // A flow's question: its step and buttons only. Which flow is for the team.
+  ...visitorFlow(row.flowJson ?? null),
 });
+
+function visitorFlow(json: string | null): { flow?: { stepId: string; choices: { id: string; label: string }[] } } {
+  const flow = parseFlowJson(json);
+  return flow?.choices ? { flow: { stepId: flow.stepId, choices: flow.choices.map((c) => ({ id: c.id, label: c.label })) } } : {};
+}
 
 /** Of the members with an open socket, how many have not set themselves away. */
 export const availableMembers = (db: Database, workspaceId: string, memberIds: string[]): Promise<number> => countAvailableMembers(db, workspaceId, memberIds);
@@ -212,7 +219,7 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
   return { data: (await repos.messages.list(conversationId, input)).map((row) => toMessage(row, ctx)) };
 }
 
-export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined }, ip: string) {
+export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
   const overShare = await aiShare(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);

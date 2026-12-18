@@ -67,6 +67,8 @@ export interface VisitorMessageRow {
   originalContent: string | null;
   /** 1 for the website's greeting that the visitor answered (ADR-0032), or a message an automation rule sent (ADR-0040). */
   greeting: number | null;
+  /** A chatbot flow's message (ADR-0042): its `flow` metadata, as JSON. */
+  flowJson?: string | null;
 }
 
 /** A website's greeting that the visitor answered (ADR-0032): its words come from the website's settings, never from the visitor. */
@@ -167,7 +169,9 @@ const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.c
     CASE WHEN m.sender_type = 'member' THEN m.original_language END AS originalLanguage,
     CASE WHEN m.sender_type = 'member' AND m.original_language IS NOT NULL THEN (SELECT o.content FROM message_translations o
       WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) END AS originalContent,
-    CASE WHEN m.sender_type = 'system' AND (json_extract(m.metadata_json, '$.greeting.id') IS NOT NULL OR json_extract(m.metadata_json, '$.automation.ruleId') IS NOT NULL) THEN 1 END AS greeting
+    CASE WHEN m.sender_type = 'system' AND (json_extract(m.metadata_json, '$.greeting.id') IS NOT NULL OR json_extract(m.metadata_json, '$.automation.ruleId') IS NOT NULL
+                                      OR json_extract(m.metadata_json, '$.flow.flowId') IS NOT NULL) THEN 1 END AS greeting,
+    CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.flow') END AS flowJson
   FROM messages m
   JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id AND ${own('c.', '?1', '?6')}
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
@@ -382,7 +386,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
 
     messages: {
       /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. A member's message goes in first in any. */
-      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined }): Promise<VisitorSendResult> {
+      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }): Promise<VisitorSendResult> {
         // A member's message goes in whatever the conversation's state: unlike a greeting, someone chose to write it.
         const greeting = input.invite ? inviteStatements(d1, ctx, conversationId, input.invite) : input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
         const results = await d1.batch([
@@ -399,6 +403,8 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
             overShare: input.overShare,
+            // A tapped button of a flow's question (ADR-0042). The flow checks it against the step it waits at.
+            ...(input.flowChoice ? { metadata: { flowAnswer: input.flowChoice } } : {}),
             ...(input.attachmentIds ? { attachmentIds: input.attachmentIds } : {}),
           }),
         ]);

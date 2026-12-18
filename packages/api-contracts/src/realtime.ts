@@ -81,6 +81,8 @@ export const WireMessageSchema = z.object({
   greeting: GreetingRefSchema.optional(),
   /** A note an automation rule wrote, or a message it sent (ADR-0040). */
   automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional(),
+  /** A chatbot flow's message (ADR-0042), as a system message: the flow, its name at the time, the step, and a question's buttons. */
+  flow: z.object({ flowId: z.string(), flowName: z.string(), stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() }).optional(),
 });
 
 /** Not a subtype of WireMessage by design: no visibility, no member IDs, no internal_note type. */
@@ -104,6 +106,8 @@ export const VisitorWireMessageSchema = z.object({
    * shown as from the website, not as a notice.
    */
   greeting: z.boolean().optional(),
+  /** A chatbot flow's question (ADR-0042): the buttons to show under it while it is the last message. Tapping one sends its label with `flowChoice`. */
+  flow: z.object({ stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })) }).optional(),
 });
 
 export const ConversationPatchSchema = z.object({

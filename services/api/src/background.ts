@@ -28,6 +28,7 @@ import { runWebhookJob, sendWebhookDisabledEmail, WEBHOOK_DELIVER_JOB, WEBHOOK_D
 import { runSlackSyncJob, SLACK_SYNC_JOB, SlackBusy } from './slack';
 import { runSlackEventJob, SLACK_EVENT_JOB } from './slack-events';
 import { AUTOMATION_RUN_JOB, runAutomationJob } from './automation';
+import { FLOW_RUN_JOB, runFlowJob } from './flows';
 import { runTargetsJob, TARGETS_UPDATE_JOB } from './targets';
 import type { Env } from './env';
 
@@ -136,6 +137,7 @@ const HANDLERS: Record<string, Handler> = {
   [WEBHOOK_DELIVER_JOB]: (job, env) => runWebhookJob(job, env),
   [SLACK_SYNC_JOB]: (job, env) => runSlackSyncJob(job, env),
   [AUTOMATION_RUN_JOB]: (job, env) => runAutomationJob(job, env),
+  [FLOW_RUN_JOB]: (job, env) => runFlowJob(job, env),
   [TARGETS_UPDATE_JOB]: (job, env) => runTargetsJob(job, env),
   [SLACK_EVENT_JOB]: (job, env) => runSlackEventJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),

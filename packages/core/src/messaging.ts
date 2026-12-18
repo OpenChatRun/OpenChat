@@ -90,7 +90,32 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
   ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
   ...(row.automationRuleId ? { automation: { ruleId: row.automationRuleId, ruleName: row.automationRuleName ?? '' } } : {}),
+  ...flowOfMessage(row.flowJson ?? null),
 });
+
+/** A chatbot flow's message (ADR-0042), for members: which flow, and a question's buttons. */
+function flowOfMessage(json: string | null): { flow?: { flowId: string; flowName: string; stepId: string; choices?: { id: string; label: string }[] } } {
+  const flow = parseFlowJson(json);
+  return flow ? { flow } : {};
+}
+
+/** A flow message's `flow` metadata, or null if it is not one or cannot be read. */
+export function parseFlowJson(json: string | null): { flowId: string; flowName: string; stepId: string; choices?: { id: string; label: string }[] } | null {
+  if (!json) return null;
+  try {
+    const value = JSON.parse(json) as { flowId?: unknown; flowName?: unknown; stepId?: unknown; choices?: unknown };
+    if (typeof value.flowId !== 'string' || typeof value.stepId !== 'string') return null;
+    const choices = Array.isArray(value.choices)
+      ? value.choices.flatMap((c: unknown) => {
+          const choice = c as { id?: unknown; label?: unknown };
+          return typeof choice?.id === 'string' && typeof choice.label === 'string' ? [{ id: choice.id, label: choice.label }] : [];
+        })
+      : undefined;
+    return { flowId: value.flowId, flowName: typeof value.flowName === 'string' ? value.flowName : '', stepId: value.stepId, ...(choices ? { choices } : {}) };
+  } catch {
+    return null;
+  }
+}
 
 const EMAIL_DELIVERIES = ['sending', 'sent', 'failed'] as const;
 const EMAIL_SEND_ERRORS = ['suppressed', 'no_address', 'too_large', 'unavailable'] as const;

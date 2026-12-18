@@ -156,7 +156,7 @@ export const getSecurityTxtRoute = createRoute({
  * - 36: response-time targets, step 2 (ADR-0041): the `target_missed` automation trigger with `warningMinutes` and the
  *   `target_kind` condition; the `conversation.target_missed` webhook event; and `responseTargets` in getAnalytics.
  */
-export const API_MINOR_VERSION = 36;
+export const API_MINOR_VERSION = 37;
 
 // ---------- Authentication ----------
 
@@ -1065,6 +1065,10 @@ export const AutomationActionSchema = z
         description:
           "From API minor 34. To the customer, from the website, on the conversation's own channel, with its rules: WhatsApp's, Messenger's and Instagram's 24 hours, a Telegram bot the customer blocked. At most 3 messages from rules in a conversation in 24 hours. With `customer_message`, the rule needs a `message_contains` or `opening_hours` condition.",
       }),
+    z.strictObject({ type: z.literal('start_flow'), flowId: AutomationId }).openapi({
+      description:
+        "From API minor 37 (ADR-0042). Starts a chatbot flow in the conversation, on the website widget only for now. Nothing happens while another flow runs in it. With `customer_message`, the rule needs a `message_contains` or `opening_hours` condition.",
+    }),
     z.strictObject({ type: z.literal('send_follow_up_email') }).openapi({
       description:
         'From API minor 34, with `conversation_quiet` only. The follow-up email: to a website visitor who gave an email address and agreed to follow-ups, with a fixed text and a link to unsubscribe, when the installation can send email.',
@@ -1101,7 +1105,7 @@ const automationRuleFields = {
 };
 const automationRuleParams = workspaceParams.extend({ automationRuleId: z.string() });
 const automationErrors =
-  'A website, team, active member, tag or saved reply the rule names that is not in this workspace: `invalid_rule`. `message_contains` with any trigger but `customer_message`, `target_kind` or `warningMinutes` with any trigger but `target_missed`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.';
+  'A website, team, active member, tag, saved reply or flow the rule names that is not in this workspace: `invalid_rule`. More than one `start_flow`: `validation_failed`. `message_contains` with any trigger but `customer_message`, `target_kind` or `warningMinutes` with any trigger but `target_missed`, `afterMinutes` missing or not wanted, `send_follow_up_email` with any trigger but `conversation_quiet`, or `send_message` or `start_flow` with `customer_message` and neither a `message_contains` nor an `opening_hours` condition: `validation_failed`.';
 
 export const listAutomationRulesRoute = createRoute({
   method: 'get',
@@ -1186,7 +1190,7 @@ export const AutomationRunSchema = z
     conversationId: z.string(),
     outcome: z.string().openapi({
       description:
-        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. Others may come.",
+        "`done`; `running` while its actions are under way; `assistant_answering` when it matched but the AI assistant was still answering, so it did nothing; or what refused an action: `gone` when what it names was deleted, `not_assigned` when automatic assignment found nobody, `no_author` when the member who last saved the rule, in whose name its notes are written, is no longer active. From API minor 34: `limit_reached` when the conversation had 3 messages from rules in 24 hours; `whatsapp_window_closed`, `messenger_window_closed`, `instagram_window_closed` or `telegram_blocked` when the channel would refuse a message; `no_saved_reply` when the saved reply was deleted; `no_consent` when the visitor gave no email address or no agreement to follow-ups; `email_off` when the installation sends no email. From API minor 37, for `start_flow`: `flow_running` when another flow runs in the conversation, `flow_off` when the flow is off or deleted, `channel_unsupported` when the conversation is not on the website widget. Others may come.",
     }),
     createdAt: z.string(),
   })
@@ -1214,6 +1218,144 @@ export const moveFollowUpRuleRoute = createRoute({
   security: bearer,
   request: { params: followUpRuleParams },
   responses: { 200: { description: 'Rule', ...json(AutomationRuleSchema) }, default: problemResponse },
+});
+
+// ---------- Chatbot flows (ADR-0042) ----------
+
+const FlowStepId = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, 'Letters, digits, - and _ only, at most 32');
+const FlowText = z.string().trim().min(1).max(1000);
+
+/** Where a step sits: at the top (null), or in a branch of a question (a choice's ID, or `other`) or of a check (`yes`, `no`). */
+export const FlowParentSchema = z.object({ stepId: FlowStepId, branch: FlowStepId }).openapi('FlowParent');
+
+const flowStepBase = { id: FlowStepId, parent: FlowParentSchema.nullable() };
+
+export const FlowStepSchema = z
+  .discriminatedUnion('type', [
+    z
+      .strictObject({
+        ...flowStepBase,
+        type: z.literal('message'),
+        content: FlowText.optional().openapi({ description: 'The words, written in the flow.' }),
+        savedReplyId: AutomationId.optional().openapi({ description: 'Or a saved reply, whose words are read when the step runs.' }),
+      })
+      .refine((a) => (a.content === undefined) !== (a.savedReplyId === undefined), 'Give the words or a saved reply, not both'),
+    z.strictObject({
+      ...flowStepBase,
+      type: z.literal('question'),
+      content: FlowText,
+      choices: z
+        .array(z.strictObject({ id: FlowStepId, label: z.string().trim().min(1).max(40).regex(/^\P{Cc}*$/u, 'Must not contain control characters') }))
+        .min(2)
+        .max(10)
+        .openapi({ description: 'The buttons. Each has a branch of steps, by its ID; `other`, when the customer writes instead, has one too.' }),
+    }),
+    z.strictObject({
+      ...flowStepBase,
+      type: z.literal('ask'),
+      content: FlowText,
+      field: z.enum(['email', 'phone', 'name', 'attribute']),
+      attribute: z.string().min(1).max(40).optional().openapi({ description: 'For `attribute`: the contact attribute the answer is kept in.' }),
+    }),
+    z.strictObject({ ...flowStepBase, type: z.literal('check'), conditions: z.array(AutomationConditionSchema).min(1).max(20).openapi({ description: 'All must hold for the `yes` branch. Not `message_contains` or `target_kind`.' }) }),
+    z.strictObject({ ...flowStepBase, type: z.literal('do'), actions: z.array(AutomationActionSchema).min(1).max(5).openapi({ description: 'Not `send_message`, `send_follow_up_email` or `start_flow`: a flow speaks with its Message steps.' }) }),
+    z.strictObject({ ...flowStepBase, type: z.literal('handover'), to: z.enum(['team', 'assistant', 'resolve']) }),
+  ])
+  .openapi('FlowStep');
+
+export const FlowSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    enabled: z.boolean(),
+    versionId: z.string().openapi({ description: 'The version new runs use. A run finishes on the version it started with.' }),
+    steps: z.array(FlowStepSchema).openapi({ description: 'In order: a step comes after its parent, and the steps of one branch are done in the order listed.' }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi('Flow');
+
+const flowSteps = z.array(FlowStepSchema).min(1).max(50);
+const flowParams = workspaceParams.extend({ flowId: z.string() });
+const flowErrors =
+  'Steps that do not make one tree (a parent that is not an earlier question or check, a branch it does not have, an ID used twice), more than 6 deep, a step after a hand-over in its branch, or a Do or Check step with what flows do not use: `validation_failed`. A website, team, active member, tag or saved reply that is not in this workspace: `invalid_flow`.';
+
+export const listFlowsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/flows',
+  tags: ['conversations'],
+  operationId: 'listFlows',
+  summary: "The workspace's chatbot flows, by name. For supervisors, and API keys. From API minor 37.",
+  description: 'A flow starts in a conversation by an automation rule\'s `start_flow` action. It talks with the customer, waits for their answers, and hands over.',
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Flows', ...json(z.object({ data: z.array(FlowSchema), limit: z.number().int() })) }, default: problemResponse },
+});
+
+export const createFlowRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/flows',
+  tags: ['conversations'],
+  operationId: 'createFlow',
+  summary: 'Add a chatbot flow. For supervisors; not with an API key. From API minor 37.',
+  description: `A workspace holds 50: \`too_many_flows\`. ${flowErrors}`,
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ name: SafeName, enabled: z.boolean().optional().openapi({ description: 'On when omitted.' }), steps: flowSteps })) } },
+  responses: { 201: { description: 'Flow', ...json(FlowSchema) }, default: problemResponse },
+});
+
+export const updateFlowRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/workspaces/{workspaceId}/flows/{flowId}',
+  tags: ['conversations'],
+  operationId: 'updateFlow',
+  summary: 'Change a chatbot flow, or turn it on or off. New steps are a new version, for runs that start from now. For supervisors; not with an API key. From API minor 37.',
+  description: flowErrors,
+  security: bearer,
+  request: {
+    params: flowParams,
+    body: {
+      required: true,
+      ...json(z.strictObject({ name: SafeName.optional(), enabled: z.boolean().optional(), steps: flowSteps.optional() }).refine((b) => Object.values(b).some((v) => v !== undefined), 'Nothing to change')),
+    },
+  },
+  responses: { 200: { description: 'Flow', ...json(FlowSchema) }, default: problemResponse },
+});
+
+export const deleteFlowRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/workspaces/{workspaceId}/flows/{flowId}',
+  tags: ['conversations'],
+  operationId: 'deleteFlow',
+  summary: 'Delete a chatbot flow, with its runs. A run under way ends, and its conversation goes on with the team. Rules that start it do nothing more. For supervisors; not with an API key. From API minor 37.',
+  security: bearer,
+  request: { params: flowParams },
+  responses: { 204: { description: 'Deleted' }, default: problemResponse },
+});
+
+export const FlowRunSchema = z
+  .object({
+    conversationId: z.string(),
+    state: z.enum(['running', 'waiting', 'handed_over', 'ended', 'taken_over', 'timed_out', 'failed']).openapi({
+      description:
+        '`running` while its steps are done; `waiting` for the customer\'s answer; `handed_over` by a Hand over step, or at the end of its steps; `taken_over` when a member wrote; `timed_out` when a question went unanswered for 30 minutes; `ended` when the flow was turned off or the conversation closed; `failed` when it could not go on, as when its version cannot be read.',
+    }),
+    stepId: z.string().nullable().openapi({ description: 'The step it waits at, or is at.' }),
+    outcome: z.string().nullable().openapi({ description: 'How it was handed over (`team`, `assistant`, `resolve`), or why it failed. Others may come.' }),
+    startedAt: z.string(),
+    endedAt: z.string().nullable(),
+  })
+  .openapi('FlowRun');
+
+export const listFlowRunsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/flows/{flowId}/runs',
+  tags: ['conversations'],
+  operationId: 'listFlowRuns',
+  summary: "A flow's latest 50 runs, newest first. For supervisors, and API keys. From API minor 37.",
+  security: bearer,
+  request: { params: flowParams },
+  responses: { 200: { description: 'Runs', ...json(z.object({ data: z.array(FlowRunSchema) })) }, default: problemResponse },
 });
 
 export const ConversationEventSchema = z
@@ -2063,7 +2205,7 @@ export const sendVisitorMessageRoute = createRoute({
   operationId: 'sendVisitorMessage',
   summary: 'Send a message. Rate limited per visitor and per website.',
   security: visitor,
-  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId, invite: InviteToken }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
+  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId, invite: InviteToken, flowChoice: z.strictObject({ stepId: z.string().max(32), choiceId: z.string().max(32) }).optional().openapi({ description: "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 37." }) }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
   responses: {
     201: { description: 'Committed', ...json(VisitorWireMessageSchema) },
     200: { description: 'A replay of an existing clientMessageId', ...json(VisitorWireMessageSchema) },

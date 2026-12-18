@@ -1624,6 +1624,85 @@ export const automationRuns = sqliteTable(
   ],
 );
 
+// ---------- Chatbot flows (ADR-0042) ----------
+
+/** A flow: its name, its switch, and the version new runs use. Each save of its steps is a new version. */
+export const flows = sqliteTable(
+  'flows',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** The version new runs start on. No foreign key, as the two rows point at each other; set in the same batch. */
+    versionId: text('version_id').notNull(),
+    /** The member who last saved it: a Do step's notes are written in their name, as a rule's are. */
+    editedByMemberId: text('edited_by_member_id'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [unique('flows_tenant_uq').on(t.workspaceId, t.id)],
+);
+
+/** A flow's steps as saved, never changed afterwards: a run finishes on the version it started with. */
+export const flowVersions = sqliteTable(
+  'flow_versions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    flowId: text('flow_id').notNull(),
+    stepsJson: text('steps_json').notNull(),
+    createdAt: ts('created_at'),
+  },
+  (t) => [
+    unique('flow_versions_tenant_uq').on(t.workspaceId, t.id),
+    index('flow_versions_flow_idx').on(t.workspaceId, t.flowId),
+    foreignKey({ name: 'flow_versions_flow_fk', columns: [t.workspaceId, t.flowId], foreignColumns: [flows.workspaceId, flows.id] }).onDelete('cascade'),
+  ],
+);
+
+/**
+ * One flow in one conversation. `running` while its steps are being done, from `step_id` (null: the end); `waiting`
+ * for the customer's answer to `step_id`, from messages after `waiting_seq`. A move from one to the other is a
+ * compare-and-set on the state, the step and `attempts`, so an answer counted twice moves it once. At most one run is
+ * running or waiting in a conversation. `due_at` is when the sweep looks: a question unanswered, or a run that stopped
+ * part way.
+ */
+export const flowRuns = sqliteTable(
+  'flow_runs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    flowId: text('flow_id').notNull(),
+    versionId: text('version_id').notNull(),
+    /** What started it, such as the rule's run, so that a rule's run done twice starts it once. */
+    startKey: text('start_key').notNull(),
+    state: text('state', { enum: ['running', 'waiting', 'handed_over', 'ended', 'taken_over', 'timed_out', 'failed'] }).notNull(),
+    stepId: text('step_id'),
+    /** How many times the waiting step was asked again. */
+    attempts: integer('attempts').notNull().default(0),
+    waitingSeq: integer('waiting_seq'),
+    /** How it ended: `team`, `assistant`, `resolve`, or why it failed. */
+    outcome: text('outcome'),
+    dueAt: integer('due_at'),
+    startedAt: ts('started_at'),
+    updatedAt: ts('updated_at'),
+    endedAt: integer('ended_at'),
+  },
+  (t) => [
+    unique('flow_runs_start_uq').on(t.workspaceId, t.conversationId, t.startKey),
+    uniqueIndex('flow_runs_active_uq').on(t.workspaceId, t.conversationId).where(sql`${t.state} IN ('running','waiting')`),
+    index('flow_runs_timeout_idx').on(t.dueAt).where(sql`${t.state} IN ('running','waiting')`),
+    index('flow_runs_flow_recent_idx').on(t.workspaceId, t.flowId, t.startedAt),
+    foreignKey({ name: 'flow_runs_flow_fk', columns: [t.workspaceId, t.flowId], foreignColumns: [flows.workspaceId, flows.id] }).onDelete('cascade'),
+    foreignKey({ name: 'flow_runs_conversation_fk', columns: [t.workspaceId, t.conversationId], foreignColumns: [conversations.workspaceId, conversations.id] }).onDelete('cascade'),
+    check('flow_runs_state_ck', sql`${t.state} IN ('running','waiting','handed_over','ended','taken_over','timed_out','failed')`),
+  ],
+);
+
 // ---------- Response-time targets (ADR-0041) ----------
 
 export const responseTargets = sqliteTable(

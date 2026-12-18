@@ -87,6 +87,8 @@ export interface TargetConversation {
   spam: boolean;
   createdAt: number;
   assistantState: string | null;
+  /** A chatbot flow runs or waits in it (ADR-0042): reply clocks wait, as for the assistant. */
+  flowActive?: boolean;
 }
 
 export function targetMatches(conditions: ResponseTargetCondition[], c: TargetConversation): boolean {
@@ -183,7 +185,7 @@ export function computeClocks(input: {
 
   // The reply clock this conversation should have now.
   let reply: { kind: ReplyKind; startedAt: number; dueAt: number | null } | null = null;
-  if (target && !closed && replies.waitingSince !== null && c.assistantState !== 'answering') {
+  if (target && !closed && replies.waitingSince !== null && c.assistantState !== 'answering' && c.flowActive !== true) {
     const kind: ReplyKind = replies.everReplied ? 'next_reply' : 'first_reply';
     const minutes = kind === 'first_reply' ? target.firstReplyMinutes : target.nextReplyMinutes;
     if (minutes !== null) {
