@@ -120,6 +120,12 @@ The phone apps need no change: they show the timeline lines and tags as they alr
 - **The client message ID** of a rule's message is `automation:<rule>:<event>:<index>`, the same for every attempt of a run (a run is unique on rule, conversation and event), rather than the run row's ID, which a repeated job's insert does not return.
 - **The daily limit** is 3 messages from rules in a rolling 24 hours, counted in the `INSERT`.
 
+**Step 3, as built.** No API change. The ready-made rules are in the dashboard only (`STARTERS` in `apps/dashboard/src/pages/automations-page.tsx`): each opens the editor filled in, and nothing is saved until Save. Where it departs from the decision above:
+
+- **"Outside opening hours"** starts on **conversation starts**, not on every customer message, so it answers once per conversation and needs no words condition. Like any rule for a new conversation, it is skipped on a website whose AI assistant is on.
+- **"Resolve after 7 days quiet"** became **"Resolve after 7 days without an answer"**, on `waiting_for_customer`, so that a conversation whose customer is waiting for the team is never resolved by it.
+- **"Tag billing questions"** names a tag, **Billing**, in the dashboard's language; if the workspace has none, Save makes it before saving the rule. Its words are in the dashboard's language too.
+
 ## Open questions
 
 1. **Sending messages.** Rules may send messages to customers (recommended, with the limits above), or only change
