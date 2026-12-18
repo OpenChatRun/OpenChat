@@ -12385,6 +12385,61 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/follow-up-rules/{ruleId}/move": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "moveFollowUpRule",
+        "summary": "Turn a follow-up rule into an automation rule, last in the list, keeping its ID, name, wait and switch. For supervisors; not with an API key. From API minor 34.",
+        "description": "The rule becomes `conversation_quiet`, with its wait as `afterMinutes`, a `channel` condition for websites, and `send_follow_up_email`. It counts from now, so no follow-up goes twice. A workspace holds 50 automation rules: `too_many_rules`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "ruleId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/bootstrap": {
       "get": {
         "tags": [
