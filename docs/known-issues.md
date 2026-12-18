@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 18 December 2026: release 1.10.0. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 18 December 2026: release 1.11.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -156,7 +156,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Rules do nothing while the AI assistant may answer** a conversation, and they do not see what it does. A rule for a new conversation on a website whose assistant is on is skipped.
 - **Rules run a moment after the event**, in the background, so a new conversation can be in the inbox, and a push sent, before a rule assigns it.
 - **The phone apps do not show automation rules**, nor the **Done by rules** list; they show a rule's notes, tags, team and assignee as for any other.
-- **Not yet tried on real Cloudflare.**
+- **Tried on real Cloudflare for the website only**: tags, notes and status, an automatic answer, and a reminder to a customer who had not answered. A rule's message on WhatsApp, Messenger, Instagram or Telegram, a follow-up email sent by a rule, and **Move to Automations** were not tried there.
 
 ## Slack
 
