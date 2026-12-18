@@ -149,7 +149,25 @@ outside opening hours**, **Help choosing on the pricing page**.
 3. **Other channels and the apps.** WhatsApp, Messenger, Instagram and Telegram buttons, email numbered choices, the
    apps' labels for answers, and the `flow.completed` webhook if wanted.
 
-## Open questions
+### Step 1 as built
+
+Built in the change that accepted this ADR. Where it differs from the design above, or settles what it left open:
+
+- **Branches rejoin.** A question's or check's branches are steps under it; when a branch ends, the flow carries on with
+  the step after the question or check. A flow that runs out of steps hands over to the team. A **Hand over** step ends
+  the flow, so nothing may follow it in its branch.
+- **Saving publishes.** There is no draft: each save of the steps is a new, unchangeable version, and a run keeps the
+  version it started with. **Try it** in the editor runs the unsaved steps in the browser, sending nothing.
+- **Runs** are `running` (moving through steps that need no answer), `waiting` (for an answer), then one of
+  `handed_over`, `ended` (resolved), `taken_over`, `timed_out` or `failed`. A run stalled in `running` for 2 minutes, as
+  when its Worker stopped, is carried on by the sweep. One conversation starts at most 5 flows in 24 hours.
+- **No `flow` field on conversations yet.** Members see the flow's messages, labelled with its name, and its actions
+  under **Done by rules**, as a rule's; the conversation's REST read does not say a flow is running.
+- **Ask for details** checks the answer's shape and asks once more, then saves it to the contact. An email address
+  given in a flow does not ask for email consent, and clears consent when it replaces a different address. A page's
+  `setAttributes` may later overwrite an attribute the flow saved.
+- **Question limits:** 2 to 10 buttons of up to 40 characters; a flow has up to 50 steps, 6 deep; a workspace has up to
+  50 flows. API keys read flows and runs, and are refused writes.
 
 1. **The editor.** Recommended: an outline with collapsible branches and **Try it**, built from the dashboard's own
    parts, accessible by keyboard and usable on a small screen. The alternative, a drag-and-drop canvas of boxes and

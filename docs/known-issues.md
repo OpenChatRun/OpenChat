@@ -158,6 +158,16 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The phone apps do not show automation rules**, nor the **Done by rules** list; they show a rule's notes, tags, team and assignee as for any other.
 - **Tried on real Cloudflare for the website only**: tags, notes and status, an automatic answer, and a reminder to a customer who had not answered. A rule's message on WhatsApp, Messenger, Instagram or Telegram, a follow-up email sent by a rule, and **Move to Automations** were not tried there.
 
+## Flows
+
+- **Step 1 of [ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built**: flows in the website chat, started by
+  rules. Greetings that start a flow, a welcome flow, ready-made flows and per-flow analytics are step 2; WhatsApp,
+  Messenger, Instagram, Telegram, email and the phone apps' buttons are step 3.
+- **The phone apps do not show a flow's name or buttons** on its messages until a new app build.
+- **An email address given in a flow** is kept on the contact without asking to email follow-ups.
+- **There is no draft**: saving a flow puts it to use at once. Switch it off to work on it.
+- **A flow's waiting time is fixed at 30 minutes** for every question.
+
 ## Response-time targets
 
 - **Steps 1 and 2 of [ADR-0041](architecture/decisions/0041-response-time-targets.md) are built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**, automation rules and webhooks on a miss, and Analytics.
