@@ -15,20 +15,14 @@ test('a supervisor can keep an address from being emailed', async ({ page }) => 
   await expect(row).toBeHidden();
 });
 
-test('a supervisor can add, turn off, and delete a follow-up rule', async ({ page }) => {
+/** ADR-0040 step 2: follow-up emails are automation rules now; the Email tab points there. */
+test('the Email tab points follow-up emails to Automations', async ({ page }) => {
   await signIn(page, OWNER);
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Email', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Follow-up emails' });
-  const name = `Rule ${Date.now()}`;
-  await panel.getByLabel('Rule name').fill(name);
-  await panel.getByLabel('After minutes').fill('120');
-  await panel.getByRole('button', { name: 'Add rule' }).click();
-  const row = panel.getByRole('listitem').filter({ hasText: `${name}, after 2 hours` });
-  await expect(row.getByRole('checkbox')).toBeChecked();
-  await row.getByRole('checkbox').click();
-  await expect(row.getByRole('checkbox')).not.toBeChecked();
-  await row.getByRole('button', { name: 'Delete' }).click();
-  await expect(row).toBeHidden();
+  await expect(panel).toContainText('Follow-up emails are automation rules now');
+  await panel.getByRole('button', { name: 'Open Automations' }).click();
+  await expect(page.getByRole('button', { name: 'New rule' })).toBeVisible();
 });
 
 test('a supervisor can turn replies by email off and change the wait', async ({ page }) => {

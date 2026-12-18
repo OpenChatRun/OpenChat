@@ -61,3 +61,24 @@ test('a supervisor creates a rule that messages a quiet conversation', async ({ 
   await row.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(row).toHaveCount(0);
 });
+
+/** ADR-0040 step 2: the follow-up email, as an action of a rule for a quiet conversation. */
+test('a supervisor creates a follow-up email rule on the Automations page', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  const name = `Follow-up ${Date.now()}`;
+  const form = page.getByRole('form', { name: 'New rule' });
+  await form.getByLabel('Rule name').fill(name);
+  await form.getByRole('combobox', { name: 'When' }).selectOption('conversation_quiet');
+  await form.getByRole('spinbutton', { name: 'How long' }).fill('2');
+  await form.getByRole('combobox', { name: 'Unit' }).selectOption('hours');
+  await form.getByRole('combobox', { name: 'Action 1' }).selectOption('send_follow_up_email');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  const row = page.getByRole('list', { name: 'Automation rules, in the order they run' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row.getByRole('switch', { name: `Run ${name}` })).toBeChecked();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(row).toHaveCount(0);
+});
