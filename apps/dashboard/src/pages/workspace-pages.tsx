@@ -6,6 +6,7 @@ import { InboxPanel } from '../inbox/inbox-panel';
 import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email-panels';
 import { AnalyticsPage } from './analytics-page';
 import { IntegrationsPage } from './integrations-page';
+import { AutomationsPage } from './automations-page';
 import { AssistantPage } from './assistant-page';
 import { ContactsPage } from './contacts-page';
 import { VisitorsPage } from './visitors-page';
@@ -152,6 +153,7 @@ const SECTIONS = [
   ['email', 'sectionEmail', 'email'],
   ['assistant', 'sectionAssistant', 'assistant'],
   ['help', 'sectionHelp', 'help'],
+  ['automations', 'sectionAutomations', 'automations'],
   ['integrations', 'sectionIntegrations', 'integrations'],
 ] as const satisfies readonly (readonly [Section, MessageKey, IconName])[];
 /** Not in the rail's list: the mark at the top opens the dashboard, and the member's initials their settings. */
@@ -210,7 +212,7 @@ export function WorkspaceApp() {
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto md:flex-col md:overflow-visible">
           {current && (
             <nav className="flex shrink-0 gap-1 md:flex-col" aria-label={t('navSections')}>
-              {SECTIONS.filter(([name]) => name !== 'visitors' || showsVisitors || tab === 'visitors').map(([name, label, icon]) => (
+              {SECTIONS.filter(([name]) => (name !== 'visitors' || showsVisitors || tab === 'visitors') && (name !== 'automations' || current.role === 'supervisor')).map(([name, label, icon]) => (
                 <RailButton key={name} label={t(label)} icon={icon} current={!adminPage && tab === name} onClick={() => openSection(name)} />
               ))}
             </nav>
@@ -256,7 +258,7 @@ export function WorkspaceApp() {
           {current && !adminPage && tab !== 'settings' && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={() => openSection('inbox')} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>

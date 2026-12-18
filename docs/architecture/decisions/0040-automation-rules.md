@@ -100,6 +100,15 @@ read as rules of the new shape, with no migration of their data.
 
 The phone apps need no change: they show the timeline lines and tags as they already do.
 
+**Step 1, as built.** The engine is the `automation.run` job ([background jobs](../background-jobs.md#automation-rules)); the rules API is `/api/v1/workspaces/{id}/automation-rules`, API minor 33, which also added `GET …/conversations/{id}/events` for the timeline. Where it departs from the decision above:
+
+- **Notes are a member's.** `messages` allows an internal note only from a member (`messages_note_sender_ck`), and changing that would rebuild the table. A rule's note is written in the name of the member who last saved the rule (`automation_rules.edited_by_member_id`), with `automation` in its metadata naming the rule, and the dashboard shows it as the rule's. If that member is no longer active, the note is not written, and the run records `no_author`.
+- **The sender mark** is metadata, not a column: `system` events carry `automationRuleId` and `ruleName`, outbox rows `automationRuleId`, notes `automation`. No trigger reads them, because only a new conversation and a customer's own message start rules.
+- **The per-run event key** needed no migration: `automation_runs.trigger_key` already existed, and is `start` or `message:<seq>`. Migration 0062 adds `automation_rules.position`, `edited_by_member_id` and an index for a rule's runs.
+- **"Assign to the team's automatic assignment"** uses ADR-0031's choice, so it needs the team to assign automatically and someone connected and free; otherwise the run records `not_assigned` and the conversation waits as any other would.
+- **Rules for a conversation the assistant may answer** record `assistant_answering` and do nothing, as the consequences say.
+- **The 50-rule limit** counts only the new rules; follow-up email rules keep their own limit of 10, which before counted every row of the table.
+
 ## Open questions
 
 1. **Sending messages.** Rules may send messages to customers (recommended, with the limits above), or only change

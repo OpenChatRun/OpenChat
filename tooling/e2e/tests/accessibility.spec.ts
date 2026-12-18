@@ -121,7 +121,7 @@ test('every dashboard screen fits 320 pixels without scrolling sideways', async 
   const fits = async (screen: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth), screen).toBeLessThanOrEqual(320);
   await expect(page.getByRole('main')).toBeVisible();
   await fits('inbox');
-  for (const section of ['Websites', 'Members', 'Email', 'Integrations']) {
+  for (const section of ['Websites', 'Members', 'Email', 'Automations', 'Integrations']) {
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: section, exact: true }).click();
     await page.waitForTimeout(500);
     await fits(section);

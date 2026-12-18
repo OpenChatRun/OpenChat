@@ -46,6 +46,10 @@ import type {
   listTeamsRoute,
   listRoutingRulesRoute,
   replaceRoutingRulesRoute,
+  listAutomationRulesRoute,
+  createAutomationRuleRoute,
+  listAutomationRunsRoute,
+  listConversationEventsRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
   loginRoute,
@@ -111,6 +115,12 @@ export type WhatsAppTemplate = WhatsAppTemplates['templates'][number];
 export type Team = Json200<typeof listTeamsRoute>['data'][number];
 export type RoutingRule = Json200<typeof listRoutingRulesRoute>['data'][number];
 export type RoutingRuleInput = BodyOf<typeof replaceRoutingRulesRoute>['rules'][number];
+export type AutomationRule = Json200<typeof listAutomationRulesRoute>['data'][number];
+export type AutomationRuleInput = BodyOf<typeof createAutomationRuleRoute>;
+export type AutomationCondition = AutomationRule['conditions'][number];
+export type AutomationAction = AutomationRule['actions'][number];
+export type AutomationRun = Json200<typeof listAutomationRunsRoute>['data'][number];
+export type ConversationEvent = Json200<typeof listConversationEventsRoute>['data'][number];
 export type FollowUpRule = Json200<typeof listFollowUpRulesRoute>['data'][number];
 export type ReplyEmailSettings = Json200<typeof getReplyEmailSettingsRoute>;
 export type EmailSuppressionPage = Json200<typeof listEmailSuppressionsRoute>;
@@ -442,6 +452,13 @@ export function createClient(options: ClientOptions) {
     deleteTeam: (workspaceId: string, teamId: string) => request<void>('DELETE', `${workspace(workspaceId)}/teams/${encodeURIComponent(teamId)}`),
     listRoutingRules: (workspaceId: string) => get<{ data: RoutingRule[] }>(`${workspace(workspaceId)}/routing-rules`),
     replaceRoutingRules: (workspaceId: string, rules: RoutingRuleInput[]) => request<{ data: RoutingRule[] }>('PUT', `${workspace(workspaceId)}/routing-rules`, { rules }),
+    listAutomationRules: (workspaceId: string) => get<{ data: AutomationRule[]; limit: number }>(`${workspace(workspaceId)}/automation-rules`),
+    createAutomationRule: (workspaceId: string, input: AutomationRuleInput) => request<AutomationRule>('POST', `${workspace(workspaceId)}/automation-rules`, input),
+    updateAutomationRule: (workspaceId: string, ruleId: string, change: Partial<AutomationRuleInput>) => request<AutomationRule>('PATCH', `${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}`, change),
+    deleteAutomationRule: (workspaceId: string, ruleId: string) => request<void>('DELETE', `${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}`),
+    reorderAutomationRules: (workspaceId: string, ruleIds: string[]) => request<{ data: AutomationRule[]; limit: number }>('PUT', `${workspace(workspaceId)}/automation-rules/order`, { ruleIds }),
+    listAutomationRuns: (workspaceId: string, ruleId: string) => get<{ data: AutomationRun[] }>(`${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}/runs`),
+    listConversationEvents: (workspaceId: string, conversationId: string) => get<{ data: ConversationEvent[] }>(`${workspace(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/events`),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),
     updateReplyEmailSettings: (workspaceId: string, input: { enabled: boolean; waitMinutes: number }) => request<ReplyEmailSettings>('PUT', `${workspace(workspaceId)}/reply-emails`, input),
     listFollowUpRules: (workspaceId: string) => get<{ data: FollowUpRule[] }>(`${workspace(workspaceId)}/follow-up-rules`),
