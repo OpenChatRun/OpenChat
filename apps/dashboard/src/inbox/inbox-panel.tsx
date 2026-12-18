@@ -534,7 +534,8 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
   // A reply typed in Meta's own inbox (ADR-0027) is the team's too, though no member wrote it here.
   const echo = message.messenger?.echo === true;
   // A website's greeting the visitor answered (ADR-0032) is the team's words too, written in advance.
-  const greeting = message.greeting !== undefined;
+  // So is a message an automation rule sent the customer (ADR-0040 step 2): from the website, marked as the rule's.
+  const greeting = message.greeting !== undefined || (message.automation !== undefined && message.sender.type === 'system');
   const fromTeam = message.sender.type === 'member' || ai || echo || greeting;
   // A note an automation rule wrote (ADR-0040) is the rule's, though it is in the name of whoever last saved it.
   const sender = message.automation ? t('automationRuleNamed', { name: message.automation.ruleName }) : ai ? shown : greeting ? t('messageGreeting') : echo ? t(instagram ? 'sentFromInstagram' : 'sentFromMessenger') : message.sender.type === 'visitor' ? t('visitor') : message.sender.type === 'system' ? t('system') : message.sender.removed ? t('removedPerson', { name: shown }) : shown;

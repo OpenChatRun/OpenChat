@@ -4,6 +4,7 @@ import {
   listAutomationRulesRoute,
   listAutomationRunsRoute,
   listConversationEventsRoute,
+  moveFollowUpRuleRoute,
   reorderAutomationRulesRoute,
   updateAutomationRuleRoute,
 } from '@openchat/api-contracts';
@@ -13,6 +14,7 @@ import {
   listAutomationRules,
   listAutomationRuns,
   listConversationEvents,
+  moveFollowUpRule,
   reorderAutomationRules,
   updateAutomationRule,
   workspaceContext,
@@ -60,6 +62,13 @@ export function registerAutomationRoutes(app: App) {
     refuseApiKey(c, WRITE_REFUSED);
     await deleteAutomationRule(db, ctx, ruleId);
     return c.body(null, 204);
+  });
+
+  app.openapi(moveFollowUpRuleRoute, async (c) => {
+    const { workspaceId, ruleId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    refuseApiKey(c, WRITE_REFUSED);
+    return c.json(await moveFollowUpRule(db, ctx, ruleId), 200);
   });
 
   app.openapi(listAutomationRunsRoute, async (c) => {

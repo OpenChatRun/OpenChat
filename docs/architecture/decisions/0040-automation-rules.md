@@ -109,6 +109,17 @@ The phone apps need no change: they show the timeline lines and tags as they alr
 - **Rules for a conversation the assistant may answer** record `assistant_answering` and do nothing, as the consequences say.
 - **The 50-rule limit** counts only the new rules; follow-up email rules keep their own limit of 10, which before counted every row of the table.
 
+**Step 2, as built.** API minor 34, no migration. `conversation_quiet` and `waiting_for_customer` take `afterMinutes` (5 to 43,200); `send_message` takes `content` or `savedReplyId`; `send_follow_up_email` goes with `conversation_quiet` only; `POST …/follow-up-rules/{id}/move` moves an older rule. The engine is described in [background jobs](../background-jobs.md#automation-rules). Where it departs from the decision above:
+
+- **The sender** is `system`, with no member: `messages_sender_ck` allows it, and greetings (ADR-0032) already write public `system` messages. The widget shows it as from the website, as a greeting, not with the workspace's name; the dashboard shows the rule's name. A rule's messages are sent on every channel as a member's reply is, but are not [reply emails](0029-email-replies.md).
+- **A quiet period** is named by the last public message that no rule sent, and timed from the last public message, a rule's included, and from no earlier than when the rule was last saved. So a rule's own message never starts a new period, a rule that waits runs once per period, and a new rule does not fire at once on every old conversation. "No message from anyone" therefore means no message from anyone but a rule. Saving or switching on such a rule schedules the workspace's open and pending conversations (up to 10,000).
+- **`waiting_for_customer`** counts a greeting's and a rule's messages as the team's, as well as members' and the assistant's.
+- **Time rules do not wait for the AI assistant**: there is no answer coming in a quiet conversation, so `assistant_answering` is only for the event triggers.
+- **The follow-up email is for website conversations.** Elsewhere the run records `not_web`, as it does `no_consent` and `email_off`.
+- **Older follow-up rules are moved one at a time**, by a supervisor choosing **Move to Automations** on the Email tab, rather than read as rules of the new shape: moving rewrites the row in place, keeping its ID, so its earlier runs still count. Until moved, they run as before, and the follow-up routes are marked deprecated in OpenAPI.
+- **The client message ID** of a rule's message is `automation:<rule>:<event>:<index>`, the same for every attempt of a run (a run is unique on rule, conversation and event), rather than the run row's ID, which a repeated job's insert does not return.
+- **The daily limit** is 3 messages from rules in a rolling 24 hours, counted in the `INSERT`.
+
 ## Open questions
 
 1. **Sending messages.** Rules may send messages to customers (recommended, with the limits above), or only change

@@ -1,13 +1,13 @@
 /**
- * Automation rules (ADR-0040 step 1), for supervisors: the list in the order rules run, an on/off switch and ↑/↓ for
- * each, an editor in plain sentences ("When … if … then …"), and each rule's recent runs. Follow-up email rules stay on
- * the Email page until step 2.
+ * Automation rules (ADR-0040), for supervisors: the list in the order rules run, an on/off switch and ↑/↓ for each, an
+ * editor in plain sentences ("When … if … then …"), and each rule's recent runs. Step 2 added messages to the customer,
+ * the time triggers and the follow-up email, which moved here from the Email page.
  */
-import type { AutomationAction, AutomationCondition, AutomationRule, AutomationRuleInput, Member } from '@openchat/api-client';
+import type { AutomationAction, AutomationCondition, AutomationRule, AutomationRuleInput, Member, SavedReply } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
-import { intlLocale, t, type MessageKey } from '../i18n';
+import { intlLocale, t, tn, type MessageKey } from '../i18n';
 import { VISITOR_LANGUAGES } from '../i18n/locales';
 import { navigate } from '../routes';
 
@@ -42,7 +42,28 @@ const ACTION_TYPES: [ActionType, MessageKey][] = [
   ['remove_tag', 'autoActRemoveTag'],
   ['add_note', 'autoActNote'],
   ['set_status', 'autoActStatus'],
+  ['send_message', 'autoActMessage'],
+  ['send_follow_up_email', 'autoActFollowUp'],
 ];
+
+const TRIGGERS: [Trigger, MessageKey][] = [
+  ['conversation_started', 'autoWhenStarted'],
+  ['customer_message', 'autoWhenMessage'],
+  ['conversation_quiet', 'autoWhenQuiet'],
+  ['waiting_for_customer', 'autoWhenWaiting'],
+];
+const isTimed = (trigger: Trigger) => trigger === 'conversation_quiet' || trigger === 'waiting_for_customer';
+
+/** A wait, from five minutes to thirty days, as minutes, hours or days. */
+type Unit = 'minutes' | 'hours' | 'days';
+const UNIT_MINUTES: Record<Unit, number> = { minutes: 1, hours: 60, days: 1440 };
+const MIN_WAIT = 5;
+const MAX_WAIT = 43_200;
+const unitOf = (minutes: number): Unit => (minutes % 1440 === 0 ? 'days' : minutes % 60 === 0 ? 'hours' : 'minutes');
+const describeWait = (minutes: number) => {
+  const unit = unitOf(minutes);
+  return unit === 'days' ? tn('autoWaitDays', minutes / 1440) : unit === 'hours' ? tn('autoWaitHours', minutes / 60) : tn('autoWaitMinutes', minutes);
+};
 
 const blankCondition = (type: ConditionType): AutomationCondition => {
   switch (type) {
@@ -83,6 +104,10 @@ const blankAction = (type: ActionType): AutomationAction => {
       return { type, content: '' };
     case 'set_status':
       return { type, status: 'pending' };
+    case 'send_message':
+      return { type, content: '' };
+    case 'send_follow_up_email':
+      return { type };
   }
 };
 
@@ -109,8 +134,36 @@ const conditionComplete = (c: AutomationCondition) => {
       return true;
   }
 };
-const actionComplete = (a: AutomationAction) =>
-  a.type === 'set_team' ? a.teamId !== '' : a.type === 'assign' ? a.memberId !== '' : a.type === 'add_tag' || a.type === 'remove_tag' ? a.tagId !== '' : a.type === 'add_note' ? a.content.trim() !== '' : true;
+const actionComplete = (a: AutomationAction) => {
+  switch (a.type) {
+    case 'set_team':
+      return a.teamId !== '';
+    case 'assign':
+      return a.memberId !== '';
+    case 'add_tag':
+    case 'remove_tag':
+      return a.tagId !== '';
+    case 'add_note':
+      return a.content.trim() !== '';
+    case 'send_message':
+      return a.savedReplyId !== undefined ? a.savedReplyId !== '' : (a.content ?? '').trim() !== '';
+    default:
+      return true;
+  }
+};
+
+/** What the server refuses as a whole rule, checked here too. */
+const ruleShapeOk = (draft: Draft) => {
+  const minutes = draftMinutes(draft);
+  if (isTimed(draft.trigger) && (minutes === null || minutes < MIN_WAIT || minutes > MAX_WAIT)) return false;
+  if (draft.trigger !== 'conversation_quiet' && draft.actions.some((a) => a.type === 'send_follow_up_email')) return false;
+  if (draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) return false;
+  return true;
+};
+const draftMinutes = (draft: Draft) => {
+  const value = Number(draft.waitValue);
+  return Number.isInteger(value) && value > 0 ? value * UNIT_MINUTES[draft.waitUnit] : null;
+};
 
 interface Draft {
   /** '' for a new rule. */
@@ -118,11 +171,20 @@ interface Draft {
   name: string;
   trigger: Trigger;
   includeFirstMessage: boolean;
+  /** The wait of a time trigger, as typed, and its unit. */
+  waitValue: string;
+  waitUnit: Unit;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
   /** The words of each words condition as typed, by its place in the list. */
   wordsText: Record<number, string>;
 }
+
+const draftOf = (rule: AutomationRule): Draft => {
+  const minutes = rule.afterMinutes ?? 60;
+  const unit = unitOf(minutes);
+  return { id: rule.id, name: rule.name, trigger: rule.trigger, includeFirstMessage: rule.includeFirstMessage, waitValue: String(minutes / UNIT_MINUTES[unit]), waitUnit: unit, conditions: rule.conditions, actions: rule.actions, wordsText: {} };
+};
 
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
@@ -134,6 +196,7 @@ interface Names {
   team: (id: string) => string;
   member: (id: string) => string;
   tag: (id: string) => string;
+  savedReply: (id: string) => string;
 }
 
 /** One condition, as the end of "if …". */
@@ -178,12 +241,29 @@ function describeAction(a: AutomationAction, n: Names): string {
       return t('autoDescNote');
     case 'set_status':
       return t('autoDescSetStatus', { status: statusName(a.status) });
+    case 'send_message':
+      return a.savedReplyId !== undefined ? t('autoDescSavedReply', { title: n.savedReply(a.savedReplyId) }) : t('autoDescMessage');
+    case 'send_follow_up_email':
+      return t('autoDescFollowUp');
+  }
+}
+
+function describeTrigger(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes'>): string {
+  switch (rule.trigger) {
+    case 'conversation_started':
+      return t('autoWhenStarted');
+    case 'customer_message':
+      return rule.includeFirstMessage ? t('autoWhenMessageAny') : t('autoWhenMessage');
+    case 'conversation_quiet':
+      return t('autoWhenQuietFor', { wait: describeWait(rule.afterMinutes ?? 0) });
+    case 'waiting_for_customer':
+      return t('autoWhenWaitingFor', { wait: describeWait(rule.afterMinutes ?? 0) });
   }
 }
 
 /** "When …, if … and …, then … and …". */
-export function describeRule(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'conditions' | 'actions'>, n: Names): string {
-  const trigger = rule.trigger === 'conversation_started' ? t('autoWhenStarted') : rule.includeFirstMessage ? t('autoWhenMessageAny') : t('autoWhenMessage');
+export function describeRule(rule: Pick<AutomationRule, 'trigger' | 'includeFirstMessage' | 'afterMinutes' | 'conditions' | 'actions'>, n: Names): string {
+  const trigger = describeTrigger(rule);
   const conditions = rule.conditions.map((c) => describeCondition(c, n));
   const actions = rule.actions.map((a) => describeAction(a, n));
   return [t('autoSentenceWhen', { trigger }), conditions.length > 0 ? t('autoSentenceIf', { conditions: conditions.join(t('autoAnd')) }) : null, t('autoSentenceThen', { actions: actions.join(t('autoAnd')) })].filter(Boolean).join(' ');
@@ -196,6 +276,15 @@ const OUTCOMES: Record<string, MessageKey> = {
   gone: 'autoRunGone',
   not_assigned: 'autoRunNotAssigned',
   no_author: 'autoRunNoAuthor',
+  limit_reached: 'autoRunLimit',
+  whatsapp_window_closed: 'autoRunWhatsappWindow',
+  messenger_window_closed: 'autoRunMessengerWindow',
+  instagram_window_closed: 'autoRunInstagramWindow',
+  telegram_blocked: 'autoRunTelegramBlocked',
+  no_saved_reply: 'autoRunNoSavedReply',
+  no_consent: 'autoRunNoConsent',
+  email_off: 'autoRunEmailOff',
+  not_web: 'autoRunNotWeb',
 };
 
 function Runs({ workspaceId, ruleId }: { workspaceId: string; ruleId: string }) {
@@ -237,13 +326,22 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
   const teams = useQuery({ queryKey: ['teams', workspaceId], queryFn: () => api.listTeams(workspaceId), enabled: isSupervisor });
   const members = useQuery({ queryKey: ['members', workspaceId], queryFn: () => api.listMembers(workspaceId), enabled: isSupervisor });
   const tags = useQuery({ queryKey: ['tags', workspaceId], queryFn: () => api.listTags(workspaceId), enabled: isSupervisor });
+  const savedReplies = useQuery({ queryKey: ['saved-replies', workspaceId], queryFn: () => api.listSavedReplies(workspaceId), enabled: isSupervisor });
   const [editing, setEditing] = useState<Draft | null>(null);
   const [showingRuns, setShowingRuns] = useState<string | null>(null);
   const done = () => client.invalidateQueries({ queryKey: rulesKey(workspaceId) });
 
   const save = useMutation({
     mutationFn: (draft: Draft) => {
-      const body: AutomationRuleInput = { name: draft.name.trim(), trigger: draft.trigger, includeFirstMessage: draft.includeFirstMessage, conditions: draft.conditions, actions: draft.actions };
+      const minutes = draftMinutes(draft);
+      const body: AutomationRuleInput = {
+        name: draft.name.trim(),
+        trigger: draft.trigger,
+        includeFirstMessage: draft.includeFirstMessage,
+        ...(isTimed(draft.trigger) && minutes !== null ? { afterMinutes: minutes } : {}),
+        conditions: draft.conditions,
+        actions: draft.actions.map((a) => (a.type === 'send_message' && a.content !== undefined ? { type: a.type, content: a.content.trim() } : a)),
+      };
       return draft.id ? api.updateAutomationRule(workspaceId, draft.id, body) : api.createAutomationRule(workspaceId, body);
     },
     onSuccess: () => setEditing(null),
@@ -265,6 +363,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
     team: (id) => teams.data?.data.find((x) => x.id === id)?.name ?? '…',
     member: (id) => memberList.find((m) => m.id === id)?.name ?? '…',
     tag: (id) => tags.data?.data.find((x) => x.id === id)?.name ?? '…',
+    savedReply: (id) => savedReplies.data?.data.find((x) => x.id === id)?.title ?? '…',
   };
   const move = (index: number, by: -1 | 1) => {
     const ids = list.map((r) => r.id);
@@ -300,7 +399,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
                   <button type="button" className="button-quiet" aria-label={t('autoMoveUp', { name: rule.name })} disabled={index === 0 || reorder.isPending} onClick={() => move(index, -1)}>↑</button>
                   <button type="button" className="button-quiet" aria-label={t('autoMoveDown', { name: rule.name })} disabled={index === list.length - 1 || reorder.isPending} onClick={() => move(index, 1)}>↓</button>
                   <button type="button" className="button-quiet" aria-expanded={showingRuns === rule.id} aria-label={t('autoRunsNamed', { name: rule.name })} onClick={() => setShowingRuns(showingRuns === rule.id ? null : rule.id)}>{t('autoRuns')}</button>
-                  <button type="button" className="button-quiet" aria-label={t('editNamed', { name: rule.name })} onClick={() => open({ id: rule.id, name: rule.name, trigger: rule.trigger, includeFirstMessage: rule.includeFirstMessage, conditions: rule.conditions, actions: rule.actions, wordsText: {} })}>{t('edit')}</button>
+                  <button type="button" className="button-quiet" aria-label={t('editNamed', { name: rule.name })} onClick={() => open(draftOf(rule))}>{t('edit')}</button>
                   <button type="button" className="button-quiet" aria-label={t('deleteNamed', { name: rule.name })} disabled={remove.isPending} onClick={() => window.confirm(t('autoDeleteConfirm', { name: rule.name })) && remove.mutate(rule.id)}>{t('delete')}</button>
                 </div>
               </div>
@@ -310,7 +409,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
         </ol>
       )}
       {!editing && (
-        <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, conditions: [], actions: [blankAction('add_tag')], wordsText: {} })}>
+        <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', trigger: 'conversation_started', includeFirstMessage: false, waitValue: '1', waitUnit: 'hours', conditions: [], actions: [blankAction('add_tag')], wordsText: {} })}>
           {t('autoNew')}
         </button>
       )}
@@ -323,6 +422,7 @@ export function AutomationsPage({ workspaceId, isSupervisor }: { workspaceId: st
           teams={teams.data?.data ?? []}
           members={memberList.filter((m) => m.status === 'active')}
           tags={tags.data?.data ?? []}
+          savedReplies={savedReplies.data?.data ?? []}
           pending={save.isPending}
           error={save.error}
           onSave={() => save.mutate(editing)}
@@ -345,6 +445,7 @@ function Editor({
   teams,
   members,
   tags,
+  savedReplies,
   pending,
   error,
   onSave,
@@ -356,6 +457,7 @@ function Editor({
   teams: Named[];
   members: Named[];
   tags: Named[];
+  savedReplies: SavedReply[];
   pending: boolean;
   error: unknown;
   onSave: () => void;
@@ -364,7 +466,9 @@ function Editor({
   const setCondition = (index: number, c: AutomationCondition) => setDraft({ ...draft, conditions: draft.conditions.map((x, i) => (i === index ? c : x)) });
   const setAction = (index: number, a: AutomationAction) => setDraft({ ...draft, actions: draft.actions.map((x, i) => (i === index ? a : x)) });
   const conditionTypes = CONDITION_TYPES.filter(([type]) => type !== 'message_contains' || draft.trigger === 'customer_message');
-  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every(actionComplete);
+  const actionTypes = ACTION_TYPES.filter(([type]) => type !== 'send_follow_up_email' || draft.trigger === 'conversation_quiet');
+  const complete = draft.name.trim() !== '' && draft.actions.length > 0 && draft.conditions.every(conditionComplete) && draft.actions.every(actionComplete) && ruleShapeOk(draft);
+  const needsWordsOrHours = draft.trigger === 'customer_message' && draft.actions.some((a) => a.type === 'send_message') && !draft.conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours');
   const select = (label: string, value: string, options: Named[], onChange: (id: string) => void) => (
     <select className="field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{t('autoChoose')}</option>
@@ -457,6 +561,29 @@ function Editor({
             <option value="resolved">{statusName('resolved')}</option>
           </select>
         );
+      case 'send_message': {
+        const saved = a.savedReplyId !== undefined;
+        return (
+          <div className="space-y-2">
+            <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
+              <legend className="sr-only">{label}</legend>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name={`message-${index}`} checked={!saved} onChange={() => setAction(index, { type: 'send_message', content: '' })} />
+                {t('autoMessageWrite')}
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name={`message-${index}`} checked={saved} onChange={() => setAction(index, { type: 'send_message', savedReplyId: '' })} />
+                {t('autoMessageSaved')}
+              </label>
+            </fieldset>
+            {saved
+              ? select(t('autoSavedReply'), a.savedReplyId ?? '', savedReplies.map((r) => ({ id: r.id, name: r.title })), (savedReplyId) => setAction(index, { type: 'send_message', savedReplyId }))
+              : <textarea className="field w-full" rows={3} aria-label={t('autoMessageText')} maxLength={2000} value={a.content ?? ''} onChange={(e) => setAction(index, { type: 'send_message', content: e.target.value })} />}
+          </div>
+        );
+      }
+      case 'send_follow_up_email':
+        return <p className={quiet}>{t('autoFollowUpHelp')}</p>;
     }
   };
 
@@ -481,14 +608,32 @@ function Editor({
           aria-label={t('autoWhen')}
           value={draft.trigger}
           onChange={(e) => {
-            const trigger = e.target.value === 'customer_message' ? 'customer_message' : 'conversation_started';
-            // Words are for messages only.
-            setDraft({ ...draft, trigger, conditions: trigger === 'customer_message' ? draft.conditions : draft.conditions.filter((c) => c.type !== 'message_contains') });
+            const trigger = TRIGGERS.find(([value]) => value === e.target.value)?.[0] ?? 'conversation_started';
+            // Words are for messages only, and the follow-up email for quiet conversations only.
+            setDraft({
+              ...draft,
+              trigger,
+              conditions: trigger === 'customer_message' ? draft.conditions : draft.conditions.filter((c) => c.type !== 'message_contains'),
+              actions: trigger === 'conversation_quiet' ? draft.actions : draft.actions.map((a) => (a.type === 'send_follow_up_email' ? blankAction('add_tag') : a)),
+              wordsText: {},
+            });
           }}
         >
-          <option value="conversation_started">{t('autoWhenStarted')}</option>
-          <option value="customer_message">{t('autoWhenMessage')}</option>
+          {TRIGGERS.map(([value, key]) => <option key={value} value={value}>{t(key)}</option>)}
         </select>
+        {isTimed(draft.trigger) && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="field w-24" type="number" min={1} max={MAX_WAIT} aria-label={t('autoWait')} value={draft.waitValue} onChange={(e) => setDraft({ ...draft, waitValue: e.target.value })} />
+              <select className="field" aria-label={t('autoWaitUnit')} value={draft.waitUnit} onChange={(e) => setDraft({ ...draft, waitUnit: e.target.value === 'minutes' ? 'minutes' : e.target.value === 'days' ? 'days' : 'hours' })}>
+                <option value="minutes">{t('autoUnitMinutes')}</option>
+                <option value="hours">{t('autoUnitHours')}</option>
+                <option value="days">{t('autoUnitDays')}</option>
+              </select>
+            </div>
+            <p className={quiet}>{t('autoWaitHelp')}</p>
+          </div>
+        )}
         {draft.trigger === 'customer_message' && (
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={draft.includeFirstMessage} onChange={(e) => setDraft({ ...draft, includeFirstMessage: e.target.checked })} />
@@ -526,7 +671,7 @@ function Editor({
             <li key={index} className="space-y-1 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
               <div className="flex items-center justify-between gap-2">
                 <select className="field" aria-label={t('autoActionKind', { n: index + 1 })} value={a.type} onChange={(e) => setAction(index, blankAction(e.target.value as ActionType))}>
-                  {ACTION_TYPES.map(([type, key]) => <option key={type} value={type}>{t(key)}</option>)}
+                  {actionTypes.map(([type, key]) => <option key={type} value={type}>{t(key)}</option>)}
                 </select>
                 {draft.actions.length > 1 && <button type="button" className="button-quiet" onClick={() => setDraft({ ...draft, actions: draft.actions.filter((_, i) => i !== index) })}>{t('remove')}</button>}
               </div>
@@ -537,6 +682,8 @@ function Editor({
         {draft.actions.length < 5 && <button type="button" className="button-quiet" onClick={() => setDraft({ ...draft, actions: [...draft.actions, blankAction('add_tag')] })}>{t('autoAddAction')}</button>}
       </fieldset>
 
+      {needsWordsOrHours && <p className="text-sm text-amber-800 dark:text-amber-300" role="status">{t('autoNeedsWordsOrHours')}</p>}
+      <p className={quiet}>{t('autoMessageLimits')}</p>
       <p className={quiet}>{t('autoNoChains')}</p>
       {error ? <p className="error" role="alert">{errorMessage(error)}</p> : null}
       <div className="flex gap-2">

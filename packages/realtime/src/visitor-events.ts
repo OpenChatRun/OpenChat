@@ -53,7 +53,8 @@ export function toVisitorEvent(event: DomainEvent, options: { showAgentNames?: b
             ...(message.assistant ? { assistant: { kind: message.assistant.kind, ...(message.assistant.custom ? { custom: true } : {}) } } : {}),
             // A member's reply sent translated: what they wrote, field by field.
             ...(message.sender.type === 'member' && message.original ? { original: { language: message.original.language, content: message.original.content } } : {}),
-            ...(message.sender.type === 'system' && message.greeting ? { greeting: true } : {}),
+            // A greeting, or a rule's message (ADR-0040): from the website. Which rule is for the team.
+            ...(message.sender.type === 'system' && (message.greeting || message.automation) ? { greeting: true } : {}),
           },
         },
       };

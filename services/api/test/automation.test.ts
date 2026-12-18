@@ -148,14 +148,14 @@ describe('the rules API', () => {
     expect(actions).toEqual(['automation.created', 'automation.created', 'automation.reordered', 'automation.disabled', 'automation.updated', 'automation.deleted']);
   });
 
-  it('refuses unknown kinds, step 2 actions, words on the start trigger, and what another workspace owns', async () => {
+  it('refuses unknown kinds, old follow-up actions, words on the start trigger, and what another workspace owns', async () => {
     const post = (body: RuleBody) => call('POST', `${W}/automation-rules`, { token: boss, body: { name: 'Bad', trigger: 'conversation_started', conditions: [], actions: [{ type: 'set_status', status: 'pending' }], ...body } });
     const status = async (body: RuleBody) => {
       const r = await post(body);
       return [r.status, (await json(r)).code];
     };
     expect(await status({ trigger: 'conversation_inactive' })).toEqual([400, 'validation_failed']);
-    expect(await status({ actions: [{ type: 'send_message', content: 'Hi' }] })).toEqual([400, 'validation_failed']);
+    expect(await status({ actions: [{ type: 'send_message', content: 'Hi', savedReplyId: 'srep_1' }] })).toEqual([400, 'validation_failed']);
     expect(await status({ actions: [{ type: 'send_email', template: 'follow_up' }] })).toEqual([400, 'validation_failed']);
     expect(await status({ actions: [{ type: 'set_status', status: 'open' }] })).toEqual([400, 'validation_failed']);
     expect(await status({ conditions: [{ type: 'mood', is: 'happy' }] })).toEqual([400, 'validation_failed']);

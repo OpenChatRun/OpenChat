@@ -67,9 +67,13 @@ On an installation that [receives answers by email](admin.md#answers-by-email), 
 
 When a website takes [email forwarded from your support address](admin.md#email-to-your-support-address), everyone who writes to that address is in OpenChat, not only people who used your website: their address, the name their mail app gives, the subject, what they wrote, including what they quoted in a first email, up to five attachments, and the addresses they copied in. Cloudflare Email Routing carries the email in, and the whole email waits in the installation's own R2 bucket until it has been read into the conversation, normally seconds, and at most 7 days if that keeps failing. Each sender is a contact, erased and exported as any other. Your team's and the assistant's replies, with their files, go to the customer by email through your email provider, and quote the customer's last message only when its sender was proven. Spam, email whose sender was not proven, is deleted after 30 days whatever your retention setting, with its sender's contact when nothing else holds it. For OpenChat Cloud, the privacy notice and data processing agreement are updated before this is turned on there.
 
+## Messages from automation rules
+
+A message an [automation rule](admin.md#sending-the-customer-a-message) sends is your business's, as your team's replies are: your supervisors wrote it, and it reaches the customer from your website, on the channel they used, with the same rules. It goes through the same services as a reply, and is kept, exported and erased with the conversation. Rules send at most 3 messages to a conversation in 24 hours. Mention in your privacy notice that customers may get automatic messages, if you use them.
+
 ## Follow-up emails
 
-Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
+Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them, whether the rule is an automation rule or an older one from the Email tab. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
 
 ## Webhooks
 

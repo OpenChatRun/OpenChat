@@ -465,6 +465,7 @@ export function createClient(options: ClientOptions) {
     createFollowUpRule: (workspaceId: string, input: { name: string; inactiveMinutes: number }) => request<FollowUpRule>('POST', `${workspace(workspaceId)}/follow-up-rules`, input),
     updateFollowUpRule: (workspaceId: string, ruleId: string, change: { name?: string; enabled?: boolean; inactiveMinutes?: number }) => request<FollowUpRule>('PATCH', `${workspace(workspaceId)}/follow-up-rules/${encodeURIComponent(ruleId)}`, change),
     deleteFollowUpRule: (workspaceId: string, ruleId: string) => request<void>('DELETE', `${workspace(workspaceId)}/follow-up-rules/${encodeURIComponent(ruleId)}`),
+    moveFollowUpRule: (workspaceId: string, ruleId: string) => request<AutomationRule>('POST', `${workspace(workspaceId)}/follow-up-rules/${encodeURIComponent(ruleId)}/move`),
     getTranslationSettings: (workspaceId: string) => get<TranslationSettings>(`${workspace(workspaceId)}/translation`),
     updateTranslationSettings: (workspaceId: string, input: { enabled: boolean; model: string }) => request<TranslationSettings>('PUT', `${workspace(workspaceId)}/translation`, input),
     translateMessage: (workspaceId: string, conversationId: string, messageId: string, language?: string) =>

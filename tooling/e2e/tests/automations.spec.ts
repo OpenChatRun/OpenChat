@@ -30,3 +30,34 @@ test('a supervisor creates an automation rule, turns it off, and deletes it', as
   await row.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(row).toHaveCount(0);
 });
+
+/** ADR-0040 step 2: a rule that waits, sends the customer a message, and explains the limits. */
+test('a supervisor creates a rule that messages a quiet conversation', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  const name = `Nudge ${Date.now()}`;
+  const form = page.getByRole('form', { name: 'New rule' });
+  await form.getByLabel('Rule name').fill(name);
+  await form.getByRole('combobox', { name: 'When' }).selectOption('waiting_for_customer');
+  await form.getByRole('spinbutton', { name: 'How long' }).fill('2');
+  await form.getByRole('combobox', { name: 'Unit' }).selectOption('hours');
+  await form.getByRole('combobox', { name: 'Action 1' }).selectOption('send_message');
+  await expect(form).toContainText('at most 3 per conversation in 24 hours');
+  // Not whole until it has words.
+  await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await form.getByRole('textbox', { name: 'Message to the customer' }).fill('Is there anything else we can help with?');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  const row = page.getByRole('list', { name: 'Automation rules, in the order they run' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row).toContainText('When the customer has not answered the team for 2 hours, then send the customer a message.');
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const editor = page.getByRole('form', { name: `Edit ${name}` });
+  await expect(editor.getByRole('spinbutton', { name: 'How long' })).toHaveValue('2');
+  await expect(editor.getByRole('combobox', { name: 'Unit' })).toHaveValue('hours');
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(row).toHaveCount(0);
+});

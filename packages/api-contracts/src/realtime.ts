@@ -63,6 +63,8 @@ export const WireMessageSchema = z.object({
   original: OriginalSchema.optional(),
   /** A greeting the visitor answered (ADR-0032), as a system message. */
   greeting: GreetingRefSchema.optional(),
+  /** A note an automation rule wrote, or a message it sent (ADR-0040). */
+  automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional(),
 });
 
 /** Not a subtype of WireMessage by design: no visibility, no member IDs, no internal_note type. */
@@ -81,7 +83,10 @@ export const VisitorWireMessageSchema = z.object({
   assistant: z.object({ kind: z.enum(['answer', 'handover']), custom: z.boolean().optional() }).optional(),
   /** A team member's reply, translated automatically for the visitor (ADR-0024): what the member wrote, for Show original. */
   original: OriginalSchema.optional(),
-  /** The website's greeting the visitor answered (ADR-0032): shown as from the website, not as a notice. */
+  /**
+   * The website's greeting the visitor answered (ADR-0032), or a message an automation rule sent (ADR-0040 step 2):
+   * shown as from the website, not as a notice.
+   */
   greeting: z.boolean().optional(),
 });
 

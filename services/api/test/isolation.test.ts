@@ -199,6 +199,7 @@ const CASES: Record<string, Case> = {
   reorderAutomationRules: { kind: 'workspace', body: { ruleIds: ['arul_a'] }, ownerStatus: 200 },
   listAutomationRuns: { kind: 'workspace', ownerStatus: 200 },
   listConversationEvents: { kind: 'workspace', ownerStatus: 200 },
+  moveFollowUpRule: { kind: 'workspace', ownerStatus: 200 },
   addEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },
   removeEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },
   setNotificationPreferences: { kind: 'workspace', body: { preferences: [] }, ownerStatus: 204 },

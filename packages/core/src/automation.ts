@@ -1,5 +1,5 @@
 /**
- * Automation rules (ADR-0040 step 1): the list supervisors write, and the conditions the engine checks. What the
+ * Automation rules (ADR-0040 steps 1 and 2): the list supervisors write, and the conditions the engine checks. What the
  * actions do is in services/api/src/automation.ts, which has the queues and the hub that automatic assignment needs.
  *
  * Stored rules are read with the same closed schemas the API validates with. A rule that no longer parses, such as one
@@ -11,6 +11,7 @@ import {
   OpeningHoursSchema,
 } from '@openchat/api-contracts';
 import {
+  AUTOMATION_TIME_TRIGGERS,
   automationRuleRepository,
   MAX_AUTOMATION_RULES,
   type AutomationFacts,
@@ -24,12 +25,16 @@ import {
   type WorkspaceContext,
 } from '@openchat/database';
 import { AppError, notFound, openingState, toIso } from '@openchat/shared';
+import { messengerWindowOpen, whatsappWindowOpen } from './messaging';
 import { requireCapability } from './workspaces';
 
 export type AutomationCondition = ReturnType<typeof AutomationConditionSchema.parse>;
 export type AutomationAction = ReturnType<typeof AutomationActionSchema.parse>;
 
-/** `conditions_json` is `{ includeFirstMessage, all: [conditions] }`; `actions_json` the actions, in order. */
+/**
+ * `conditions_json` is `{ includeFirstMessage, all: [conditions] }`, with `inactiveMinutes` for the time triggers, where
+ * follow-up email rules keep their wait too; `actions_json` the actions, in order.
+ */
 const StoredConditionList = AutomationConditionSchema.array();
 const StoredActions = AutomationActionSchema.array().min(1);
 
@@ -38,9 +43,15 @@ export interface ParsedRule {
   name: string;
   trigger: AutomationTrigger;
   includeFirstMessage: boolean;
+  /** For the time triggers. */
+  afterMinutes: number | null;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
+  /** When it was last saved: a time rule counts from then at the earliest. */
+  updatedAt: number;
 }
+
+export const isTimeTrigger = (trigger: AutomationTrigger) => (AUTOMATION_TIME_TRIGGERS as readonly string[]).includes(trigger);
 
 /** Null when the stored rule cannot be read by this server. */
 export function parseAutomationRule(row: AutomationRuleRow): ParsedRule | null {
@@ -49,7 +60,18 @@ export function parseAutomationRule(row: AutomationRuleRow): ParsedRule | null {
     const conditions = StoredConditionList.safeParse(stored.all);
     const actions = StoredActions.safeParse(JSON.parse(row.actionsJson));
     if (!conditions.success || !actions.success) return null;
-    return { id: row.id, name: row.name, trigger: row.triggerType, includeFirstMessage: stored.includeFirstMessage === true, conditions: conditions.data, actions: actions.data };
+    const afterMinutes = isTimeTrigger(row.triggerType) ? row.afterMinutes : null;
+    if (isTimeTrigger(row.triggerType) && (typeof afterMinutes !== 'number' || afterMinutes < 1)) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      trigger: row.triggerType,
+      includeFirstMessage: stored.includeFirstMessage === true,
+      afterMinutes,
+      conditions: conditions.data,
+      actions: actions.data,
+      updatedAt: row.updatedAt,
+    };
   } catch {
     return null;
   }
@@ -64,6 +86,7 @@ const toRule = (row: AutomationRuleRow) => {
     position: row.position,
     trigger: row.triggerType,
     includeFirstMessage: parsed?.includeFirstMessage ?? false,
+    afterMinutes: isTimeTrigger(row.triggerType) ? row.afterMinutes : null,
     conditions: parsed?.conditions ?? [],
     actions: parsed?.actions ?? [],
     createdAt: toIso(row.createdAt),
@@ -71,10 +94,10 @@ const toRule = (row: AutomationRuleRow) => {
   };
 };
 
-const invalidRule = () => new AppError(400, 'invalid_rule', 'The rule names a website, team, member or tag that is not in this workspace');
+const invalidRule = () => new AppError(400, 'invalid_rule', 'The rule names a website, team, member, tag or saved reply that is not in this workspace');
 
 function referencesOf(conditions: AutomationCondition[], actions: AutomationAction[]): AutomationReferences {
-  const refs: AutomationReferences = { websiteIds: [], teamIds: [], memberIds: [], tagIds: [] };
+  const refs: AutomationReferences = { websiteIds: [], teamIds: [], memberIds: [], tagIds: [], savedReplyIds: [] };
   for (const c of conditions) {
     if (c.type === 'website') refs.websiteIds.push(...c.websiteIds);
     if (c.type === 'team') refs.teamIds.push(...c.teamIds);
@@ -84,15 +107,37 @@ function referencesOf(conditions: AutomationCondition[], actions: AutomationActi
     if (a.type === 'set_team') refs.teamIds.push(a.teamId);
     if (a.type === 'assign') refs.memberIds.push(a.memberId);
     if (a.type === 'add_tag' || a.type === 'remove_tag') refs.tagIds.push(a.tagId);
+    if (a.type === 'send_message' && a.savedReplyId !== undefined) refs.savedReplyIds.push(a.savedReplyId);
   }
   return refs;
 }
 
-/** What the API's schema cannot say alone: the words condition is for the message trigger only. */
-function checkShape(trigger: AutomationTrigger, conditions: AutomationCondition[]) {
+const shapeRefused = (detail: string) => new AppError(400, 'validation_failed', detail);
+
+/** What the API's schema cannot say alone: which conditions, waits and actions go with which trigger. */
+function checkShape(trigger: AutomationTrigger, afterMinutes: number | null, conditions: AutomationCondition[], actions: AutomationAction[]) {
   if (trigger !== 'customer_message' && conditions.some((c) => c.type === 'message_contains')) {
-    throw new AppError(400, 'validation_failed', 'Only a rule for the customer\'s messages can look at what a message contains');
+    throw shapeRefused("Only a rule for the customer's messages can look at what a message contains");
   }
+  if (isTimeTrigger(trigger) !== (afterMinutes !== null)) {
+    throw shapeRefused(isTimeTrigger(trigger) ? 'Say how long to wait' : 'Only a rule that waits has a wait');
+  }
+  if (trigger !== 'conversation_quiet' && actions.some((a) => a.type === 'send_follow_up_email')) {
+    throw shapeRefused('Only a rule for a quiet conversation can send the follow-up email');
+  }
+  // Each customer message must not get an answer from a rule: only some, or only out of hours (ADR-0040).
+  if (trigger === 'customer_message' && actions.some((a) => a.type === 'send_message') && !conditions.some((c) => c.type === 'message_contains' || c.type === 'opening_hours')) {
+    throw shapeRefused('A rule that answers the customer\'s messages needs a condition on what they say, or on opening hours');
+  }
+}
+
+/** Why a channel would refuse a rule's message now, as it would refuse a member's reply; null if it would not. */
+export function automationSendRefusal(facts: Pick<AutomationFacts, 'channel' | 'whatsappLastCustomerMessageAt' | 'messengerLastCustomerMessageAt' | 'telegramBlocked'>, now = Date.now()): string | null {
+  if (facts.channel === 'whatsapp' && !whatsappWindowOpen(facts.whatsappLastCustomerMessageAt, now)) return 'whatsapp_window_closed';
+  if (facts.channel === 'messenger' && !messengerWindowOpen(facts.messengerLastCustomerMessageAt, now)) return 'messenger_window_closed';
+  if (facts.channel === 'instagram' && !messengerWindowOpen(facts.messengerLastCustomerMessageAt, now)) return 'instagram_window_closed';
+  if (facts.channel === 'telegram' && facts.telegramBlocked === 1) return 'telegram_blocked';
+  return null;
 }
 
 type RuleInput = {
@@ -100,30 +145,40 @@ type RuleInput = {
   enabled?: boolean | undefined;
   trigger: AutomationTrigger;
   includeFirstMessage?: boolean | undefined;
+  afterMinutes?: number | undefined;
   conditions: AutomationCondition[];
   actions: AutomationAction[];
 };
 
-const storedConditions = (includeFirstMessage: boolean, conditions: AutomationCondition[]) => JSON.stringify({ includeFirstMessage, all: conditions });
+const storedConditions = (includeFirstMessage: boolean, afterMinutes: number | null, conditions: AutomationCondition[]) =>
+  JSON.stringify({ includeFirstMessage, all: conditions, ...(afterMinutes === null ? {} : { inactiveMinutes: afterMinutes }) });
+
+/** A time rule turned on looks at open conversations when its wait is up, rather than after their next message. */
+async function scheduleIfTimed(repo: ReturnType<typeof automationRuleRepository>, row: AutomationRuleRow) {
+  if (row.enabled && isTimeTrigger(row.triggerType) && typeof row.afterMinutes === 'number') await repo.scheduleTimeRule(row.afterMinutes);
+}
 
 export async function listAutomationRules(db: Database, ctx: WorkspaceContext) {
   requireCapability(ctx, 'automation.manage');
   return { data: (await automationRuleRepository(db, ctx).list()).map(toRule), limit: MAX_AUTOMATION_RULES };
 }
 
+const tooManyRules = () => new AppError(409, 'too_many_rules', `A workspace can have ${MAX_AUTOMATION_RULES} automation rules`);
+
 export async function createAutomationRule(db: Database, ctx: WorkspaceContext, input: RuleInput) {
   requireCapability(ctx, 'automation.manage');
-  checkShape(input.trigger, input.conditions);
+  checkShape(input.trigger, input.afterMinutes ?? null, input.conditions, input.actions);
   const repo = automationRuleRepository(db, ctx);
   if (!(await repo.referencesExist(referencesOf(input.conditions, input.actions)))) throw invalidRule();
   const row = await repo.create({
     name: input.name,
     enabled: input.enabled ?? true,
     triggerType: input.trigger,
-    conditionsJson: storedConditions(input.includeFirstMessage ?? false, input.conditions),
+    conditionsJson: storedConditions(input.includeFirstMessage ?? false, input.afterMinutes ?? null, input.conditions),
     actionsJson: JSON.stringify(input.actions),
   });
-  if (row === 'full') throw new AppError(409, 'too_many_rules', `A workspace can have ${MAX_AUTOMATION_RULES} automation rules`);
+  if (row === 'full') throw tooManyRules();
+  await scheduleIfTimed(repo, row);
   return toRule(row);
 }
 
@@ -136,22 +191,41 @@ export async function updateAutomationRule(db: Database, ctx: WorkspaceContext, 
   const trigger = change.trigger ?? current.triggerType;
   const conditions = change.conditions ?? parsed?.conditions ?? [];
   const actions = change.actions ?? parsed?.actions ?? [];
-  if (!parsed && (change.conditions === undefined || change.actions === undefined) && (change.trigger !== undefined || change.includeFirstMessage !== undefined || change.conditions !== undefined || change.actions !== undefined)) {
+  // A wait goes when the trigger no longer waits, and stays when it still does.
+  const afterMinutes = isTimeTrigger(trigger) ? (change.afterMinutes ?? (isTimeTrigger(current.triggerType) ? current.afterMinutes : null)) : (change.afterMinutes ?? null);
+  const changesShape = change.trigger !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.conditions !== undefined || change.actions !== undefined;
+  if (!parsed && (change.conditions === undefined || change.actions === undefined) && changesShape) {
     throw new AppError(409, 'rule_unreadable', 'This rule was written by a newer version of OpenChat. Give its conditions and actions together to replace them');
   }
-  checkShape(trigger, conditions);
+  checkShape(trigger, afterMinutes, conditions, actions);
   if (change.conditions !== undefined || change.actions !== undefined) {
     if (!(await repo.referencesExist(referencesOf(change.conditions ?? [], change.actions ?? [])))) throw invalidRule();
   }
-  const rewritesConditions = change.conditions !== undefined || change.includeFirstMessage !== undefined;
+  const rewritesConditions = change.conditions !== undefined || change.includeFirstMessage !== undefined || change.afterMinutes !== undefined || change.trigger !== undefined;
   const row = await repo.update(ruleId, {
     name: change.name,
     enabled: change.enabled,
     triggerType: change.trigger,
-    conditionsJson: rewritesConditions ? storedConditions(change.includeFirstMessage ?? parsed?.includeFirstMessage ?? false, conditions) : undefined,
+    conditionsJson: rewritesConditions ? storedConditions(change.includeFirstMessage ?? parsed?.includeFirstMessage ?? false, afterMinutes, conditions) : undefined,
     actionsJson: change.actions === undefined ? undefined : JSON.stringify(actions),
   });
   if (!row) throw notFound();
+  await scheduleIfTimed(repo, row);
+  return toRule(row);
+}
+
+/**
+ * A follow-up email rule from the Email tab becomes an automation rule (ADR-0040 step 2): `conversation_quiet` for
+ * website conversations, with `send_follow_up_email`. It keeps its ID, so the quiet periods it has followed up on
+ * already are on record, and none is followed up twice.
+ */
+export async function moveFollowUpRule(db: Database, ctx: WorkspaceContext, ruleId: string) {
+  requireCapability(ctx, 'automation.manage');
+  const repo = automationRuleRepository(db, ctx);
+  const row = await repo.moveFollowUp(ruleId);
+  if (row === null) throw notFound();
+  if (row === 'full') throw tooManyRules();
+  await scheduleIfTimed(repo, row);
   return toRule(row);
 }
 
