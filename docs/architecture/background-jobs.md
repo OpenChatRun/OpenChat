@@ -33,7 +33,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
@@ -316,9 +316,10 @@ and **Send again** are one attempt, keyed afresh each time, and not retried.
 
 ## Slack
 
-[ADR-0039](decisions/0039-slack-integration.md) step 2. Dispatching `conversation.created` and `message.created` (notes
-included) queues one `slack.sync` job on `oc-jobs`, keyed by the outbox row, when the workspace has a Slack connection,
-the conversation's website has a channel, and it is not spam. Nothing is queued without `SLACK_CLIENT_ID`,
+[ADR-0039](decisions/0039-slack-integration.md) steps 2 and 3. Dispatching `conversation.created` and `message.created`
+(notes included) queues one `slack.sync` job on `oc-jobs`, keyed by the outbox row, when the workspace has a Slack
+connection, the conversation's website has a channel, and it is not spam. `conversation.updated` queues one too, but
+only for a conversation already in Slack: a change is a line in its thread, never a reason to start one. Nothing is queued without `SLACK_CLIENT_ID`,
 `SLACK_CLIENT_SECRET` and `DATA_ENCRYPTION_KEY`.
 
 The job does not post one message: it brings the conversation's thread up to date. It inserts the `slack_threads` row if
@@ -328,7 +329,11 @@ and the queue tries it again after 5 seconds. With it, it reads the messages aft
 messages left out), posts the conversation's own message first if there is no `thread_ts` yet, with the customer's
 first message in it, then each later one in the thread, and moves `posted_seq` after each post. A job run twice, or
 two jobs for the same rows, therefore post each message once; a post that succeeds just before the Worker dies can be
-posted again, once. At most 30 messages a run; a full run queues the next. The lease is let go at the end, or lapses.
+posted again, once. It also reads the assignment and status changes (`conversation_events` of type `assigned` and
+`status_changed`) after `events_at`/`events_id`, and posts each as one short line, merged with the messages by time, and
+moves that cursor after each. A message written in Slack (its client message ID starts `slack:`) is passed over: it
+is in the thread already. At most 30 messages and 30 changes a run; a full page of either stops the other at its last
+and queues the next run. The lease is let go at the end, or lapses.
 
 Slack's 429 throws `SlackBusy` with its `Retry-After`. `token_revoked`, `account_inactive`, `invalid_auth` and similar
 delete the connection, its channels and threads, and stop. `not_in_channel`, `channel_not_found`, `is_archived` and
@@ -336,6 +341,19 @@ delete the connection, its channels and threads, and stop. `not_in_channel`, `ch
 refusal of one thread message passes over that message, so one Slack will never take does not block the thread.
 Text is escaped (`&`, `<`, `>`) so that a customer cannot mention `@channel` or hide a link, and clipped at 3,000
 characters. Files go as their names, linked to the conversation in the dashboard.
+
+**From Slack** (step 3). `/api/v1/slack/events` and `/api/v1/slack/interactions` check Slack's signature, then answer
+within Slack's three seconds: a reply in a thread OpenChat started (found by channel and `thread_ts`), a button press,
+or the app's removal is kept in `slack_events` by its key (`event:<event_id>`, or `action:<team>:<trigger_id>` for a
+press) with `INSERT ... ON CONFLICT DO NOTHING`, and only a new key queues one `slack.event` job. If the queue refuses,
+the key is deleted, so Slack's next try is taken. The job asks Slack for the person's email address (`users.info`),
+finds the active member with it, and acts through the dashboard's own code: `sendMessage` with the client message ID
+`slack:<event_id>`, so a repeat stores nothing twice, or `updateConversation` with the version just read, read again
+once on a conflict. It dispatches the outbox rows at once. A refusal from OpenChat, such as WhatsApp's 24 hours, is
+posted in the thread; someone with no account, or a press with nothing to do, gets an ephemeral message. Slack's 429
+throws `SlackBusy`; a token gone deletes the connection. Removal (`app_uninstalled`, or `tokens_revoked` with bot
+tokens) deletes every connection to that Slack team, each with an audit row by the system. A failed `slack.event`
+is kept in `failed_jobs` without its `text`. Housekeeping deletes `slack_events` rows after a day.
 
 ## Failure monitoring
 

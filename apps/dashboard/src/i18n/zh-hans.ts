@@ -535,6 +535,7 @@ export const zhHans: Messages = {
   slackDisconnect: "断开连接",
   slackDisconnectConfirm: "断开 Slack 工作区 {team}？新对话将不再发布。已在 Slack 中的消息会保留。",
   slackChannelsHelp: "仅限公开频道。OpenChat 会加入你选择的频道。",
+  slackAnswerHelp: "在 Slack 中对话的消息列中回复即可答复客户；以 note: 开头则添加内部备注。OpenChat 通过您 Slack 账户的邮箱地址识别您，该地址必须与您在这里使用的相同。",
   slackNotPosted: "不发布",
   helpIntro: '访客可以阅读和搜索的文章，每个网站有一个公开地址。',
   helpSupervisorOnly: '只有主管可以更改帮助中心。你可以阅读所有文章，包括草稿。',
@@ -1046,4 +1047,9 @@ export const zhHans: Messages = {
   auditSlackDisconnected: "{actor} 断开了 Slack 工作区 {team}",
   auditSlackChannelSet: "{actor} 为一个网站选择了 Slack 频道 #{channel}",
   auditSlackChannelCleared: "{actor} 停止将一个网站发布到 Slack",
+  auditSlackRemovedInSlack: "OpenChat 已在 Slack 中被移除，{actor} 因此断开了 Slack 工作区 {team}",
+  auditSlackReplied: "{actor} 从 Slack 回复了一位客户",
+  auditSlackNoted: "{actor} 从 Slack 添加了一条备注",
+  auditSlackAssigned: "{actor} 从 Slack 接手了一个对话",
+  auditSlackResolved: "{actor} 从 Slack 解决了一个对话",
 };

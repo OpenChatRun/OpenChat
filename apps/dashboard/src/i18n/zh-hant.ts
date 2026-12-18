@@ -535,6 +535,7 @@ export const zhHant: Messages = {
   slackDisconnect: "中斷連結",
   slackDisconnectConfirm: "中斷 Slack 工作區 {team}？新對話將不再發佈。已在 Slack 中的訊息會保留。",
   slackChannelsHelp: "僅限公開頻道。OpenChat 會加入你選擇的頻道。",
+  slackAnswerHelp: "在 Slack 中對話的討論串回覆即可答覆客戶；以 note: 開頭則新增內部備註。OpenChat 透過您 Slack 帳戶的電子郵件地址識別您，該地址必須與您在這裡使用的相同。",
   slackNotPosted: "不發佈",
   helpIntro: '訪客可以閱讀和搜尋的文章，每個網站有一個公開網址。',
   helpSupervisorOnly: '只有主管可以變更說明中心。你可以閱讀所有文章，包括草稿。',
@@ -1046,4 +1047,9 @@ export const zhHant: Messages = {
   auditSlackDisconnected: "{actor} 中斷了 Slack 工作區 {team}",
   auditSlackChannelSet: "{actor} 為一個網站選擇了 Slack 頻道 #{channel}",
   auditSlackChannelCleared: "{actor} 停止將一個網站發佈到 Slack",
+  auditSlackRemovedInSlack: "OpenChat 已在 Slack 中被移除，{actor} 因此中斷了 Slack 工作區 {team}",
+  auditSlackReplied: "{actor} 從 Slack 回覆了一位客戶",
+  auditSlackNoted: "{actor} 從 Slack 新增了一則備註",
+  auditSlackAssigned: "{actor} 從 Slack 接手了一個對話",
+  auditSlackResolved: "{actor} 從 Slack 解決了一個對話",
 };

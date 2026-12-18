@@ -114,6 +114,16 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditSlackChannelSet', { channel: String(m.channel ?? '') }];
     case 'slack.channel_cleared':
       return ['auditSlackChannelCleared', {}];
+    case 'slack.removed_in_slack':
+      return ['auditSlackRemovedInSlack', { team: String(m.team ?? '') }];
+    case 'slack.replied':
+      return ['auditSlackReplied', {}];
+    case 'slack.noted':
+      return ['auditSlackNoted', {}];
+    case 'slack.assigned':
+      return ['auditSlackAssigned', {}];
+    case 'slack.resolved':
+      return ['auditSlackResolved', {}];
     case 'api_key.revoked':
       return ['auditApiKeyRevoked', { name: String(m.name ?? '') }];
     case 'contact.erased':

@@ -545,6 +545,7 @@ export const ar: Messages = {
   slackDisconnect: "فصل",
   slackDisconnectConfirm: "فصل مساحة عمل Slack ‏{team}؟ لن تُنشر المحادثات الجديدة بعد الآن. تبقى الرسائل الموجودة في Slack هناك.",
   slackChannelsHelp: "القنوات العامة فقط. ينضم OpenChat إلى القناة التي تختارها.",
+  slackAnswerHelp: "ردّ في سلسلة المحادثة في Slack للإجابة على العميل؛ وابدأ بـ note: لإضافة ملاحظة داخلية. يتعرّف OpenChat عليك من عنوان البريد الإلكتروني لحسابك في Slack، ويجب أن يكون هو نفسه الذي تستخدمه هنا.",
   slackNotPosted: "لا يُنشر",
   helpIntro: 'مقالات يستطيع زوارك قراءتها والبحث فيها، على عنوان عام لكل موقع إلكتروني.',
   helpSupervisorOnly: 'لا يستطيع تغيير مركز المساعدة إلا المشرفون. يمكنك قراءة كل المقالات، بما فيها المسودات.',
@@ -1057,4 +1058,9 @@ export const ar: Messages = {
   auditSlackDisconnected: "فصل {actor} مساحة عمل Slack ‏{team}",
   auditSlackChannelSet: "اختار {actor} قناة Slack ‏#{channel} لموقع",
   auditSlackChannelCleared: "أوقف {actor} نشر موقع في Slack",
+  auditSlackRemovedInSlack: "فصل {actor} مساحة عمل Slack ‏{team}، لأن OpenChat أُزيل منها في Slack",
+  auditSlackReplied: "ردّ {actor} على عميل من Slack",
+  auditSlackNoted: "أضاف {actor} ملاحظة من Slack",
+  auditSlackAssigned: "تولّى {actor} محادثة من Slack",
+  auditSlackResolved: "أغلق {actor} محادثة من Slack",
 };

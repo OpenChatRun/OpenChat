@@ -535,6 +535,7 @@ export const ko: Messages = {
   slackDisconnect: "연결 해제",
   slackDisconnectConfirm: "Slack 워크스페이스 {team} 연결을 해제할까요? 새 대화가 더 이상 게시되지 않습니다. Slack에 있는 메시지는 남아 있습니다.",
   slackChannelsHelp: "공개 채널만 가능합니다. OpenChat이 선택한 채널에 참여합니다.",
+  slackAnswerHelp: "Slack에서 대화 스레드에 답장하면 고객에게 답할 수 있습니다. note:로 시작하면 내부 메모가 됩니다. OpenChat은 Slack 계정의 이메일 주소로 사용자를 확인하므로 여기서 쓰는 주소와 같아야 합니다.",
   slackNotPosted: "게시 안 함",
   helpIntro: '방문자가 읽고 검색할 수 있는 문서를 웹사이트마다 공개 주소로 제공합니다.',
   helpSupervisorOnly: '도움말 센터는 슈퍼바이저만 바꿀 수 있습니다. 초안을 포함한 모든 문서를 읽을 수 있습니다.',
@@ -1046,4 +1047,9 @@ export const ko: Messages = {
   auditSlackDisconnected: "{actor} 님이 Slack 워크스페이스 {team} 연결을 해제했습니다",
   auditSlackChannelSet: "{actor} 님이 웹사이트의 Slack 채널로 #{channel}을(를) 선택했습니다",
   auditSlackChannelCleared: "{actor} 님이 웹사이트의 Slack 게시를 중지했습니다",
+  auditSlackRemovedInSlack: "Slack에서 OpenChat이 제거되어 {actor}이(가) Slack 워크스페이스 {team} 연결을 해제했습니다",
+  auditSlackReplied: "{actor} 님이 Slack에서 고객에게 답장했습니다",
+  auditSlackNoted: "{actor} 님이 Slack에서 메모를 추가했습니다",
+  auditSlackAssigned: "{actor} 님이 Slack에서 대화를 맡았습니다",
+  auditSlackResolved: "{actor} 님이 Slack에서 대화를 해결했습니다",
 };

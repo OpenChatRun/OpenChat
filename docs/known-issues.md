@@ -145,10 +145,13 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Slack
 
-- **Slack is one way for now** ([ADR-0039](architecture/decisions/0039-slack-integration.md) step 2). Conversations and their messages are posted to Slack, but replying in the thread, and the Assign to me and Resolve buttons, come in step 3. Until then, answer in OpenChat with **Open in OpenChat**.
 - **Public channels only.** OpenChat joins the channel chosen, and cannot see or post to private channels. If someone removes it from the channel, or archives the channel, posting stops without a message in the dashboard; choose the channel again.
-- **Changes of assignment and status are not posted yet**, only messages and notes. Translations are not posted: Slack shows the words as written.
-- **Open in OpenChat opens the workspace the browser last used.** A member of several workspaces may have to switch to the right one first.
+- **Translations are not posted**: Slack shows the words as written, and a reply from Slack is sent as written, not translated.
+- **Files added in Slack are not sent** to the customer, and edits and deletions in Slack change nothing in OpenChat.
+- **A reply from Slack that fails later**, such as a WhatsApp message Meta refuses after OpenChat accepted it, shows as failed in the dashboard only; the thread says nothing. A reply refused at once is explained in the thread.
+- **Mentions in a reply from Slack** become `@someone` or `#channel`: the customer never sees Slack's names.
+- **A Slack user matches a member by email address.** Someone whose Slack email is not their OpenChat one must change one of them to answer from Slack.
+- **Changes of assignment and status come after the messages around them** when a burst of both arrives within the same millisecond.
 - **Copies in Slack are Slack's.** Deleting or erasing in OpenChat does not remove them.
 
 ## Webhooks and API keys

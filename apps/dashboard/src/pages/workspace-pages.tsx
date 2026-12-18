@@ -126,6 +126,22 @@ function EmailPanels({ workspaceId, isSupervisor }: { workspaceId: string; isSup
 
 const WORKSPACE_PREFERENCE = 'openchat.workspace';
 
+/**
+ * A link from outside, such as Open in OpenChat in Slack (ADR-0039), may name the conversation's workspace as
+ * `?workspace=`. It becomes the remembered one, and leaves the address. One that is not the person's own is ignored below.
+ */
+function linkedWorkspace(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('workspace');
+  if (id === null) return null;
+  params.delete('workspace');
+  const rest = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+  preference.set(WORKSPACE_PREFERENCE, id);
+  return id;
+}
+
 const SECTIONS = [
   ['inbox', 'sectionInbox', 'inbox'],
   ['contacts', 'sectionContacts', 'contacts'],
@@ -160,7 +176,7 @@ function RailButton({ label, icon, current, onClick }: { label: string; icon: Ic
 export function WorkspaceApp() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
   useServerLanguage(me.data);
-  const [selectedId, setSelectedId] = useState(() => preference.get(WORKSPACE_PREFERENCE));
+  const [selectedId, setSelectedId] = useState(() => linkedWorkspace() ?? preference.get(WORKSPACE_PREFERENCE));
   const route = useRoute();
   const isAdmin = me.data?.isInstallationAdmin === true;
   // The address is the page. Someone who is not an admin, given an admin page's address, sees the inbox.

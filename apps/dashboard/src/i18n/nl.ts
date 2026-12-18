@@ -535,6 +535,7 @@ export const nl: Messages = {
   slackDisconnect: "Ontkoppelen",
   slackDisconnectConfirm: "Slack-werkruimte {team} ontkoppelen? Nieuwe gesprekken worden niet meer geplaatst. Berichten in Slack blijven daar.",
   slackChannelsHelp: "Alleen openbare kanalen. OpenChat neemt deel aan het gekozen kanaal.",
+  slackAnswerHelp: "Antwoord in de thread van een gesprek in Slack om de klant te antwoorden; begin met note: voor een interne notitie. OpenChat herkent je aan het e-mailadres van je Slack-account, dat hetzelfde moet zijn als hier.",
   slackNotPosted: "Niet geplaatst",
   helpIntro: 'Artikelen die bezoekers kunnen lezen en doorzoeken, op een openbaar adres per website.',
   helpSupervisorOnly: 'Alleen supervisors kunnen het helpcentrum wijzigen. Je kunt alle artikelen lezen, ook concepten.',
@@ -1046,4 +1047,9 @@ export const nl: Messages = {
   auditSlackDisconnected: "{actor} heeft Slack-werkruimte {team} ontkoppeld",
   auditSlackChannelSet: "{actor} koos Slack-kanaal #{channel} voor een website",
   auditSlackChannelCleared: "{actor} stopte met plaatsen van een website in Slack",
+  auditSlackRemovedInSlack: "{actor} heeft Slack-werkruimte {team} ontkoppeld, omdat OpenChat daar in Slack is verwijderd",
+  auditSlackReplied: "{actor} antwoordde een klant vanuit Slack",
+  auditSlackNoted: "{actor} voegde een notitie toe vanuit Slack",
+  auditSlackAssigned: "{actor} nam een gesprek over vanuit Slack",
+  auditSlackResolved: "{actor} loste een gesprek op vanuit Slack",
 };

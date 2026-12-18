@@ -26,6 +26,7 @@ import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob, WHATSAPP_ME
 import { RelayError } from './push/relay-client';
 import { runWebhookJob, sendWebhookDisabledEmail, WEBHOOK_DELIVER_JOB, WEBHOOK_DISABLED_EMAIL_JOB } from './webhooks';
 import { runSlackSyncJob, SLACK_SYNC_JOB, SlackBusy } from './slack';
+import { runSlackEventJob, SLACK_EVENT_JOB } from './slack-events';
 import type { Env } from './env';
 
 /**
@@ -33,7 +34,8 @@ import type { Env } from './env';
  * notification without it is dropped, as one from before encrypted notifications is.
  */
 function storedEnvelope(job: JobEnvelope): string {
-  if (job.type !== DISPATCH_JOB || typeof job.payload !== 'object' || job.payload === null) return JSON.stringify(job);
+  // What was written, here or in Slack, is not kept with a failed job.
+  if ((job.type !== DISPATCH_JOB && job.type !== SLACK_EVENT_JOB) || typeof job.payload !== 'object' || job.payload === null) return JSON.stringify(job);
   const payload = { ...(job.payload as Record<string, unknown>) };
   delete payload.text;
   return JSON.stringify({ ...job, payload });
@@ -131,6 +133,7 @@ const HANDLERS: Record<string, Handler> = {
   [TELEGRAM_SEND_JOB]: (job, env) => runTelegramSendJob(job, env),
   [WEBHOOK_DELIVER_JOB]: (job, env) => runWebhookJob(job, env),
   [SLACK_SYNC_JOB]: (job, env) => runSlackSyncJob(job, env),
+  [SLACK_EVENT_JOB]: (job, env) => runSlackEventJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.
   'workspace.invitation_email': async () => undefined,

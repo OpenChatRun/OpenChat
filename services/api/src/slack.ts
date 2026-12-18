@@ -1,8 +1,9 @@
 /**
- * Slack (ADR-0039 step 2): what the routes and the posting job need from the environment, and the job itself.
+ * Slack (ADR-0039): what the routes and the posting job need from the environment, and the job itself.
  * `slack.sync` posts a conversation to its website's channel: the conversation's own message first, then every message
- * after it in its thread, in order. One job at a time holds a conversation's lease, and how far it got is kept after
- * each post, so a job run twice posts nothing twice. See docs/architecture/background-jobs.md.
+ * after it in its thread, in order, with a line for each assignment and change of status. One job at a time holds a
+ * conversation's lease, and how far it got is kept after each post, so a job run twice posts nothing twice. What was
+ * written in Slack is not posted back. See docs/architecture/background-jobs.md.
  */
 import {
   callSlack,
@@ -10,12 +11,14 @@ import {
   openSlackToken,
   SLACK_TOKEN_GONE,
   SlackApiError,
+  slackEventLine,
   slackParentMessage,
   slackThreadMessage,
   type SlackApp,
   type SlackDeps,
 } from '@openchat/core';
 import {
+  advanceSlackEvents,
   advanceSlackThread,
   forgetSlackConnection,
   getInstallation,
@@ -25,7 +28,9 @@ import {
   slackChannelForConversation,
   slackConnectionFor,
   slackConversation,
+  slackEventsAfter,
   slackMessagesAfter,
+  slackThreadPosted,
   type Database,
   type OutboxRow,
 } from '@openchat/database';
@@ -82,10 +87,14 @@ const syncJob = (workspaceId: string, key: string, conversationId: string): JobE
   payload: { conversationId },
 });
 
-/** From dispatch: a conversation with something new, whose website has a channel. Spam is never posted. */
-export async function queueSlackSync(env: Env, db: Database, row: OutboxRow, conversationId: string): Promise<void> {
+/**
+ * From dispatch: a conversation with something new, whose website has a channel. Spam is never posted. `posted` is for
+ * a change to the conversation, such as its assignee: worth a line in a thread that exists, but no reason to start one.
+ */
+export async function queueSlackSync(env: Env, db: Database, row: OutboxRow, conversationId: string, { posted = false } = {}): Promise<void> {
   if (slackOff(env)) return;
   if (!(await slackChannelForConversation(db, row.workspaceId, conversationId))) return;
+  if (posted && !(await slackThreadPosted(db, row.workspaceId, conversationId))) return;
   await env.JOBS_QUEUE.send(syncJob(row.workspaceId, row.id, conversationId));
 }
 
@@ -104,11 +113,13 @@ export async function runSlackSyncJob(job: JobEnvelope, env: Env): Promise<void>
   try {
     const installation = await getInstallation(db);
     if (!installation) return;
-    const link = conversationLink(installation.publicBaseUrl, conversationId);
+    const link = conversationLink(installation.publicBaseUrl, conversationId, workspaceId);
     const token = await openSlackToken(keys, connection);
     // A thread stays in the channel it started in, even if the website's channel changes since.
     const post = (params: Record<string, string>) => callSlack(fetcher, 'chat.postMessage', { channel: lease.channelId, ...params }, token);
-    const messages = (await slackMessagesAfter(db, workspaceId, conversationId, lease.postedSeq, POSTS_PER_RUN)).filter((m) => m.type !== 'system');
+    const read = await slackMessagesAfter(db, workspaceId, conversationId, lease.postedSeq, POSTS_PER_RUN);
+    const events = await slackEventsAfter(db, workspaceId, conversationId, POSTS_PER_RUN);
+    const messages = read.filter((m) => m.type !== 'system');
     let threadTs = lease.threadTs;
     let next = messages;
     if (!threadTs) {
@@ -122,17 +133,35 @@ export async function runSlackSyncJob(job: JobEnvelope, env: Env): Promise<void>
       await advanceSlackThread(db, workspaceId, conversationId, { postedSeq: first?.seq ?? lease.postedSeq, threadTs });
       if (first) next = messages.slice(1);
     }
-    for (const message of next) {
+    // Messages and changes, in the order they happened. A full page of either stops the other at its last, so that
+    // nothing later is posted before what the next job reads.
+    const until = Math.min(read.length === POSTS_PER_RUN ? read.at(-1)!.createdAt : Infinity, events.length === POSTS_PER_RUN ? events.at(-1)!.createdAt : Infinity);
+    const items = [
+      ...next.filter((m) => m.createdAt <= until).map((message) => ({ at: message.createdAt, order: 0, message, event: null })),
+      ...events.filter((e) => e.createdAt <= until).map((event) => ({ at: event.createdAt, order: 1, message: null, event })),
+    ].sort((a, b) => a.at - b.at || a.order - b.order);
+    for (const item of items) {
+      // Written in Slack: it is in the thread already.
+      if (item.message?.fromSlack) {
+        await advanceSlackThread(db, workspaceId, conversationId, { postedSeq: item.message.seq });
+        continue;
+      }
       try {
-        await post({ ...slackThreadMessage(message, link), thread_ts: threadTs });
+        await post({ ...(item.message ? slackThreadMessage(item.message, link) : { text: slackEventLine(item.event!) }), thread_ts: threadTs });
       } catch (error) {
         // One message Slack will never take, such as one it finds malformed, is passed over, not tried for ever.
         if (!(error instanceof SlackApiError) || error.error === 'ratelimited' || SLACK_TOKEN_GONE.has(error.error) || STOPS.has(error.error)) throw error;
         log.warn('slack_message_skipped', { errorCode: error.error });
       }
-      await advanceSlackThread(db, workspaceId, conversationId, { postedSeq: message.seq });
+      if (item.message) await advanceSlackThread(db, workspaceId, conversationId, { postedSeq: item.message.seq });
+      else await advanceSlackEvents(db, workspaceId, conversationId, item.event!);
     }
-    if (messages.length === POSTS_PER_RUN) await env.JOBS_QUEUE.send(syncJob(workspaceId, `${conversationId}:${messages.at(-1)!.seq}`, conversationId));
+    // System messages read past are passed over too.
+    const lastRead = read.at(-1);
+    if (lastRead && lastRead.createdAt <= until) await advanceSlackThread(db, workspaceId, conversationId, { postedSeq: lastRead.seq });
+    if (read.length === POSTS_PER_RUN || events.length === POSTS_PER_RUN) {
+      await env.JOBS_QUEUE.send(syncJob(workspaceId, `${conversationId}:${lastRead?.seq ?? 0}:${events.at(-1)?.id ?? ''}`, conversationId));
+    }
   } catch (error) {
     if (!(error instanceof SlackApiError)) throw error;
     if (error.error === 'ratelimited') throw new SlackBusy(error.retryAfter ?? 30);

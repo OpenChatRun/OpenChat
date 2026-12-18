@@ -144,7 +144,8 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       if (row.topic === 'conversation.created') await autoAssign(env, db, row.workspaceId, row.aggregateId, 'start');
       await pushJobsFor(env, row);
       await queueWebhooks(env, db, row, { conversationId: row.aggregateId, type: row.topic });
-      if (row.topic === 'conversation.created') await queueSlackSync(env, db, row, row.aggregateId);
+      // Its message in Slack, or a line in its thread for a new assignee or status (ADR-0039).
+      await queueSlackSync(env, db, row, row.aggregateId, { posted: row.topic === 'conversation.updated' });
       // Resolved, on a website whose assistant learns (ADR-0022 step 3). The job checks again when it runs.
       if (learnDue) await queueAssistantLearning(env, row, lastMessageSeq);
       return;

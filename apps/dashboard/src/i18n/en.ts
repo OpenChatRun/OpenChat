@@ -547,6 +547,7 @@ export const en = {
   slackDisconnect: "Disconnect",
   slackDisconnectConfirm: "Disconnect Slack workspace {team}? New conversations stop being posted. Messages already in Slack stay there.",
   slackChannelsHelp: "Public channels only. OpenChat joins the channel you choose.",
+  slackAnswerHelp: "Reply in a conversation's thread in Slack to answer the customer; start with note: to add an internal note. OpenChat knows you by the email address of your Slack account, which must be the one you use here.",
   slackNotPosted: "Not posted",
   helpIntro: 'Articles your visitors can read and search, at a public address for each website.',
   helpSupervisorOnly: 'Only supervisors can change the help centre. You can read every article, including drafts.',
@@ -1059,6 +1060,11 @@ export const en = {
   auditSlackDisconnected: "{actor} disconnected Slack workspace {team}",
   auditSlackChannelSet: "{actor} chose Slack channel #{channel} for a website",
   auditSlackChannelCleared: "{actor} stopped posting a website to Slack",
+  auditSlackRemovedInSlack: "{actor} disconnected Slack workspace {team}, because OpenChat was removed from it in Slack",
+  auditSlackReplied: "{actor} replied to a customer from Slack",
+  auditSlackNoted: "{actor} added a note from Slack",
+  auditSlackAssigned: "{actor} took a conversation from Slack",
+  auditSlackResolved: "{actor} resolved a conversation from Slack",
 };
 
 export type Messages = Record<keyof typeof en, string>;

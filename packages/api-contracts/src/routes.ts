@@ -141,8 +141,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 30: possible duplicates (ADR-0037 step 2): listContactDuplicates and markContactsNotDuplicate.
  * - 31: Slack (ADR-0039 step 2): getSlack, startSlackConnect, listSlackChannels, setSlackChannel, disconnectSlack, and
  *   Add to Slack's return address, slackOAuthCallback.
+ * - 32: answering from Slack (ADR-0039 step 3): receiveSlackEvents and receiveSlackInteractions, Slack's own
+ *   addresses for events and button presses, checked with the app's signing secret.
  */
-export const API_MINOR_VERSION = 31;
+export const API_MINOR_VERSION = 32;
 
 // ---------- Authentication ----------
 
@@ -4032,6 +4034,46 @@ export const slackOAuthCallbackRoute = createRoute({
   security: [],
   request: { query: z.object({ code: z.string().max(2048).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
   responses: { 302: { description: 'To the Integrations page' } },
+});
+
+/** Slack's own requests carry no bearer token: each is checked against the app's signing secret before it is read. */
+const slackSigned = {
+  headers: z.object({ 'x-slack-signature': z.string().optional(), 'x-slack-request-timestamp': z.string().optional() }),
+};
+
+export const receiveSlackEventsRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/slack/events',
+  tags: ['slack'],
+  operationId: 'receiveSlackEvents',
+  summary: "Slack's Events API: replies in a conversation's thread, and the app's removal",
+  description:
+    "Signed by Slack with the installation app's signing secret, and refused if more than five minutes old. Answers Slack's `url_verification` with its challenge. Each event is acted on once, by its ID, in a background job. The body, at most 1 MB, is not described here, because it is read only after the signature is checked.",
+  security: [],
+  request: slackSigned,
+  responses: {
+    200: { description: 'Accepted, or the challenge' },
+    401: { description: 'The signature is wrong or missing, or the request is too old' },
+    404: { description: 'This installation has not set up Slack' },
+    413: { description: 'Over 1 MB' },
+  },
+});
+
+export const receiveSlackInteractionsRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/slack/interactions',
+  tags: ['slack'],
+  operationId: 'receiveSlackInteractions',
+  summary: 'A button pressed on a conversation\'s message in Slack: Assign to me, or Resolve',
+  description: 'Form-encoded, as Slack sends it, and signed in the same way as events. The press is acted on in a background job, as the member whose account has the presser\'s email address.',
+  security: [],
+  request: slackSigned,
+  responses: {
+    200: { description: 'Accepted' },
+    401: { description: 'The signature is wrong or missing, or the request is too old' },
+    404: { description: 'This installation has not set up Slack' },
+    413: { description: 'Over 1 MB' },
+  },
 });
 
 export const listSlackChannelsRoute = createRoute({
