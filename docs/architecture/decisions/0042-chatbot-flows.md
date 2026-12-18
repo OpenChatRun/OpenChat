@@ -1,6 +1,9 @@
 # ADR-0042: Chatbot flows
 
-**Status:** Proposed, 2026-12-18. Five [open questions](#open-questions) for the owner, each with a recommendation.
+**Status:** Accepted, 2026-12-18, by the owner, with the recommended answer to each [open question](#open-questions):
+an outline editor with **Try it**; a **Flows** tab on the Automations page; a flow goes first and the AI assistant
+answers only after a hand-over to it; an unanswered question ends the flow after 30 minutes and the conversation stays
+with the team; flows on every OpenChat Cloud plan.
 
 ## Context
 
