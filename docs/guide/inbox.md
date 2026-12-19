@@ -39,7 +39,7 @@ A message from the visitor puts a conversation back to **open**, whatever its st
 
 **Assigned to** filters by **Everyone**, **Me** or **Unassigned**. Once the workspace has [teams](#teams), **Team** filters by **All teams**, **My teams** or one team. High and urgent conversations are marked in the list.
 
-Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. **Order** then offers **Due soonest** (the clock due first at the top) and **Overdue** (only those past due). Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
+Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. **Order** then offers **Due soonest** (the clock due first at the top) and **Overdue** (only those past due). The phone app shows the same marks, and **Due soonest** and **Overdue** beside the other filters, from its next store version. Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
 
 Each conversation shows the start of its newest message under the contact's name, marked when it is an internal note or from the AI assistant.
 
@@ -137,7 +137,8 @@ An installation admin who is a member of the workspace also sees **Export data**
 
 A flow's messages show on the team's side of the conversation, labelled with the flow's name, and a question shows the
 buttons the customer was offered. The customer's taps are their messages. What the flow did, such as adding a tag, is
-under **Done by rules**. Writing to the customer yourself stops the flow, and the conversation is yours as any other.
+under **Done by rules**. The phone app shows them the same way, from its next store version. Writing to the customer
+yourself stops the flow, and the conversation is yours as any other.
 See [flows](admin.md#flows).
 
 ## Analytics

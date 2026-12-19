@@ -160,7 +160,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Flows
 
-- **[ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built but for the phone apps**: flows in the website
+- **[ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built**: flows in the website
   chat, WhatsApp, Messenger, Instagram, Telegram and email, started by rules, and in the website chat by greetings and a
   website's welcome flow, with ready-made flows and each flow's numbers. There is no `flow.completed` webhook.
 - **Flows by email were tried on OpenChat Cloud on 19 December 2026**: numbered choices in the email, an answer of "2"
@@ -176,17 +176,17 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
   leaves it named in the website's settings, where it starts nothing.
 - **A flow's numbers count runs started in the period**, at most 10,000, and show a step's reach under its current
   words; a step removed since is not shown.
-- **The phone apps do not show a flow's name or buttons** on its messages until a new app build.
+- **The phone apps show a flow's name and buttons** on its messages, and a rule's name on a message it sent, from their next store version. They do not edit flows or rules.
 - **An email address given in a flow** is kept on the contact without asking to email follow-ups.
 - **There is no draft**: saving a flow puts it to use at once. Switch it off to work on it.
 - **A flow's waiting time is fixed at 30 minutes** for every question.
 
 ## Response-time targets
 
-- **Steps 1 and 2 of [ADR-0041](architecture/decisions/0041-response-time-targets.md) are built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**, automation rules and webhooks on a miss, and Analytics.
+- **[ADR-0041](architecture/decisions/0041-response-time-targets.md) is built**: targets, the clocks, the inbox's marks, **Due soonest** and **Overdue**, automation rules and webhooks on a miss, and Analytics. The phone apps show the marks, **Due soonest** and **Overdue** from their next store version.
 - **A rule's warning counts in clock time**, before a due time that itself counts only opening hours: a 30-minute warning before a clock due at 9:15 when the website opens at 9:00 comes at 8:45.
 - **Analytics counts clocks of conversations started in the period**, met or missed so far. A clock still running and not yet due is not counted, and a conversation started last month whose clock was missed today counts under 30 days, not 7.
-- **The phone apps do not show targets** or their marks.
+- **The phone apps show only the clock due soonest** on a row, not the target's name or each clock in the conversation, and do not edit targets. Their **Due soonest** and **Overdue** lists are read again each minute rather than kept live, and the chips appear once a conversation in the list has a clock.
 - **A miss is noticed within about a minute** of its due time, by the background sweep, which looks at 100 conversations a minute. Saving a target looks again at up to 10,000 open and pending conversations, 100 a minute, so a large inbox takes a while to show the new times.
 - **Opening hours are the website's.** WhatsApp, Messenger, Instagram, Telegram and email conversations belong to a website too, and use its hours. A website with no opening hours counts all hours.
 - **Due times are worked out when something changes**, so changing a website's opening hours moves its conversations' due times only at their next message, change or sweep.
