@@ -163,8 +163,9 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **[ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built but for the phone apps**: flows in the website
   chat, WhatsApp, Messenger, Instagram, Telegram and email, started by rules, and in the website chat by greetings and a
   website's welcome flow, with ready-made flows and each flow's numbers. There is no `flow.completed` webhook.
-- **Flows on WhatsApp, Messenger, Instagram, Telegram and email are tested against recordings of each service**, not
-  yet with a real number, Page, account, bot or mailbox.
+- **Flows by email were tried on OpenChat Cloud on 19 December 2026**: numbered choices in the email, an answer of "2"
+  with a signature under it, and the flow's numbers. WhatsApp, Messenger, Instagram and Telegram are tested against
+  recordings of each service, not yet with a real number, Page, account or bot.
 - **An answer is matched by its words or number**, not by the ID a WhatsApp button or Messenger quick reply sends back,
   so two buttons with the same words count as the first.
 - **Telegram's keyboard stays open** if the customer types instead of tapping, until they close it.

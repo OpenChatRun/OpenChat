@@ -1249,7 +1249,7 @@ export const nl: Messages = {
   autoRulesTab: "Regels",
   flowsTab: "Flows",
   autoActStartFlow: "Een flow starten",
-  autoStartFlowHelp: "In de websitechat. Er gebeurt niets zolang er een andere flow loopt in het gesprek.",
+  autoStartFlowHelp: "Er gebeurt niets zolang er een andere flow loopt in het gesprek, of als het kanaal de berichten nu zou weigeren, zoals op WhatsApp 24 uur na het laatste bericht van de klant.",
   autoDescStartFlow: "de flow ‘{flow}’ starten",
   autoRunFlowRunning: "Geen flow gestart: er liep al een andere",
   autoRunFlowOff: "Geen flow gestart: die staat uit of is verwijderd",

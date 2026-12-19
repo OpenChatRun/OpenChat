@@ -1249,7 +1249,7 @@ export const ko: Messages = {
   autoRulesTab: "규칙",
   flowsTab: "플로",
   autoActStartFlow: "플로 시작",
-  autoStartFlowHelp: "웹사이트 채팅에서 작동합니다. 대화에서 다른 플로가 실행 중이면 아무 일도 일어나지 않습니다.",
+  autoStartFlowHelp: "대화에서 다른 플로가 실행 중이거나, 고객의 마지막 메시지 후 24시간이 지난 WhatsApp처럼 채널이 지금 메시지를 받지 않는 경우에는 아무 일도 일어나지 않습니다.",
   autoDescStartFlow: "플로 ‘{flow}’ 시작",
   autoRunFlowRunning: "플로가 시작되지 않음: 다른 플로가 실행 중이었습니다",
   autoRunFlowOff: "플로가 시작되지 않음: 꺼져 있거나 삭제되었습니다",

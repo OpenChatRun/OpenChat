@@ -1260,7 +1260,7 @@ export const he: Messages = {
   autoRulesTab: "כללים",
   flowsTab: "תסריטים",
   autoActStartFlow: "הפעלת תסריט",
-  autoStartFlowHelp: "בצ׳אט של האתר. לא קורה דבר כל עוד תסריט אחר פועל בשיחה.",
+  autoStartFlowHelp: "לא קורה דבר כל עוד תסריט אחר פועל בשיחה, או כשהערוץ לא יקבל את ההודעות שלו כרגע, כמו בוואטסאפ 24 שעות אחרי ההודעה האחרונה של הלקוח.",
   autoDescStartFlow: "להפעיל את התסריט ״{flow}״",
   autoRunFlowRunning: "לא הופעל תסריט: תסריט אחר פעל",
   autoRunFlowOff: "לא הופעל תסריט: הוא כבוי או נמחק",
