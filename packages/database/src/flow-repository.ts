@@ -401,3 +401,170 @@ export async function dueFlowRuns(database: Database, now: number, limit: number
     .all<{ id: string; workspaceId: string }>();
   return results;
 }
+
+// ---------- Before the conversation (ADR-0042 step 2) ----------
+
+/** A flow that is on, with the steps of the version in use, for a greeting's or the welcome flow's opening. */
+export interface EnabledFlowVersion {
+  flowId: string;
+  name: string;
+  versionId: string;
+  stepsJson: string;
+}
+
+export async function enabledFlowVersions(database: Database, workspaceId: string, flowIds: string[]): Promise<EnabledFlowVersion[]> {
+  if (flowIds.length === 0) return [];
+  const { results } = await rawHandle(database)
+    .prepare(
+      `SELECT f.id AS flowId, f.name, f.version_id AS versionId, v.steps_json AS stepsJson
+         FROM flows f JOIN flow_versions v ON v.workspace_id = f.workspace_id AND v.id = f.version_id
+        WHERE f.workspace_id = ?1 AND f.enabled = 1 AND f.id IN (SELECT value FROM json_each(?2))`,
+    )
+    .bind(workspaceId, JSON.stringify([...new Set(flowIds)].slice(0, 20)))
+    .all<EnabledFlowVersion>();
+  return results;
+}
+
+/** A flow's opening, which the visitor answered: what it showed, and where its run goes on. */
+export interface AnsweredFlowOpening {
+  runId: string;
+  flowId: string;
+  flowName: string;
+  versionId: string;
+  steps: { stepId: string; content: string; choices?: { id: string; label: string }[] }[];
+  /** The question the run waits at, the last of `steps`; null when the opening has none. */
+  waitAt: string | null;
+  /** Where the run carries on when it does not wait; null for the end of the flow. */
+  next: string | null;
+}
+
+/**
+ * The opening goes in before the visitor's words, in the batch that stores them, with the run, so that nothing is
+ * stored before they answer and the run waits at the question they answer. Only if the flow is still on at that
+ * version, no flow runs in the conversation, and, into an existing conversation, it is resolved. A retry inserts
+ * nothing again: the run's start key is the visitor's client ID, and its messages' client IDs are the run's.
+ */
+export function flowOpeningStatements(
+  d1: D1Database,
+  input: { workspaceId: string; conversationId: string; contactId: string; websiteId: string; clientMessageId: string; onlyWhenClosed: boolean; opening: AnsweredFlowOpening },
+): D1PreparedStatement[] {
+  const { opening } = input;
+  const w = input.workspaceId;
+  const first = opening.steps[0]?.stepId ?? opening.next;
+  const question = opening.waitAt === null ? null : `flow:${opening.runId}:${opening.waitAt}:0`;
+  return [
+    d1
+      .prepare(
+        `INSERT INTO flow_runs (id, workspace_id, conversation_id, flow_id, version_id, start_key, state, step_id, attempts, due_at, started_at, updated_at)
+         SELECT ?1, f.workspace_id, c.id, f.id, f.version_id, ?5, 'running', ?6, 0, ${DB_NOW_MS} + ${FLOW_STALL_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+           FROM flows f JOIN conversations c ON c.workspace_id = f.workspace_id AND c.id = ?3
+          WHERE f.workspace_id = ?2 AND f.id = ?4 AND f.enabled = 1 AND f.version_id = ?7
+            AND (?8 IS NULL OR c.status NOT IN ('open', 'pending'))
+            AND (SELECT COUNT(*) FROM flow_runs p WHERE p.workspace_id = ?2 AND p.conversation_id = ?3 AND p.started_at > ${DB_NOW_MS} - 86400000) < ${FLOW_STARTS_PER_DAY}
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(opening.runId, w, input.conversationId, opening.flowId, `open:${input.clientMessageId}`, first, opening.versionId, input.onlyWhenClosed ? 1 : null),
+    ...opening.steps.flatMap((step) => [
+      ...messageStatements(d1, {
+        id: newId('message'),
+        workspaceId: w,
+        conversationId: input.conversationId,
+        clientMessageId: `flow:${opening.runId}:${step.stepId}:0`,
+        sender: { type: 'system', id: null },
+        type: 'text',
+        content: step.content,
+        ownerContactId: input.contactId,
+        ownerWebsiteId: input.websiteId,
+        metadata: { flow: { flowId: opening.flowId, flowName: opening.flowName, stepId: step.stepId, ...(step.choices ? { choices: step.choices } : {}), runId: opening.runId } },
+        flowRunId: opening.runId,
+      }),
+      reachStatement(d1, w, opening.runId, step.stepId),
+    ]),
+    d1
+      .prepare(
+        `UPDATE flow_runs SET state = CASE WHEN ?3 IS NULL THEN 'running' ELSE 'waiting' END, step_id = ?4,
+                waiting_seq = (SELECT seq FROM messages WHERE workspace_id = ?1 AND conversation_id = ?5 AND client_message_id = ?3),
+                due_at = ${DB_NOW_MS} + CASE WHEN ?3 IS NULL THEN ${FLOW_STALL_MS} ELSE ${FLOW_ANSWER_WAIT_MS} END, updated_at = ${DB_NOW_MS}
+          WHERE workspace_id = ?1 AND id = ?2 AND state = 'running' AND waiting_seq IS NULL AND attempts = 0`,
+      )
+      .bind(w, opening.runId, question, opening.waitAt ?? opening.next, input.conversationId),
+  ];
+}
+
+const reachStatement = (d1: D1Database, workspaceId: string, runId: string, stepId: string) =>
+  d1
+    .prepare(`INSERT INTO flow_run_steps (workspace_id, run_id, step_id, reached_at) SELECT workspace_id, id, ?3, ${DB_NOW_MS} FROM flow_runs WHERE workspace_id = ?1 AND id = ?2 ON CONFLICT DO NOTHING`)
+    .bind(workspaceId, runId, stepId);
+
+/** For a flow's numbers: the run reached this step. Once, however often. */
+export async function recordFlowStep(database: Database, workspaceId: string, runId: string, stepId: string): Promise<void> {
+  await reachStatement(rawHandle(database), workspaceId, runId, stepId).run();
+}
+
+/** For a flow's numbers: the button chosen at a question, or `other`. The first answer that moved the run counts. */
+export async function recordFlowChoice(database: Database, workspaceId: string, runId: string, stepId: string, choiceId: string): Promise<void> {
+  await rawHandle(database)
+    .prepare(`UPDATE flow_run_steps SET choice_id = ?4 WHERE workspace_id = ?1 AND run_id = ?2 AND step_id = ?3 AND choice_id IS NULL`)
+    .bind(workspaceId, runId, stepId, choiceId)
+    .run();
+}
+
+export interface FlowStatsRow {
+  started: number;
+  running: number;
+  team: number;
+  assistant: number;
+  resolved: number;
+  takenOver: number;
+  timedOut: number;
+  failed: number;
+  steps: { stepId: string; reached: number; choices: { choiceId: string; chosen: number }[] }[];
+}
+
+/** Runs of a flow started in the last `days` days, at most the latest 10,000. */
+export async function flowStats(database: Database, ctx: WorkspaceContext, flowId: string, days: number, now = Date.now()): Promise<FlowStatsRow> {
+  const d1 = rawHandle(database);
+  const since = now - days * 86_400_000;
+  const runs = `SELECT id, state, outcome FROM flow_runs WHERE workspace_id = ?1 AND flow_id = ?2 AND started_at >= ?3 ORDER BY started_at DESC LIMIT 10000`;
+  const [totals, steps] = await d1.batch([
+    d1
+      .prepare(
+        `SELECT COUNT(*) AS started,
+                COALESCE(SUM(state IN ('running', 'waiting')), 0) AS running,
+                COALESCE(SUM(state = 'handed_over' AND outcome = 'team'), 0) AS team,
+                COALESCE(SUM(state = 'handed_over' AND outcome = 'assistant'), 0) AS assistant,
+                COALESCE(SUM((state = 'handed_over' AND outcome = 'resolve') OR state = 'ended'), 0) AS resolved,
+                COALESCE(SUM(state = 'taken_over'), 0) AS takenOver,
+                COALESCE(SUM(state = 'timed_out'), 0) AS timedOut,
+                COALESCE(SUM(state = 'failed'), 0) AS failed
+           FROM (${runs})`,
+      )
+      .bind(ctx.workspaceId, flowId, since),
+    d1
+      .prepare(
+        `SELECT s.step_id AS stepId, s.choice_id AS choiceId, COUNT(*) AS n
+           FROM flow_run_steps s JOIN (${runs}) r ON r.id = s.run_id
+          WHERE s.workspace_id = ?1 GROUP BY s.step_id, s.choice_id`,
+      )
+      .bind(ctx.workspaceId, flowId, since),
+  ]);
+  const total = (totals?.results[0] ?? {}) as Omit<FlowStatsRow, 'steps'>;
+  const byStep = new Map<string, { stepId: string; reached: number; choices: { choiceId: string; chosen: number }[] }>();
+  for (const row of (steps?.results ?? []) as { stepId: string; choiceId: string | null; n: number }[]) {
+    const step = byStep.get(row.stepId) ?? { stepId: row.stepId, reached: 0, choices: [] };
+    step.reached += row.n;
+    if (row.choiceId !== null) step.choices.push({ choiceId: row.choiceId, chosen: row.n });
+    byStep.set(row.stepId, step);
+  }
+  return {
+    started: total.started ?? 0,
+    running: total.running ?? 0,
+    team: total.team ?? 0,
+    assistant: total.assistant ?? 0,
+    resolved: total.resolved ?? 0,
+    takenOver: total.takenOver ?? 0,
+    timedOut: total.timedOut ?? 0,
+    failed: total.failed ?? 0,
+    steps: [...byStep.values()],
+  };
+}

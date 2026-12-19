@@ -208,6 +208,7 @@ const CASES: Record<string, Case> = {
   updateFlow: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
   deleteFlow: { kind: 'workspace', ownerStatus: 204 },
   listFlowRuns: { kind: 'workspace', ownerStatus: 200 },
+  getFlowStats: { kind: 'workspace', ownerStatus: 200 },
   listConversationEvents: { kind: 'workspace', ownerStatus: 200 },
   moveFollowUpRule: { kind: 'workspace', ownerStatus: 200 },
   addEmailSuppression: { kind: 'workspace', body: { email: 'blocked@example.com' }, ownerStatus: 204 },

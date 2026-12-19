@@ -6,15 +6,19 @@
 import { FlowStepSchema } from '@openchat/api-contracts';
 import {
   automationRuleRepository,
+  enabledFlowVersions,
   flowRepository,
+  flowStats,
   MAX_FLOWS,
+  savedReplyContent,
+  type AnsweredFlowOpening,
   type AutomationReferences,
   type Database,
   type FlowRow,
   type FlowRunRow,
   type WorkspaceContext,
 } from '@openchat/database';
-import { AppError, notFound, toIso } from '@openchat/shared';
+import { AppError, deterministicId, notFound, toIso } from '@openchat/shared';
 import { requireCapability } from './workspaces';
 
 export type FlowStep = ReturnType<typeof FlowStepSchema.parse>;
@@ -179,6 +183,29 @@ export function enterBranch(steps: FlowStep[], stepId: string, branch: string): 
 
 export const firstFlowStep = (steps: FlowStep[]): string | null => branchSteps(steps, null)[0]?.id ?? null;
 
+/**
+ * What a flow shows before the conversation exists (ADR-0042 step 2): its first messages, and its first question if it
+ * comes next. `waitAt` is that question, where the run waits for the visitor's answer; otherwise the run carries on
+ * from `next` once the visitor writes. A message from a saved reply needs its words found by the caller.
+ */
+export function flowOpening(steps: FlowStep[]): { shown: Extract<FlowStep, { type: 'message' | 'question' }>[]; waitAt: string | null; next: string | null } {
+  const shown: Extract<FlowStep, { type: 'message' | 'question' }>[] = [];
+  let at = firstFlowStep(steps);
+  // Only top-level steps: a message never has branches, so the first ones are all at the top.
+  while (at !== null && shown.length < 10) {
+    const step = steps.find((s) => s.id === at);
+    if (!step) break;
+    if (step.type === 'message') {
+      shown.push(step);
+      at = stepAfter(steps, step.id);
+    } else if (step.type === 'question') {
+      shown.push(step);
+      return { shown, waitAt: step.id, next: step.id };
+    } else break;
+  }
+  return { shown, waitAt: null, next: at };
+}
+
 const normalise = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
@@ -212,4 +239,73 @@ export function detailAnswer(field: 'email' | 'phone' | 'name' | 'attribute', co
     case 'attribute':
       return text.length <= 255 ? text : null;
   }
+}
+
+
+// ---------- Before the conversation (ADR-0042 step 2) ----------
+
+type OpeningStep = { stepId: string; content: string; choices?: { id: string; label: string }[] };
+
+/** What the opening shows: a saved reply's words as they are now, and nothing for one deleted since. */
+async function openingSteps(db: Database, workspaceId: string, steps: FlowStep[]): Promise<{ shown: OpeningStep[]; waitAt: string | null; next: string | null }> {
+  const opening = flowOpening(steps);
+  const shown: OpeningStep[] = [];
+  for (const step of opening.shown) {
+    if (step.type === 'question') shown.push({ stepId: step.id, content: step.content, choices: step.choices.map((c) => ({ id: c.id, label: c.label })) });
+    else {
+      const content = step.savedReplyId === undefined ? (step.content ?? '') : ((await savedReplyContent(db, workspaceId, step.savedReplyId)) ?? '');
+      if (content.trim() !== '') shown.push({ stepId: step.id, content });
+    }
+  }
+  return { shown, waitAt: opening.waitAt, next: opening.next };
+}
+
+/** For the widget's bootstrap: the openings of the flows a website's greetings and welcome flow start, if they are on. */
+export async function flowOpenings(db: Database, workspaceId: string, settings: Record<string, unknown>): Promise<{ flowId: string; steps: OpeningStep[] }[]> {
+  const ids = new Set<string>();
+  if (typeof settings.welcomeFlowId === 'string') ids.add(settings.welcomeFlowId);
+  if (Array.isArray(settings.greetings)) for (const greeting of settings.greetings as { flowId?: unknown }[]) if (typeof greeting?.flowId === 'string') ids.add(greeting.flowId);
+  const openings: { flowId: string; steps: OpeningStep[] }[] = [];
+  for (const flow of await enabledFlowVersions(db, workspaceId, [...ids])) {
+    const steps = parseFlowSteps(flow.stepsJson);
+    if (steps) openings.push({ flowId: flow.flowId, steps: (await openingSteps(db, workspaceId, steps)).shown });
+  }
+  return openings;
+}
+
+/**
+ * The opening a visitor answered, as the flow is now, to store before their words. The flow comes from the website's
+ * settings, never from the visitor; one that is off, deleted or another workspace's starts nothing.
+ */
+export async function answeredFlowOpening(db: Database, input: { workspaceId: string; flowId: string | null | undefined; visitorId: string; clientMessageId: string }): Promise<AnsweredFlowOpening | undefined> {
+  if (!input.flowId) return undefined;
+  const [flow] = await enabledFlowVersions(db, input.workspaceId, [input.flowId]);
+  const steps = flow ? parseFlowSteps(flow.stepsJson) : null;
+  if (!flow || !steps) return undefined;
+  const opening = await openingSteps(db, input.workspaceId, steps);
+  return {
+    runId: await deterministicId('flowRun', `${input.visitorId}|${input.clientMessageId}`),
+    flowId: flow.flowId,
+    flowName: flow.name,
+    versionId: flow.versionId,
+    steps: opening.shown,
+    waitAt: opening.shown.some((s) => s.stepId === opening.waitAt) ? opening.waitAt : null,
+    next: opening.next,
+  };
+}
+
+const FLOW_STATS_DAYS = { '7': 7, '30': 30, '90': 90 } as const;
+
+export async function getFlowStats(db: Database, ctx: WorkspaceContext, flowId: string, days: keyof typeof FLOW_STATS_DAYS) {
+  requireCapability(ctx, 'automation.manage');
+  if (!(await flowRepository(db, ctx).get(flowId))) throw notFound();
+  const n = FLOW_STATS_DAYS[days];
+  const stats = await flowStats(db, ctx, flowId, n);
+  return {
+    days: n,
+    started: stats.started,
+    running: stats.running,
+    outcomes: { team: stats.team, assistant: stats.assistant, resolved: stats.resolved, takenOver: stats.takenOver, timedOut: stats.timedOut, failed: stats.failed },
+    steps: stats.steps,
+  };
 }

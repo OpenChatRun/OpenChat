@@ -3,6 +3,7 @@ import {
   createFlowRoute,
   deleteFlowRoute,
   listFlowRunsRoute,
+  getFlowStatsRoute,
   listFlowsRoute,
   updateFlowRoute,
   deleteAutomationRuleRoute,
@@ -18,6 +19,7 @@ import {
   createFlow,
   deleteFlow,
   listFlowRuns,
+  getFlowStats,
   listFlows,
   updateFlow,
   deleteAutomationRule,
@@ -119,6 +121,12 @@ export function registerAutomationRoutes(app: App) {
     const { workspaceId, flowId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
     return c.json(await listFlowRuns(db, ctx, flowId), 200);
+  });
+
+  app.openapi(getFlowStatsRoute, async (c) => {
+    const { workspaceId, flowId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    return c.json(await getFlowStats(db, ctx, flowId, c.req.valid('query').days), 200);
   });
 
   app.openapi(listConversationEventsRoute, async (c) => {

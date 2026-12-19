@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
-import { FLOWS_WEBSITE_KEY, OWNER, SITE_ORIGIN } from './fixtures';
+import { FLOWS_WEBSITE_KEY, OWNER, SITE_ORIGIN, WELCOME_WEBSITE_KEY } from './fixtures';
 import { nextIp, signIn } from './helpers';
 
 /**
@@ -115,6 +115,67 @@ test('a visitor taps a button of a flow in the widget', async ({ page, browser }
     await ruleRow.getByRole('button', { name: `Delete ${ruleName}` }).click();
     await expect(ruleRow).toHaveCount(0);
     await page.getByRole('tab', { name: 'Flows' }).click();
+    await row.getByRole('button', { name: `Delete ${name}` }).click();
+    await expect(row).toHaveCount(0);
+  }
+});
+
+/**
+ * ADR-0042 step 2: a ready-made flow, chosen as a website's welcome flow. The visitor sees its question and buttons
+ * before writing anything, and a tap starts the conversation with the flow's answer.
+ */
+test("a visitor answers a website's welcome flow before any conversation exists", async ({ page, browser }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+  await page.getByRole('tab', { name: 'Flows' }).click();
+  await page.getByRole('group', { name: 'Or start from a ready-made flow:' }).getByRole('button', { name: 'Welcome with choices' }).click();
+  const form = page.getByRole('form', { name: 'New flow' });
+  const name = `Welcome ${Date.now()}`;
+  await form.getByLabel('Flow name').fill(name);
+  await form.getByRole('button', { name: 'Save' }).click();
+  const row = page.getByRole('list', { name: 'Flows' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row).toBeVisible();
+
+  const settings = async () => {
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Websites', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings for Welcomer' }).click();
+    const card = page.getByRole('region', { name: 'Welcomer', exact: true });
+    await card.getByRole('tab', { name: 'Appearance' }).click();
+    return card;
+  };
+  let card = await settings();
+  await card.getByLabel('Welcome flow').selectOption({ label: name });
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await expect(card.getByRole('status')).toContainText('Saved');
+
+  try {
+    const context = await browser.newContext({ extraHTTPHeaders: { 'cf-connecting-ip': nextIp() } });
+    await context.route(`${SITE_ORIGIN}/**`, (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shop</title></head><body><script src="${BASE_URL}/widget/widget.js" data-website-key="${WELCOME_WEBSITE_KEY}" async></script></body></html>` }),
+    );
+    const visitor = await context.newPage();
+    await visitor.goto(`${SITE_ORIGIN}/`);
+    await visitor.locator('#openchat-widget .oc-launcher').click();
+    const log = visitor.getByRole('log', { name: 'Messages' });
+    await expect(log).toContainText('Hi! What can we help you with?');
+    await log.getByRole('group', { name: 'Choose an answer' }).getByRole('button', { name: 'Support' }).click();
+    await expect(log).toContainText('Tell us what happened, and we will look into it.', { timeout: 15_000 });
+    await expect(log.getByText('Hi! What can we help you with?')).toHaveCount(1);
+    await context.close();
+
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+    await page.getByRole('tab', { name: 'Flows' }).click();
+    await row.getByRole('button', { name: `Numbers for ${name}` }).click();
+    await expect(row).toContainText('Started: 1');
+    await expect(row).toContainText('Support: 1');
+  } finally {
+    card = await settings();
+    await card.getByLabel('Welcome flow').selectOption({ label: 'None' });
+    await card.getByRole('button', { name: 'Save changes' }).click();
+    await expect(card.getByRole('status')).toContainText('Saved');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
+    await page.getByRole('tab', { name: 'Flows' }).click();
+    page.on('dialog', (dialog) => void dialog.accept());
     await row.getByRole('button', { name: `Delete ${name}` }).click();
     await expect(row).toHaveCount(0);
   }

@@ -5,7 +5,7 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { HelpArticle, HelpList } from './api';
-import type { ChatState, Controller } from './controller';
+import { openingOf, type ChatState, type Controller } from './controller';
 import { hasOlder, unreadCount, type ChatMessage } from './state';
 import { dirOf, pickLocale, visitorLanguage, type Locale } from './locale';
 import { awayText, formatSize, TRANSLATIONS, type Strings } from './strings';
@@ -534,6 +534,9 @@ export function App({
 
   // A greeting on show takes the welcome message's place in a conversation not yet started.
   const greeting = state.greeting;
+  // A flow's opening (ADR-0042 step 2), after the greeting that starts it, or in place of the welcome message.
+  const opening = openingOf(state);
+  const question = opening?.opening.steps[opening.opening.steps.length - 1];
   const sent = state.messages.filter((m) => m.seq !== null);
   const sending = state.messages.filter((m) => m.seq === null);
   const row = (message: ChatMessage) => {
@@ -610,10 +613,12 @@ export function App({
             <button type="button" class="oc-link" disabled={state.loadingOlder} onClick={() => void controller.loadOlder().catch(() => undefined)}>{S.earlier}</button>
           </div>
         )}
-        {welcome && !(greeting && sent.length === 0) && <WebsiteMessage text={welcome} />}
+        {welcome && !((greeting || opening) && sent.length === 0) && <WebsiteMessage text={welcome} />}
         {sent.map(row)}
-        {sending.length === 0 && <Choices message={sent[sent.length - 1]} controller={controller} />}
+        {sending.length === 0 && !opening && <Choices message={sent[sent.length - 1]} controller={controller} />}
         {greeting && (greeting.invite ? <MemberMessage name={greeting.invite.name} text={greeting.message} /> : <WebsiteMessage text={greeting.message} />)}
+        {opening?.opening.steps.map((step) => <WebsiteMessage key={step.stepId} text={step.content} />)}
+        {opening && sending.length === 0 && question?.choices && <Choices message={{ mine: false, choices: { stepId: question.stepId, choices: question.choices } } as ChatMessage} controller={controller} />}
         {sending.map(row)}
       </div>
       <div class="oc-challenge" ref={(element) => { if (element && challengeHost.parentElement !== element) element.appendChild(challengeHost); }} />

@@ -54,6 +54,7 @@ import type {
   listFlowsRoute,
   createFlowRoute,
   listFlowRunsRoute,
+  getFlowStatsRoute,
   listConversationEventsRoute,
   recordPushSubscriptionRoute,
   getNotificationPreferencesRoute,
@@ -129,6 +130,7 @@ export type Flow = Json200<typeof listFlowsRoute>['data'][number];
 export type FlowInput = BodyOf<typeof createFlowRoute>;
 export type FlowStep = Flow['steps'][number];
 export type FlowRun = Json200<typeof listFlowRunsRoute>['data'][number];
+export type FlowStats = Json200<typeof getFlowStatsRoute>;
 export type ResponseTarget = Json200<typeof listResponseTargetsRoute>['data'][number];
 export type ResponseTargetInput = BodyOf<typeof createResponseTargetRoute>;
 export type ResponseTargetCondition = ResponseTarget['conditions'][number];
@@ -483,6 +485,7 @@ export function createClient(options: ClientOptions) {
     updateFlow: (workspaceId: string, flowId: string, change: Partial<FlowInput>) => request<Flow>('PATCH', `${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}`, change),
     deleteFlow: (workspaceId: string, flowId: string) => request<void>('DELETE', `${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}`),
     listFlowRuns: (workspaceId: string, flowId: string) => get<{ data: FlowRun[] }>(`${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}/runs`),
+    getFlowStats: (workspaceId: string, flowId: string, days: '7' | '30' | '90') => get<FlowStats>(`${workspace(workspaceId)}/flows/${encodeURIComponent(flowId)}/stats?days=${days}`),
     listAutomationRuns: (workspaceId: string, ruleId: string) => get<{ data: AutomationRun[] }>(`${workspace(workspaceId)}/automation-rules/${encodeURIComponent(ruleId)}/runs`),
     listConversationEvents: (workspaceId: string, conversationId: string) => get<{ data: ConversationEvent[] }>(`${workspace(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/events`),
     getReplyEmailSettings: (workspaceId: string) => get<ReplyEmailSettings>(`${workspace(workspaceId)}/reply-emails`),

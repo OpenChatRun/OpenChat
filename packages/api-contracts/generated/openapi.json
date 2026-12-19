@@ -4840,6 +4840,99 @@
           "endedAt"
         ]
       },
+      "FlowStats": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "started": {
+            "type": "integer",
+            "description": "Runs of this flow started in the period."
+          },
+          "running": {
+            "type": "integer",
+            "description": "Of those, still running or waiting for an answer."
+          },
+          "outcomes": {
+            "type": "object",
+            "properties": {
+              "team": {
+                "type": "integer"
+              },
+              "assistant": {
+                "type": "integer"
+              },
+              "resolved": {
+                "type": "integer"
+              },
+              "takenOver": {
+                "type": "integer"
+              },
+              "timedOut": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "team",
+              "assistant",
+              "resolved",
+              "takenOver",
+              "timedOut",
+              "failed"
+            ],
+            "description": "How those that ended did: handed to the team (or reached the end of their steps), to the AI assistant, resolved, taken over by a member, left unanswered for 30 minutes, or failed."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stepId": {
+                  "type": "string"
+                },
+                "reached": {
+                  "type": "integer"
+                },
+                "choices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "choiceId": {
+                        "type": "string"
+                      },
+                      "chosen": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "choiceId",
+                      "chosen"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "stepId",
+                "reached",
+                "choices"
+              ]
+            },
+            "description": "Each step those runs reached, with how many reached it, and for a question how many chose each button, `other` being an answer typed that matched none. Steps of earlier versions keep their IDs."
+          }
+        },
+        "required": [
+          "days",
+          "started",
+          "running",
+          "outcomes",
+          "steps"
+        ]
+      },
       "WidgetBootstrap": {
         "type": "object",
         "properties": {
@@ -4882,6 +4975,58 @@
           "replyEmails": {
             "type": "boolean",
             "description": "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not."
+          },
+          "flowOpenings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "flowId": {
+                  "type": "string"
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "stepId": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": "string"
+                      },
+                      "choices": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "stepId",
+                      "content"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "flowId",
+                "steps"
+              ]
+            },
+            "description": "The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2): the flow's first messages, and its first question with its buttons, if it starts with one. Only flows that are on. The widget shows them; nothing is stored until the visitor answers. From API minor 38."
           },
           "siteVisitors": {
             "type": "boolean",
@@ -4965,6 +5110,11 @@
             },
             "maxItems": 10,
             "description": "Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19."
+          },
+          "welcomeFlowId": {
+            "type": "string",
+            "pattern": "^flow_[A-Za-z0-9_-]{1,60}$",
+            "description": "A chatbot flow of this workspace that greets a visitor with no conversation in progress when they open the chat (ADR-0042 step 2), in place of the welcome message's buttons. Nothing is stored until they answer. Ignored while the flow is off or deleted. From API minor 38."
           },
           "showVisitors": {
             "type": "boolean",
@@ -5052,6 +5202,11 @@
           "onlyWhenOnline": {
             "type": "boolean",
             "description": "Shown only while the widget says the team is online."
+          },
+          "flowId": {
+            "type": "string",
+            "pattern": "^flow_[A-Za-z0-9_-]{1,60}$",
+            "description": "A chatbot flow of this workspace that the greeting starts (ADR-0042 step 2): its opening shows after the greeting's words, and runs once the visitor answers. Ignored while the flow is off or deleted. From API minor 38."
           }
         },
         "required": [
@@ -14138,6 +14293,74 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/flows/{flowId}/stats": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "getFlowStats",
+        "summary": "A flow's numbers for runs started in the last 7, 30 or 90 days (ADR-0042 step 2). For supervisors, and API keys. From API minor 38.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "flowId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ],
+              "default": "30"
+            },
+            "required": false,
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/widget/bootstrap": {
       "get": {
         "tags": [
@@ -14408,6 +14631,32 @@
                         "description": "The visitor's language: the widget's, or the browser's when the widget does not speak it."
                       }
                     ]
+                  },
+                  "welcomeFlow": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The visitor answered the website's welcome flow (ADR-0042 step 2): its opening goes in before their words, and the flow runs. Ignored when a greeting or a member's message is answered, in a conversation in progress, or when the flow is off. From API minor 38."
+                  },
+                  "flowChoice": {
+                    "type": "object",
+                    "properties": {
+                      "stepId": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "choiceId": {
+                        "type": "string",
+                        "maxLength": 32
+                      }
+                    },
+                    "required": [
+                      "stepId",
+                      "choiceId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 38."
                   }
                 },
                 "required": [
@@ -15023,6 +15272,13 @@
                     ],
                     "additionalProperties": false,
                     "description": "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 37."
+                  },
+                  "welcomeFlow": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The visitor answered the website's welcome flow (ADR-0042 step 2): its opening goes in before their words, and the flow runs. Ignored when a greeting or a member's message is answered, in a conversation in progress, or when the flow is off. From API minor 38."
                   }
                 },
                 "required": [

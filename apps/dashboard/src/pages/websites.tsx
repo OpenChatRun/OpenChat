@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { intlLocale, t, tNode, type MessageKey } from '../i18n';
 import { VISITOR_LANGUAGES } from '../i18n/locales';
+import { flowsKey } from './automations-page';
 
 const parseOrigins = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
@@ -118,7 +119,7 @@ const MAX_GREETINGS = 10;
 const newGreetingId = () => `g${Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => (byte % 36).toString(36)).join('')}`;
 
 /** A website's greetings, in the order the widget tries them (ADR-0032). */
-function GreetingsFields({ greetings, setGreetings }: { greetings: Greeting[]; setGreetings: (next: Greeting[]) => void }) {
+function GreetingsFields({ greetings, setGreetings, flows }: { greetings: Greeting[]; setGreetings: (next: Greeting[]) => void; flows: FlowChoice[] }) {
   const change = (index: number, patch: Partial<Greeting>) => setGreetings(greetings.map((item, at) => (at === index ? { ...item, ...patch } : item)));
   const move = (index: number, by: number) => {
     const next = [...greetings];
@@ -176,6 +177,7 @@ function GreetingsFields({ greetings, setGreetings }: { greetings: Greeting[]; s
                 <input type="checkbox" checked={greeting.onlyWhenOnline === true} onChange={(e) => change(index, { onlyWhenOnline: e.target.checked || undefined })} />
                 {t('greetingOnlyOnline')}
               </label>
+              <FlowSelect label={t('greetingFlow')} value={greeting.flowId} flows={flows} onChange={(flowId) => change(index, { flowId })} />
             </li>
           );
         })}
@@ -670,6 +672,28 @@ const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'details', label: 'websiteTabDetails' },
 ];
 
+type FlowChoice = { id: string; name: string; enabled: boolean };
+
+/**
+ * A chatbot flow to start (ADR-0042 step 2), for a greeting or the welcome. Only supervisors can list flows: anyone
+ * else sees the choice already made, by ID, and cannot change it.
+ */
+function FlowSelect({ label, value, flows, onChange, help }: { label: string; value: string | undefined; flows: FlowChoice[]; onChange: (flowId: string | undefined) => void; help?: string }) {
+  if (flows.length === 0 && !value) return null;
+  const known = flows.some((flow) => flow.id === value);
+  return (
+    <label className="block text-sm font-medium">
+      {label}
+      <select className="field mt-1 font-normal" value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">{t('flowNoneChosen')}</option>
+        {flows.map((flow) => <option key={flow.id} value={flow.id}>{flow.enabled ? flow.name : t('flowOffNamed', { name: flow.name })}</option>)}
+        {value && !known && <option value={value}>{t('flowGone')}</option>}
+      </select>
+      {help && <span className={`mt-1 block font-normal ${quiet}`}>{help}</span>}
+    </label>
+  );
+}
+
 /** One website. Everything is one form, saved together, whichever tab is showing. */
 function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; workspaceId: string; onClose: () => void }) {
   const client = useQueryClient();
@@ -689,13 +713,16 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
   const [zone, setZone] = useState(initial.openingHours?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [days, setDays] = useState(() => daysOf(initial.openingHours));
   const [greetings, setGreetings] = useState<Greeting[]>(initial.greetings ?? []);
+  const [welcomeFlowId, setWelcomeFlow] = useState(initial.welcomeFlowId);
+  const flowList = useQuery({ queryKey: flowsKey(workspaceId), queryFn: () => api.listFlows(workspaceId), retry: false });
+  const flows: FlowChoice[] = flowList.data?.data ?? [];
   const openingHours = hasHours ? { timeZone: zone, days: days.map((day) => (day.on ? { open: day.open, close: day.close === '00:00' ? '24:00' : day.close } : null)) } : undefined;
   const save = useMutation({
     mutationFn: () =>
       api.updateWebsite(workspaceId, website.id, {
         name,
         allowedOrigins: parseOrigins(origins),
-        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, showVisitors: showVisitors || undefined, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
+        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, showVisitors: showVisitors || undefined, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, welcomeFlowId, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
       }),
     onSuccess: () => refreshWebsites(client, workspaceId),
   });
@@ -745,6 +772,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
                 {t('welcomeMessage')}
                 <textarea dir="auto" className="field mt-1 font-normal" rows={3} maxLength={500} value={welcomeMessage} onChange={(e) => setWelcome(e.target.value)} />
               </label>
+              <FlowSelect label={t('welcomeFlow')} value={welcomeFlowId} flows={flows} onChange={setWelcomeFlow} help={t('welcomeFlowHelp')} />
               <label className="block text-sm font-medium">
                 {t('widgetLanguage')}
                 <select className="field mt-1 font-normal" value={language} onChange={(e) => setLanguage(e.target.value as typeof language)} aria-describedby={`${website.id}-language-help`}>
@@ -786,7 +814,7 @@ function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; wo
             <p id={`${website.id}-visitors-help`} className={`-mt-2 ${quiet}`}>{t('showVisitorsHint')}</p>
           </div>
         )}
-        {tab === 'greetings' && <GreetingsFields greetings={greetings} setGreetings={setGreetings} />}
+        {tab === 'greetings' && <GreetingsFields greetings={greetings} setGreetings={setGreetings} flows={flows} />}
         {tab === 'hours' && (
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm">

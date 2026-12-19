@@ -20,6 +20,8 @@ export const GREETER_SETTINGS = {
 export const LISTED_WEBSITE_KEY = 'key_e2e_listed';
 /** A website only flows.spec.ts starts a chatbot flow on (ADR-0042), so that other tests' conversations have none. */
 export const FLOWS_WEBSITE_KEY = 'key_e2e_flows';
+/** A website whose welcome flow only flows.spec.ts sets (ADR-0042 step 2), so no other test's chat opens with one. */
+export const WELCOME_WEBSITE_KEY = 'key_e2e_welcome';
 /** A website with a published help article, so its widget has a Help tab. */
 export const HELP_WEBSITE_KEY = 'key_e2e_help';
 export const HELP_ARTICLE = { id: 'hart_e2e_returns', title: 'How returns work', summary: 'Send it back within 30 days', bodyHtml: '<p>Pack the item and <strong>print the label</strong>.</p>' };

@@ -1703,6 +1703,26 @@ export const flowRuns = sqliteTable(
   ],
 );
 
+/**
+ * The steps each run reached, and the button chosen at a question (ADR-0042 step 2), for a flow's numbers. Written
+ * when a run reaches a step, once however often it does, and never read to decide what a run does.
+ */
+export const flowRunSteps = sqliteTable(
+  'flow_run_steps',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    runId: text('run_id').notNull(),
+    stepId: text('step_id').notNull(),
+    /** A question's button, `other` for an answer typed that went the Anything else way, or null. */
+    choiceId: text('choice_id'),
+    reachedAt: ts('reached_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'flow_run_steps_pk', columns: [t.runId, t.stepId] }),
+    foreignKey({ name: 'flow_run_steps_run_fk', columns: [t.runId], foreignColumns: [flowRuns.id] }).onDelete('cascade'),
+  ],
+);
+
 // ---------- Response-time targets (ADR-0041) ----------
 
 export const responseTargets = sqliteTable(

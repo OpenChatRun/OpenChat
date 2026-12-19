@@ -184,6 +184,17 @@ Built in the change that accepted this ADR. Where it differs from the design abo
 5. **OpenChat Cloud plans.** Recommended: flows on every plan, as rules are. The alternative is a limit on the free
    plan, such as 3 flows.
 
+### Step 2 as built
+
+- **Openings.** A greeting's `flowId` and a website's `welcomeFlowId` name a flow; the bootstrap carries each one's
+  opening, its leading messages and first question, and the server stores the opening, from the flow as it is, in the
+  batch with the visitor's first message. An opening with no question starts the run at the step after its messages.
+  Only supervisors choose them, on the Websites page.
+- **Numbers** come from a new table, `flow_run_steps` (migration 0065), written as runs reach steps, and a new route,
+  `getFlowStats` (API minor 38): runs started in 7, 30 or 90 days, how they ended, and each step's reach and buttons.
+- **Ready-made flows**: Welcome with choices, Leave your details outside opening hours, and Help choosing a plan.
+- **Not done:** asking for follow-up consent with an email address, and the conversation's `flow` field.
+
 ## Consequences
 
 - One vocabulary of conditions and actions for both kinds; a supervisor who knows rules can read a flow.

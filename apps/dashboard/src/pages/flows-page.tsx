@@ -4,7 +4,7 @@
  * ↑ and ↓. Beside it, Try it plays the flow as a visitor would see it, writing nothing. A rule's "Start a flow" starts
  * one in a conversation.
  */
-import type { AutomationAction, AutomationCondition, Flow, FlowStep } from '@openchat/api-client';
+import type { AutomationAction, AutomationCondition, Flow, FlowStats, FlowStep } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -226,11 +226,53 @@ interface Draft {
   steps: FlowStep[];
 }
 
+/**
+ * Ready-made flows (ADR-0042 step 2). Each opens the editor filled in, in the dashboard's language, to read and change
+ * before saving, as ready-made rules do.
+ */
+const messageStep = (content: string, parent: Parent = null): FlowStep => ({ id: newId(), parent, type: 'message', content });
+function questionWith(content: string, answers: [string, string][]): FlowStep[] {
+  const id = newId();
+  const choices = answers.map(([label]) => ({ id: newId(), label }));
+  return [{ id, parent: null, type: 'question', content, choices }, ...answers.map(([, reply], index) => messageStep(reply, { stepId: id, branch: choices[index]!.id }))];
+}
+const FLOW_STARTERS: { label: MessageKey; steps: () => FlowStep[] }[] = [
+  {
+    label: 'flowStarterWelcome',
+    steps: () =>
+      questionWith(t('flowStarterWelcomeQuestion'), [
+        [t('flowStarterSales'), t('flowStarterSalesReply')],
+        [t('flowStarterSupport'), t('flowStarterSupportReply')],
+        [t('flowStarterElse'), t('flowStarterElseReply')],
+      ]),
+  },
+  {
+    label: 'flowStarterDetails',
+    steps: () => [
+      messageStep(t('flowStarterDetailsIntro')),
+      { id: newId(), parent: null, type: 'ask', field: 'name', content: t('flowStarterDetailsName') },
+      { id: newId(), parent: null, type: 'ask', field: 'email', content: t('flowStarterDetailsEmail') },
+      messageStep(t('flowStarterDetailsThanks')),
+      { id: newId(), parent: null, type: 'handover', to: 'team' },
+    ],
+  },
+  {
+    label: 'flowStarterPricing',
+    steps: () =>
+      questionWith(t('flowStarterPricingQuestion'), [
+        [t('flowStarterPricingMe'), t('flowStarterPricingMeReply')],
+        [t('flowStarterPricingTeam'), t('flowStarterPricingTeamReply')],
+        [t('flowStarterPricingCompany'), t('flowStarterPricingCompanyReply')],
+      ]),
+  },
+];
+
 export function FlowsPanel({ workspaceId, vocabulary }: { workspaceId: string; vocabulary: Omit<Vocabulary, 'flows'> }) {
   const client = useQueryClient();
   const flows = useQuery({ queryKey: flowsKey(workspaceId), queryFn: () => api.listFlows(workspaceId) });
   const [editing, setEditing] = useState<Draft | null>(null);
   const [showingRuns, setShowingRuns] = useState<string | null>(null);
+  const [showingStats, setShowingStats] = useState<string | null>(null);
   const done = () => client.invalidateQueries({ queryKey: flowsKey(workspaceId) });
   const save = useMutation({
     mutationFn: (draft: Draft) => {
@@ -269,20 +311,32 @@ export function FlowsPanel({ workspaceId, vocabulary }: { workspaceId: string; v
                   <p className={quiet}>{tn('flowSummary', flow.steps.length, { first: firstWords(flow) })}</p>
                 </div>
                 <div className="flex flex-wrap gap-1">
+                  <button type="button" className="button-quiet" aria-expanded={showingStats === flow.id} aria-label={t('flowStatsNamed', { name: flow.name })} onClick={() => setShowingStats(showingStats === flow.id ? null : flow.id)}>{t('flowStats')}</button>
                   <button type="button" className="button-quiet" aria-expanded={showingRuns === flow.id} aria-label={t('autoRunsNamed', { name: flow.name })} onClick={() => setShowingRuns(showingRuns === flow.id ? null : flow.id)}>{t('autoRuns')}</button>
                   <button type="button" className="button-quiet" aria-label={t('editNamed', { name: flow.name })} onClick={() => open({ id: flow.id, name: flow.name, enabled: flow.enabled, steps: flow.steps })}>{t('edit')}</button>
                   <button type="button" className="button-quiet" aria-label={t('deleteNamed', { name: flow.name })} disabled={remove.isPending} onClick={() => window.confirm(t('flowDeleteConfirm', { name: flow.name })) && remove.mutate(flow.id)}>{t('delete')}</button>
                 </div>
               </div>
+              {showingStats === flow.id && <Stats workspaceId={workspaceId} flow={flow} />}
               {showingRuns === flow.id && <Runs workspaceId={workspaceId} flowId={flow.id} />}
             </li>
           ))}
         </ul>
       )}
       {!editing && (
-        <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', enabled: true, steps: [blankStep('question', null)] })}>
-          {t('flowNew')}
-        </button>
+        <div className="space-y-2">
+          <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', enabled: true, steps: [blankStep('question', null)] })}>
+            {t('flowNew')}
+          </button>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('flowStarters')}>
+            <span className={quiet}>{t('flowStarters')}</span>
+            {FLOW_STARTERS.map((starter) => (
+              <button key={starter.label} type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: t(starter.label), enabled: true, steps: starter.steps() })}>
+                {t(starter.label)}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {list.length >= limit && <p className={quiet}>{t('flowLimit', { n: limit })}</p>}
       {editing && <Editor draft={editing} setDraft={setEditing} v={{ ...vocabulary, flows: [] }} pending={save.isPending} error={save.error} onSave={() => save.mutate(editing)} onCancel={() => setEditing(null)} />}
@@ -305,6 +359,75 @@ const RUN_STATES: Record<FlowStep['type'] | string, MessageKey> = {
   timed_out: 'flowRunTimedOut',
   failed: 'flowRunFailed',
 };
+
+/** A flow's numbers (ADR-0042 step 2): how its runs ended, and how many reached each step and chose each button. */
+function Stats({ workspaceId, flow }: { workspaceId: string; flow: Flow }) {
+  const [days, setDays] = useState<'7' | '30' | '90'>('30');
+  const stats = useQuery({ queryKey: ['flow-stats', workspaceId, flow.id, days], queryFn: () => api.getFlowStats(workspaceId, flow.id, days) });
+  const period = (
+    <label className="flex items-center gap-2 text-sm">
+      {t('flowStatsPeriod')}
+      <select className="field w-auto" value={days} onChange={(e) => setDays(e.target.value as typeof days)}>
+        {(['7', '30', '90'] as const).map((n) => <option key={n} value={n}>{t('flowStatsDays', { n })}</option>)}
+      </select>
+    </label>
+  );
+  if (stats.error) return <p className="error" role="alert">{errorMessage(stats.error)}</p>;
+  if (!stats.data) return <p className="text-sm" role="status">{t('loading')}</p>;
+  const data: FlowStats = stats.data;
+  if (data.started === 0) return <div className="space-y-2">{period}<p className={quiet}>{t('flowStatsNone')}</p></div>;
+  const byStep = new Map(data.steps.map((s) => [s.stepId, s]));
+  const outcomes: [MessageKey, number][] = [
+    ['flowStatsRunning', data.running],
+    ['flowStatsTeam', data.outcomes.team],
+    ['flowStatsAssistant', data.outcomes.assistant],
+    ['flowStatsResolved', data.outcomes.resolved],
+    ['flowStatsTakenOver', data.outcomes.takenOver],
+    ['flowStatsTimedOut', data.outcomes.timedOut],
+    ['flowStatsFailed', data.outcomes.failed],
+  ];
+  const outline = (parent: Parent): FlowStep[] => branchSteps(flow.steps, parent).flatMap((step) => [step, ...branchesOfStep(step).flatMap((branch) => outline({ stepId: step.id, branch }))]);
+  const depthIn = (step: FlowStep) => {
+    let depth = 0;
+    let at = step.parent;
+    while (at) {
+      depth++;
+      const id: string = at.stepId;
+      at = flow.steps.find((s) => s.id === id)?.parent ?? null;
+    }
+    return depth;
+  };
+  return (
+    <div className="space-y-3 text-sm">
+      {period}
+      <p>{t('flowStatsStarted', { n: data.started })}</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {outcomes.filter(([, n]) => n > 0).map(([key, n]) => <li key={key}>{t(key, { n })}</li>)}
+      </ul>
+      <ol className="space-y-1" aria-label={t('flowSteps')}>
+        {outline(null).map((step) => {
+          const counted = byStep.get(step.id);
+          const words = 'content' in step && step.content ? step.content : '';
+          return (
+            <li key={step.id} style={{ paddingInlineStart: `${depthIn(step) * 1.25}rem` }}>
+              <span className="font-medium">{stepName(step.type)}</span>
+              {words && <span className={quiet}> · {words.length > 50 ? `${words.slice(0, 50)}…` : words}</span>}
+              <span> · {t('flowStatsReached', { n: counted?.reached ?? 0 })}</span>
+              {step.type === 'question' && (
+                <ul className={`${quiet} ms-4`}>
+                  {[...step.choices.map((c) => ({ id: c.id, label: c.label })), { id: 'other', label: t('flowWhenOther') }].map((choice) => (
+                    <li key={choice.id}>{t('flowStatsChosen', { label: choice.label, n: counted?.choices.find((c) => c.choiceId === choice.id)?.chosen ?? 0 })}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+const branchesOfStep = (step: FlowStep): string[] => (step.type === 'question' ? [...step.choices.map((c) => c.id), 'other'] : step.type === 'check' ? ['yes', 'no'] : []);
 
 function Runs({ workspaceId, flowId }: { workspaceId: string; flowId: string }) {
   const runs = useQuery({ queryKey: ['flow-runs', workspaceId, flowId], queryFn: () => api.listFlowRuns(workspaceId, flowId) });

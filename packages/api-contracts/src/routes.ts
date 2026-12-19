@@ -155,8 +155,13 @@ export const getSecurityTxtRoute = createRoute({
  *   `conversation.targets` realtime frame.
  * - 36: response-time targets, step 2 (ADR-0041): the `target_missed` automation trigger with `warningMinutes` and the
  *   `target_kind` condition; the `conversation.target_missed` webhook event; and `responseTargets` in getAnalytics.
+ * - 37: chatbot flows (ADR-0042 step 1): listFlows, createFlow, updateFlow, deleteFlow and listFlowRuns; the
+ *   `start_flow` automation action; `flow` on a message; `flowChoice` in sendVisitorMessage.
+ * - 38: chatbot flows before the conversation (ADR-0042 step 2): `flowId` on a greeting, `welcomeFlowId` in a
+ *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
+ *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  */
-export const API_MINOR_VERSION = 37;
+export const API_MINOR_VERSION = 38;
 
 // ---------- Authentication ----------
 
@@ -554,6 +559,7 @@ export const GreetingSchema = z
       .optional(),
     delaySeconds: z.number().int().min(0).max(GREETING_LIMITS.delaySeconds).openapi({ description: 'How long the visitor is on the page before it shows.' }),
     onlyWhenOnline: z.boolean().optional().openapi({ description: 'Shown only while the widget says the team is online.' }),
+    flowId: z.string().regex(/^flow_[A-Za-z0-9_-]{1,60}$/, 'A flow ID').optional().openapi({ description: "A chatbot flow of this workspace that the greeting starts (ADR-0042 step 2): its opening shows after the greeting's words, and runs once the visitor answers. Ignored while the flow is off or deleted. From API minor 38." }),
   })
   .refine((greeting) => greeting.pages === 'all' || greeting.path !== undefined, { message: 'Give a path, or show it on every page', path: ['path'] })
   .openapi('Greeting');
@@ -578,6 +584,7 @@ export const WidgetSettingsSchema = z
       .refine((list) => new Set(list.map((greeting) => greeting.id)).size === list.length, 'Each greeting needs its own ID')
       .optional()
       .openapi({ description: 'Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19.' }),
+    welcomeFlowId: z.string().regex(/^flow_[A-Za-z0-9_-]{1,60}$/, 'A flow ID').optional().openapi({ description: "A chatbot flow of this workspace that greets a visitor with no conversation in progress when they open the chat (ADR-0042 step 2), in place of the welcome message's buttons. Nothing is stored until they answer. Ignored while the flow is off or deleted. From API minor 38." }),
     showVisitors: z.boolean().optional().openapi({ description: "Whether the team sees who has the website open now, on the Visitors page (ADR-0032 part 2). Off unless true. Nothing about a visitor who has not written is stored. From API minor 20." }),
   })
   .openapi('WidgetSettings');
@@ -1358,6 +1365,31 @@ export const listFlowRunsRoute = createRoute({
   responses: { 200: { description: 'Runs', ...json(z.object({ data: z.array(FlowRunSchema) })) }, default: problemResponse },
 });
 
+export const FlowStatsSchema = z
+  .object({
+    days: z.number().int(),
+    started: z.number().int().openapi({ description: 'Runs of this flow started in the period.' }),
+    running: z.number().int().openapi({ description: 'Of those, still running or waiting for an answer.' }),
+    outcomes: z
+      .object({ team: z.number().int(), assistant: z.number().int(), resolved: z.number().int(), takenOver: z.number().int(), timedOut: z.number().int(), failed: z.number().int() })
+      .openapi({ description: 'How those that ended did: handed to the team (or reached the end of their steps), to the AI assistant, resolved, taken over by a member, left unanswered for 30 minutes, or failed.' }),
+    steps: z
+      .array(z.object({ stepId: z.string(), reached: z.number().int(), choices: z.array(z.object({ choiceId: z.string(), chosen: z.number().int() })) }))
+      .openapi({ description: 'Each step those runs reached, with how many reached it, and for a question how many chose each button, `other` being an answer typed that matched none. Steps of earlier versions keep their IDs.' }),
+  })
+  .openapi('FlowStats');
+
+export const getFlowStatsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/flows/{flowId}/stats',
+  tags: ['conversations'],
+  operationId: 'getFlowStats',
+  summary: "A flow's numbers for runs started in the last 7, 30 or 90 days (ADR-0042 step 2). For supervisors, and API keys. From API minor 38.",
+  security: bearer,
+  request: { params: flowParams, query: z.object({ days: z.enum(['7', '30', '90']).default('30') }) },
+  responses: { 200: { description: 'Numbers', ...json(FlowStatsSchema) }, default: problemResponse },
+});
+
 export const ConversationEventSchema = z
   .object({
     id: z.string(),
@@ -2089,6 +2121,15 @@ export const WidgetBootstrapSchema = z
     messageMaxChars: z.number().int().openapi({ description: "The longest message this installation accepts from a visitor. A longer one is refused with `message_too_long`." }),
     helpLanguages: z.array(z.string()).openapi({ description: 'Languages with published help articles, most articles first. Empty: the widget shows no Help tab.' }),
     replyEmails: z.boolean().optional().openapi({ description: "Whether a reply the visitor has not read is emailed to them (ADR-0029). The widget then says so under its email field. Absent or false: it is not." }),
+    flowOpenings: z
+      .array(
+        z.object({
+          flowId: z.string(),
+          steps: z.array(z.object({ stepId: z.string(), content: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() })),
+        }),
+      )
+      .optional()
+      .openapi({ description: "The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2): the flow's first messages, and its first question with its buttons, if it starts with one. Only flows that are on. The widget shows them; nothing is stored until the visitor answers. From API minor 38." }),
     siteVisitors: z.boolean().optional().openapi({ description: 'Whether the widget should connect to connectSiteVisitors, so that the team sees this visitor on the Visitors page (ADR-0032 part 2). Absent or false: it must not. From API minor 20.' }),
   })
   .openapi('WidgetBootstrap');
@@ -2177,6 +2218,8 @@ export const createVisitorConversationRoute = createRoute({
           greetingId: GreetingId,
           invite: InviteToken,
           language: LanguageTagSchema.optional().openapi({ description: "The visitor's language: the widget's, or the browser's when the widget does not speak it." }),
+          welcomeFlow: z.literal(true).optional().openapi({ description: "The visitor answered the website's welcome flow (ADR-0042 step 2): its opening goes in before their words, and the flow runs. Ignored when a greeting or a member's message is answered, in a conversation in progress, or when the flow is off. From API minor 38." }),
+          flowChoice: z.strictObject({ stepId: z.string().max(32), choiceId: z.string().max(32) }).optional().openapi({ description: "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 38." }),
         }),
       ),
     },
@@ -2209,7 +2252,7 @@ export const sendVisitorMessageRoute = createRoute({
   operationId: 'sendVisitorMessage',
   summary: 'Send a message. Rate limited per visitor and per website.',
   security: visitor,
-  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId, invite: InviteToken, flowChoice: z.strictObject({ stepId: z.string().max(32), choiceId: z.string().max(32) }).optional().openapi({ description: "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 37." }) }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
+  request: { params: visitorConversationParams, body: { required: true, ...json(z.strictObject({ clientMessageId: ClientMessageId, content: z.string().trim().max(VISITOR_CONTENT_MAX), attachmentIds: z.array(z.string().max(64)).max(5).optional(), language: LanguageTagSchema.optional().openapi({ description: "The visitor's language. Kept only if the conversation has none yet." }), greetingId: GreetingId, invite: InviteToken, flowChoice: z.strictObject({ stepId: z.string().max(32), choiceId: z.string().max(32) }).optional().openapi({ description: "A button of a chatbot flow's question tapped (ADR-0042), with the button's label as `content`. From API minor 37." }), welcomeFlow: z.literal(true).optional().openapi({ description: "The visitor answered the website's welcome flow (ADR-0042 step 2): its opening goes in before their words, and the flow runs. Ignored when a greeting or a member's message is answered, in a conversation in progress, or when the flow is off. From API minor 38." }) }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' })) } },
   responses: {
     201: { description: 'Committed', ...json(VisitorWireMessageSchema) },
     200: { description: 'A replay of an existing clientMessageId', ...json(VisitorWireMessageSchema) },
