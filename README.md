@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.13-0a57f5" alt="Version 1.13">
+  <img src="https://img.shields.io/badge/version-1.14-0a57f5" alt="Version 1.14">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -46,7 +46,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **An AI assistant that answers first**, if you turn it on. It answers visitors from your website's pages and texts you give it, and from answers it learns from your team's resolved conversations once a supervisor approves them. It hands over to a person when it cannot answer, or the visitor asks for one, and every answer is labelled AI. It runs on Workers AI in your own Cloudflare account.
 - **A help centre**: articles your visitors read and search on a public page and in the widget, with views and "Was this helpful?" counts. The AI assistant answers from them too.
 - **Automatic translation**, if you turn it on. Visitors write in their language and your team in theirs, with the original one tap away. It runs on Workers AI too.
-- **Automation rules and chatbot flows.** Rules read as sentences (when, if, then) to route, tag, answer outside opening hours or nudge a quiet conversation, with response-time targets. A flow chats with the website visitor first, with buttons and questions, then hands over to your team or the AI assistant ([guide](docs/guide/admin.md#flows)).
+- **Automation rules and chatbot flows.** Rules read as sentences (when, if, then) to route, tag, answer outside opening hours or nudge a quiet conversation, with response-time targets. A flow chats with the website visitor first, with buttons and questions, from a rule, a greeting or the moment the chat opens, then hands over to your team or the AI assistant ([guide](docs/guide/admin.md#flows)).
 - **Saved replies, opening hours, chat ratings, contacts, search and analytics.**
 - **One customer, one contact.** Merge the contacts a customer made on your website, WhatsApp, Messenger, Instagram, Telegram and email, by hand or from a list of possible duplicates that share an email or phone number. Nothing is merged automatically.
 - **Webhooks and API keys.** Send new conversations and messages to your CRM, Slack or a spreadsheet as they happen, signed so the receiver can check them, and let scripts and services such as Zapier use the API with a key ([guide](docs/guide/webhooks.md)).
