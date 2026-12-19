@@ -1249,7 +1249,7 @@ export const zhHans: Messages = {
   autoRulesTab: "规则",
   flowsTab: "流程",
   autoActStartFlow: "启动流程",
-  autoStartFlowHelp: "用于网站聊天。对话中已有其他流程在运行时，不会执行。",
+  autoStartFlowHelp: "对话中已有其他流程在运行时，或渠道此时不接受其消息时（例如 WhatsApp 中客户最后一条消息已超过 24 小时），不会执行。",
   autoDescStartFlow: "启动流程“{flow}”",
   autoRunFlowRunning: "未启动流程：已有其他流程在运行",
   autoRunFlowOff: "未启动流程：流程已关闭或已删除",

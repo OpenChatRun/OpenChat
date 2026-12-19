@@ -1249,7 +1249,7 @@ export const de: Messages = {
   autoRulesTab: "Regeln",
   flowsTab: "Abläufe",
   autoActStartFlow: "Einen Ablauf starten",
-  autoStartFlowHelp: "Im Website-Chat. Solange in der Unterhaltung ein anderer Ablauf läuft, passiert nichts.",
+  autoStartFlowHelp: "Es passiert nichts, solange in der Unterhaltung ein anderer Ablauf läuft oder der Kanal seine Nachrichten jetzt nicht annehmen würde, wie bei WhatsApp 24 Stunden nach der letzten Nachricht des Kunden.",
   autoDescStartFlow: "den Ablauf „{flow}“ starten",
   autoRunFlowRunning: "Kein Ablauf gestartet: ein anderer lief",
   autoRunFlowOff: "Kein Ablauf gestartet: er ist aus oder gelöscht",
