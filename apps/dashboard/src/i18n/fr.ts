@@ -1249,7 +1249,7 @@ export const fr: Messages = {
   autoRulesTab: "Règles",
   flowsTab: "Parcours",
   autoActStartFlow: "Lancer un parcours",
-  autoStartFlowHelp: "Dans le chat du site. Rien ne se passe tant qu’un autre parcours est en cours dans la conversation.",
+  autoStartFlowHelp: "Rien ne se passe tant qu’un autre parcours est en cours dans la conversation, ou si le canal refuserait ses messages maintenant, comme sur WhatsApp 24 heures après le dernier message du client.",
   autoDescStartFlow: "lancer le parcours « {flow} »",
   autoRunFlowRunning: "Aucun parcours lancé : un autre était en cours",
   autoRunFlowOff: "Aucun parcours lancé : il est désactivé ou supprimé",

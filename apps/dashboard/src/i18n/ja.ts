@@ -1249,7 +1249,7 @@ export const ja: Messages = {
   autoRulesTab: "ルール",
   flowsTab: "フロー",
   autoActStartFlow: "フローを開始",
-  autoStartFlowHelp: "ウェブサイトのチャットで動きます。会話で別のフローが実行中の間は何も起きません。",
+  autoStartFlowHelp: "会話で別のフローが実行中の間や、顧客の最後のメッセージから24時間を過ぎたWhatsAppのように、チャネルが今メッセージを受け付けない場合は何も起きません。",
   autoDescStartFlow: "フロー「{flow}」を開始",
   autoRunFlowRunning: "フローは開始されませんでした：別のフローが実行中でした",
   autoRunFlowOff: "フローは開始されませんでした：オフか削除されています",

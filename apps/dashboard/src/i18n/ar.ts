@@ -1260,7 +1260,7 @@ export const ar: Messages = {
   autoRulesTab: "القواعد",
   flowsTab: "المسارات",
   autoActStartFlow: "بدء مسار",
-  autoStartFlowHelp: "في دردشة الموقع. لا يحدث شيء ما دام مسار آخر يعمل في المحادثة.",
+  autoStartFlowHelp: "لا يحدث شيء ما دام مسار آخر يعمل في المحادثة، أو إذا كانت القناة سترفض رسائله الآن، كما في واتساب بعد 24 ساعة من آخر رسالة من العميل.",
   autoDescStartFlow: "بدء المسار «{flow}»",
   autoRunFlowRunning: "لم يبدأ أي مسار: كان مسار آخر يعمل",
   autoRunFlowOff: "لم يبدأ أي مسار: المسار متوقف أو محذوف",

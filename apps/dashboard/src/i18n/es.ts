@@ -1249,7 +1249,7 @@ export const es: Messages = {
   autoRulesTab: "Reglas",
   flowsTab: "Flujos",
   autoActStartFlow: "Iniciar un flujo",
-  autoStartFlowHelp: "En el chat del sitio web. No pasa nada mientras otro flujo esté en marcha en la conversación.",
+  autoStartFlowHelp: "No pasa nada mientras otro flujo esté en marcha en la conversación, o si el canal no aceptaría sus mensajes ahora, como en WhatsApp 24 horas después del último mensaje del cliente.",
   autoDescStartFlow: "iniciar el flujo «{flow}»",
   autoRunFlowRunning: "No se inició ningún flujo: había otro en marcha",
   autoRunFlowOff: "No se inició ningún flujo: está desactivado o eliminado",

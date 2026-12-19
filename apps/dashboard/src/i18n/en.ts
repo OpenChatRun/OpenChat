@@ -1262,7 +1262,7 @@ export const en = {
   autoRulesTab: "Rules",
   flowsTab: "Flows",
   autoActStartFlow: "Start a flow",
-  autoStartFlowHelp: "In the website chat. Nothing happens while another flow is running in the conversation.",
+  autoStartFlowHelp: "Nothing happens while another flow is running in the conversation, or where the channel would not take its messages now, as on WhatsApp 24 hours after the customer last wrote.",
   autoDescStartFlow: "start the flow “{flow}”",
   autoRunFlowRunning: "No flow started: another was running",
   autoRunFlowOff: "No flow started: it is off or deleted",
