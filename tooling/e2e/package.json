@@ -9,7 +9,7 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@openchat/auth": "workspace:*",
     "@openchat/tsconfig": "workspace:*",
     "@playwright/test": "1.65.1",
