@@ -59,6 +59,29 @@ export interface ChatState {
   greeting: { id: string; message: string; floating: boolean; invite?: { token: string; name: string | null } } | null;
   /** Whether the website lists who has it open (ADR-0032 part 2), so this tab may connect to say it is here. */
   siteVisitors: boolean;
+  /** The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2), from the bootstrap. */
+  flowOpenings: FlowOpening[];
+}
+
+export interface FlowOpening {
+  flowId: string;
+  steps: { stepId: string; content: string; choices?: { id: string; label: string }[] | undefined }[];
+}
+
+/**
+ * The flow opening on show (ADR-0042 step 2): the greeting's flow while its greeting is, or else the website's welcome
+ * flow while no conversation is in progress. Nothing is stored until the visitor answers, with their first message.
+ */
+export function openingOf(state: ChatState): { source: 'greeting' | 'welcome'; opening: FlowOpening } | null {
+  if (state.conversation?.status === 'open' || state.conversation?.status === 'pending') return null;
+  const find = (flowId: unknown) => (typeof flowId === 'string' ? state.flowOpenings.find((o) => o.flowId === flowId && o.steps.length > 0) : undefined);
+  if (state.greeting) {
+    if (state.greeting.invite) return null;
+    const opening = find(state.settings?.greetings?.find((g) => g.id === state.greeting!.id)?.flowId);
+    return opening ? { source: 'greeting', opening } : null;
+  }
+  const opening = find(state.settings?.welcomeFlowId);
+  return opening ? { source: 'welcome', opening } : null;
 }
 
 export interface ControllerDeps {
@@ -98,6 +121,7 @@ export function createController(deps: ControllerDeps) {
     helpLanguages: [],
     replyEmails: false,
     siteVisitors: false,
+    flowOpenings: [],
     view: null,
     fromArticle: null,
     rating: null,
@@ -347,7 +371,9 @@ export function createController(deps: ControllerDeps) {
   const answering = (greeting: NonNullable<ChatState['greeting']>) => (greeting.invite ? { invite: greeting.invite.token } : { greetingId: greeting.id });
 
   const deliver = async (message: ChatMessage) => {
-    const input = { clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}), ...(message.flowChoice ? { flowChoice: message.flowChoice } : {}) };
+    // The welcome flow the visitor answered goes in before their words (ADR-0042 step 2); a greeting's flow comes with the greeting.
+    const welcome = openingOf(state)?.source === 'welcome' ? { welcomeFlow: true as const } : {};
+    const input = { ...welcome, clientMessageId: message.clientMessageId!, content: message.content, ...(language ? { language } : {}), ...(message.flowChoice ? { flowChoice: message.flowChoice } : {}) };
     const upload = outgoing.get(message.key);
     for (let attempt = 0; ; attempt++) {
       try {
@@ -362,7 +388,7 @@ export function createController(deps: ControllerDeps) {
           const greeting = state.greeting;
           const before = lastSeq(state.messages);
           applyMessages([await deps.api.sendMessage(state.conversation.id, greeting ? { ...input, ...answering(greeting) } : input)]);
-          if (greeting) await answered(state.conversation.id, before);
+          if (greeting || 'welcomeFlow' in welcome) await answered(state.conversation.id, before);
         } else {
           // The same client ID reaches the same conversation, so a retry after a lost response cannot start a second.
           const greeting = state.greeting;
@@ -371,7 +397,7 @@ export function createController(deps: ControllerDeps) {
           if (state.fromArticle) update({ fromArticle: null });
           applyMessages([started.message]);
           // The greeting went in before the visitor's words, as the conversation's first message.
-          if (greeting) await answered(started.id, 0);
+          if (greeting || 'welcomeFlow' in welcome) await answered(started.id, 0);
           // Connecting catches up too, and the visitor need not wait for it.
           connectIfWanted();
         }
@@ -431,7 +457,7 @@ export function createController(deps: ControllerDeps) {
       try {
         const bootstrap = await deps.api.bootstrap();
         reportPage = bootstrap.reportPage === true;
-        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true });
+        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, flowOpenings: bootstrap.flowOpenings ?? [] });
       } catch (error) {
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           update({ phase: 'hidden' });
@@ -457,7 +483,7 @@ export function createController(deps: ControllerDeps) {
           .bootstrap()
           .then((bootstrap) => {
             bootstrappedAt = now();
-            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true });
+            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, flowOpenings: bootstrap.flowOpenings ?? [] });
             // Loading failed earlier, so nothing was restored either.
             return state.conversation ? undefined : resume();
           })
@@ -483,7 +509,8 @@ export function createController(deps: ControllerDeps) {
 
     /** A button of a chatbot flow's question (ADR-0042): its label, sent as the visitor's message, with which button it was. */
     choose(stepId: string, choiceId: string, label: string) {
-      if (!state.conversation) return Promise.resolve();
+      // Before the conversation, only an opening's buttons (ADR-0042 step 2): its first message starts the conversation.
+      if (!state.conversation && !openingOf(state)) return Promise.resolve();
       const message = pendingMessage(newClientMessageId(deps.crypto ?? crypto), label, null, { stepId, choiceId });
       update({ messages: [...state.messages, message] });
       return enqueue(message);

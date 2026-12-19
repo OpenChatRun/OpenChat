@@ -46,6 +46,7 @@ import {
   widgetHelp,
   widgetHelpArticle,
   siteVisitorsOn,
+  flowOpenings,
   verifyConnection,
   type VisitorContext,
 } from '@openchat/core';
@@ -119,6 +120,8 @@ export interface CachedBootstrap {
   helpLanguages?: string[];
   /** The workspace's switch for emailing unread replies (ADR-0029). */
   replyEmails?: boolean;
+  /** The openings of the flows its greetings and welcome flow start (ADR-0042 step 2). */
+  flowOpenings?: { flowId: string; steps: { stepId: string; content: string; choices?: { id: string; label: string }[] }[] }[];
 }
 
 /**
@@ -158,6 +161,7 @@ export async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Pro
         allowedOrigins: website.allowedOrigins,
         helpLanguages: await publishedHelpLanguages(publicDatabase(c.env), website.id),
         replyEmails: await replyEmailsOn(publicDatabase(c.env), website.workspaceId),
+        flowOpenings: await flowOpenings(publicDatabase(c.env), website.workspaceId, website.settings),
       }
     : { found: false };
   await cache.put(key, new Response(JSON.stringify(value), { headers: { 'cache-control': `public, max-age=${BOOTSTRAP_TTL_SECONDS}` } }));
@@ -191,7 +195,7 @@ export function registerWidgetRoutes(app: App) {
     if (!bootstrap.found) throw notFound();
     const origin = c.req.header('origin');
     if (origin !== undefined && !bootstrap.allowedOrigins!.includes(origin)) throw new AppError(403, 'bad_origin', 'This website does not allow requests from this origin');
-    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}), ...(siteVisitorsFor(c.env, bootstrap) ? { siteVisitors: true } : {}) }, 200);
+    return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.flowOpenings?.length ? { flowOpenings: bootstrap.flowOpenings } : {}), ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}), ...(siteVisitorsFor(c.env, bootstrap) ? { siteVisitors: true } : {}) }, 200);
   });
 
   /**

@@ -28,6 +28,8 @@ import {
   flowRun,
   moveFlowRun,
   openDatabase,
+  recordFlowChoice,
+  recordFlowStep,
   savedReplyContent,
   saveFlowDetail,
   sendFlowMessage,
@@ -127,6 +129,12 @@ async function answer(env: Env, db: Database, workspaceId: string, messageId: st
   const message = await flowAnswerMessage(db, workspaceId, messageId);
   if (!message) return;
   const run = await activeFlowRun(db, workspaceId, message.conversationId);
+  // A run that started from an opening with no question goes on now, from the step after it (ADR-0042 step 2). One
+  // still running otherwise takes the message when it reaches its question.
+  if (run?.state === 'running') {
+    await carryOn(env, db, run);
+    return;
+  }
   if (!run || run.state !== 'waiting' || run.waitingSeq === null || message.seq <= run.waitingSeq) return;
   const steps = parseFlowSteps(run.stepsJson);
   const step = steps?.find((s) => s.id === run.stepId);
@@ -159,6 +167,11 @@ async function answer(env: Env, db: Database, workspaceId: string, messageId: st
     to = { state: 'running', stepId: stepAfter(steps, step.id), attempts: 0 };
   }
   if (!(await moveFlowRun(db, workspaceId, run.id, from, to))) return;
+  // For the flow's numbers: the button, or `other` for words that matched none.
+  if (step.type === 'question' && to !== askAgain) {
+    const tapped = message.flowAnswerJson ? (JSON.parse(message.flowAnswerJson) as { stepId?: unknown; choiceId?: unknown }) : null;
+    await recordFlowChoice(db, workspaceId, run.id, step.id, matchChoice(step, message.content, tapped) ?? 'other');
+  }
   await carryOn(env, db, { ...run, ...to });
 }
 
@@ -188,6 +201,8 @@ async function carryOn(env: Env, db: Database, start: FlowRunFacts): Promise<voi
         await fail(env, db, run, 'unreadable');
         return;
       }
+      // For the flow's numbers only (ADR-0042 step 2): once a step, whatever happens next.
+      if (at.attempts === 0) await recordFlowStep(db, run.workspaceId, run.id, step.id);
       const flow = { flowId: run.flowId, flowName: run.flowName, stepId: step.id };
       const clientMessageId = `flow:${run.id}:${step.id}:${at.attempts}`;
       let next: string | null;

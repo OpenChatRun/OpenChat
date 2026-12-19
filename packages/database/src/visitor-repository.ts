@@ -9,6 +9,7 @@ import { ATTACHMENTS_JSON, messageStatements, type OverShare } from './internal/
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
 import { routeNewConversationStatement } from './internal/routing';
 import { liveContactSql } from './contact-merge';
+import { flowOpeningStatements, type AnsweredFlowOpening } from './flow-repository';
 
 declare const visitorBrand: unique symbol;
 
@@ -75,6 +76,8 @@ export interface VisitorMessageRow {
 export interface AnsweredGreeting {
   id: string;
   message: string;
+  /** The chatbot flow it starts (ADR-0042 step 2), as the website's settings say, if any. */
+  flowId?: string | undefined;
 }
 
 /** The greeting goes in first, under a client ID made from the visitor's, so that a retry repeats neither. */
@@ -281,12 +284,21 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
     async greeting(id: string): Promise<AnsweredGreeting | null> {
       const row = await d1
         .prepare(
-          `SELECT json_extract(g.value, '$.message') AS message FROM websites s, json_each(s.settings_json, '$.greetings') g
+          `SELECT json_extract(g.value, '$.message') AS message, json_extract(g.value, '$.flowId') AS flowId FROM websites s, json_each(s.settings_json, '$.greetings') g
             WHERE s.workspace_id = ?1 AND s.id = ?2 AND json_valid(s.settings_json) AND json_extract(g.value, '$.id') = ?3 LIMIT 1`,
         )
         .bind(w, ctx.websiteId, id)
-        .first<{ message: unknown }>();
-      return typeof row?.message === 'string' && row.message.length > 0 ? { id, message: row.message } : null;
+        .first<{ message: unknown; flowId: unknown }>();
+      return typeof row?.message === 'string' && row.message.length > 0 ? { id, message: row.message, ...(typeof row.flowId === 'string' ? { flowId: row.flowId } : {}) } : null;
+    },
+
+    /** The website's welcome flow (ADR-0042 step 2), as its settings say now. */
+    async welcomeFlowId(): Promise<string | null> {
+      const row = await d1
+        .prepare(`SELECT json_extract(settings_json, '$.welcomeFlowId') AS flowId FROM websites WHERE workspace_id = ?1 AND id = ?2 AND json_valid(settings_json)`)
+        .bind(w, ctx.websiteId)
+        .first<{ flowId: unknown }>();
+      return typeof row?.flowId === 'string' ? row.flowId : null;
     },
 
     conversations: {
@@ -305,12 +317,16 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * the message insert becomes a replay. The first statement after the insert only runs for a new message.
        */
       /** `helpArticleId` is kept only if it names a published article of this website. A greeting goes in before the visitor's words. */
-      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
+      async create(input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined; flowOpening?: AnsweredFlowOpening | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }): Promise<{ created: boolean; conversation: VisitorConversationRow; message: VisitorMessageRow }> {
         const id = await deterministicId('conversation', `${ctx.visitorId}|${input.clientMessageId}`);
         const messageId = newId('message');
         const createdOutboxId = newId('outbox');
         // A member's message is answered instead of a greeting, never as well as one.
-        const greeting = input.invite ? inviteStatements(d1, ctx, id, input.invite) : input.greeting ? greetingStatements(d1, ctx, id, input.clientMessageId, input.greeting, false) : [];
+        const greeting = [
+          ...(input.invite ? inviteStatements(d1, ctx, id, input.invite) : input.greeting ? greetingStatements(d1, ctx, id, input.clientMessageId, input.greeting, false) : []),
+          // A flow's opening that the visitor answered, after any greeting (ADR-0042 step 2).
+          ...(input.flowOpening && !input.invite ? flowOpeningStatements(d1, { workspaceId: w, conversationId: id, contactId: ctx.contactId, websiteId: ctx.websiteId, clientMessageId: input.clientMessageId, onlyWhenClosed: false, opening: input.flowOpening }) : []),
+        ];
         const results = await d1.batch([
           d1
             .prepare(
@@ -333,6 +349,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
             ownerWebsiteId: ctx.websiteId,
             visitorLanguage: input.language,
             overShare: input.overShare,
+            ...(input.flowChoice ? { metadata: { flowAnswer: input.flowChoice } } : {}),
           }),
           d1
             .prepare(
@@ -386,9 +403,13 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
 
     messages: {
       /** A greeting goes in first, and only if the conversation is resolved: in one that is open or pending, the visitor is already talking. A member's message goes in first in any. */
-      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }): Promise<VisitorSendResult> {
+      async send(conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[]; language?: string | undefined; greeting?: AnsweredGreeting | undefined; invite?: AnsweredInvite | undefined; overShare?: OverShare | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined; flowOpening?: AnsweredFlowOpening | undefined }): Promise<VisitorSendResult> {
         // A member's message goes in whatever the conversation's state: unlike a greeting, someone chose to write it.
-        const greeting = input.invite ? inviteStatements(d1, ctx, conversationId, input.invite) : input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : [];
+        const greeting = [
+          ...(input.invite ? inviteStatements(d1, ctx, conversationId, input.invite) : input.greeting ? greetingStatements(d1, ctx, conversationId, input.clientMessageId, input.greeting, true) : []),
+          // A flow's opening goes in, as a greeting does, only into a resolved conversation (ADR-0042 step 2).
+          ...(input.flowOpening && !input.invite ? flowOpeningStatements(d1, { workspaceId: w, conversationId, contactId: ctx.contactId, websiteId: ctx.websiteId, clientMessageId: input.clientMessageId, onlyWhenClosed: true, opening: input.flowOpening }) : []),
+        ];
         const results = await d1.batch([
           ...greeting,
           ...messageStatements(d1, {

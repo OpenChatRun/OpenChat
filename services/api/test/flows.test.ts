@@ -357,3 +357,100 @@ describe('a flow in a conversation', () => {
     expect((await outcomes(first))[0]).toBe('flow_off');
   });
 });
+
+describe('before the conversation (step 2)', () => {
+  let site = 0;
+  /** A website of its own for each test, as the bootstrap is cached by website key. */
+  async function website(settings: Record<string, unknown>): Promise<string> {
+    const key = `key_open_${++site}`;
+    await env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, allowed_origins_json, settings_json, created_at, updated_at) VALUES (?1, 'work_1', 'Open', ?2, ?3, ?4, 1, 1)`)
+      .bind(`site_open_${site}`, key, JSON.stringify([SITE]), JSON.stringify(settings))
+      .run();
+    const session = await json<{ accessToken: string }>(await call('POST', '/api/v1/widget/sessions', { body: { websiteKey: key }, origin: SITE }));
+    visitorToken = session.accessToken;
+    return key;
+  }
+  const bootstrap = async (key: string) => json<{ flowOpenings?: { flowId: string; steps: { stepId: string; content: string; choices?: { id: string; label: string }[] }[] }[] }>(await call('GET', `/api/v1/widget/bootstrap?websiteKey=${key}`, { origin: SITE }));
+  async function opens(body: Record<string, unknown>, status = 201): Promise<string> {
+    const response = await call('POST', '/api/v1/widget/conversations', { token: visitorToken, origin: SITE, body: { clientMessageId: `flow-open-${++counter}`, content: 'Sales', ...body } });
+    expect(response.status, await response.clone().text()).toBe(status);
+    return (await json<{ id: string }>(response)).id;
+  }
+  const conversationsNow = async () => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first<{ n: number }>())!.n;
+
+  it("shows the welcome flow's opening in the bootstrap, stores nothing until the visitor answers, then runs from the button", async () => {
+    const flow = await createFlow(SALES_OR_SUPPORT);
+    const key = await website({ welcomeFlowId: flow.id });
+    const before = await conversationsNow();
+    const [opening] = (await bootstrap(key)).flowOpenings ?? [];
+    expect(opening).toEqual({
+      flowId: flow.id,
+      steps: [
+        { stepId: 'hello', content: 'Hi! Happy to help.' },
+        { stepId: 'which', content: 'What can we help with?', choices: [{ id: 'sales', label: 'Sales' }, { id: 'support', label: 'Support' }] },
+      ],
+    });
+    expect(await conversationsNow()).toBe(before);
+
+    const id = await opens({ welcomeFlow: true, flowChoice: { stepId: 'which', choiceId: 'sales' } });
+    await drain();
+    expect(await said(id)).toEqual(['system: Hi! Happy to help.', 'system: What can we help with?', 'visitor: Sales', 'system: Our sales team will be with you.']);
+    expect(await tagsOf(id)).toEqual(['tag_sales']);
+    expect(await runOf(id)).toMatchObject({ state: 'handed_over', outcome: 'team' });
+
+    const stats = await json<{ started: number; outcomes: { team: number }; steps: { stepId: string; reached: number; choices: { choiceId: string; chosen: number }[] }[] }>(await call('GET', `${W}/flows/${flow.id}/stats?days=7`, { token: boss }));
+    expect(stats.started).toBe(1);
+    expect(stats.outcomes.team).toBe(1);
+    expect(Object.fromEntries(stats.steps.map((s) => [s.stepId, [s.reached, s.choices]]))).toEqual({
+      hello: [1, []],
+      which: [1, [{ choiceId: 'sales', chosen: 1 }]],
+      'sales-tag': [1, []],
+      'sales-words': [1, []],
+    });
+    expect(await statusAndCode(await call('GET', `${W}/flows/${flow.id}/stats`, { token: agent }))).toEqual([403, 'forbidden']);
+    expect((await call('GET', `${W2}/flows/${flow.id}/stats`, { token: other })).status).toBe(404);
+  });
+
+  it("runs a greeting's flow after the greeting, and takes typed words; a retry stores nothing twice", async () => {
+    const flow = await createFlow(SALES_OR_SUPPORT);
+    const key = await website({ greetings: [{ id: 'pricing', message: 'Looking at prices?', pages: 'all', delaySeconds: 0, flowId: flow.id }] });
+    expect((await bootstrap(key)).flowOpenings?.map((o) => o.flowId)).toEqual([flow.id]);
+    const clientMessageId = `flow-open-${++counter}`;
+    const send = () => call('POST', '/api/v1/widget/conversations', { token: visitorToken, origin: SITE, body: { clientMessageId, content: 'support', greetingId: 'pricing' } });
+    const first = await send();
+    expect(first.status).toBe(201);
+    const id = (await json<{ id: string }>(first)).id;
+    expect((await send()).status).toBe(200);
+    await drain();
+    expect(await said(id)).toEqual(['system: Looking at prices?', 'system: Hi! Happy to help.', 'system: What can we help with?', 'visitor: support', 'system: Tell us what went wrong.']);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM flow_runs WHERE conversation_id = ?1`).bind(id).first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it('starts nothing for a flow that is off, and ignores the welcome flow in a conversation in progress', async () => {
+    const flow = await createFlow(SALES_OR_SUPPORT);
+    await call('PATCH', `${W}/flows/${flow.id}`, { token: boss, body: { enabled: false } });
+    const key = await website({ welcomeFlowId: flow.id });
+    expect((await bootstrap(key)).flowOpenings).toBeUndefined();
+    const id = await opens({ welcomeFlow: true });
+    await drain();
+    expect(await said(id)).toEqual(['visitor: Sales']);
+    expect(await runOf(id)).toBeNull();
+
+    await call('PATCH', `${W}/flows/${flow.id}`, { token: boss, body: { enabled: true } });
+    const response = await call('POST', `/api/v1/widget/conversations/${id}/messages`, { token: visitorToken, origin: SITE, body: { clientMessageId: `flow-open-${++counter}`, content: 'Again', welcomeFlow: true } });
+    expect(response.status).toBe(201);
+    await drain();
+    expect(await said(id)).toEqual(['visitor: Sales', 'visitor: Again']);
+    expect(await runOf(id)).toBeNull();
+  });
+
+  it('carries on at once from an opening with no question, after the visitor writes', async () => {
+    const flow = await createFlow([top({ id: 'hi', type: 'message', content: 'Hello there.' }), top({ id: 'mail', type: 'ask', field: 'email', content: 'Your email?' })]);
+    const key = await website({ welcomeFlowId: flow.id });
+    expect((await bootstrap(key)).flowOpenings?.[0]?.steps).toEqual([{ stepId: 'hi', content: 'Hello there.' }]);
+    const id = await opens({ welcomeFlow: true, content: 'I need help' });
+    await drain();
+    expect(await said(id)).toEqual(['system: Hello there.', 'visitor: I need help', 'system: Your email?']);
+    expect(await runOf(id)).toMatchObject({ state: 'waiting', stepId: 'mail' });
+  });
+});

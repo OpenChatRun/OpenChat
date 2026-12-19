@@ -42,6 +42,7 @@ Choose **Settings** beside a website to open it. **Install** has the code to pas
 | Setting | Choices |
 |---|---|
 | Welcome message | Up to 500 characters, shown as written, in any language |
+| Welcome flow | None by default. A [flow](#flows) that greets a visitor with no conversation in progress when they open the chat, in place of the welcome message. Shown to supervisors, who can list flows |
 | Colour | The chat button, the panel's header, and the visitor's messages. Without one, OpenChat's blue, `#0a57f5` |
 | Ask for an email | **Never**, **Offer it, after the first message**, or **Before the first message**. A new website starts on **Before the first message** |
 | Widget language | **Automatic**, or one of thirteen languages, including Arabic and Hebrew, which read right to left |
@@ -62,6 +63,7 @@ A greeting is a message from the website that appears above the chat button once
 - **Show on**: **Every page**, **Pages whose path starts with** a path such as `/pricing`, or **One page**. Paths are compared without the query or fragment.
 - **After (seconds)**: 0 to 600. 10 by default.
 - **Only while someone is online**, if you would rather not invite a chat nobody can answer now.
+- **Then start a flow**, if you like: the [flow's](#flows) first messages and question show after the greeting, and run once the visitor answers.
 
 The widget shows the first greeting in the list that fits the page and the visitor has not seen, at most one a page, and none to a visitor already talking to your team. Use **Move up** and **Move down** to put more specific greetings first. Each visitor sees each greeting once; change its words and they see it again.
 
@@ -317,15 +319,29 @@ After a button's or check's steps, the flow carries on with the step after the q
 flow hands over to the team. **Try it** shows the flow as a visitor would see it, sending and saving nothing. Saving
 puts the new steps to use at once; a flow already running in a conversation keeps the steps it started with.
 
-A flow starts when a rule says so: add a rule with the action **Start a flow**, such as "When a conversation starts, if
-the website is Shop, start the flow Welcome". Flows work in the website chat only for now; on other channels the rule
-does nothing, and its run says why. One flow runs in a conversation at a time, and at most 5 start in one conversation
-in 24 hours.
+A flow starts in one of three ways:
+
+- **A rule's Start a flow**, such as "When a conversation starts, if the website is Shop, start the flow Welcome".
+  Flows work in the website chat only for now; on other channels the rule does nothing, and its run says why.
+- **A greeting's Then start a flow**, on the website's **Greetings** tab.
+- **A website's welcome flow**, on its **Appearance** tab, for a visitor who opens the chat with no conversation in
+  progress.
+
+For a greeting or the welcome, the widget shows the flow's first messages, and its first question with its buttons if it
+starts with one, before the visitor writes anything. Nothing is stored until they tap a button or write; then the
+conversation starts with the greeting, the flow's opening and their answer, and the flow carries on from there. A flow
+that is off, or deleted, starts nothing, and the widget shows the greeting or the welcome message alone. One flow runs
+in a conversation at a time, and at most 5 start in one conversation in 24 hours.
+
+Below **New flow**, three ready-made flows open the editor filled in, in the dashboard's language: **Welcome with
+choices** (Sales, Support, Something else), **Leave your details outside opening hours** (a name and an email address,
+then the team) and **Help choosing a plan**. Nothing is saved until you choose **Save**.
 
 While a flow runs, the AI assistant and rules for the customer's messages wait, and response-time clocks for a reply
 start at the hand-over. A team member who writes to the customer takes over, and the flow stops. A customer who does not
 answer a question for 30 minutes is handed to the team. **Runs** shows each flow's last 50 runs and how they ended.
-Changes to flows are in the audit log.
+**Numbers** shows, for runs started in the last 7, 30 or 90 days, how they ended, how many reached each step, and how
+many chose each button or wrote something else. Changes to flows are in the audit log.
 
 ## Follow-up emails
 

@@ -74,6 +74,18 @@ the newest and nothing is sending. A tap sends the label as the visitor's messag
 step by the choice, so a label that matches two buttons, or a stale tap, cannot pick the wrong branch. Typing the
 label or its number works too.
 
+**Before the conversation** (step 2). A greeting may name a `flowId`, and a website's settings a `welcomeFlowId`. The
+bootstrap then carries `flowOpenings`: for each such flow that is on, its leading messages (a saved reply's words as
+they are now) and its first question with its buttons, if it comes next. The widget shows a greeting's opening after
+the greeting, and the welcome flow's in place of the welcome message while no conversation is open or pending; the
+opening's buttons work before there is a conversation. The visitor's first message, typed or tapped, carries the
+greeting's ID or `welcomeFlow: true`, and `flowChoice` for a tap. The server reads the flow from the website's settings,
+never from the request, works out the opening again from the flow as it is, and stores it in the batch that stores the
+visitor's message, after any greeting: the run (`open:<client ID>` as its start key, its ID made from the visitor and the
+client ID), the opening's messages under the run's client IDs, and the run waiting at the question. So a retry stores
+nothing twice, nothing is stored for a visitor who does not answer, and a flow switched off meanwhile starts nothing.
+An opening with no question leaves the run at its next step, which carries on once the visitor's message is in.
+
 ## Visitors on the site
 
 [ADR-0032](decisions/0032-greetings-and-visitors-on-the-site.md), part 2. A website with `showVisitors` in its settings gets `siteVisitors: true` in the bootstrap, unless the installation set `VISITOR_LIST=off` or `VISITOR_PAGE=off`, or its configuration has no `SITE_VISITORS` binding. The widget then puts the tab on the dashboard's **Visitors** page:

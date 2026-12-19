@@ -160,9 +160,16 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Flows
 
-- **Step 1 of [ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built**: flows in the website chat, started by
-  rules. Greetings that start a flow, a welcome flow, ready-made flows and per-flow analytics are step 2; WhatsApp,
+- **Steps 1 and 2 of [ADR-0042](architecture/decisions/0042-chatbot-flows.md) are built**: flows in the website chat,
+  started by rules, greetings and a website's welcome flow, with ready-made flows and each flow's numbers. WhatsApp,
   Messenger, Instagram, Telegram, email and the phone apps' buttons are step 3.
+- **A greeting's or welcome flow's opening is up to 30 seconds old** in the widget, as the rest of its settings are. If
+  the flow changed meanwhile, the visitor's answer is matched against the flow as it is now, by its words if the button
+  is gone.
+- **Only supervisors can choose a welcome flow or a greeting's flow**, as only they can list flows. Deleting a flow
+  leaves it named in the website's settings, where it starts nothing.
+- **A flow's numbers count runs started in the period**, at most 10,000, and show a step's reach under its current
+  words; a step removed since is not shown.
 - **The phone apps do not show a flow's name or buttons** on its messages until a new app build.
 - **An email address given in a flow** is kept on the contact without asking to email follow-ups.
 - **There is no draft**: saving a flow puts it to use at once. Switch it off to work on it.
