@@ -112,6 +112,15 @@ accepts `sort=due` and `overdue=true`. API keys read, but do not change, targets
 3. **Apps and docs.** The phone apps show the due marks and **Due soonest** (in the next store build); the guide and
    known issues.
 
+### Step 3 as built
+
+The phone apps (in the private repository, [ADR-0019](0019-app-and-relay-leave-open-source.md)) show on each row the
+clock due soonest, as "Due in 12 min" or "Overdue by 20 min", outlined in amber in the last quarter of its time and red
+once missed, counting down every half minute. **Due soonest** and **Overdue** are chips beside the assignee filters,
+shown once a conversation in the list has a clock and only on an installation at API minor 35 or later. Those two lists
+are read again each minute rather than kept by live events, which order by the newest message. The apps do not show
+the target's name or each clock in the conversation, and do not edit targets. No API change.
+
 ## Open questions
 
 1. **Which hours count.** The website's opening hours when it has them, and all hours when it does not
