@@ -1264,7 +1264,7 @@ export const ar: Messages = {
   autoDescStartFlow: "بدء المسار «{flow}»",
   autoRunFlowRunning: "لم يبدأ أي مسار: كان مسار آخر يعمل",
   autoRunFlowOff: "لم يبدأ أي مسار: المسار متوقف أو محذوف",
-  autoRunChannelUnsupported: "لم يبدأ أي مسار: المسارات تعمل في دردشة الموقع فقط حاليًا",
+  autoRunChannelUnsupported: "لم يبدأ أي مسار: المسارات لا تعمل على هذه القناة",
   flowNamed: "المسار «{name}»",
   flowButtonsShown: "الأزرار: {list}",
   flowStepMessage: "رسالة",

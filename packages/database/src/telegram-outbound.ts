@@ -36,6 +36,8 @@ export interface TelegramReply {
   recipient: { botId: string; userId: string; blocked: boolean } | null;
   /** Parts Telegram took already, by an earlier run of the job. */
   sent: number[];
+  /** A flow question's choices (ADR-0042 step 3), as JSON. Null for anything else. */
+  choicesJson: string | null;
 }
 
 /** A reply still to send. Null once it is sent or failed, or if it is not one, or is gone. */
@@ -45,6 +47,7 @@ export async function telegramReplyToSend(database: Database, workspaceId: strin
     d1
       .prepare(
         `SELECT m.workspace_id AS workspaceId, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
+                json_extract(m.metadata_json, '$.flow.choices') AS choicesJson,
                 (SELECT json_object('botId', ti.bot_id, 'userId', ti.user_id, 'blocked', ti.blocked) FROM telegram_identities ti
                   WHERE ti.workspace_id = c.workspace_id AND ti.contact_id = c.contact_id ORDER BY ti.updated_at DESC LIMIT 1) AS recipient
            FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id

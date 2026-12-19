@@ -1253,7 +1253,7 @@ export const nl: Messages = {
   autoDescStartFlow: "de flow ‘{flow}’ starten",
   autoRunFlowRunning: "Geen flow gestart: er liep al een andere",
   autoRunFlowOff: "Geen flow gestart: die staat uit of is verwijderd",
-  autoRunChannelUnsupported: "Geen flow gestart: flows werken voorlopig alleen in de websitechat",
+  autoRunChannelUnsupported: "Geen flow gestart: flows werken niet op dit kanaal",
   flowNamed: "flow ‘{name}’",
   flowButtonsShown: "Knoppen: {list}",
   flowStepMessage: "Bericht",

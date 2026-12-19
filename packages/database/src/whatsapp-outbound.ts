@@ -48,6 +48,10 @@ export interface WhatsAppReply {
   sent: number[];
   /** A message template (ADR-0034), sent as one part whatever the window. Null for a reply. */
   template: WhatsAppTemplateSend | null;
+  /** A flow question's choices (ADR-0042 step 3), as JSON. Null for anything else. */
+  choicesJson: string | null;
+  /** The customer's language, if known, for the words around the choices. */
+  language: string | null;
 }
 
 /** What a template's message keeps in `metadata_json.whatsapp.template`, to send it and show it. */
@@ -69,6 +73,7 @@ export async function whatsappReplyToSend(database: Database, workspaceId: strin
       .prepare(
         `SELECT m.workspace_id AS workspaceId, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
                 json_extract(m.metadata_json, '$.whatsapp.template') AS template,
+                json_extract(m.metadata_json, '$.flow.choices') AS choicesJson, c.visitor_language AS language,
                 ${WHATSAPP_LAST_CUSTOMER_MESSAGE} AS lastCustomerMessageAt,
                 (SELECT json_object('phoneNumberId', wi.phone_number_id, 'userId', wi.user_id, 'waId', wi.wa_id) FROM whatsapp_identities wi
                   WHERE wi.workspace_id = c.workspace_id AND wi.contact_id = c.contact_id ORDER BY wi.updated_at DESC LIMIT 1) AS recipient

@@ -670,3 +670,34 @@ describe('security (2026-12-08 review)', () => {
     expect(senderDomainKey('a@gmail.com')).toBeNull();
   });
 });
+
+describe('a chatbot flow on email (ADR-0042 step 3)', () => {
+  it('numbers the choices, takes the number from an answer with a signature under it, and waits a day', async () => {
+    await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    try {
+      const steps = [
+        { id: 'which', parent: null, type: 'question', content: 'What is it about?', choices: [{ id: 'order', label: 'An order' }, { id: 'refund', label: 'A refund' }] },
+        { id: 'refund-words', parent: { stepId: 'which', branch: 'refund' }, type: 'message', content: 'Refunds take five days.' },
+      ];
+      const flow = (await (await call('POST', `/api/v1/workspaces/${W}/flows`, { token: admin, body: { name: 'Email', steps } })).json()) as { id: string };
+      const rule = await call('POST', `/api/v1/workspaces/${W}/automation-rules`, { token: admin, body: { name: 'Start', trigger: 'conversation_started', conditions: [], actions: [{ type: 'start_flow', flowId: flow.id }] } });
+      expect(rule.status, await rule.clone().text()).toBe(201);
+
+      const { address } = await setUp();
+      await receive(address, mime({ messageId: '<ask@customer.example>', text: 'I need help' }));
+      for (let i = 0; i < 4; i++) await runJobs();
+      const question = sentEmails.at(-1)!;
+      expect(question.text).toContain('What is it about?\n\n1. An order\n2. A refund\n\nReply with a number, or the words.');
+      const run = await env.DB.prepare(`SELECT state, due_at AS dueAt FROM flow_runs`).first<{ state: string; dueAt: number }>();
+      expect(run!.state).toBe('waiting');
+      expect(run!.dueAt).toBeGreaterThan(Date.now() + 23 * 3600_000);
+
+      await receive(address, mime({ subject: 'Re: My order has not arrived', inReplyTo: '<sent-1@mail.example.com>', text: '2\n\nSent from my phone' }));
+      for (let i = 0; i < 4; i++) await runJobs();
+      expect(sentEmails.at(-1)!.text).toContain('Refunds take five days.');
+      expect(await env.DB.prepare(`SELECT choice_id AS c FROM flow_run_steps WHERE step_id = 'which'`).first('c')).toBe('refund');
+    } finally {
+      await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    }
+  });
+});

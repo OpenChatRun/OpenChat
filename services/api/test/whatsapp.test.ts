@@ -5,6 +5,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { mediaKind, replyParts } from '@openchat/core';
+import { automationFacts, openDatabase } from '@openchat/database';
+import { AUTOMATION_RUN_JOB, doAutomationAction, runAutomationJob } from '../src/automation';
+import { FLOW_RUN_JOB, runFlowJob } from '../src/flows';
 import { giveUpWhatsAppJob, runWhatsAppMediaJob, runWhatsAppSendJob } from '../src/whatsapp';
 import type { JobEnvelope } from '@openchat/shared';
 
@@ -616,5 +619,69 @@ describe('replying on WhatsApp (ADR-0026 step 3)', () => {
     await env.DB.prepare(`UPDATE whatsapp_connections SET enabled = 0`).run();
     await runWhatsAppSendJob(sendJobs()[0]!, withKey);
     expect((await latest(conversationId)).whatsapp).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
+  });
+
+  /** Runs the rules' and flows' jobs caught so far, and those they queue (ADR-0042 step 3). */
+  async function runFlows() {
+    for (let round = 0; round < 10; round++) {
+      const due = queued.filter((j) => j.type === AUTOMATION_RUN_JOB || j.type === FLOW_RUN_JOB);
+      if (due.length === 0) return;
+      queued.splice(0, queued.length, ...queued.filter((j) => !due.includes(j)));
+      for (const job of due) await (job.type === FLOW_RUN_JOB ? runFlowJob(job, catching) : runAutomationJob(job, catching));
+    }
+  }
+
+  it("asks a flow's question with WhatsApp's reply buttons, and follows the one tapped (ADR-0042 step 3)", async () => {
+    await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    const steps = [
+      { id: 'which', parent: null, type: 'question', content: 'What can we help with?', choices: [{ id: 'sales', label: 'Sales' }, { id: 'support', label: 'Support' }] },
+      { id: 'sales-words', parent: { stepId: 'which', branch: 'sales' }, type: 'message', content: 'Our sales team will be with you.' },
+      { id: 'support-words', parent: { stepId: 'which', branch: 'support' }, type: 'message', content: 'Tell us what went wrong.' },
+    ];
+    const flow = (await (await call('POST', '/api/v1/workspaces/work_1/flows', { token: tokens.lead, body: { name: 'Welcome', steps } })).json()) as { id: string };
+    const rule = await call('POST', '/api/v1/workspaces/work_1/automation-rules', { token: tokens.lead, body: { name: 'Start', trigger: 'conversation_started', conditions: [], actions: [{ type: 'start_flow', flowId: flow.id }] } });
+    expect(rule.status, await rule.clone().text()).toBe(201);
+
+    const { connectionId, conversationId } = await customerWrote();
+    await runFlows();
+    const question = await latest(conversationId);
+    expect(question).toMatchObject({ content: 'What can we help with?', whatsapp: { delivery: 'sending' } });
+
+    const sent = fakeSend();
+    for (const job of sendJobs()) await runWhatsAppSendJob(job, withKey);
+    expect(sent.at(-1)!.body).toEqual({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: CUSTOMER.wa_id,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: 'What can we help with?' },
+        action: { buttons: [{ type: 'reply', reply: { id: 'flow:sales', title: 'Sales' } }, { type: 'reply', reply: { id: 'flow:support', title: 'Support' } }] },
+      },
+    });
+    vi.restoreAllMocks();
+
+    // The customer taps Support: WhatsApp sends its title, which the flow takes as the button.
+    queued.length = 0;
+    const tap = { from: CUSTOMER.wa_id, from_user_id: CUSTOMER.user_id, id: 'wamid.tap', timestamp: '1764500100', type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'flow:support', title: 'Support' } } };
+    await deliver(connectionId, inbound([tap]));
+    await runFlows();
+    expect((await thread(conversationId)).map((m) => m.content).slice(-2)).toEqual(['Support', 'Tell us what went wrong.']);
+    expect(await env.DB.prepare(`SELECT choice_id AS c FROM flow_run_steps WHERE step_id = 'which'`).first('c')).toBe('support');
+  });
+
+  it('starts no flow once WhatsApp\'s 24 hours have passed (ADR-0042 step 3)', async () => {
+    await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    const flow = (await (await call('POST', '/api/v1/workspaces/work_1/flows', { token: tokens.lead, body: { name: 'Later', steps: [{ id: 'hi', parent: null, type: 'message', content: 'Hi' }] } })).json()) as { id: string };
+    const { conversationId } = await customerWrote();
+    await env.DB.prepare(`UPDATE conversations SET last_visitor_message_at = ?2 WHERE id = ?1`).bind(conversationId, Date.now() - 2 * 86_400_000).run();
+    await env.DB.prepare(`UPDATE messages SET created_at = ?2 WHERE conversation_id = ?1`).bind(conversationId, Date.now() - 2 * 86_400_000).run();
+    const db = openDatabase(env.DB);
+    const facts = (await automationFacts(db, 'work_1', conversationId))!;
+    const actor = { workspaceId: 'work_1', conversationId, ruleId: 'arule_test', ruleName: 'Test' };
+    const outcome = await doAutomationAction(catching, db, actor, { type: 'start_flow', flowId: flow.id }, { clientMessageId: 'test', authorMemberId: null, facts, triggerKey: 'late', changed: [], freed: new Set() });
+    expect(outcome).toBe('whatsapp_window_closed');
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM flow_runs WHERE conversation_id = ?1`).bind(conversationId).first('n')).toBe(0);
   });
 });

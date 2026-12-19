@@ -25,6 +25,8 @@ export interface EmailChannelReplyFile {
 export interface EmailChannelReply {
   conversationId: string;
   content: string;
+  /** A flow question's choices (ADR-0042 step 3), as JSON. Null for anything else. */
+  choicesJson: string | null;
   fromAssistant: number;
   /** A member's name, or the assistant's. */
   senderName: string | null;
@@ -53,7 +55,7 @@ export async function emailChannelReplyToSend(database: Database, workspaceId: s
   const [main, files] = await d1.batch([
     d1
       .prepare(
-        `SELECT m.conversation_id AS conversationId, m.content, m.assistant_id IS NOT NULL AS fromAssistant, COALESCE(u.name, asst.name) AS senderName,
+        `SELECT m.conversation_id AS conversationId, m.content, json_extract(m.metadata_json, '$.flow.choices') AS choicesJson, m.assistant_id IS NOT NULL AS fromAssistant, COALESCE(u.name, asst.name) AS senderName,
                 site.settings_json AS websiteSettingsJson, w.name AS workspaceName, c.subject, c.visitor_language AS language,
                 k.email AS contactEmail, k.name AS contactName,
                 EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = c.workspace_id AND s.email = k.email) AS suppressed,

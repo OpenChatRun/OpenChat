@@ -1253,7 +1253,7 @@ export const de: Messages = {
   autoDescStartFlow: "den Ablauf „{flow}“ starten",
   autoRunFlowRunning: "Kein Ablauf gestartet: ein anderer lief",
   autoRunFlowOff: "Kein Ablauf gestartet: er ist aus oder gelöscht",
-  autoRunChannelUnsupported: "Kein Ablauf gestartet: Abläufe funktionieren vorerst nur im Website-Chat",
+  autoRunChannelUnsupported: "Kein Ablauf gestartet: Abläufe funktionieren auf diesem Kanal nicht",
   flowNamed: "Ablauf „{name}“",
   flowButtonsShown: "Schaltflächen: {list}",
   flowStepMessage: "Nachricht",

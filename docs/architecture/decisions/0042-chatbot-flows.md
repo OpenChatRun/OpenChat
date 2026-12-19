@@ -195,6 +195,18 @@ Built in the change that accepted this ADR. Where it differs from the design abo
 - **Ready-made flows**: Welcome with choices, Leave your details outside opening hours, and Help choosing a plan.
 - **Not done:** asking for follow-up consent with an email address, and the conversation's `flow` field.
 
+### Step 3 as built
+
+- **Channels.** A flow runs in WhatsApp, Messenger, Instagram, Telegram and email conversations. Its messages are sent
+  by each channel's send job as a reply is; the job reads the question's choices from the message and shows them as
+  WhatsApp reply buttons (up to 3, titles up to 20 characters) or a list (up to 10, rows up to 24), Messenger and
+  Instagram quick replies (titles up to 20), a one-time Telegram keyboard, or numbered lines, with how to answer in
+  the customer's language, when none fits and on email.
+- **Answers** are the customer's words, matched as typed answers are; channels' reply IDs are not read. On email the
+  first line counts too, and a question waits 24 hours instead of 30 minutes.
+- **Windows.** **Start a flow** is refused when the channel would refuse the flow's message, as **Send a message** is.
+- **Not done:** the phone apps' labels for answers, which need an app build, and a `flow.completed` webhook.
+
 ## Consequences
 
 - One vocabulary of conditions and actions for both kinds; a supervisor who knows rules can read a flow.

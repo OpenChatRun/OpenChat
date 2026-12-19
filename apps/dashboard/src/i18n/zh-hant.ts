@@ -1253,7 +1253,7 @@ export const zhHant: Messages = {
   autoDescStartFlow: "啟動流程「{flow}」",
   autoRunFlowRunning: "未啟動流程：已有其他流程在執行",
   autoRunFlowOff: "未啟動流程：流程已關閉或已刪除",
-  autoRunChannelUnsupported: "未啟動流程：目前流程僅適用於網站聊天",
+  autoRunChannelUnsupported: "未啟動流程：此管道不支援流程",
   flowNamed: "流程「{name}」",
   flowButtonsShown: "按鈕：{list}",
   flowStepMessage: "訊息",

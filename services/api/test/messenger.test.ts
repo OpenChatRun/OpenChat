@@ -6,6 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { giveUpMessengerJob, runMessengerMediaJob, runMessengerProfileJob, runMessengerSendJob } from '../src/messenger';
+import { AUTOMATION_RUN_JOB, runAutomationJob } from '../src/automation';
+import { FLOW_RUN_JOB, runFlowJob } from '../src/flows';
 import { replyParts } from '@openchat/core';
 
 const ORIGIN = 'https://example.com';
@@ -1042,5 +1044,63 @@ describe('replying on Messenger (ADR-0027 step 3)', () => {
     await env.DB.prepare(`UPDATE messenger_connections SET enabled = 0`).run();
     await runMessengerSendJob(sendJobs()[0]!, withKey);
     expect((await latest(conversationId)).messenger).toEqual({ delivery: 'failed', error: { reason: 'not_connected' } });
+  });
+  /** Runs the rules' and flows' jobs caught so far, and those they queue (ADR-0042 step 3). */
+  async function runFlows() {
+    for (let round = 0; round < 10; round++) {
+      const due = queued.filter((j) => j.type === AUTOMATION_RUN_JOB || j.type === FLOW_RUN_JOB);
+      if (due.length === 0) return;
+      queued.splice(0, queued.length, ...queued.filter((j) => !due.includes(j)));
+      for (const job of due) await (job.type === FLOW_RUN_JOB ? runFlowJob(job, catching) : runAutomationJob(job, catching));
+    }
+  }
+  async function flowStartedBy(choices: { id: string; label: string }[]) {
+    await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    const steps = [
+      { id: 'which', parent: null, type: 'question', content: 'What can we help with?', choices },
+      { id: 'second-words', parent: { stepId: 'which', branch: choices[1]!.id }, type: 'message', content: 'Tell us what went wrong.' },
+    ];
+    const flow = (await (await call('POST', '/api/v1/workspaces/work_1/flows', { token: tokens.lead, body: { name: 'Welcome', steps } })).json()) as { id: string };
+    const rule = await call('POST', '/api/v1/workspaces/work_1/automation-rules', { token: tokens.lead, body: { name: 'Start', trigger: 'conversation_started', conditions: [], actions: [{ type: 'start_flow', flowId: flow.id }] } });
+    expect(rule.status, await rule.clone().text()).toBe(201);
+  }
+
+  it("asks a flow's question with quick replies, and follows the one tapped (ADR-0042 step 3)", async () => {
+    await flowStartedBy([{ id: 'sales', label: 'Sales' }, { id: 'support', label: 'Support' }]);
+    const { connectionId, conversationId } = await customerWrote();
+    await runFlows();
+    const question = await latest(conversationId);
+    const sent = fakeSend();
+    for (const job of sendJobs()) await runMessengerSendJob(job, withKey);
+    expect(sent.at(-1)!.body).toEqual({
+      recipient: { id: PSID },
+      messaging_type: 'RESPONSE',
+      message: {
+        text: 'What can we help with?',
+        metadata: `openchat:${question.id}`,
+        quick_replies: [{ content_type: 'text', title: 'Sales', payload: 'flow:sales' }, { content_type: 'text', title: 'Support', payload: 'flow:support' }],
+      },
+    });
+    vi.restoreAllMocks();
+
+    await deliver(connectionId, inbound([from({ message: { mid: 'm_tap', text: 'Support', quick_reply: { payload: 'flow:support' } } })]));
+    await runFlows();
+    expect((await thread(conversationId)).map((m) => m.content).slice(-2)).toEqual(['Support', 'Tell us what went wrong.']);
+  });
+
+  it('numbers the choices when a label is too long for a quick reply, and takes the number back', async () => {
+    await flowStartedBy([{ id: 'order', label: 'Something about an order I placed' }, { id: 'elsewise', label: 'Something else entirely' }]);
+    const { connectionId, conversationId } = await customerWrote();
+    await runFlows();
+    const sent = fakeSend();
+    for (const job of sendJobs()) await runMessengerSendJob(job, withKey);
+    const message = (sent.at(-1)!.body as { message: { text: string; quick_replies?: unknown } }).message;
+    expect(message.text).toBe('What can we help with?\n\n1. Something about an order I placed\n2. Something else entirely\n\nReply with a number, or the words.');
+    expect(message.quick_replies).toBeUndefined();
+    vi.restoreAllMocks();
+
+    await deliver(connectionId, inbound([text('m_two', '2')]));
+    await runFlows();
+    expect((await thread(conversationId)).at(-1)!.content).toBe('Tell us what went wrong.');
   });
 });

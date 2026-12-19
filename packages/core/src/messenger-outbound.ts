@@ -26,7 +26,8 @@ import { requireCapability } from './workspaces';
 import { instagramWindowClosed, messengerWindowClosed, messengerWindowOpen, toMessage } from './messaging';
 import { GRAPH_BASE_URL, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
 import { openMessengerSecret } from './messenger';
-import { replyParts, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
+import { replyParts, withExtraOnLastText, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
+import { numberedChoices, parseFlowChoices, quickReplies } from './flow-channels';
 
 /** Messenger's limit for a text message. A longer reply goes as several, in order. */
 export const MESSENGER_TEXT_CHARS = 2000;
@@ -96,7 +97,7 @@ async function sendPart(deps: MessengerSendDeps, token: string, pageId: string, 
   const metadata = `${MESSENGER_METADATA_PREFIX}${messageId}`;
   const common = { recipient: { id: psid }, messaging_type: 'RESPONSE' };
   if (part.kind === 'text') {
-    return send(deps.fetcher, token, pageId, JSON.stringify({ ...common, message: { text: part.body, metadata } }), true, GRAPH_TIMEOUT_MS);
+    return send(deps.fetcher, token, pageId, JSON.stringify({ ...common, message: { text: part.body, metadata, ...part.extra } }), true, GRAPH_TIMEOUT_MS);
   }
   const object = await deps.store.get(part.file.storageKey);
   if (!object) throw new MetaRefused('unavailable');
@@ -134,7 +135,12 @@ export async function sendMessengerReply(deps: MessengerSendDeps, workspaceId: s
     return finish();
   }
   const token = await openMessengerSecret(deps.keys, connection, 'accessToken');
-  const parts = instagram ? replyParts(reply.content, reply.files as MessengerReplyFile[], INSTAGRAM_TEXT_BYTES, utf8Bytes) : replyParts(reply.content, reply.files as MessengerReplyFile[], MESSENGER_TEXT_CHARS);
+  // A flow's question (ADR-0042 step 3): quick replies under its last text, or numbered choices when they do not fit.
+  const choices = parseFlowChoices(reply.choicesJson);
+  const quick = choices ? quickReplies(choices) : null;
+  const content = choices && !quick ? numberedChoices(reply.content, choices, reply.language) : reply.content;
+  const split = instagram ? replyParts(content, reply.files as MessengerReplyFile[], INSTAGRAM_TEXT_BYTES, utf8Bytes) : replyParts(content, reply.files as MessengerReplyFile[], MESSENGER_TEXT_CHARS);
+  const parts = withExtraOnLastText(split, quick ? { quick_replies: quick } : null);
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {

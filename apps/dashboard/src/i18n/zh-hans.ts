@@ -1253,7 +1253,7 @@ export const zhHans: Messages = {
   autoDescStartFlow: "启动流程“{flow}”",
   autoRunFlowRunning: "未启动流程：已有其他流程在运行",
   autoRunFlowOff: "未启动流程：流程已关闭或已删除",
-  autoRunChannelUnsupported: "未启动流程：目前流程仅适用于网站聊天",
+  autoRunChannelUnsupported: "未启动流程：此渠道不支持流程",
   flowNamed: "流程“{name}”",
   flowButtonsShown: "按钮：{list}",
   flowStepMessage: "消息",

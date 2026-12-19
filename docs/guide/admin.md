@@ -321,8 +321,9 @@ puts the new steps to use at once; a flow already running in a conversation keep
 
 A flow starts in one of three ways:
 
-- **A rule's Start a flow**, such as "When a conversation starts, if the website is Shop, start the flow Welcome".
-  Flows work in the website chat only for now; on other channels the rule does nothing, and its run says why.
+- **A rule's Start a flow**, such as "When a conversation starts, if the website is Shop, start the flow Welcome", in
+  the website chat, WhatsApp, Messenger, Instagram, Telegram and email. A rule cannot start one where the channel would
+  refuse its messages, as on WhatsApp 24 hours after the customer last wrote; its run says why.
 - **A greeting's Then start a flow**, on the website's **Greetings** tab.
 - **A website's welcome flow**, on its **Appearance** tab, for a visitor who opens the chat with no conversation in
   progress.
@@ -337,9 +338,23 @@ Below **New flow**, three ready-made flows open the editor filled in, in the das
 choices** (Sales, Support, Something else), **Leave your details outside opening hours** (a name and an email address,
 then the team) and **Help choosing a plan**. Nothing is saved until you choose **Save**.
 
+Each channel shows a question's buttons its own way:
+
+| Channel | Buttons |
+|---|---|
+| Website chat | Buttons under the question |
+| WhatsApp | Up to 3 reply buttons, or a list of up to 10, when the labels fit (20 and 24 characters) |
+| Messenger, Instagram | Quick replies, when every label is 20 characters or fewer |
+| Telegram | A keyboard under the question, gone once one is tapped |
+| Email | Numbered choices |
+
+Where buttons do not fit, the choices are numbered under the question, with "Reply with a number, or the words." in the
+customer's language. A customer can always answer with a button's words or its number. On email, the first line of the
+answer counts, so a signature under it does no harm.
+
 While a flow runs, the AI assistant and rules for the customer's messages wait, and response-time clocks for a reply
 start at the hand-over. A team member who writes to the customer takes over, and the flow stops. A customer who does not
-answer a question for 30 minutes is handed to the team. **Runs** shows each flow's last 50 runs and how they ended.
+answer a question for 30 minutes, or a day on email, is handed to the team. **Runs** shows each flow's last 50 runs and how they ended.
 **Numbers** shows, for runs started in the last 7, 30 or 90 days, how they ended, how many reached each step, and how
 many chose each button or wrote something else. Changes to flows are in the audit log.
 
