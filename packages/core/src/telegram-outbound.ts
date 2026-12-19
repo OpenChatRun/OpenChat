@@ -25,7 +25,8 @@ import { requireCapability } from './workspaces';
 import { toMessage } from './messaging';
 import type { Fetcher } from './meta';
 import { callTelegram, openTelegramSecret, TelegramApiError } from './telegram';
-import { replyParts, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
+import { replyParts, withExtraOnLastText, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
+import { parseFlowChoices, telegramKeyboard } from './flow-channels';
 
 /** Telegram's limit for a text message, in UTF-16 code units, as JavaScript counts. A longer reply goes as several. */
 export const TELEGRAM_TEXT_CHARS = 4096;
@@ -71,7 +72,7 @@ function refusal(error: TelegramApiError): Error {
 async function sendPart(deps: TelegramSendDeps, token: string, chatId: string, part: ReplyPart): Promise<number> {
   let result: unknown;
   if (part.kind === 'text') {
-    result = await callTelegram(deps.fetcher, token, 'sendMessage', { chat_id: chatId, text: part.body, link_preview_options: { is_disabled: true } });
+    result = await callTelegram(deps.fetcher, token, 'sendMessage', { chat_id: chatId, text: part.body, link_preview_options: { is_disabled: true }, ...part.extra });
   } else {
     const object = await deps.store.get(part.file.storageKey);
     if (!object) throw new TelegramRefused('unavailable');
@@ -109,7 +110,9 @@ export async function sendTelegramReply(deps: TelegramSendDeps, workspaceId: str
     return finish();
   }
   const token = await openTelegramSecret(deps.keys, connection, 'token');
-  const parts = replyParts(reply.content, reply.files, TELEGRAM_TEXT_CHARS);
+  // A flow's question (ADR-0042 step 3): its buttons as a keyboard under its last text.
+  const choices = parseFlowChoices(reply.choicesJson);
+  const parts = withExtraOnLastText(replyParts(reply.content, reply.files, TELEGRAM_TEXT_CHARS), choices ? { reply_markup: telegramKeyboard(choices) } : null);
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {

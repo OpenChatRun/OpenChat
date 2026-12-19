@@ -1264,7 +1264,7 @@ export const he: Messages = {
   autoDescStartFlow: "להפעיל את התסריט ״{flow}״",
   autoRunFlowRunning: "לא הופעל תסריט: תסריט אחר פעל",
   autoRunFlowOff: "לא הופעל תסריט: הוא כבוי או נמחק",
-  autoRunChannelUnsupported: "לא הופעל תסריט: בינתיים תסריטים פועלים רק בצ׳אט של האתר",
+  autoRunChannelUnsupported: "לא הופעל תסריט: תסריטים לא פועלים בערוץ הזה",
   flowNamed: "תסריט ״{name}״",
   flowButtonsShown: "כפתורים: {list}",
   flowStepMessage: "הודעה",

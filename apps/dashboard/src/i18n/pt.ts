@@ -1253,7 +1253,7 @@ export const pt: Messages = {
   autoDescStartFlow: "iniciar o fluxo “{flow}”",
   autoRunFlowRunning: "Nenhum fluxo iniciado: outro estava em andamento",
   autoRunFlowOff: "Nenhum fluxo iniciado: está desativado ou foi excluído",
-  autoRunChannelUnsupported: "Nenhum fluxo iniciado: por enquanto, os fluxos só funcionam no chat do site",
+  autoRunChannelUnsupported: "Nenhum fluxo iniciado: os fluxos não funcionam neste canal",
   flowNamed: "fluxo “{name}”",
   flowButtonsShown: "Botões: {list}",
   flowStepMessage: "Mensagem",

@@ -1253,7 +1253,7 @@ export const ja: Messages = {
   autoDescStartFlow: "フロー「{flow}」を開始",
   autoRunFlowRunning: "フローは開始されませんでした：別のフローが実行中でした",
   autoRunFlowOff: "フローは開始されませんでした：オフか削除されています",
-  autoRunChannelUnsupported: "フローは開始されませんでした：現在フローはウェブサイトのチャットでのみ動きます",
+  autoRunChannelUnsupported: "フローは開始されませんでした：このチャネルではフローは動きません",
   flowNamed: "フロー「{name}」",
   flowButtonsShown: "ボタン：{list}",
   flowStepMessage: "メッセージ",

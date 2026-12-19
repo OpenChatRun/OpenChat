@@ -1253,7 +1253,7 @@ export const fr: Messages = {
   autoDescStartFlow: "lancer le parcours « {flow} »",
   autoRunFlowRunning: "Aucun parcours lancé : un autre était en cours",
   autoRunFlowOff: "Aucun parcours lancé : il est désactivé ou supprimé",
-  autoRunChannelUnsupported: "Aucun parcours lancé : pour l’instant, les parcours ne fonctionnent que dans le chat du site",
+  autoRunChannelUnsupported: "Aucun parcours lancé : les parcours ne fonctionnent pas sur ce canal",
   flowNamed: "parcours « {name} »",
   flowButtonsShown: "Boutons : {list}",
   flowStepMessage: "Message",

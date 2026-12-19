@@ -52,6 +52,10 @@ export interface MessengerReply {
   lastCustomerMessageAt: number | null;
   /** Parts Meta accepted already, by an earlier run of the job. */
   sent: number[];
+  /** A flow question's choices (ADR-0042 step 3), as JSON. Null for anything else. */
+  choicesJson: string | null;
+  /** The customer's language, if known, for the words around the choices. */
+  language: string | null;
 }
 
 /** A reply still to send. Null once it is sent or failed, or if it is not one, or is gone. */
@@ -61,6 +65,7 @@ export async function messengerReplyToSend(database: Database, workspaceId: stri
     d1
       .prepare(
         `SELECT m.workspace_id AS workspaceId, c.channel_kind AS channel, m.conversation_id AS conversationId, m.id AS messageId, c.website_id AS websiteId, m.content,
+                json_extract(m.metadata_json, '$.flow.choices') AS choicesJson, c.visitor_language AS language,
                 ${MESSENGER_LAST_CUSTOMER_MESSAGE} AS lastCustomerMessageAt,
                 (SELECT json_object('pageId', mi.page_id, 'psid', mi.psid) FROM messenger_identities mi
                   WHERE mi.workspace_id = c.workspace_id AND mi.contact_id = c.contact_id AND mi.channel = c.channel_kind ORDER BY mi.updated_at DESC LIMIT 1) AS recipient

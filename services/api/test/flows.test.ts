@@ -349,7 +349,7 @@ describe('a flow in a conversation', () => {
     const createFlowRun = (n: number) => env.DB.prepare(`INSERT INTO flow_runs (id, workspace_id, conversation_id, flow_id, version_id, start_key, state, started_at, updated_at) VALUES (?1, 'work_1', ?2, ?3, ?4, ?1, 'ended', ?5, ?5)`).bind(`frun_old${n}`, id, flow.id, run!.versionId, Date.now());
     await env.DB.batch([1, 2, 3, 4].map(createFlowRun));
     expect(await startFlow(testEnv, openDatabase(env.DB), { workspaceId: 'work_1', conversationId: id, flowId: flow.id, channel: 'web', startKey: 'test:again' })).toBe('limit_reached');
-    expect(await startFlow(testEnv, openDatabase(env.DB), { workspaceId: 'work_1', conversationId: id, flowId: flow.id, channel: 'whatsapp', startKey: 'test:other' })).toBe('channel_unsupported');
+    expect(await startFlow(testEnv, openDatabase(env.DB), { workspaceId: 'work_1', conversationId: id, flowId: flow.id, channel: 'sms', startKey: 'test:other' })).toBe('channel_unsupported');
 
     await call('PATCH', `${W}/flows/${flow.id}`, { token: boss, body: { enabled: false } });
     await call('DELETE', `${W}/automation-rules/${second}`, { token: boss });

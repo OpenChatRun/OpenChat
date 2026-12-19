@@ -6,6 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { giveUpTelegramJob, runTelegramMediaJob, runTelegramSendJob } from '../src/telegram';
+import { AUTOMATION_RUN_JOB, runAutomationJob } from '../src/automation';
+import { FLOW_RUN_JOB, runFlowJob } from '../src/flows';
 
 const ORIGIN = 'https://example.com';
 const PASSWORD = 'correct horse battery';
@@ -638,4 +640,41 @@ describe('replies on Telegram (ADR-0036 step 2)', () => {
     expect(sendJobs()).toHaveLength(0);
     expect(await code(await retry(conversationId, note.id))).toBe('not_failed');
   });
+  it("asks a flow's question with a keyboard under it, and takes the words a button sends (ADR-0042 step 3)", async () => {
+    await env.DB.batch(['flow_run_steps', 'flow_runs', 'flow_versions', 'flows', 'automation_runs', 'automation_rules'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    const steps = [
+      { id: 'which', parent: null, type: 'question', content: 'Where to?', choices: [{ id: 'pt', label: 'Portugal' }, { id: 'es', label: 'Spain' }] },
+      { id: 'pt-words', parent: { stepId: 'which', branch: 'pt' }, type: 'message', content: 'Three days to Portugal.' },
+    ];
+    const flow = (await (await call('POST', '/api/v1/workspaces/work_1/flows', { token: tokens.lead, body: { name: 'Shipping', steps } })).json()) as { id: string };
+    const rule = await call('POST', '/api/v1/workspaces/work_1/automation-rules', { token: tokens.lead, body: { name: 'Start', trigger: 'conversation_started', conditions: [], actions: [{ type: 'start_flow', flowId: flow.id }] } });
+    expect(rule.status, await rule.clone().text()).toBe(201);
+
+    const connection = await connect();
+    await deliver(connection, message(1, { text: 'Do you ship to Lisbon?' }));
+    const conversationId = (await inbox())[0]!.id;
+    await runFlows();
+    const { calls } = fakeTelegram();
+    for (const job of sendJobs()) await runTelegramSendJob(job, withKey);
+    expect(calls.at(-1)).toEqual({
+      method: 'sendMessage',
+      token: TOKEN,
+      params: { chat_id: String(USER), text: 'Where to?', link_preview_options: { is_disabled: true }, reply_markup: { keyboard: [[{ text: 'Portugal' }], [{ text: 'Spain' }]], one_time_keyboard: true, resize_keyboard: true } },
+    });
+    vi.restoreAllMocks();
+
+    await deliver(connection, message(2, { text: 'Portugal' }));
+    await runFlows();
+    expect((await thread(conversationId)).map((m) => m.content).slice(-2)).toEqual(['Portugal', 'Three days to Portugal.']);
+  });
+
+  /** Runs the rules' and flows' jobs caught so far, and those they queue. */
+  async function runFlows() {
+    for (let round = 0; round < 10; round++) {
+      const due = queued.filter((j) => j.type === AUTOMATION_RUN_JOB || j.type === FLOW_RUN_JOB);
+      if (due.length === 0) return;
+      queued.splice(0, queued.length, ...queued.filter((j) => !due.includes(j)));
+      for (const job of due) await (job.type === FLOW_RUN_JOB ? runFlowJob(job, catching) : runAutomationJob(job, catching));
+    }
+  }
 });

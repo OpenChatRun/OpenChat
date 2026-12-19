@@ -3,7 +3,7 @@
  * through deliverOnce keyed by the message and the round, so a repeated job sends nothing twice and Try again sends
  * once more. Internal notes are never among them: only public messages are marked `sending` (rule 4).
  */
-import { channelReplyEmail, channelReplySubject, inboxAddress, messageIdHash, normalMessageId } from '@openchat/core';
+import { channelReplyEmail, channelReplySubject, inboxAddress, messageIdHash, normalMessageId, numberedChoices, parseFlowChoices } from '@openchat/core';
 import { emailChannelReplyToSend, getInstallation, openDatabase, settleEmailChannelReply, type EmailChannelSendError } from '@openchat/database';
 import type { EmailAttachment, EmailProvider } from '@openchat/email';
 import { createLogger, newId, type JobEnvelope } from '@openchat/shared';
@@ -75,6 +75,7 @@ async function sendReply(job: JobEnvelope, env: Env, email: EmailProvider): Prom
   const showAgentNames = (reply.websiteSettingsJson ? (JSON.parse(reply.websiteSettingsJson) as { showAgentNames?: boolean }) : {}).showAgentNames === true;
   const thread = (JSON.parse(reply.threadJson) as string[]).flatMap((id) => (normalMessageId(id) ? [bracketed(normalMessageId(id)!)] : []));
   const base = inboxBase(env);
+  const choices = parseFlowChoices(reply.choicesJson);
 
   const result = await deliverOnce(db, email, {
     workspaceId,
@@ -97,7 +98,8 @@ async function sendReply(job: JobEnvelope, env: Env, email: EmailProvider): Prom
         senderName: reply.fromAssistant === 1 || showAgentNames ? reply.senderName : null,
         teamName: reply.workspaceName,
         fromAssistant: reply.fromAssistant === 1,
-        content: reply.content,
+        // A flow's question (ADR-0042 step 3): numbered choices, answered by number or words.
+        content: choices ? numberedChoices(reply.content, choices, reply.language) : reply.content,
         language: reply.language,
         quote: quotable && last ? { name: reply.contactName, address: to, at: last.at, content: last.content } : null,
       }),

@@ -1266,7 +1266,7 @@ export const en = {
   autoDescStartFlow: "start the flow “{flow}”",
   autoRunFlowRunning: "No flow started: another was running",
   autoRunFlowOff: "No flow started: it is off or deleted",
-  autoRunChannelUnsupported: "No flow started: flows work in the website chat only for now",
+  autoRunChannelUnsupported: "No flow started: flows do not work on this channel",
   flowNamed: "flow “{name}”",
   flowButtonsShown: "Buttons: {list}",
   flowStepMessage: "Message",

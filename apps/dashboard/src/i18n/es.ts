@@ -1253,7 +1253,7 @@ export const es: Messages = {
   autoDescStartFlow: "iniciar el flujo «{flow}»",
   autoRunFlowRunning: "No se inició ningún flujo: había otro en marcha",
   autoRunFlowOff: "No se inició ningún flujo: está desactivado o eliminado",
-  autoRunChannelUnsupported: "No se inició ningún flujo: por ahora los flujos solo funcionan en el chat del sitio web",
+  autoRunChannelUnsupported: "No se inició ningún flujo: los flujos no funcionan en este canal",
   flowNamed: "flujo «{name}»",
   flowButtonsShown: "Botones: {list}",
   flowStepMessage: "Mensaje",

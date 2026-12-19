@@ -1253,7 +1253,7 @@ export const ko: Messages = {
   autoDescStartFlow: "플로 ‘{flow}’ 시작",
   autoRunFlowRunning: "플로가 시작되지 않음: 다른 플로가 실행 중이었습니다",
   autoRunFlowOff: "플로가 시작되지 않음: 꺼져 있거나 삭제되었습니다",
-  autoRunChannelUnsupported: "플로가 시작되지 않음: 지금은 웹사이트 채팅에서만 플로가 작동합니다",
+  autoRunChannelUnsupported: "플로가 시작되지 않음: 이 채널에서는 플로가 작동하지 않습니다",
   flowNamed: "플로 ‘{name}’",
   flowButtonsShown: "버튼: {list}",
   flowStepMessage: "메시지",

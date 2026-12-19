@@ -290,9 +290,13 @@ export async function doAutomationAction(
     }
     case 'send_follow_up_email':
       return queueFollowUp(env, db, { workspaceId, conversationId, ruleId: actor.ruleId, triggerKey: context.triggerKey, channel: facts.channel });
-    case 'start_flow':
+    case 'start_flow': {
+      // A channel that would refuse the flow's messages now, as WhatsApp after its 24 hours, starts nothing (ADR-0042 step 3).
+      const refusal = automationSendRefusal(facts);
+      if (refusal) return refusal;
       // Keyed by the rule's run, so that a run done twice starts the flow once (ADR-0042).
       return startFlow(env, db, { workspaceId, conversationId, flowId: action.flowId, channel: facts.channel, startKey: `rule:${actor.ruleId}:${context.triggerKey}` });
+    }
   }
 }
 

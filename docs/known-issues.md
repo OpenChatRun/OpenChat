@@ -160,9 +160,14 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 ## Flows
 
-- **Steps 1 and 2 of [ADR-0042](architecture/decisions/0042-chatbot-flows.md) are built**: flows in the website chat,
-  started by rules, greetings and a website's welcome flow, with ready-made flows and each flow's numbers. WhatsApp,
-  Messenger, Instagram, Telegram, email and the phone apps' buttons are step 3.
+- **[ADR-0042](architecture/decisions/0042-chatbot-flows.md) is built but for the phone apps**: flows in the website
+  chat, WhatsApp, Messenger, Instagram, Telegram and email, started by rules, and in the website chat by greetings and a
+  website's welcome flow, with ready-made flows and each flow's numbers. There is no `flow.completed` webhook.
+- **Flows on WhatsApp, Messenger, Instagram, Telegram and email are tested against recordings of each service**, not
+  yet with a real number, Page, account, bot or mailbox.
+- **An answer is matched by its words or number**, not by the ID a WhatsApp button or Messenger quick reply sends back,
+  so two buttons with the same words count as the first.
+- **Telegram's keyboard stays open** if the customer types instead of tapping, until they close it.
 - **A greeting's or welcome flow's opening is up to 30 seconds old** in the widget, as the rest of its settings are. If
   the flow changed meanwhile, the visitor's answer is matched against the flow as it is now, by its words if the button
   is gone.

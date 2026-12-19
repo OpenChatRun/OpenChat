@@ -18,6 +18,8 @@ export const MAX_FLOWS = 50;
 export const FLOW_RUNS_SHOWN = 50;
 /** A question unanswered this long ends the flow (ADR-0042, open question 4). */
 export const FLOW_ANSWER_WAIT_MS = 30 * 60_000;
+/** An email customer answers by email, which takes longer (ADR-0042 step 3): a question there waits a day. */
+export const FLOW_EMAIL_ANSWER_WAIT_MS = 24 * 60 * 60_000;
 /** Flows started in one conversation in 24 hours, so that a customer cannot start one again and again. */
 export const FLOW_STARTS_PER_DAY = 5;
 /** A run that stopped part way, as when its Worker died, is picked up by the sweep after this. */
@@ -257,7 +259,9 @@ export async function moveFlowRun(
       `UPDATE flow_runs SET state = ?6, step_id = ?7, attempts = ?8,
               waiting_seq = CASE WHEN ?9 = 1 THEN ?10 ELSE waiting_seq END,
               outcome = COALESCE(?11, outcome),
-              due_at = CASE WHEN ?12 = 1 THEN ${DB_NOW_MS} + ?13 END,
+              due_at = CASE WHEN ?12 = 1 THEN ${DB_NOW_MS} + CASE
+                WHEN ?6 = 'waiting' AND EXISTS (SELECT 1 FROM conversations c WHERE c.workspace_id = flow_runs.workspace_id AND c.id = flow_runs.conversation_id AND c.channel_kind = 'email')
+                THEN ${FLOW_EMAIL_ANSWER_WAIT_MS} ELSE ?13 END END,
               ended_at = CASE WHEN ?12 = 1 THEN NULL ELSE ${DB_NOW_MS} END,
               updated_at = ${DB_NOW_MS}
         WHERE workspace_id = ?1 AND id = ?2 AND state = ?3 AND step_id IS ?4 AND attempts = ?5`,
@@ -294,13 +298,17 @@ export interface FlowAnswerMessage {
   content: string;
   /** The `flowAnswer` the widget sent with a tapped button, as JSON. */
   flowAnswerJson: string | null;
+  /** The conversation's channel, as COALESCE(channel_kind, channel). */
+  channel: string;
 }
 
 export function flowAnswerMessage(database: Database, workspaceId: string, messageId: string): Promise<FlowAnswerMessage | null> {
   return rawHandle(database)
     .prepare(
-      `SELECT conversation_id AS conversationId, seq, content, json_extract(metadata_json, '$.flowAnswer') AS flowAnswerJson
-         FROM messages WHERE workspace_id = ?1 AND id = ?2 AND sender_type = 'visitor' AND visibility = 'public'`,
+      `SELECT m.conversation_id AS conversationId, m.seq, m.content, json_extract(m.metadata_json, '$.flowAnswer') AS flowAnswerJson,
+              COALESCE(c.channel_kind, c.channel) AS channel
+         FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
+        WHERE m.workspace_id = ?1 AND m.id = ?2 AND m.sender_type = 'visitor' AND m.visibility = 'public'`,
     )
     .bind(workspaceId, messageId)
     .first<FlowAnswerMessage>();

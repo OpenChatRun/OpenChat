@@ -13,7 +13,9 @@
  * are the rules' guarded actions. A run that stopped part way is due again after two minutes, and the minute's sweep
  * carries it on; a question unanswered for 30 minutes ends it (`timed_out`), and the conversation goes on with the team.
  *
- * Step 1 is the website widget only: elsewhere `start_flow` records `channel_unsupported`.
+ * The website chat and, since step 3, WhatsApp, Messenger, Instagram, Telegram and email, each showing a question's
+ * buttons its own way (flow-channels.ts in core). A channel added later records `channel_unsupported` until it has its
+ * own. On email the first line of an answer counts too, as a reply carries a signature, and a question waits a day.
  */
 import { automationConditionsHold, branchSteps, detailAnswer, enterBranch, firstFlowStep, matchChoice, parseFlowSteps, stepAfter, type FlowStep } from '@openchat/core';
 import {
@@ -90,9 +92,12 @@ export async function runFlowJob(job: JobEnvelope, env: Env): Promise<void> {
   if (run?.state === 'running') await carryOn(env, db, run);
 }
 
+/** The channels a flow runs on. */
+const FLOW_CHANNELS: ReadonlySet<string> = new Set(['web', 'whatsapp', 'messenger', 'instagram', 'telegram', 'email']);
+
 /** A rule's `start_flow`. Returns the rule's outcome. */
 export async function startFlow(env: Env, db: Database, input: { workspaceId: string; conversationId: string; flowId: string; channel: string; startKey: string }): Promise<string> {
-  if (input.channel !== 'web') return 'channel_unsupported';
+  if (!FLOW_CHANNELS.has(input.channel)) return 'channel_unsupported';
   const steps = await flowSteps(db, input.workspaceId, input.flowId);
   const started = await startFlowRun(db, { workspaceId: input.workspaceId, conversationId: input.conversationId, flowId: input.flowId, startKey: input.startKey, firstStepId: steps ? firstFlowStep(steps) : null });
   if (started.result !== 'started' && started.result !== 'again') return started.result;
@@ -146,16 +151,19 @@ async function answer(env: Env, db: Database, workspaceId: string, messageId: st
   // Asked once more: the same step, running again, with its next attempt.
   const askAgain = { state: 'running' as const, stepId: step.id, attempts: run.attempts + 1 };
   let to: FlowRunPosition;
+  // An email's answer is often followed by a signature: its first line counts too.
+  const firstLine = message.channel === 'email' ? (message.content.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '') : null;
+  let choice: string | null = null;
   if (step.type === 'question') {
     const tapped = message.flowAnswerJson ? (JSON.parse(message.flowAnswerJson) as { stepId?: unknown; choiceId?: unknown }) : null;
-    const choice = matchChoice(step, message.content, tapped);
+    choice = matchChoice(step, message.content, tapped) ?? (firstLine === null ? null : matchChoice(step, firstLine, null));
     if (choice) to = { state: 'running', stepId: enterBranch(steps, step.id, choice), attempts: 0 };
     else if (branchSteps(steps, { stepId: step.id, branch: 'other' }).length > 0) to = { state: 'running', stepId: enterBranch(steps, step.id, 'other'), attempts: 0 };
     // Nothing for Anything else: asked once more, then the team takes it (the end of the flow).
     else if (run.attempts < 1) to = askAgain;
     else to = { state: 'running', stepId: null, attempts: 0 };
   } else if (step.type === 'ask') {
-    const value = detailAnswer(step.field, message.content);
+    const value = detailAnswer(step.field, message.content) ?? (firstLine === null ? null : detailAnswer(step.field, firstLine));
     if (value === null && run.attempts < 1) to = askAgain;
     else {
       // Kept before the move: a repeat keeps the same value again.
@@ -168,10 +176,7 @@ async function answer(env: Env, db: Database, workspaceId: string, messageId: st
   }
   if (!(await moveFlowRun(db, workspaceId, run.id, from, to))) return;
   // For the flow's numbers: the button, or `other` for words that matched none.
-  if (step.type === 'question' && to !== askAgain) {
-    const tapped = message.flowAnswerJson ? (JSON.parse(message.flowAnswerJson) as { stepId?: unknown; choiceId?: unknown }) : null;
-    await recordFlowChoice(db, workspaceId, run.id, step.id, matchChoice(step, message.content, tapped) ?? 'other');
-  }
+  if (step.type === 'question' && to !== askAgain) await recordFlowChoice(db, workspaceId, run.id, step.id, choice ?? 'other');
   await carryOn(env, db, { ...run, ...to });
 }
 

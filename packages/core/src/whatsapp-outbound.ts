@@ -28,6 +28,7 @@ import { requireCapability } from './workspaces';
 import { toMessage, whatsappWindowClosed, whatsappWindowOpen } from './messaging';
 import { GRAPH_API_VERSION, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
 import { openWhatsAppSecret } from './whatsapp';
+import { numberedChoices, parseFlowChoices, whatsappChoiceForm, whatsappInteractive } from './flow-channels';
 
 /** WhatsApp's limit for a text message. A longer reply goes as several, in order. */
 export const WHATSAPP_TEXT_CHARS = 4096;
@@ -45,8 +46,16 @@ export interface WhatsAppSendDeps {
   store: ReplyFileStore;
 }
 
-export type ReplyPart = { kind: 'text'; body: string } | { kind: 'file'; file: WhatsAppReplyFile };
-type Part = ReplyPart | { kind: 'template'; template: WhatsAppTemplateSend };
+/** `extra` is what a channel adds to a text, as a flow question's quick replies or keyboard (ADR-0042 step 3). */
+export type ReplyPart = { kind: 'text'; body: string; extra?: Record<string, unknown> } | { kind: 'file'; file: WhatsAppReplyFile };
+
+/** The parts with `extra` on the last text, where a channel shows a question's buttons. */
+export function withExtraOnLastText<P extends { kind: string }>(parts: P[], extra: Record<string, unknown> | null): P[] {
+  if (!extra) return parts;
+  const at = parts.map((p) => p.kind).lastIndexOf('text');
+  return at < 0 ? parts : parts.map((p, i) => (i === at ? { ...p, extra } : p));
+}
+type Part = ReplyPart | { kind: 'template'; template: WhatsAppTemplateSend } | { kind: 'interactive'; interactive: Record<string, unknown> };
 
 /**
  * Meta's `template` object (ADR-0034): the template by name and language, with a text parameter for each variable,
@@ -147,6 +156,8 @@ async function sendPart(deps: WhatsAppSendDeps, token: string, phoneNumberId: st
     content = { type: 'text', text: { body: part.body, preview_url: true } };
   } else if (part.kind === 'template') {
     content = { type: 'template', template: templatePayload(part.template) };
+  } else if (part.kind === 'interactive') {
+    content = { type: 'interactive', interactive: part.interactive };
   } else {
     const object = await deps.store.get(part.file.storageKey);
     if (!object) throw new MetaRefused(-1);
@@ -200,7 +211,7 @@ export async function sendWhatsAppReply(deps: WhatsAppSendDeps, workspaceId: str
     return finish();
   }
   const token = await openWhatsAppSecret(deps.keys, connection, 'accessToken');
-  const parts: Part[] = reply.template ? [{ kind: 'template', template: reply.template }] : replyParts(reply.content, reply.files);
+  const parts: Part[] = reply.template ? [{ kind: 'template', template: reply.template }] : flowQuestionParts(reply) ?? replyParts(reply.content, reply.files);
   for (const [index, part] of parts.entries()) {
     if (reply.sent.includes(index)) continue;
     try {
@@ -215,6 +226,18 @@ export async function sendWhatsAppReply(deps: WhatsAppSendDeps, workspaceId: str
     }
   }
   return finish();
+}
+
+/**
+ * A flow's question (ADR-0042 step 3): one interactive message with reply buttons or a list, or the question with
+ * numbered choices when they do not fit. Null for any other message.
+ */
+function flowQuestionParts(reply: Pick<WhatsAppReply, 'content' | 'files' | 'choicesJson' | 'language'>): Part[] | null {
+  const choices = parseFlowChoices(reply.choicesJson);
+  if (!choices) return null;
+  const form = whatsappChoiceForm(reply.content, choices);
+  if (form === 'numbered') return replyParts(numberedChoices(reply.content, choices, reply.language), reply.files);
+  return [{ kind: 'interactive', interactive: whatsappInteractive(reply.content, choices, form, reply.language) }];
 }
 
 /** The queue gave up on the job: Meta was unreachable for too long. What was not sent fails, and says so. */
