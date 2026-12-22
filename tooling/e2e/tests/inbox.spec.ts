@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 interface Visitor {
   token: string;
@@ -416,6 +416,7 @@ test('signing out leaves nothing on the screen, and the socket goes', async ({ p
   const visitor = await startVisitor('Private words');
   await row(page, visitor).click();
   await expect(messages(page)).toContainText('Private words');
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible();
   await expect(page.getByText('Private words')).toHaveCount(0);
@@ -434,7 +435,7 @@ test('fits a phone, moving between the list and the conversation', async ({ page
 });
 
 const openWorkspacesPage = async (page: Page) => {
-  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await openSettings(page, 'Workspaces');
   await expect(page.getByRole('region', { name: 'Manage workspaces' })).toBeVisible();
 };
 
@@ -597,7 +598,7 @@ test('the Analytics page counts a conversation and its reply, for supervisors on
   await context.close();
 });
 
-test('the mark opens the dashboard, and the member’s initials their settings', async ({ page }) => {
+test('the rail opens the dashboard and the member’s settings', async ({ page }) => {
   const visitor = await startVisitor('Is anyone there?');
   await signIn(page, OWNER);
   await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
@@ -616,10 +617,10 @@ test('the mark opens the dashboard, and the member’s initials their settings',
   const profile = page.getByRole('region', { name: 'Profile' });
   await expect(profile).toContainText(OWNER.email);
   await expect(profile).toContainText('Supervisor');
-  // Away here is the same switch as on the Members page.
+  // Away here is the same switch as on the Team page.
   const away = page.getByRole('region', { name: 'Your availability' }).getByLabel('Away');
   await away.check();
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Members', exact: true }).click();
+  await openSettings(page, 'Team');
   await expect(page.getByRole('listitem').filter({ hasText: OWNER.email }).getByLabel('Away')).toBeChecked();
   await page.getByRole('listitem').filter({ hasText: OWNER.email }).getByLabel('Away').uncheck();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -634,7 +635,7 @@ test('the mark opens the dashboard, and the member’s initials their settings',
 test('a supervisor makes a team, puts a conversation in it, finds it with the Team filter, routes new ones to it, and assigns them (ADR-0031)', async ({ page }) => {
   const visitor = await startVisitor('Please send me to sales');
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Members' }).click();
+  await openSettings(page, 'Team');
   await page.getByRole('tab', { name: 'Teams' }).click();
   const name = `Sales ${Date.now()}`;
   await page.getByRole('button', { name: 'New team' }).click();
@@ -657,7 +658,7 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(row(page, visitor)).toHaveCount(0);
 
   // A routing rule puts the next new conversation in the team (step 2).
-  await page.getByRole('button', { name: 'Members' }).click();
+  await openSettings(page, 'Team');
   await page.getByRole('tab', { name: 'Teams' }).click();
   const rules = page.getByRole('region', { name: 'Routing rules' });
   await expect(rules.getByText('No rules. New conversations start with no team.')).toBeVisible();
@@ -674,7 +675,7 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue('');
 
   // With automatic assignment on, the next goes to the one member of the team with the dashboard open (step 3).
-  await page.getByRole('button', { name: 'Members' }).click();
+  await openSettings(page, 'Team');
   await page.getByRole('tab', { name: 'Teams' }).click();
   await page.getByRole('button', { name: `Edit ${name}` }).click();
   await page.getByRole('checkbox', { name: OWNER.name }).check();
@@ -689,7 +690,7 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue(OWNER.memberId);
 
   // Deleting the team leaves the conversation with no team, and deletes its rule.
-  await page.getByRole('button', { name: 'Members' }).click();
+  await openSettings(page, 'Team');
   await page.getByRole('tab', { name: 'Teams' }).click();
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: `Delete ${name}` }).click();

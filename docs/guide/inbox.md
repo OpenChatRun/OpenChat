@@ -2,7 +2,11 @@
 
 For agents and supervisors. The inbox is the same on the web dashboard and in the iPhone app, though the app has fewer settings.
 
-In the dashboard, the navy rail on the left holds the workspace's sections, **Inbox**, **Contacts**, **Analytics**, **Websites**, **Members** and **Email**, and **Sign out** at the bottom. Point at an icon to see its name. A number on **Inbox** counts the open conversations with messages you have not read; the browser tab's title shows it too. The OpenChat mark at the top of the rail opens the **Dashboard**, and your initials at the bottom open your **Settings**. The inbox has three columns: the list of conversations, the open conversation, and the visitor's contact details and tags.
+In the dashboard, the navy rail on the left holds the pages you use every day: **Dashboard**, **Inbox**, **Assistant**, **Automations** (supervisors only), **Contacts** and **Analytics**, with **Help centre** and **Settings** at the bottom. A number on **Inbox** counts the open conversations with messages you have not read; the browser tab's title shows it too. For supervisors, a number on **Assistant** counts the questions the AI assistant could not answer. Your initials at the bottom open your **Profile**, where you sign out; the dot on them is green, or grey while you are away.
+
+Everything you set up once is under **Settings**, in one menu: **You** (your profile and notifications), **Channels** (websites, and each messaging channel), **Workspace** (the team, response times, reply emails and integrations) and, for installation admins, **Administration**. You see only what you may open. On a phone, choose **Settings menu** at the top of the page.
+
+The inbox has three columns: the list of conversations, the open conversation, and the visitor's contact details and tags.
 
 ## Signing in
 
@@ -20,7 +24,7 @@ You stay signed in while you keep using OpenChat, for up to 90 days on the dashb
 
 **Settings**, opened with your initials, holds your profile, the dashboard's theme (light, dark, or as your device) and language, your **Away** switch, [notifications](#notifications-in-the-browser), and **Email me a link** to choose a new password. An installation admin changes your name and email address. Signing in still opens the inbox.
 
-**API keys**, on the **Integrations** page in the sidebar, let a script or a service such as Zapier or Make use the [OpenChat API](../../packages/api-contracts/generated/openapi.json) in your workspace as you, with your role. Give the key a name, choose **Read only** or **Read and write**, and choose **Make a key**. Copy it then: it is never shown again. Send it as `Authorization: Bearer ock_...` to the routes under `/api/v1/workspaces/<workspace ID>/`. A key stops working when you revoke it, or when you are removed from the workspace or suspended. You can have 10 at a time. A supervisor can tick **Show everyone's keys** to see every member's, with when each was last used, and revoke any of them. Keep keys secret: anyone with one can do what it allows, as you. Whoever runs the installation can turn API keys off with the Worker variable `API_KEYS` set to `off`; the section then disappears and every key is refused.
+**API keys**, under **Settings**, **Integrations**, let a script or a service such as Zapier or Make use the [OpenChat API](../../packages/api-contracts/generated/openapi.json) in your workspace as you, with your role. Give the key a name, choose **Read only** or **Read and write**, and choose **Make a key**. Copy it then: it is never shown again. Send it as `Authorization: Bearer ock_...` to the routes under `/api/v1/workspaces/<workspace ID>/`. A key stops working when you revoke it, or when you are removed from the workspace or suspended. You can have 10 at a time. A supervisor can tick **Show everyone's keys** to see every member's, with when each was last used, and revoke any of them. Keep keys secret: anyone with one can do what it allows, as you. Whoever runs the installation can turn API keys off with the Worker variable `API_KEYS` set to `off`; the section then disappears and every key is refused.
 
 **Webhooks**, also on **Integrations**, for supervisors, send the workspace's conversations and messages to another system as they happen. See [webhooks and API keys](webhooks.md).
 
@@ -75,13 +79,13 @@ Under the visitor's name is the **visitor's language**, as their widget or brows
 
 If someone else changes a conversation at the same moment as you, your change is refused with "This conversation just changed". Check what changed, and try again.
 
-**Away.** On the **Members** page, tick **Away** beside your own name when you have the dashboard open but cannot answer. While you are away you do not make the widget tell visitors the team is online; within half a minute it follows the change. Notifications still reach you. Untick it when you are back. If the website has [opening hours](admin.md), the widget says the team is away outside them whether you are away or not.
+**Away.** Under **Settings**, **Team**, or on your **Profile**, tick **Away** beside your own name when you have the dashboard open but cannot answer. While you are away you do not make the widget tell visitors the team is online; within half a minute it follows the change. Notifications still reach you. Untick it when you are back. If the website has [opening hours](admin.md), the widget says the team is away outside them whether you are away or not.
 
 Whether the visitor is online now is shown on the conversation, with the page of your website they are viewing, or last viewed. It follows them within about 20 seconds. The address is shown without anything after `?` or `#`. The visitor sees when the team is typing a reply, never a note.
 
 ### Teams
 
-A team is a named group of the workspace's members, such as Sales or Support. On the **Members** page, the **Teams** tab lists them with who is in each. A supervisor adds a team with **New team**, and can rename it, change its members or delete it. A member can be in several teams, and a workspace can have 50.
+A team is a named group of the workspace's members, such as Sales or Support. Under **Settings**, **Team**, the **Teams** tab lists them with who is in each. A supervisor adds a team with **New team**, and can rename it, change its members or delete it. A member can be in several teams, and a workspace can have 50.
 
 At the top of a conversation, **Conversation team** puts it in a team, or in none. A supervisor can change any conversation's team; an agent can change it while the conversation is assigned to them or to nobody. In the list, **Team** shows one team's conversations, or **My teams** for all the teams you are in.
 
@@ -129,7 +133,7 @@ Tags help find and group conversations. Type a tag to add it to the conversation
 
 **The Contacts page.** **Contacts**, in the rail, lists everyone who has written to the workspace, the most recently active first, with their email address if they gave one, how many conversations they have, and when the latest one last changed. Search by name, email address or phone number. Choose someone to open their latest conversation, with their contact card beside it. A visitor who opened the widget and never wrote is not listed.
 
-**The Visitors page.** When a website of the workspace shows its visitors ([admin guide](admin.md#visitors-on-the-site)), **Visitors** in the rail lists who has it open now, the most recent page first: the page, how long they have been on the site, how many pages they have seen, their country, language, phone or computer, and the site they came from. Someone who has written before is named, and their row opens their conversation; tabs of the same person are shown together. A row fades as **Left** for a few seconds after they close the page, in case they were only moving to another.
+**Visitors on your site now.** When a website of the workspace shows its visitors ([admin guide](admin.md#visitors-on-the-site)), **Contacts** has a tab, **On your site now**, that lists who has it open now, the most recent page first: the page, how long they have been on the site, how many pages they have seen, their country, language, phone or computer, and the site they came from. Someone who has written before is named, and their row opens their conversation; tabs of the same person are shown together. A row fades as **Left** for a few seconds after they close the page, in case they were only moving to another.
 
 **Writing to a visitor.** **Write** on a row of someone who has not written opens a box for your message, up to 1,000 characters. It appears in the chat on their page, above the chat button, with your name if the website shows its team's names. Nothing is stored unless they answer: then the conversation starts with your message, followed by theirs, and is assigned to you if nobody has it. If they leave first they never see it, and the page says **This visitor has left**. A visitor whose page has an older version of the chat cannot be written to until they open another page. Each member can write to 30 visitors a minute.
 

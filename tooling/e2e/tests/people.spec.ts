@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { AGENT, OWNER, PASSWORD, SITE_ORIGIN, WEBSITE_KEY, WORKSPACE_ID } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 const post = async (path: string, token: string | undefined, body: unknown, origin?: string) => {
   const response = await fetch(`${BASE_URL}${path}`, {
@@ -23,8 +23,8 @@ async function conversationAnsweredByAgent(reply: string) {
 }
 
 const openPeople = async (page: Page) => {
-  await page.getByRole('button', { name: 'People', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'People' })).toBeVisible();
+  await openSettings(page, 'Accounts');
+  await expect(page.getByRole('region', { name: 'Accounts' })).toBeVisible();
 };
 const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true });
 /** A row opens to show its workspaces and access. */
@@ -35,7 +35,7 @@ const open = async (page: Page, name: string) => {
   return person;
 };
 
-test.describe('People', () => {
+test.describe('Accounts', () => {
   test.beforeEach(({ page }) => {
     page.on('dialog', (dialog) => void dialog.accept());
   });
@@ -67,8 +67,7 @@ test.describe('People', () => {
     await person.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(person.getByLabel(`Role for ${AGENT.name} in E2E`)).toBeHidden();
 
-    await page.getByRole('button', { name: 'People', exact: true }).click();
-    await page.getByRole('button', { name: 'Members', exact: true }).click();
+    await openSettings(page, 'Team');
     await expect(page.getByRole('listitem').filter({ hasText: AGENT.email }).getByText('Removed', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Inbox', exact: true }).click();
@@ -85,7 +84,7 @@ test.describe('People', () => {
 
   test('an admin creates a workspace and adds a website, with no way into its inbox until they join', async ({ page }) => {
     await signIn(page, OWNER);
-    await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+    await openSettings(page, 'Workspaces');
     const name = `Team ${Date.now()}`;
     await page.getByLabel('New workspace name').fill(name);
     await page.getByRole('button', { name: 'Create workspace' }).click();
@@ -113,7 +112,7 @@ test.describe('People', () => {
   test('an admin finds people by name or email, and filters to admins', async ({ page }) => {
     await signIn(page, OWNER);
     await openPeople(page);
-    const region = page.getByRole('region', { name: 'People' });
+    const region = page.getByRole('region', { name: 'Accounts' });
     await region.getByLabel('Search by name or email').fill(AGENT.email.toUpperCase());
     await expect(card(page, AGENT.name)).toBeVisible();
     await expect(card(page, OWNER.name)).toBeHidden();
@@ -127,12 +126,13 @@ test.describe('People', () => {
 
   test('an agent has no admin pages, and sees members and websites without any controls', async ({ page }) => {
     await signIn(page, AGENT);
-    await expect(page.getByRole('button', { name: 'People', exact: true })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Workspaces', exact: true })).toBeHidden();
-    await page.getByRole('button', { name: 'Members', exact: true }).click();
+    await openSettings(page, 'Team');
+    const menu = page.getByRole('navigation', { name: 'Settings', exact: true });
+    for (const name of ['Accounts', 'Workspaces', 'Failed jobs', 'Audit log', 'WhatsApp', 'Response times', 'Reply emails']) await expect(menu.getByRole('button', { name, exact: true }), name).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations' })).toHaveCount(0);
     await expect(page.getByRole('listitem').filter({ hasText: OWNER.email })).toBeVisible();
     await expect(page.getByRole('combobox', { name: /Role for/ })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Websites', exact: true }).click();
+    await openSettings(page, 'Websites');
     await expect(page.getByRole('heading', { name: 'Shop' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy code' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Settings for/ })).toHaveCount(0);
@@ -158,7 +158,8 @@ test.describe('People', () => {
     const context = await browser.newContext();
     const agent = await context.newPage();
     await signIn(agent, AGENT);
-    await expect(agent.getByRole('button', { name: 'People', exact: true })).toBeHidden();
+    await openSettings(agent, 'Team');
+    await expect(agent.getByRole('button', { name: 'Accounts', exact: true })).toHaveCount(0);
     await context.close();
   });
 });

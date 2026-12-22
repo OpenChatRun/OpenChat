@@ -5,7 +5,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { GREETER_WEBSITE_KEY, LISTED_WEBSITE_KEY, HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, TURNSTILE_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 const NONCE = 'test-nonce';
 const HOSTILE_CSS = 'button,div,p,textarea{display:none!important;color:red!important} *{font-size:99px!important}';
@@ -860,7 +860,7 @@ test('an admin sets opening hours, and the widget says when the team is back', a
   test.setTimeout(90_000);
   await signIn(page, OWNER);
   // The admin's own workspace, E2E, on the Websites page.
-  await page.getByRole('button', { name: 'Websites', exact: true }).click();
+  await openSettings(page, 'Websites');
   const openHours = async () => {
     await page.getByRole('button', { name: 'Settings for Styled' }).click();
     await page.getByRole('tab', { name: 'Opening hours' }).click();
@@ -900,7 +900,8 @@ test('an admin sets opening hours, and the widget says when the team is back', a
 
 test('the team sees a visitor on the site, the page they move to, and when they leave (ADR-0032 part 2)', async ({ browser }) => {
   const agent = await openInbox(browser);
-  await agent.getByRole('button', { name: 'Visitors' }).click();
+  await agent.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Contacts', exact: true }).click();
+  await agent.getByRole('tab', { name: 'On your site now' }).click();
   const listed = agent.getByRole('region', { name: 'Visitors' });
   await expect(listed.getByRole('heading', { name: /Listed/ })).toBeVisible();
   await expect(listed.getByText('Nobody has the website open right now.')).toBeVisible();
@@ -924,7 +925,8 @@ test('the team sees a visitor on the site, the page they move to, and when they 
   await expect(named).toContainText('Visitor');
   await named.click();
   await expect(agent).toHaveURL(new RegExp(`/inbox/${conversationId}`));
-  await agent.getByRole('button', { name: 'Visitors' }).click();
+  await agent.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Contacts', exact: true }).click();
+  await agent.getByRole('tab', { name: 'On your site now' }).click();
   await expect(named).toBeVisible();
   // The page's socket asks for changes once it is connected.
   await agent.waitForTimeout(1000);
@@ -938,7 +940,8 @@ test('the team sees a visitor on the site, the page they move to, and when they 
 
 test('a member writes to a visitor on the site, who answers and starts the conversation (ADR-0032 part 3)', async ({ browser }) => {
   const agent = await openInbox(browser);
-  await agent.getByRole('button', { name: 'Visitors' }).click();
+  await agent.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Contacts', exact: true }).click();
+  await agent.getByRole('tab', { name: 'On your site now' }).click();
   const listed = agent.getByRole('region', { name: 'Visitors' });
   const context = await visitorContext(browser);
   const page = await shop(context, LISTED_WEBSITE_KEY);

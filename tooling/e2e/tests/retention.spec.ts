@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { OWNER } from './fixtures';
-import { signIn } from './helpers';
+import { openSettings, signIn } from './helpers';
 
 test('an installation admin sets how long a workspace keeps closed conversations', async ({ page }) => {
   page.on('dialog', (dialog) => void dialog.accept());
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await openSettings(page, 'Workspaces');
   const retention = page.getByRole('region', { name: 'Retention' });
   const select = retention.getByLabel('Keep closed conversations');
   await expect(select).toHaveValue('');

@@ -21,6 +21,12 @@ export const SECTION_PATHS = {
   integrations: '/integrations',
   automations: '/automations',
   settings: '/settings',
+  notifications: '/settings/notifications',
+  targets: '/settings/response-times',
+  whatsapp: '/settings/whatsapp',
+  messenger: '/settings/messenger',
+  telegram: '/settings/telegram',
+  emailChannel: '/settings/email',
 } as const;
 export const ADMIN_PATHS = {
   people: '/admin/people',

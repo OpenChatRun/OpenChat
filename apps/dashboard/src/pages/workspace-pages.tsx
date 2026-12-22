@@ -1,8 +1,9 @@
 import type { Me } from '@openchat/api-client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorMessage, preference, queryClient, session } from '../app-context';
 import { DEFAULT_VIEW, InboxPanel, type InboxView } from '../inbox/inbox-panel';
+import { AlertsSetting } from '../inbox/alerts-setting';
 import { LiveProvider, summaryKey } from '../inbox/live';
 import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email-panels';
 import { AnalyticsPage } from './analytics-page';
@@ -19,14 +20,14 @@ import { FailedJobsPage } from './failed-jobs-page';
 import { PeoplePage } from './people-page';
 import { TargetsPanel } from './targets-panel';
 import { TeamsPanel } from './teams-panel';
-import { WebsitesManager } from './websites';
+import { ChannelPage, WebsitesManager, type ChannelName } from './websites';
 import { WorkspacesAdminPage } from './workspaces-admin-page';
 import { SoftwareFooter } from '../software-footer';
 import { UpdateNotice } from '../update-notice';
 import { Icon, Initials, type IconName } from '../icons';
 import { t, type MessageKey } from '../i18n';
 import { useServerLanguage } from '../language-picker';
-import { navigate, useRoute, type AdminPage, type Section } from '../routes';
+import { navigate, useRoute, type AdminPage, type Route, type Section } from '../routes';
 
 type Membership = Me['memberships'][number];
 
@@ -64,11 +65,11 @@ function MembersPanel({ membership }: { membership: Membership }) {
   });
   // What was just chosen, shown at once, until the list has been asked for again.
   const [wanted, setWanted] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<'members' | 'teams' | 'targets'>('members');
+  const [tab, setTab] = useState<'members' | 'teams'>('members');
   return (
-    <section className="space-y-4" aria-label={t('sectionMembers')}>
-      <div role="tablist" aria-label={t('sectionMembers')} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
-        {(membership.role === 'supervisor' ? (['members', 'teams', 'targets'] as const) : (['members', 'teams'] as const)).map((item) => (
+    <section className="space-y-4" aria-label={t('sectionTeam')}>
+      <div role="tablist" aria-label={t('sectionTeam')} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+        {(['members', 'teams'] as const).map((item) => (
           <button
             key={item}
             type="button"
@@ -77,13 +78,11 @@ function MembersPanel({ membership }: { membership: Membership }) {
             className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${tab === item ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
             onClick={() => setTab(item)}
           >
-            {t(item === 'members' ? 'sectionMembers' : item === 'teams' ? 'teamsTab' : 'targetsTab')}
+            {t(item === 'members' ? 'sectionMembers' : 'teamsTab')}
           </button>
         ))}
       </div>
-      {tab === 'targets' ? (
-        <TargetsPanel workspaceId={membership.workspace.id} />
-      ) : tab === 'teams' ? (
+      {tab === 'teams' ? (
         <TeamsPanel workspaceId={membership.workspace.id} members={members.data?.data ?? []} isSupervisor={membership.role === 'supervisor'} />
       ) : (
       <>
@@ -148,42 +147,151 @@ function linkedWorkspace(): string | null {
   return id;
 }
 
-const SECTIONS = [
-  ['inbox', 'sectionInbox', 'inbox'],
-  ['contacts', 'sectionContacts', 'contacts'],
-  ['visitors', 'sectionVisitors', 'visitors'],
-  ['analytics', 'sectionAnalytics', 'analytics'],
-  ['websites', 'sectionWebsites', 'websites'],
-  ['members', 'sectionMembers', 'members'],
-  ['email', 'sectionEmail', 'email'],
-  ['assistant', 'sectionAssistant', 'assistant'],
-  ['help', 'sectionHelp', 'help'],
-  ['automations', 'sectionAutomations', 'automations'],
-  ['integrations', 'sectionIntegrations', 'integrations'],
-] as const satisfies readonly (readonly [Section, MessageKey, IconName])[];
-/** Not in the rail's list: the mark at the top opens the dashboard, and the member's initials their settings. */
-const SECTION_TITLES: Partial<Record<Section, MessageKey>> = { home: 'sectionHome', settings: 'sectionSettings' };
-const ADMIN_PAGES = [
-  ['people', 'adminPeople', 'people'],
-  ['workspaces', 'adminWorkspaces', 'workspaces'],
-  ['jobs', 'adminJobs', 'jobs'],
-  ['audit', 'adminAudit', 'audit'],
-] as const satisfies readonly (readonly [AdminPage, MessageKey, IconName])[];
+const isChannel = (section: Section): section is ChannelName => section === 'whatsapp' || section === 'messenger' || section === 'telegram' || section === 'emailChannel';
 
-function RailButton({ label, icon, current, unread = 0, onClick }: { label: string; icon: IconName; current: boolean; unread?: number; onClick: () => void }) {
+/** Daily work, at the top of the rail. */
+const DAILY = [
+  ['home', 'sectionHome', 'home'],
+  ['inbox', 'sectionInbox', 'inbox'],
+  ['assistant', 'sectionAssistant', 'assistant'],
+  ['automations', 'sectionAutomations', 'automations'],
+  ['contacts', 'sectionContacts', 'contacts'],
+  ['analytics', 'sectionAnalytics', 'analytics'],
+] as const satisfies readonly (readonly [Section, MessageKey, IconName])[];
+
+type SettingsItem = { page: Section; admin?: undefined; label: MessageKey; who?: 'supervisor' | 'admin' } | { page?: undefined; admin: AdminPage; label: MessageKey; who?: undefined };
+/** Everything set up once, under Settings. `who` may see it, or everyone. */
+const SETTINGS: { id: string; label: MessageKey; items: SettingsItem[] }[] = [
+  { id: 'you', label: 'settingsGroupYou', items: [{ page: 'settings', label: 'settingsProfile' }, { page: 'notifications', label: 'alertsTitle' }] },
+  {
+    id: 'channels',
+    label: 'settingsGroupChannels',
+    items: [
+      { page: 'websites', label: 'sectionWebsites' },
+      { page: 'whatsapp', label: 'whatsappTab', who: 'admin' },
+      { page: 'messenger', label: 'messengerTab', who: 'admin' },
+      { page: 'telegram', label: 'telegramTab', who: 'admin' },
+      { page: 'emailChannel', label: 'emailTab', who: 'admin' },
+    ],
+  },
+  {
+    id: 'workspace',
+    label: 'settingsGroupWorkspace',
+    items: [
+      { page: 'members', label: 'sectionTeam' },
+      { page: 'targets', label: 'targetsTab', who: 'supervisor' },
+      { page: 'email', label: 'sectionReplyEmails', who: 'supervisor' },
+      { page: 'integrations', label: 'sectionIntegrations' },
+    ],
+  },
+  {
+    id: 'administration',
+    label: 'navAdministration',
+    items: [
+      { admin: 'people', label: 'adminPeople' },
+      { admin: 'workspaces', label: 'adminWorkspaces' },
+      { admin: 'jobs', label: 'adminJobs' },
+      { admin: 'audit', label: 'adminAudit' },
+    ],
+  },
+];
+const SETTINGS_ITEMS = SETTINGS.flatMap((group) => group.items);
+
+function RailButton({ label, icon, current, badge = 0, badgeText = '', onClick }: { label: string; icon: IconName; current: boolean; badge?: number; badgeText?: string; onClick: () => void }) {
+  const id = `rail-${icon}-badge`;
   return (
-    <button type="button" className="rail-item shrink-0" aria-current={current ? 'page' : undefined} aria-describedby={unread > 0 ? 'rail-unread' : undefined} onClick={onClick}>
+    <button type="button" className="rail-item shrink-0" aria-current={current ? 'page' : undefined} aria-describedby={badge > 0 ? id : undefined} onClick={onClick}>
       <Icon name={icon} />
-      {unread > 0 && (
-        <span className="absolute end-0.5 top-0.5 min-w-4.5 rounded-full bg-brand-500 px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-white" aria-hidden="true">
-          {unread > 99 ? '99+' : unread}
-          <span id="rail-unread" className="hidden">{unread} {t('unread')}</span>
+      <span className="rail-label">{label}</span>
+      {badge > 0 && (
+        <span className="absolute start-[calc(50%+0.25rem)] top-1 min-w-4.5 rounded-full bg-brand-600 px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-white" aria-hidden="true">
+          {badge > 99 ? '99+' : badge}
+          <span id={id} className="hidden">{badgeText}</span>
         </span>
       )}
-      <span className="sr-only">{label}</span>
-      <span className="rail-tip" aria-hidden="true">{label}</span>
     </button>
   );
+}
+
+/** The menu beside every settings page. On a phone it opens from a button. */
+function SettingsMenu({ route, isAdmin, role }: { route: Route; isAdmin: boolean; role: Membership['role'] | undefined }) {
+  const [open, setOpen] = useState(false);
+  const isCurrent = (item: SettingsItem) => (item.admin ? route.adminPage === item.admin : route.section === item.page);
+  const allowed = (item: SettingsItem) =>
+    item.admin ? isAdmin : item.page === 'settings' || item.page === 'notifications' || (role !== undefined && (!item.who || (item.who === 'admin' ? isAdmin : role === 'supervisor')));
+  return (
+    <div className="shrink-0 border-slate-200 bg-white max-md:border-b md:w-60 md:border-e dark:border-slate-800 dark:bg-slate-900">
+      <button type="button" className="flex min-h-12 w-full cursor-pointer items-center justify-between px-4 text-sm font-medium md:hidden" aria-expanded={open} aria-controls="settings-menu" onClick={() => setOpen(!open)}>
+        {t('settingsMenu')}
+        <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+      </button>
+      <nav id="settings-menu" aria-label={t('sectionSettings')} className={`space-y-4 p-3 md:sticky md:top-0 md:block md:max-h-dvh md:overflow-y-auto ${open ? '' : 'hidden'}`}>
+        {SETTINGS.map((group) => {
+          const items = group.items.filter(allowed);
+          if (items.length === 0) return null;
+          return (
+            // OpenChat Cloud adds its billing link to the group named "workspace".
+            <div key={group.id} role="group" aria-labelledby={`settings-${group.id}`} data-settings-group={group.id}>
+              <p id={`settings-${group.id}`} className="px-3 py-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{t(group.label)}</p>
+              {items.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="settings-item"
+                  aria-current={isCurrent(item) ? 'page' : undefined}
+                  onClick={() => {
+                    setOpen(false);
+                    navigate(item.admin ? { section: null, adminPage: item.admin, conversationId: null } : { section: item.page, adminPage: null, conversationId: null });
+                  }}
+                >
+                  {t(item.label)}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * Who has written, and, once a website shows its visitors (ADR-0032 part 2), who is on it now. `shown` is known only
+ * after the page is up, so the page keeps its place here without the tabs, or a search already typed would be lost.
+ */
+function ContactsTabs({ visitors, shown, children }: { visitors: boolean; shown: boolean; children: ReactNode }) {
+  return (
+    <div className="space-y-4">
+      {shown && (
+        <div role="tablist" aria-label={t('sectionContacts')} className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+          {(['contacts', 'visitors'] as const).map((section) => {
+            const selected = (section === 'visitors') === visitors;
+            return (
+              <button
+                key={section}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${selected ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}
+                onClick={() => navigate({ section, adminPage: null, conversationId: null })}
+              >
+                {t(section === 'visitors' ? 'contactsOnSite' : 'contactsAll')}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Questions the AI assistant could not answer, over the workspace's websites, for whoever can answer them. */
+function useUnanswered(workspaceId: string | undefined, websiteIds: string[]): number {
+  return useQueries({
+    queries: websiteIds.map((id) => ({ queryKey: ['assistant', workspaceId, id], queryFn: () => api.getAssistant(workspaceId!, id), retry: false, staleTime: 300_000 })),
+    combine: (results) => results.reduce((total, result) => total + (result.data?.unanswered ?? 0), 0),
+  });
 }
 
 export function WorkspaceApp() {
@@ -194,7 +302,6 @@ export function WorkspaceApp() {
   const isAdmin = me.data?.isInstallationAdmin === true;
   // The address is the page. Someone who is not an admin, given an admin page's address, sees the inbox.
   const adminPage = me.data && !isAdmin ? null : route.adminPage;
-  const tab: Section = route.section ?? 'inbox';
   // Which conversations the inbox shows first: all the open ones, unless a number on the Dashboard was chosen.
   const [inboxView, setInboxView] = useState<InboxView>(DEFAULT_VIEW);
   const openInbox = (view: InboxView) => {
@@ -206,7 +313,13 @@ export function WorkspaceApp() {
   const memberships = me.data?.memberships ?? [];
   // A remembered workspace may be gone, or belong to someone else who used this browser.
   const current = memberships.find((m) => m.workspace.id === selectedId) ?? memberships[0];
-  // The Visitors page is in the rail once a website of this workspace shows its visitors (ADR-0032 part 2).
+  const isSupervisor = current?.role === 'supervisor';
+  // A settings page someone may not open shows them their own settings.
+  const asked: Section = route.section ?? 'inbox';
+  const needs = SETTINGS_ITEMS.find((item) => item.page === asked)?.who;
+  const tab: Section = me.data && ((needs === 'admin' && !isAdmin) || (asked === 'targets' && !isSupervisor)) ? 'settings' : asked;
+  const inSettings = adminPage !== null || SETTINGS_ITEMS.some((item) => item.page === tab);
+  const own = tab === 'settings' || tab === 'notifications';
   const websites = useQuery({ queryKey: ['websites', current?.workspace.id], queryFn: () => api.listWebsites(current!.workspace.id), enabled: current !== undefined });
   const showsVisitors = websites.data?.data.some((website) => website.settings?.showVisitors === true) ?? false;
   const currentId = current?.workspace.id;
@@ -224,40 +337,39 @@ export function WorkspaceApp() {
     // An open conversation belongs to the workspace being left.
     if (route.conversationId) navigate({ section: 'inbox', adminPage: null, conversationId: null }, { replace: true });
   };
-  const title = adminPage ? t(ADMIN_PAGES.find(([page]) => page === adminPage)![1]) : current ? t(SECTION_TITLES[tab] ?? SECTIONS.find(([name]) => name === tab)![1]) : tab === 'settings' ? t('sectionSettings') : 'OpenChat';
+  const unanswered = useUnanswered(currentId, isSupervisor ? (websites.data?.data ?? []).map((website) => website.id) : []);
+  const members = useQuery({ queryKey: ['members', currentId], queryFn: () => api.listMembers(currentId!), enabled: currentId !== undefined });
+  const away = members.data?.data.find((member) => member.id === current?.memberId)?.away === true;
+  const named = SETTINGS_ITEMS.find((item) => (adminPage ? item.admin === adminPage : item.page === tab))?.label ?? (tab === 'help' ? 'sectionHelp' : DAILY.find(([name]) => name === (tab === 'visitors' ? 'contacts' : tab))?.[1]);
+  const title = named && (current || inSettings) ? t(named) : 'OpenChat';
   const wide = tab === 'inbox' && !adminPage;
 
   return (
     <LiveProvider workspaceId={currentId} memberId={current?.memberId} selected={route.conversationId}>
     <div className="flex min-h-dvh flex-col md:flex-row">
-      <aside className="flex shrink-0 items-center gap-2 bg-navy-deep px-3 py-2 dark:border-b dark:border-white/10 md:sticky md:top-0 md:h-dvh md:w-[72px] md:flex-col md:px-0 md:py-4 md:dark:border-e md:dark:border-b-0">
-        <button type="button" className="shrink-0 cursor-pointer rounded-xl md:mb-4" aria-current={!adminPage && tab === 'home' ? 'page' : undefined} onClick={() => openSection('home')}>
-          <img className="size-9 md:size-10" src="/brand/mark-96.png" width={40} height={40} alt={t('sectionHome')} />
-        </button>
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto md:flex-col md:overflow-visible">
-          {current && (
-            <nav className="flex shrink-0 gap-1 md:flex-col" aria-label={t('navSections')}>
-              {SECTIONS.filter(([name]) => (name !== 'visitors' || showsVisitors || tab === 'visitors') && (name !== 'automations' || current.role === 'supervisor')).map(([name, label, icon]) => (
-                <RailButton key={name} label={t(label)} icon={icon} current={!adminPage && tab === name} unread={name === 'inbox' ? unread : 0} onClick={() => openSection(name)} />
-              ))}
-            </nav>
-          )}
-          {isAdmin && (
-            <nav className="flex shrink-0 gap-1 md:mt-3 md:flex-col md:border-t md:border-white/10 md:pt-3" aria-label={t('navAdministration')}>
-              {ADMIN_PAGES.map(([page, label, icon]) => (
-                <RailButton key={page} label={t(label)} icon={icon} current={adminPage === page} onClick={() => (adminPage === page ? openSection('inbox') : navigate({ section: null, adminPage: page, conversationId: null }))} />
-              ))}
-            </nav>
-          )}
-        </div>
-        <button type="button" className={`avatar relative cursor-pointer ring-2 ${!adminPage && tab === 'settings' ? 'ring-white' : 'ring-white/20 hover:ring-white/60'}`} aria-current={!adminPage && tab === 'settings' ? 'page' : undefined} onClick={() => openSection('settings')}>
+      <aside className="flex shrink-0 items-center gap-2 bg-navy-deep px-2 py-1.5 dark:border-b dark:border-white/10 md:sticky md:top-0 md:h-dvh md:w-23 md:flex-col md:overflow-y-auto md:px-1.5 md:py-4 md:dark:border-e md:dark:border-b-0">
+        <img className="size-9 shrink-0 md:mb-2 md:size-10" src="/brand/mark-96.png" width={40} height={40} alt="" />
+        <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto md:w-full md:flex-col md:overflow-visible" aria-label={t('navSections')}>
+          {current &&
+            DAILY.filter(([name]) => name !== 'automations' || isSupervisor).map(([name, label, icon]) => (
+              <RailButton
+                key={name}
+                label={t(label)}
+                icon={icon}
+                current={!adminPage && (tab === name || (name === 'contacts' && tab === 'visitors'))}
+                badge={name === 'inbox' ? unread : name === 'assistant' ? unanswered : 0}
+                badgeText={name === 'inbox' ? `${unread} ${t('unread')}` : `${t('unansweredTitle')}: ${unanswered}`}
+                onClick={() => openSection(name)}
+              />
+            ))}
+          <span className="hidden flex-1 md:block" aria-hidden="true" />
+          {current && <RailButton label={t('sectionHelp')} icon="help" current={!adminPage && tab === 'help'} onClick={() => openSection('help')} />}
+          <RailButton label={t('sectionSettings')} icon="settings" current={inSettings} onClick={() => openSection('settings')} />
+        </nav>
+        <button type="button" className="avatar relative shrink-0 cursor-pointer ring-2 ring-white/20 hover:ring-white/60 md:mt-2" onClick={() => openSection('settings')}>
           <span aria-hidden="true"><Initials name={me.data?.name} /></span>
-          <span className="sr-only">{t('sectionSettings')}</span>
-        </button>
-        <button type="button" className="rail-item shrink-0" onClick={() => void signOut()}>
-          <Icon name="signOut" />
-          <span className="sr-only">{t('signOut')}</span>
-          <span className="rail-tip" aria-hidden="true">{t('signOut')}</span>
+          <span className="sr-only">{t('settingsProfile')}</span>
+          {current && <span className={`absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-navy-deep ${away ? 'bg-slate-400' : 'bg-green-500'}`} title={away ? t('away') : undefined} aria-hidden="true" />}
         </button>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -269,25 +381,29 @@ export function WorkspaceApp() {
             </select>
           )}
         </header>
+        <div className="flex min-w-0 flex-1 flex-col md:flex-row">
+        {inSettings && me.data && <SettingsMenu route={adminPage ? route : { section: tab, adminPage: null, conversationId: null }} isAdmin={isAdmin} role={current?.role} />}
         {/* Every page fills the room beside the rail. The inbox goes to its edges; the others keep a margin. */}
-        <main className={`w-full flex-1 ${wide ? '' : 'page space-y-6 px-4 py-6 md:px-6'}`}>
+        <main className={`min-w-0 flex-1 ${wide ? '' : 'page space-y-6 px-4 py-6 md:px-6'}`}>
           <Failure error={me.error} />
           {isAdmin && <UpdateNotice />}
           {isAdmin && adminPage === 'people' && <PeoplePage myId={me.data?.id} />}
           {isAdmin && adminPage === 'workspaces' && <WorkspacesAdminPage />}
           {isAdmin && adminPage === 'jobs' && <FailedJobsPage />}
           {isAdmin && adminPage === 'audit' && <AuditLogPage />}
+          {me.data && !adminPage && tab === 'notifications' && <AlertsSetting />}
           {me.data && !adminPage && tab === 'settings' && <SettingsPage me={me.data} membership={current} onSignOut={() => void signOut()} />}
-          {me.data && !current && !adminPage && tab !== 'settings' && (
+          {me.data && !current && !adminPage && !own && (
             <p className="card text-sm">{t(isAdmin ? 'notInWorkspaceAdmin' : 'notInWorkspace')}</p>
           )}
-          {current && !adminPage && tab !== 'settings' && (
+          {current && !adminPage && !own && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} view={inboxView} /> : tab === 'contacts' ? <ContactsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'visitors' ? <VisitorsPage workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} view={inboxView} /> : tab === 'contacts' ? <ContactsTabs visitors={false} shown={showsVisitors}><ContactsPage workspaceId={current.workspace.id} isSupervisor={isSupervisor} /></ContactsTabs> : tab === 'visitors' ? <ContactsTabs visitors shown><VisitorsPage workspaceId={current.workspace.id} /></ContactsTabs> : isChannel(tab) ? <ChannelPage key={tab} workspaceId={current.workspace.id} channel={tab} /> : tab === 'targets' ? <TargetsPanel workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>
+        </div>
         <div className={`px-4 pb-4 md:px-6 ${wide ? 'border-t border-slate-200 dark:border-slate-800' : ''}`}>
           <SoftwareFooter />
         </div>

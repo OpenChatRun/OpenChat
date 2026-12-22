@@ -129,7 +129,7 @@ The Visitors page ([ADR-0032](../architecture/decisions/0032-greetings-and-visit
 | Tabs listed at once, per website | 5,000 |
 | Tabs listed at once from one address (an IPv6 /64 counts as one), per website | 50 |
 
-A website's page changes reach the members watching its Visitors page at most 50 every 10 seconds, however many tabs
+A website's page changes reach the members watching its visitors at most 50 every 10 seconds, however many tabs
 send them (`HUB_UPDATES_PER_WINDOW` in `packages/realtime/src/site-visitors.ts`). Past that they are dropped until the
 window ends; the page reads the whole list again every minute.
 

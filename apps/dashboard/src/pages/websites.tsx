@@ -942,3 +942,51 @@ export function WebsitesManager({ workspaceId, canEdit }: { workspaceId: string;
     </div>
   );
 }
+
+export type ChannelName = 'whatsapp' | 'messenger' | 'telegram' | 'emailChannel';
+/** The same reads as the forms below them make, so that saving a form changes the line above it. */
+const CHANNELS = {
+  whatsapp: { key: 'whatsapp', read: api.getWhatsApp, Form: WhatsAppSettings },
+  messenger: { key: 'messenger', read: api.getMessenger, Form: MessengerSettings },
+  telegram: { key: 'telegram', read: api.getTelegram, Form: TelegramSettings },
+  emailChannel: { key: 'email-channel', read: api.getEmailChannel, Form: EmailSettings },
+} as const;
+
+function ChannelWebsite({ website, workspaceId, channel, only }: { website: Website; workspaceId: string; channel: ChannelName; only: boolean }) {
+  const { key, read, Form } = CHANNELS[channel];
+  const current = useQuery<{ enabled?: boolean } | null>({ queryKey: [key, workspaceId, website.id], queryFn: () => read(workspaceId, website.id), retry: false });
+  const [open, setOpen] = useState(only);
+  const id = `${channel}-${website.id}`;
+  return (
+    <li className="card space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-40 flex-1">
+          <h2 className="font-medium break-words">{website.name}</h2>
+          {current.isSuccess && <p className={quiet}>{t(current.data === null ? 'channelNotConnected' : current.data.enabled === false ? 'channelOff' : 'channelConnected')}</p>}
+        </div>
+        {!only && (
+          <button type="button" className="button-quiet" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={t('websiteSettingsFor', { name: website.name })} onClick={() => setOpen(!open)}>
+            {t('sectionSettings')}
+          </button>
+        )}
+      </div>
+      {open && <div id={id}><Form website={website} workspaceId={workspaceId} /></div>}
+    </li>
+  );
+}
+
+/** One channel across the workspace's websites. The same settings are in each website's own tabs. For installation admins. */
+export function ChannelPage({ workspaceId, channel }: { workspaceId: string; channel: ChannelName }) {
+  const websites = useQuery({ queryKey: ['admin-websites', workspaceId], queryFn: () => api.listAdminWebsites(workspaceId) });
+  const list = websites.data?.data ?? [];
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600 dark:text-slate-400">{t('channelHelp')}</p>
+      <Failure error={websites.error} />
+      {websites.data && list.length === 0 && <p className="card text-sm">{t('noWebsites')}</p>}
+      <ul className="space-y-3">
+        {list.map((website) => <ChannelWebsite key={website.id} website={website} workspaceId={workspaceId} channel={channel} only={list.length === 1} />)}
+      </ul>
+    </div>
+  );
+}
