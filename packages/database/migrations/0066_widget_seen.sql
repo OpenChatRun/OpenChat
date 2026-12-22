@@ -1,0 +1,1 @@
+ALTER TABLE `websites` ADD `widget_seen_at` integer;

@@ -161,8 +161,9 @@ export const getSecurityTxtRoute = createRoute({
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
+ * - 40: getSetupProgress.
  */
-export const API_MINOR_VERSION = 39;
+export const API_MINOR_VERSION = 40;
 
 // ---------- Authentication ----------
 
@@ -499,6 +500,28 @@ export const InboxSummarySchema = z
     teams: z.array(z.object({ teamId: z.string(), open: z.number().int() })).openapi({ description: "Open conversations in each team that has any (ADR-0031). From API minor 39." }),
   })
   .openapi('InboxSummary');
+
+export const SetupProgressSchema = z
+  .object({
+    installed: z.boolean().openapi({ description: "A page on one of the workspace's websites has loaded the widget." }),
+    appearance: z.boolean().openapi({ description: 'A website has its own colour or welcome message.' }),
+    conversation: z.boolean().openapi({ description: 'There has been a conversation.' }),
+    team: z.boolean().openapi({ description: 'There are at least two active members.' }),
+    openingHours: z.boolean().openapi({ description: 'A website has opening hours.' }),
+    channel: z.boolean().openapi({ description: 'WhatsApp, Messenger, Telegram or an email address is connected and on. Instagram goes with Messenger.' }),
+  })
+  .openapi('SetupProgress');
+
+export const getSetupProgressRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/setup-progress',
+  tags: ['workspaces'],
+  operationId: 'getSetupProgress',
+  summary: 'What the workspace has set up so far. From API minor 40.',
+  security: bearer,
+  request: { params: workspaceParams },
+  responses: { 200: { description: 'Each step, done or not', ...json(SetupProgressSchema) }, default: problemResponse },
+});
 
 export const getInboxSummaryRoute = createRoute({
   method: 'get',

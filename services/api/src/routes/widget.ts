@@ -40,6 +40,7 @@ import {
   countHelpViewOnce,
   helpReaderIsPerson,
   websiteForWidget,
+  widgetSeen,
   setVisitorPage,
   rateVisitorConversation,
   availableMembers,
@@ -113,6 +114,8 @@ export interface CachedBootstrap {
   workspaceId?: string;
   settings?: Record<string, unknown>;
   allowedOrigins?: string[];
+  /** False until one of the website's own pages has loaded the widget. */
+  widgetSeen?: boolean;
   availability?: 'online' | 'offline';
   /** When a website with opening hours, closed now, next opens. */
   opensAt?: string;
@@ -159,6 +162,7 @@ export async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Pro
         workspaceId: website.workspaceId,
         settings: website.settings,
         allowedOrigins: website.allowedOrigins,
+        widgetSeen: website.widgetSeen,
         helpLanguages: await publishedHelpLanguages(publicDatabase(c.env), website.id),
         replyEmails: await replyEmailsOn(publicDatabase(c.env), website.workspaceId),
         flowOpenings: await flowOpenings(publicDatabase(c.env), website.workspaceId, website.settings),
@@ -195,6 +199,8 @@ export function registerWidgetRoutes(app: App) {
     if (!bootstrap.found) throw notFound();
     const origin = c.req.header('origin');
     if (origin !== undefined && !bootstrap.allowedOrigins!.includes(origin)) throw new AppError(403, 'bad_origin', 'This website does not allow requests from this origin');
+    // Only the first load on the website itself writes, and any others until the cached answer is 30 seconds old.
+    if (origin !== undefined && bootstrap.widgetSeen === false) c.executionCtx.waitUntil(authDeps(c.env).then((deps) => widgetSeen(deps, bootstrap.websiteId!)));
     return c.json({ websiteId: bootstrap.websiteId!, settings: bootstrap.settings!, availability: bootstrap.availability ?? 'offline', ...(bootstrap.opensAt ? { opensAt: bootstrap.opensAt } : {}), reportPage: c.env.VISITOR_PAGE !== 'off', messageMaxChars: readAbuseLimits(c.env).messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: sendsEmail(c.env) && bootstrap.replyEmails === true, ...(bootstrap.flowOpenings?.length ? { flowOpenings: bootstrap.flowOpenings } : {}), ...(bootstrap.settings!.requireTurnstile === true && c.env.TURNSTILE_SITE_KEY ? { turnstileSiteKey: c.env.TURNSTILE_SITE_KEY } : {}), ...(siteVisitorsFor(c.env, bootstrap) ? { siteVisitors: true } : {}) }, 200);
   });
 

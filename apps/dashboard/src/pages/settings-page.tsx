@@ -11,7 +11,7 @@ import { AwaySetting } from './away-setting';
 type Membership = Me['memberships'][number];
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 
-export function SettingsPage({ me, membership, onSignOut }: { me: Me; membership: Membership | undefined; onSignOut: () => void }) {
+export function SettingsPage({ me, membership, onShowSetup, onSignOut }: { me: Me; membership: Membership | undefined; onShowSetup: (() => void) | undefined; onSignOut: () => void }) {
   const link = useMutation({ mutationFn: () => api.requestPasswordReset(me.email) });
   return (
     <div className="space-y-6">
@@ -27,6 +27,13 @@ export function SettingsPage({ me, membership, onSignOut }: { me: Me; membership
         </div>
         <p className={quiet}>{t('settingsProfileHelp')}</p>
       </section>
+      {onShowSetup && (
+        <section className="card space-y-3" aria-label={t('checklistTitle')}>
+          <h2 className="font-medium">{t('checklistTitle')}</h2>
+          <p className={quiet}>{t('checklistHiddenHelp')}</p>
+          <button type="button" className="button-quiet" onClick={onShowSetup}>{t('checklistShow')}</button>
+        </section>
+      )}
       <section className="card space-y-3" aria-label={t('settingsAppearance')}>
         <h2 className="font-medium">{t('settingsAppearance')}</h2>
         <div className="flex flex-wrap gap-4">

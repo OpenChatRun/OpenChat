@@ -1,5 +1,5 @@
 import { createVisitorConversation, markVisitorConversationRead, updateVisitorProfile } from '@openchat/core';
-import { createExecutionContext } from 'cloudflare:test';
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
 import { DEFAULT_ABUSE_LIMITS, readAbuseLimits } from '@openchat/shared';
@@ -776,6 +776,50 @@ describe('bootstrap', () => {
     expect((await bootstrap(key)).status).toBe(404);
     await env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, allowed_origins_json, created_at, updated_at) VALUES ('site_3', 'work_1', 'New', ?1, ?2, 1, 1)`).bind(key, JSON.stringify([SITE])).run();
     expect((await bootstrap(key)).status).toBe(404);
+  });
+});
+
+describe('the setup checklist', () => {
+  const progress = async () => json(await agentCall('GET', '/setup-progress'));
+  const none = { installed: false, appearance: false, conversation: false, team: false, openingHours: false, channel: false };
+
+  it('counts the widget as installed once one of the website’s own pages has loaded it', async () => {
+    const key = `key_${crypto.randomUUID()}`;
+    await env.DB.prepare(`UPDATE websites SET website_key = ?1, settings_json = '{}' WHERE id = 'site_1'`).bind(key).run();
+    expect(await progress()).toEqual(none);
+    const load = async (origin: string | null) => {
+      const context = createExecutionContext();
+      const response = await worker.fetch(new Request(`${ORIGIN}/api/v1/widget/bootstrap?websiteKey=${key}`, { headers: { 'cf-connecting-ip': nextIp(), ...(origin ? { origin } : {}) } }), testEnv, context);
+      await waitOnExecutionContext(context);
+      return response.status;
+    };
+    // Neither a tool with no origin nor someone else's page is an installation.
+    expect([await load(null), await load('https://evil.example')]).toEqual([200, 403]);
+    expect(await progress()).toEqual(none);
+    expect(await load(SITE)).toBe(200);
+    expect(await progress()).toEqual({ ...none, installed: true });
+    const seen = await rows(`SELECT widget_seen_at FROM websites WHERE id = 'site_1'`);
+    await load(SITE);
+    expect(await rows(`SELECT widget_seen_at FROM websites WHERE id = 'site_1'`)).toEqual(seen);
+  });
+
+  it('ticks each other step from what is there, and only for this workspace', async () => {
+    await start((await session()).accessToken);
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES ('user_b', 'b@example.com', 'Bo', 'x', 1, 1)`),
+      env.DB.prepare(`INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at) VALUES ('mem_b', 'work_1', 'user_b', 'agent', 'suspended', 1, 1)`),
+    ]);
+    expect(await progress()).toEqual({ ...none, appearance: true, conversation: true });
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE workspace_members SET status = 'active' WHERE id = 'mem_b'`),
+      env.DB.prepare(`UPDATE websites SET settings_json = '{"openingHours":{"timeZone":"UTC","days":[]}}' WHERE id = 'site_1'`),
+      env.DB.prepare(`INSERT INTO website_email_channels (id, workspace_id, website_id, code, enabled, created_at, updated_at) VALUES ('wec_1', 'work_1', 'site_1', 'abc', 1, 1, 1)`),
+    ]);
+    expect(await progress()).toEqual({ ...none, conversation: true, team: true, openingHours: true, channel: true });
+    await env.DB.prepare(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('work_2', 'Two', 'two', 1, 1)`).run();
+    await env.DB.prepare(`UPDATE workspace_members SET workspace_id = 'work_2' WHERE id = 'mem_b'`).run();
+    expect(await progress()).toMatchObject({ team: false });
+    expect((await agentCall('GET', '/../work_2/setup-progress')).status).toBe(404);
   });
 });
 

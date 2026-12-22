@@ -7079,6 +7079,43 @@
           "teams"
         ]
       },
+      "SetupProgress": {
+        "type": "object",
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "description": "A page on one of the workspace's websites has loaded the widget."
+          },
+          "appearance": {
+            "type": "boolean",
+            "description": "A website has its own colour or welcome message."
+          },
+          "conversation": {
+            "type": "boolean",
+            "description": "There has been a conversation."
+          },
+          "team": {
+            "type": "boolean",
+            "description": "There are at least two active members."
+          },
+          "openingHours": {
+            "type": "boolean",
+            "description": "A website has opening hours."
+          },
+          "channel": {
+            "type": "boolean",
+            "description": "WhatsApp, Messenger, Telegram or an email address is connected and on. Instagram goes with Messenger."
+          }
+        },
+        "required": [
+          "installed",
+          "appearance",
+          "conversation",
+          "team",
+          "openingHours",
+          "channel"
+        ]
+      },
       "WhatsAppConnection": {
         "type": "object",
         "properties": {
@@ -19479,6 +19516,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InboxSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/setup-progress": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "getSetupProgress",
+        "summary": "What the workspace has set up so far. From API minor 40.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each step, done or not",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupProgress"
                 }
               }
             }

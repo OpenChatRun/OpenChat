@@ -255,6 +255,8 @@ export const websites = sqliteTable(
     /** Bumped by every change visitors could see, so cached help pages are never served stale. */
     helpVersion: integer('help_version').notNull().default(1),
     helpNoindex: integer('help_noindex', { mode: 'boolean' }).notNull().default(false),
+    /** When a page on an allowed origin first loaded the widget, for the setup checklist. Nothing about who loaded it. */
+    widgetSeenAt: integer('widget_seen_at'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },
