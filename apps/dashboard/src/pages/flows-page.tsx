@@ -231,39 +231,61 @@ interface Draft {
  * before saving, as ready-made rules do.
  */
 const messageStep = (content: string, parent: Parent = null): FlowStep => ({ id: newId(), parent, type: 'message', content });
-function questionWith(content: string, answers: [string, string][]): FlowStep[] {
+const askStep = (field: 'email' | 'phone' | 'name', content: string, parent: Parent = null): FlowStep => ({ id: newId(), parent, type: 'ask', field, content });
+/** An answer kept on the contact under a name of its own, where the team sees it. */
+const askFor = (attribute: string, content: string, parent: Parent = null): FlowStep => ({ id: newId(), parent, type: 'ask', field: 'attribute', attribute, content });
+const handover = (parent: Parent = null): FlowStep => ({ id: newId(), parent, type: 'handover', to: 'team' });
+/** Puts the conversation in the team of that name. With other teams only, the supervisor chooses; with none, there is no step. */
+function teamStep(teams: readonly { id: string; name: string }[], name: string, parent: Parent = null): FlowStep[] {
+  if (teams.length === 0) return [];
+  const teamId = teams.find((team) => team.name.trim().toLowerCase() === name.toLowerCase())?.id ?? '';
+  return [{ id: newId(), parent, type: 'do', actions: [{ type: 'set_team', teamId }] }];
+}
+function questionWith(content: string, answers: [string, (parent: Parent) => FlowStep[]][]): FlowStep[] {
   const id = newId();
   const choices = answers.map(([label]) => ({ id: newId(), label }));
-  return [{ id, parent: null, type: 'question', content, choices }, ...answers.map(([, reply], index) => messageStep(reply, { stepId: id, branch: choices[index]!.id }))];
+  return [{ id, parent: null, type: 'question', content, choices }, ...answers.flatMap(([, steps], index) => steps({ stepId: id, branch: choices[index]!.id }))];
 }
-const FLOW_STARTERS: { label: MessageKey; steps: () => FlowStep[] }[] = [
+const FLOW_STARTERS: { label: MessageKey; help: MessageKey; steps: (teams: readonly { id: string; name: string }[]) => FlowStep[] }[] = [
   {
-    label: 'flowStarterWelcome',
-    steps: () =>
-      questionWith(t('flowStarterWelcomeQuestion'), [
-        [t('flowStarterSales'), t('flowStarterSalesReply')],
-        [t('flowStarterSupport'), t('flowStarterSupportReply')],
-        [t('flowStarterElse'), t('flowStarterElseReply')],
-      ]),
+    label: 'flowAway',
+    help: 'flowAwayHelp',
+    steps: () => {
+      const closed: FlowStep = { id: newId(), parent: null, type: 'check', conditions: [{ type: 'opening_hours', inside: false }] };
+      const yes = { stepId: closed.id, branch: 'yes' };
+      return [closed, messageStep(t('flowStarterDetailsIntro'), yes), askStep('email', t('flowStarterDetailsEmail'), yes), askFor(t('flowAwayTopicName'), t('flowAwayTopic'), yes), messageStep(t('flowStarterDetailsThanks'), yes), handover()];
+    },
   },
   {
-    label: 'flowStarterDetails',
-    steps: () => [
-      messageStep(t('flowStarterDetailsIntro')),
-      { id: newId(), parent: null, type: 'ask', field: 'name', content: t('flowStarterDetailsName') },
-      { id: newId(), parent: null, type: 'ask', field: 'email', content: t('flowStarterDetailsEmail') },
-      messageStep(t('flowStarterDetailsThanks')),
-      { id: newId(), parent: null, type: 'handover', to: 'team' },
+    label: 'flowTeam',
+    help: 'flowTeamHelp',
+    steps: (teams) => [
+      ...questionWith(t('flowStarterWelcomeQuestion'), [
+        [t('flowStarterSales'), (at) => [...teamStep(teams, t('flowStarterSales'), at), messageStep(t('flowStarterSalesReply'), at)]],
+        [t('flowStarterSupport'), (at) => [...teamStep(teams, t('flowStarterSupport'), at), messageStep(t('flowStarterSupportReply'), at)]],
+        [t('flowStarterElse'), (at) => [messageStep(t('flowStarterElseReply'), at)]],
+      ]),
     ],
   },
   {
-    label: 'flowStarterPricing',
-    steps: () =>
-      questionWith(t('flowStarterPricingQuestion'), [
-        [t('flowStarterPricingMe'), t('flowStarterPricingMeReply')],
-        [t('flowStarterPricingTeam'), t('flowStarterPricingTeamReply')],
-        [t('flowStarterPricingCompany'), t('flowStarterPricingCompanyReply')],
-      ]),
+    label: 'flowFaq',
+    help: 'flowFaqHelp',
+    steps: () => questionWith(t('flowFaqQuestion'), (['flowFaqDelivery', 'flowFaqReturns', 'flowFaqPayment'] as const).map((topic) => [t(topic), (at) => [messageStep(t('flowFaqWrite', { topic: t(topic) }), at)]])),
+  },
+  {
+    label: 'flowBuy',
+    help: 'flowBuyHelp',
+    steps: (teams) => [askFor(t('flowBuyNeedName'), t('flowBuyNeed')), askFor(t('flowBuyBudgetName'), t('flowBuyBudget')), ...teamStep(teams, t('flowStarterSales')), messageStep(t('flowStarterSalesReply')), handover()],
+  },
+  {
+    label: 'flowOrder',
+    help: 'flowOrderHelp',
+    steps: () => [askFor(t('flowOrderName'), t('flowOrderAsk')), messageStep(t('flowOrderThanks')), handover()],
+  },
+  {
+    label: 'flowCall',
+    help: 'flowCallHelp',
+    steps: () => [askFor(t('flowCallTimeName'), t('flowCallTime')), askStep('phone', t('flowCallPhone')), messageStep(t('flowCallThanks')), handover()],
   },
 ];
 
@@ -328,14 +350,21 @@ export function FlowsPanel({ workspaceId, vocabulary }: { workspaceId: string; v
           <button type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: '', enabled: true, steps: [blankStep('question', null)] })}>
             {t('flowNew')}
           </button>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('flowStarters')}>
-            <span className={quiet}>{t('flowStarters')}</span>
-            {FLOW_STARTERS.map((starter) => (
-              <button key={starter.label} type="button" className="button-quiet" disabled={list.length >= limit} onClick={() => open({ id: '', name: t(starter.label), enabled: true, steps: starter.steps() })}>
-                {t(starter.label)}
-              </button>
-            ))}
-          </div>
+          <section className="space-y-3 pt-2" aria-labelledby="flow-starters">
+            <h2 id="flow-starters" className="font-semibold">{t('flowStarters')}</h2>
+            <p className={quiet}>{t('flowStartersHelp')}</p>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {FLOW_STARTERS.map((starter) => (
+                <li key={starter.label} className="card flex flex-col items-start gap-2">
+                  <h3 className="text-sm font-medium">{t(starter.label)}</h3>
+                  <p className={`${quiet} flex-1`}>{t(starter.help)}</p>
+                  <button type="button" className="button-quiet" aria-label={t('flowUseNamed', { name: t(starter.label) })} disabled={list.length >= limit} onClick={() => open({ id: '', name: t(starter.label), enabled: false, steps: starter.steps(vocabulary.teams) })}>
+                    {t('improveUse')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
       {list.length >= limit && <p className={quiet}>{t('flowLimit', { n: limit })}</p>}

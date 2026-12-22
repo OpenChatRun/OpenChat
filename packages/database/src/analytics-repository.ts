@@ -37,9 +37,22 @@ export const ANALYTICS_MAX_CONVERSATIONS = 10_000;
 const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating, team_id FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 AND (?5 IS NULL OR team_id = ?5) ORDER BY created_at LIMIT`;
 const BY_A_PERSON = `m.sender_type = 'member' AND m.visibility = 'public' AND m.assistant_id IS NULL`;
 
+const CONVERSATIONS = `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
+  (SELECT MIN(m.created_at) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND ${BY_A_PERSON}) AS firstReplyAt,
+  EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant,
+  (SELECT json_extract(m.metadata_json, '$.greeting.id') FROM messages m
+  WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.seq = 1 AND m.sender_type = 'system') AS greetingId
+  FROM`;
+
 export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
   const d1 = rawHandle(database);
   return {
+    /** The same conversations' own numbers for another period, to compare with. */
+    async conversations(from: number, to: number, team: string | null = null): Promise<{ rows: AnalyticsConversationRow[]; truncated: boolean }> {
+      const { results } = await d1.prepare(`${CONVERSATIONS} (${COHORT} ?4) c`).bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1, team).all<AnalyticsConversationRow>();
+      return { rows: results.slice(0, ANALYTICS_MAX_CONVERSATIONS), truncated: results.length > ANALYTICS_MAX_CONVERSATIONS };
+    },
+
     /** One batch, so both answers are of the same moment. */
     async period(
       from: number,
@@ -49,12 +62,7 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
       const [conversations, members, templates, targets] = await d1.batch([
         d1
           .prepare(
-            `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
-                    (SELECT MIN(m.created_at) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND ${BY_A_PERSON}) AS firstReplyAt,
-                    EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant,
-                    (SELECT json_extract(m.metadata_json, '$.greeting.id') FROM messages m
-                      WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.seq = 1 AND m.sender_type = 'system') AS greetingId
-               FROM (${COHORT} ?4) c`,
+            `${CONVERSATIONS} (${COHORT} ?4) c`,
           )
           .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1, team),
         d1
