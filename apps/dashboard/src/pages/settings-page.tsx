@@ -3,6 +3,7 @@ import type { Me } from '@openchat/api-client';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../app-context';
 import { Initials } from '../icons';
+import { AlertsSetting } from '../inbox/alerts-setting';
 import { t } from '../i18n';
 import { LanguagePicker } from '../language-picker';
 import { ThemePicker } from '../theme-picker';
@@ -39,6 +40,7 @@ export function SettingsPage({ me, membership, onSignOut }: { me: Me; membership
           </label>
         </div>
       </section>
+      <AlertsSetting />
       {membership && <AwaySetting membership={membership} headingClass="font-medium" />}
       {membership && (
         <section className="card space-y-3" aria-label={t('sectionIntegrations')}>
