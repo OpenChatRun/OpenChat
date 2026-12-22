@@ -173,8 +173,6 @@ export const nl: Messages = {
   reconnecting: 'Opnieuw verbinden. Versturen werkt nog steeds.',
   conversations: 'Gesprekken',
   status: 'Status',
-  assignedTo: 'Toegewezen aan',
-  everyone: 'Iedereen',
   me: 'Mij',
   unassigned: 'Niet toegewezen',
   statusOpen: 'Open',
@@ -1396,4 +1394,9 @@ export const nl: Messages = {
   channelNotConnected: "Niet verbonden",
   contactsAll: "Alle contacten",
   contactsOnSite: "Nu op je site",
+  inboxFolders: "Mappen",
+  folderGroupOpen: "Open",
+  folderGroupOther: "Overig",
+  folderAllOpen: "Alle open",
+  rowYours: "Jij",
 };

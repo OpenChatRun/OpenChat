@@ -160,8 +160,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 38: chatbot flows before the conversation (ADR-0042 step 2): `flowId` on a greeting, `welcomeFlowId` in a
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
+ * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
  */
-export const API_MINOR_VERSION = 38;
+export const API_MINOR_VERSION = 39;
 
 // ---------- Authentication ----------
 
@@ -493,6 +494,9 @@ export const InboxSummarySchema = z
     mine: z.number().int().openapi({ description: 'Open conversations assigned to the caller.' }),
     pending: z.number().int().openapi({ description: 'Pending conversations.' }),
     unread: z.number().int().openapi({ description: 'Open conversations with a message the caller has not read.' }),
+    overdue: z.number().int().nullable().openapi({ description: 'Open conversations with a response-time clock past due (ADR-0041). Null while no target is switched on. From API minor 39.' }),
+    spam: z.number().int().openapi({ description: 'Conversations marked as spam, in every status. From API minor 39.' }),
+    teams: z.array(z.object({ teamId: z.string(), open: z.number().int() })).openapi({ description: "Open conversations in each team that has any (ADR-0031). From API minor 39." }),
   })
   .openapi('InboxSummary');
 

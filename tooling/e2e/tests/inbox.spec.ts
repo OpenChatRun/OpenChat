@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, openSettings, signIn } from './helpers';
+import { nextIp, openFolder, openSettings, signIn } from './helpers';
 
 interface Visitor {
   token: string;
@@ -260,7 +260,7 @@ test('the list previews the newest message, and a search finds a contact whateve
   await expect(list.getByRole('button', { name: new RegExp(name) })).toHaveCount(0);
   const search = list.getByRole('searchbox', { name: 'Search names, emails and messages' });
   await search.fill(name.toUpperCase());
-  await expect(list.getByRole('button')).toHaveCount(1);
+  await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list.getByRole('button', { name: new RegExp(name) })).toContainText('Resolved');
   // What was written is searched too, and the list shows where.
   await search.fill('DUE ON monday');
@@ -632,7 +632,7 @@ test('the rail opens the dashboard and the member’s settings', async ({ page }
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
 });
 
-test('a supervisor makes a team, puts a conversation in it, finds it with the Team filter, routes new ones to it, and assigns them (ADR-0031)', async ({ page }) => {
+test('a supervisor makes a team, puts a conversation in it, finds it in the team’s folder, routes new ones to it, and assigns them (ADR-0031)', async ({ page }) => {
   const visitor = await startVisitor('Please send me to sales');
   await signIn(page, OWNER);
   await openSettings(page, 'Team');
@@ -646,16 +646,20 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(page.getByText(`1 member: ${AGENT.name}`)).toBeVisible();
 
   await page.getByRole('button', { name: 'Inbox' }).click();
-  const list = page.getByRole('region', { name: 'Conversations' });
   await row(page, visitor).click();
   await page.getByRole('combobox', { name: 'Conversation team' }).selectOption({ label: name });
   await expect(page.getByRole('combobox', { name: 'Conversation team' })).toHaveValue(/^team_/);
 
-  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await openFolder(page, name);
   await expect(row(page, visitor)).toBeVisible();
-  // The owner is not in the team, so My teams leaves it out.
-  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: 'My teams' });
+  await expect(row(page, visitor)).toContainText(`Unassigned · ${name}`);
+  // Nothing in it is pending, and My teams is only for someone in several.
+  await openFolder(page, 'Pending');
   await expect(row(page, visitor)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Folders: Pending' }).click();
+  await expect(page.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: 'My teams' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('navigation', { name: 'Folders' })).toHaveCount(0);
 
   // A routing rule puts the next new conversation in the team (step 2).
   await openSettings(page, 'Team');
@@ -669,7 +673,7 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(rules.getByRole('status')).toHaveText('Saved');
   const routed = await startVisitor('Routed by a rule');
   await page.getByRole('button', { name: 'Inbox' }).click();
-  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await openFolder(page, name);
   await row(page, routed).click();
   await expect(page.getByRole('combobox', { name: 'Conversation team' })).toHaveValue(/^team_/);
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue('');
@@ -685,7 +689,7 @@ test('a supervisor makes a team, puts a conversation in it, finds it with the Te
   await expect(page.getByText('Assigns automatically, up to 5 each')).toBeVisible();
   const assigned = await startVisitor('Given to someone at once');
   await page.getByRole('button', { name: 'Inbox' }).click();
-  await list.getByRole('combobox', { name: 'Team', exact: true }).selectOption({ label: name });
+  await openFolder(page, name);
   await row(page, assigned).click();
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue(OWNER.memberId);
 

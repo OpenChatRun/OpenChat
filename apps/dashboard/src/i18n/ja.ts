@@ -173,8 +173,6 @@ export const ja: Messages = {
   reconnecting: '再接続中です。送信はこれまでどおりできます。',
   conversations: '会話',
   status: 'ステータス',
-  assignedTo: '担当者',
-  everyone: '全員',
   me: '自分',
   unassigned: '未割り当て',
   statusOpen: '対応中',
@@ -1396,4 +1394,9 @@ export const ja: Messages = {
   channelNotConnected: "未接続",
   contactsAll: "すべての連絡先",
   contactsOnSite: "サイト訪問中",
+  inboxFolders: "フォルダー",
+  folderGroupOpen: "対応中",
+  folderGroupOther: "その他",
+  folderAllOpen: "対応中すべて",
+  rowYours: "自分",
 };

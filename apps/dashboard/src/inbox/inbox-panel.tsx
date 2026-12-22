@@ -9,6 +9,7 @@ import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
 import { AlertsPrompt } from './alerts-setting';
 import { ContactMerge } from './contact-merge';
+import { DEFAULT_FOLDER, FolderColumn, folderFilter, folderGroups, FolderMenu, type Folder } from './folders';
 import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
 import { DueMark, TargetsCard, useNow } from './response-targets';
 import { SavedReplies } from './saved-replies';
@@ -18,7 +19,7 @@ import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
 import { VISITOR_LANGUAGES } from '../i18n/locales';
 import type { Realtime, RealtimeStatus } from '@openchat/api-client/realtime';
 import { sameLanguage } from '@openchat/shared';
-import { highestSeq, markReadInPages, mergeMessages, shouldSendTyping, unreadCount, type InboxFilter } from '@openchat/api-client/inbox-state';
+import { highestSeq, markReadInPages, mergeMessages, shouldSendTyping, unreadCount } from '@openchat/api-client/inbox-state';
 
 type Membership = Me['memberships'][number];
 
@@ -43,7 +44,8 @@ const TRANSLATION_WAIT_MS = 20_000;
 /** The workspace's teams (ADR-0031), which change rarely. The Members page changes them, and drops this cache. */
 export const teamsKey = (workspaceId: string) => ['teams', workspaceId];
 function useTeams(workspaceId: string) {
-  return useQuery({ queryKey: teamsKey(workspaceId), queryFn: () => api.listTeams(workspaceId), staleTime: 60_000 }).data?.data ?? [];
+  const query = useQuery({ queryKey: teamsKey(workspaceId), queryFn: () => api.listTeams(workspaceId), staleTime: 60_000 });
+  return { teams: query.data?.data ?? [], known: query.data !== undefined };
 }
 
 const label = (conversation: Pick<Conversation, 'id' | 'contactName' | 'contactEmail'>) => conversation.contactName ?? conversation.contactEmail ?? t('visitorNumber', { id: conversation.id.slice(-6) });
@@ -108,32 +110,24 @@ function Marked({ text, words }: { text: string; words: string }) {
   );
 }
 
-/** What the list shows first: a number on the Dashboard opens the conversations it counted. */
-export interface InboxView {
-  status: 'open' | 'pending';
-  assignee: 'all' | 'me' | 'none';
-}
-export const DEFAULT_VIEW: InboxView = { status: 'open', assignee: 'all' };
-
-function ConversationList(props: { initialView: InboxView; workspaceId: string; memberId: string; selected: string | null; onSelect: (id: string) => void; visitorsOnline: ReadonlySet<string>; hidden: boolean }) {
+function ConversationList(props: { initialFolder: Folder; workspaceId: string; memberId: string; members: Member[]; selected: string | null; onSelect: (id: string) => void; visitorsOnline: ReadonlySet<string>; hidden: boolean }) {
   const { workspaceId, memberId, selected, onSelect, visitorsOnline } = props;
-  // 'spam' is the Spam view (ADR-0030): email whose sender was not proven, in every status.
-  const [view, setView] = useState<Conversation['status'] | 'spam'>(props.initialView.status);
-  const spam = view === 'spam';
-  const status: Conversation['status'] = spam ? 'open' : view;
-  const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>(props.initialView.assignee);
-  // '' is every team, 'mine' the member's own teams, otherwise a team's ID (ADR-0031).
-  const [team, setTeam] = useState('');
-  // Response-time targets (ADR-0041): newest first, the soonest due first, or only those overdue.
-  const [order, setOrder] = useState<'recent' | 'due' | 'overdue'>('recent');
+  const [chosen, setChosen] = useState<Folder>(props.initialFolder);
+  // Response-time targets (ADR-0041): newest first, or the soonest due first.
+  const [byDue, setByDue] = useState(false);
   const now = useNow();
-  const teams = useTeams(workspaceId);
-  const myTeams = teams.filter((row) => row.memberIds.includes(memberId)).map((row) => row.id);
-  const filter: InboxFilter = {
-    status,
-    assignee: assignee === 'all' ? undefined : assignee === 'me' ? memberId : 'none',
-    ...(team === 'mine' ? { teams: myTeams } : team ? { team } : {}),
-  };
+  const { teams, known: teamsKnown } = useTeams(workspaceId);
+  const summary = useQuery({ queryKey: summaryKey(workspaceId), queryFn: () => api.getInboxSummary(workspaceId) }).data;
+  const groups = folderGroups(summary, teams, memberId);
+  const entries = groups.flatMap((group) => group.entries);
+  // A team may be deleted, or the last target, while its folder is open. Until both are known, the choice stands.
+  const gone = teamsKnown && summary !== undefined && !entries.some((entry) => entry.folder === chosen);
+  const folder = gone ? DEFAULT_FOLDER : chosen;
+  const shown = entries.find((entry) => entry.folder === folder);
+  // The Spam folder (ADR-0030) is email whose sender was not proven, in every status.
+  const spam = folder === 'spam';
+  const order = folder === 'overdue' ? 'overdue' : byDue && !spam ? 'due' : 'recent';
+  const filter = folderFilter(folder, teams, memberId);
   // A search is in every status and for everyone. It has its own cache key, so that live updates, which keep a
   // list to its filter, leave what was found alone. The words are sent once typing has paused.
   const [words, setWords] = useState('');
@@ -153,7 +147,7 @@ function ConversationList(props: { initialView: InboxView; workspaceId: string; 
           ? { status: filter.status, q, cursor: pageParam }
           : spam
             ? { status: 'open', spam: true, cursor: pageParam }
-            : { status: filter.status, assignee: filter.assignee, team: team || undefined, cursor: pageParam, ...(order === 'due' ? { sort: 'due' as const } : order === 'overdue' ? { overdue: true } : {}) },
+            : { status: filter.status, assignee: filter.assignee, team: folder === 'myTeams' ? 'mine' : filter.team, cursor: pageParam, ...(order === 'due' ? { sort: 'due' as const } : order === 'overdue' ? { overdue: true } : {}) },
       ),
     ...(q || spam ? { staleTime: 0 } : {}),
     ...(order !== 'recent' && !q && !spam ? { staleTime: 0, refetchInterval: 60_000 } : {}),
@@ -162,34 +156,33 @@ function ConversationList(props: { initialView: InboxView; workspaceId: string; 
   });
   const rows = list.data?.pages.flatMap((page) => page.data) ?? [];
   // The order is offered once a conversation here has a clock, so a workspace without targets sees nothing new.
-  const hasClocks = order !== 'recent' || rows.some((row) => row.responseTargets);
+  const hasClocks = byDue || rows.some((row) => row.responseTargets);
+  const open = (next: Folder) => {
+    setChosen(next);
+    setWords('');
+    setQ('');
+  };
+  /** Who has it, and its team, so that a folder of everyone's conversations says whose each is. */
+  const holder = (row: Conversation) => {
+    const member = props.members.find((m) => m.id === row.assignedMemberId);
+    const who = row.assignedMemberId === memberId ? t('rowYours') : row.assignedMemberId ? member?.name : row.assistantState === 'answering' ? undefined : t('unassigned');
+    return [who, teams.find((team) => team.id === row.teamId)?.name].filter(Boolean).join(' · ');
+  };
   return (
+    <>
+    <FolderColumn groups={groups} current={q ? null : folder} onOpen={open} />
     <section aria-label={t('conversations')} className={`min-w-0 flex-1 flex-col md:flex md:w-80 md:flex-none md:border-e md:border-slate-200 md:dark:border-slate-800 ${props.hidden ? 'hidden' : 'flex'}`}>
-      <div className="px-3 pt-3">
+      <div className="space-y-2 border-b border-slate-200 p-3 dark:border-slate-800">
+        <FolderMenu groups={groups} current={folder} name={shown?.name ?? t('folderAllOpen')} onOpen={open} />
+        <div className="hidden items-baseline gap-2 px-1 min-[1400px]:flex">
+          <h2 className="min-w-0 flex-1 truncate font-semibold">{shown?.name}</h2>
+          {shown?.count ? <span className="text-xs text-slate-600 tabular-nums dark:text-slate-400" aria-hidden="true">{shown.count.toLocaleString(intlLocale())}</span> : null}
+        </div>
         <input className="field w-full" type="search" aria-label={t('inboxSearch')} placeholder={t('inboxSearch')} maxLength={254} value={words} onChange={(e) => setWords(e.target.value)} />
-      </div>
-      <div className={`flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-slate-800 ${q ? 'hidden' : ''}`}>
-        <select className="field" aria-label={t('status')} value={view} onChange={(e) => setView(e.target.value as typeof view)}>
-          {STATUSES.map((option) => <option key={option} value={option}>{t(STATUS_LABEL[option])}</option>)}
-          <option value="spam">{t('spamView')}</option>
-        </select>
-        <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('assignedTo')} value={assignee} onChange={(e) => setAssignee(e.target.value as typeof assignee)}>
-          <option value="all">{t('everyone')}</option>
-          <option value="me">{t('me')}</option>
-          <option value="none">{t('unassigned')}</option>
-        </select>
-        {(teams.length > 0 || team) && (
-          <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('teamFilter')} value={team} onChange={(e) => setTeam(e.target.value)}>
-            <option value="">{t('allTeams')}</option>
-            <option value="mine">{t('myTeams')}</option>
-            {teams.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </select>
-        )}
-        {hasClocks && (
-          <select className={`field ${spam ? 'hidden' : ''}`} aria-label={t('inboxOrder')} value={order} onChange={(e) => setOrder(e.target.value === 'due' ? 'due' : e.target.value === 'overdue' ? 'overdue' : 'recent')}>
+        {hasClocks && !q && !spam && folder !== 'overdue' && (
+          <select className="field" aria-label={t('inboxOrder')} value={byDue ? 'due' : 'recent'} onChange={(e) => setByDue(e.target.value === 'due')}>
             <option value="recent">{t('inboxOrderRecent')}</option>
             <option value="due">{t('inboxOrderDue')}</option>
-            <option value="overdue">{t('inboxOrderOverdue')}</option>
           </select>
         )}
       </div>
@@ -234,16 +227,20 @@ function ConversationList(props: { initialView: InboxView; workspaceId: string; 
                       {row.lastMessage.text}
                     </span>
                   ) : null}
+                  {holder(row) && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{holder(row)}</span>}
                   {row.tags.length > 0 && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.tags.map((tag) => tag.name).join(', ')}</span>}
+                  {/* On a line of their own, so that a long one never takes the contact's name. */}
+                  <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
+                    {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
+                    {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
+                    {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
+                    {row.channel === 'telegram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Telegram</span>}
+                    {row.channel === 'email' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('channelEmail')}</span>}
+                    {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
+                    <DueMark targets={row.responseTargets} now={now} />
+                    {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
+                  </span>
                 </span>
-                {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
-                {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
-                {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
-                {row.channel === 'telegram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Telegram</span>}
-                {row.channel === 'email' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('channelEmail')}</span>}
-                {row.assistantState === 'answering' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">{t('assistantAnswering')}</span>}
-                <DueMark targets={row.responseTargets} now={now} />
-                {row.priority === 'urgent' || row.priority === 'high' ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{t(PRIORITY_LABEL[row.priority])}</span> : null}
                 {unread > 0 && <span className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-xs leading-5 font-semibold text-white">{unread}<span className="sr-only"> {t('unread')}</span></span>}
               </button>
             </li>
@@ -252,6 +249,7 @@ function ConversationList(props: { initialView: InboxView; workspaceId: string; 
       </ul>
       {list.hasNextPage && <button className="button-quiet m-2" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('loadMore')}</button>}
     </section>
+    </>
   );
 }
 
@@ -950,7 +948,7 @@ function ContactRights({ workspaceId, contactId, label, onErased }: { workspaceI
  * the conversation or its tags change.
  */
 function AutomationHistory({ workspaceId, conversation, members }: { workspaceId: string; conversation: Conversation; members: Member[] }) {
-  const teams = useTeams(workspaceId);
+  const { teams: teams } = useTeams(workspaceId);
   const tags = useQuery({ queryKey: ['tags', workspaceId], queryFn: () => api.listTags(workspaceId) });
   const events = useQuery({
     queryKey: ['conversation-events', workspaceId, conversation.id, conversation.version, conversation.tags.map((tag) => tag.id).join(',')],
@@ -1038,7 +1036,7 @@ function TagPicker({ workspaceId, conversation }: { workspaceId: string; convers
 function Thread(props: { workspaceId: string; conversationId: string; members: Member[]; typing: TypingEntry[]; visitorOnline: boolean; drafts: Map<string, string>; realtime: { current: Realtime | null }; onBack: () => void }) {
   const { workspaceId, conversationId, members, typing, drafts, realtime } = props;
   const client = useQueryClient();
-  const teams = useTeams(workspaceId);
+  const { teams: teams } = useTeams(workspaceId);
   const key = threadKey(workspaceId, conversationId);
   const now = useNow();
   // No event says that the visitor moved to another page, so while they are online the conversation is read again.
@@ -1229,7 +1227,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
 }
 
 /** The open conversation is in the page's address, so the caller holds it. */
-export function InboxPanel({ membership, members, selected, initialView, onSelect }: { membership: Membership; members: Member[]; initialView: InboxView; selected: string | null; onSelect: (id: string | null) => void }) {
+export function InboxPanel({ membership, members, selected, initialFolder, onSelect }: { membership: Membership; members: Member[]; initialFolder: Folder; selected: string | null; onSelect: (id: string | null) => void }) {
   const workspaceId = membership.workspace.id;
   const drafts = useRef(new Map<string, string>());
   const { status, typing, visitorsOnline, membersOnline, realtime } = useLiveInbox();
@@ -1242,7 +1240,7 @@ export function InboxPanel({ membership, members, selected, initialView, onSelec
       <AlertsPrompt />
       {online.length > 0 && <p className="border-b border-slate-200 px-4 py-1.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">{t('alsoOnline', { names: online.map((m) => m.name).join(', ') })}</p>}
       <div className="flex min-h-0 flex-1">
-        <ConversationList initialView={initialView} workspaceId={workspaceId} memberId={membership.memberId} selected={selected} onSelect={onSelect} visitorsOnline={visitorsOnline} hidden={selected !== null} />
+        <ConversationList initialFolder={initialFolder} workspaceId={workspaceId} memberId={membership.memberId} members={members} selected={selected} onSelect={onSelect} visitorsOnline={visitorsOnline} hidden={selected !== null} />
         {selected ? (
           <Thread
             key={selected}

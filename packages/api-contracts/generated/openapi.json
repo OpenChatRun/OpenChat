@@ -7036,6 +7036,36 @@
           "unread": {
             "type": "integer",
             "description": "Open conversations with a message the caller has not read."
+          },
+          "overdue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Open conversations with a response-time clock past due (ADR-0041). Null while no target is switched on. From API minor 39."
+          },
+          "spam": {
+            "type": "integer",
+            "description": "Conversations marked as spam, in every status. From API minor 39."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "teamId": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "teamId",
+                "open"
+              ]
+            },
+            "description": "Open conversations in each team that has any (ADR-0031). From API minor 39."
           }
         },
         "required": [
@@ -7043,7 +7073,10 @@
           "unassigned",
           "mine",
           "pending",
-          "unread"
+          "unread",
+          "overdue",
+          "spam",
+          "teams"
         ]
       },
       "WhatsAppConnection": {

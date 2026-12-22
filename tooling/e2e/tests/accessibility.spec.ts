@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
-import { nextIp, openSettings, signIn } from './helpers';
+import { newConversation, nextIp, openSettings, signIn } from './helpers';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -36,8 +36,17 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('the inbox, with a conversation open', async ({ page }) => {
       await signIn(page, OWNER);
-      const first = page.getByRole('region', { name: 'Conversations' }).getByRole('button').first();
-      if (await first.isVisible()) await first.click();
+      const id = await newConversation('Can everyone read this?');
+      await page.getByRole('button', { name: new RegExp(`Visitor ${id.slice(-6)}`) }).click();
+      await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Can everyone read this?');
+      expect(await violations(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Folders: All open' }).click();
+      await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
+      // Only the menu: it covers part of the list behind it, as a menu does.
+      expect(await violations(page, '#inbox-folders')).toEqual([]);
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 1500, height: 900 });
+      await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
       expect(await violations(page)).toEqual([]);
     });
 

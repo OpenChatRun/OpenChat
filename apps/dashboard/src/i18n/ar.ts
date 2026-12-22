@@ -178,8 +178,6 @@ export const ar: Messages = {
   reconnecting: 'جارٍ إعادة الاتصال. لا يزال الإرسال يعمل.',
   conversations: 'المحادثات',
   status: 'الحالة',
-  assignedTo: 'مسندة إلى',
-  everyone: 'الجميع',
   me: 'أنا',
   unassigned: 'غير مسندة',
   statusOpen: 'مفتوحة',
@@ -1407,4 +1405,9 @@ export const ar: Messages = {
   channelNotConnected: "غير متصل",
   contactsAll: "كل جهات الاتصال",
   contactsOnSite: "على موقعك الآن",
+  inboxFolders: "المجلدات",
+  folderGroupOpen: "المفتوحة",
+  folderGroupOther: "أخرى",
+  folderAllOpen: "كل المفتوحة",
+  rowYours: "أنت",
 };

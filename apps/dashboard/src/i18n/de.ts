@@ -173,8 +173,6 @@ export const de: Messages = {
   reconnecting: 'Verbindung wird wiederhergestellt. Senden funktioniert weiterhin.',
   conversations: 'Unterhaltungen',
   status: 'Status',
-  assignedTo: 'Zugewiesen an',
-  everyone: 'Alle',
   me: 'Mir',
   unassigned: 'Nicht zugewiesen',
   statusOpen: 'Offen',
@@ -1396,4 +1394,9 @@ export const de: Messages = {
   channelNotConnected: "Nicht verbunden",
   contactsAll: "Alle Kontakte",
   contactsOnSite: "Jetzt auf der Website",
+  inboxFolders: "Ordner",
+  folderGroupOpen: "Offen",
+  folderGroupOther: "Weitere",
+  folderAllOpen: "Alle offenen",
+  rowYours: "Sie",
 };

@@ -178,8 +178,6 @@ export const he: Messages = {
   reconnecting: 'מתחברים מחדש. השליחה עדיין פועלת.',
   conversations: 'שיחות',
   status: 'סטטוס',
-  assignedTo: 'משויכות אל',
-  everyone: 'כולם',
   me: 'אני',
   unassigned: 'לא משויכות',
   statusOpen: 'פתוחה',
@@ -1407,4 +1405,9 @@ export const he: Messages = {
   channelNotConnected: "לא מחובר",
   contactsAll: "כל אנשי הקשר",
   contactsOnSite: "באתר שלך עכשיו",
+  inboxFolders: "תיקיות",
+  folderGroupOpen: "פתוחות",
+  folderGroupOther: "אחר",
+  folderAllOpen: "כל הפתוחות",
+  rowYours: "אתם",
 };

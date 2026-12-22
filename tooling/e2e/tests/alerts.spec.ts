@@ -1,23 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BASE_URL } from '../playwright.config';
-import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, openSettings, signIn } from './helpers';
+import { AGENT, OWNER } from './fixtures';
+import { newConversation, openFolder, openSettings, signIn } from './helpers';
 
-/** A visitor's conversation, made through the API: this file is about how the team hears of it. */
-async function newConversation(content: string): Promise<string> {
-  const post = async (path: string, body: unknown, token?: string) => {
-    const response = await fetch(`${BASE_URL}${path}`, {
-      method: 'POST',
-      headers: { origin: SITE_ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': nextIp(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
-    });
-    expect(response.status, path).toBeLessThan(300);
-    return (await response.json()) as Record<string, string>;
-  };
-  const { accessToken } = await post('/api/v1/widget/sessions', { websiteKey: WEBSITE_KEY });
-  const { id } = await post('/api/v1/widget/conversations', { clientMessageId: crypto.randomUUID(), content }, accessToken);
-  return id!;
-}
 
 type Shown = { title: string; body: string };
 const shown = (page: Page) => page.evaluate(() => (window as unknown as { __shown: Shown[] }).__shown);
@@ -102,11 +86,11 @@ test('one click resolves and reopens, and a number on the Dashboard opens what i
 
   await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
   await page.getByRole('button', { name: /^Unassigned/ }).click();
-  await expect(page.getByLabel('Assigned to')).toHaveValue('none');
+  await expect(page.getByRole('button', { name: 'Folders: Unassigned' })).toBeVisible();
   await expect(entry).toBeVisible();
   await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
   await page.getByRole('button', { name: /^Pending/ }).click();
-  await expect(page.getByLabel('Status', { exact: true })).toHaveValue('pending');
+  await expect(page.getByRole('button', { name: 'Folders: Pending' })).toBeVisible();
 });
 
 test('pages fill the window beside the rail', async ({ page }) => {
@@ -128,4 +112,46 @@ test('pages fill the window beside the rail', async ({ page }) => {
     const menu = (await page.getByRole('navigation', { name: 'Settings', exact: true }).locator('..').boundingBox())!;
     await fills(name, menu.x + menu.width);
   }
+});
+
+test('the folders count what is in them, beside the list on a wide screen and in a menu on a narrower one', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await signIn(page, OWNER);
+  const folders = page.getByRole('navigation', { name: 'Folders' });
+  const count = async (name: string) => Number((await folders.getByRole('button', { name: new RegExp(`^${name}`) }).innerText()).replace(/\D/g, '') || 0);
+  await expect(folders.getByRole('button', { name: /^All open/ })).toHaveAttribute('aria-current', 'true');
+  const colour = (name: RegExp) => folders.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await colour(/^All open/)).not.toBe(await colour(/^Resolved/));
+  // No target is set, so there is no Overdue.
+  await expect(folders.getByRole('button', { name: /^Overdue/ })).toHaveCount(0);
+  await expect.poll(() => count('All open')).toBeGreaterThan(0);
+  const [mine, unassigned] = [await count('Assigned to you'), await count('Unassigned')];
+
+  const id = await newConversation('Which folder am I in?');
+  const entry = page.getByRole('button', { name: new RegExp(`Visitor ${id.slice(-6)}`) });
+  await expect.poll(() => count('Unassigned')).toBe(unassigned + 1);
+  await expect(entry).toContainText('Unassigned');
+  await entry.click();
+  await page.getByLabel('Assignee').selectOption({ label: OWNER.name });
+  await expect.poll(() => count('Assigned to you')).toBe(mine + 1);
+  await expect(entry).toContainText('You');
+  await openFolder(page, 'Unassigned');
+  await expect(entry).toHaveCount(0);
+  await openFolder(page, 'Assigned to you');
+  await expect(entry).toBeVisible();
+
+  // A search is in every folder, so none is marked, and choosing one ends the search.
+  const search = page.getByRole('searchbox', { name: 'Search names, emails and messages' });
+  await search.fill('Which folder');
+  await expect(folders.locator('[aria-current]')).toHaveCount(0);
+  await openFolder(page, 'Resolved');
+  await expect(search).toHaveValue('');
+  await expect(entry).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(folders).toBeHidden();
+  await page.getByRole('button', { name: 'Folders: Resolved' }).click();
+  await expect(folders).toBeVisible();
+  await page.mouse.click(1000, 400);
+  await expect(folders).toHaveCount(0);
 });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, openSettings, signIn } from './helpers';
+import { nextIp, openFolder, openSettings, signIn } from './helpers';
 
 const headers = (token?: string) => ({ origin: SITE_ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': nextIp(), ...(token ? { authorization: `Bearer ${token}` } : {}) });
 
@@ -50,10 +50,13 @@ test('a supervisor sets a response-time target and the inbox shows the conversat
     await expect(card).toContainText(name, { timeout: 15_000 });
     await expect(card).toContainText(/First reply\s*Due in 2 hours/);
     await expect(list.getByRole('button', { name: new RegExp(contact) })).toContainText('Due in 2 hours');
+    // The mark is under the name, which stays whole.
+    expect(await list.getByText(contact, { exact: true }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await list.getByRole('combobox', { name: 'Order' }).selectOption('due');
     await expect(list.getByRole('button', { name: new RegExp(contact) })).toBeVisible();
-    await list.getByRole('combobox', { name: 'Order' }).selectOption('overdue');
+    await openFolder(page, 'Overdue');
     await expect(list.getByRole('button', { name: new RegExp(contact) })).toHaveCount(0);
+    await openFolder(page, 'All open');
     await list.getByRole('combobox', { name: 'Order' }).selectOption('recent');
   } finally {
     await openSettings(page, 'Response times');
