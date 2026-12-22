@@ -36,4 +36,6 @@ export async function setMyAway(db: Database, ctx: WorkspaceContext, away: boole
 
 export const inboxSummary = (db: Database, ctx: WorkspaceContext) => repositories(db, ctx).conversations.summary();
 
+export const setupProgress = (db: Database, ctx: WorkspaceContext) => repositories(db, ctx).websites.setupProgress();
+
 export const listWebsites = async (db: Database, ctx: WorkspaceContext) => ({ data: await repositories(db, ctx).websites.list() });

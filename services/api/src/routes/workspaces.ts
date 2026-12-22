@@ -1,5 +1,5 @@
-import { createApiKeyRoute, listApiKeysRoute, revokeApiKeyRoute, getInboxSummaryRoute, getWorkspaceRoute, listMembersRoute, listWebsitesRoute, updateMyMembershipRoute } from '@openchat/api-contracts';
-import { createApiKey, listApiKeys, revokeApiKey, getWorkspace, inboxSummary, listMembers, listWebsites, setMyAway, workspaceContext } from '@openchat/core';
+import { createApiKeyRoute, listApiKeysRoute, revokeApiKeyRoute, getInboxSummaryRoute, getSetupProgressRoute, getWorkspaceRoute, listMembersRoute, listWebsitesRoute, updateMyMembershipRoute } from '@openchat/api-contracts';
+import { createApiKey, listApiKeys, revokeApiKey, getWorkspace, inboxSummary, listMembers, listWebsites, setMyAway, setupProgress, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { shareOutWaiting } from '../auto-assign';
@@ -62,6 +62,11 @@ export function registerWorkspaceRoutes(app: App) {
   app.openapi(getInboxSummaryRoute, async (c) => {
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     return c.json(await inboxSummary(deps.db, ctx), 200);
+  });
+
+  app.openapi(getSetupProgressRoute, async (c) => {
+    const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await setupProgress(deps.db, ctx), 200);
   });
 
   app.openapi(listWebsitesRoute, async (c) => {

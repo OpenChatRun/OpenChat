@@ -36,6 +36,7 @@ export {
   type ConversationStatus,
   type MemberRow,
   type InboxSummaryRow,
+  type SetupProgressRow,
   type Repositories,
   type SendMessageInput,
   type SendResult,

@@ -3,6 +3,7 @@
  * online. Everything here comes from what the inbox and Analytics already ask for.
  */
 import type { Me } from '@openchat/api-client';
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../app-context';
 import { intlLocale, t } from '../i18n';
@@ -23,7 +24,7 @@ function Tile({ label, value, detail, onClick }: { label: string; value: string;
   );
 }
 
-export function HomePage({ membership, name, onOpenInbox, onOpenAnalytics }: { membership: Membership; name: string; onOpenInbox: (folder: Folder) => void; onOpenAnalytics: () => void }) {
+export function HomePage({ membership, name, setup, onOpenInbox, onOpenAnalytics }: { membership: Membership; name: string; setup: ReactNode; onOpenInbox: (folder: Folder) => void; onOpenAnalytics: () => void }) {
   const workspaceId = membership.workspace.id;
   const isSupervisor = membership.role === 'supervisor';
   const summary = useQuery({ queryKey: summaryKey(workspaceId), queryFn: () => api.getInboxSummary(workspaceId), refetchInterval: 30_000 });
@@ -39,6 +40,7 @@ export function HomePage({ membership, name, onOpenInbox, onOpenAnalytics }: { m
     <div className="space-y-6">
       <h2 className="text-xl font-semibold tracking-tight">{t('homeGreeting', { name })}</h2>
       {error ? <p className="error" role="alert">{errorMessage(error)}</p> : null}
+      {setup}
       <section className="space-y-3" aria-label={t('homeInbox')}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">{t('homeInbox')}</h2>

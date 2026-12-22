@@ -7,6 +7,7 @@ import {
   authorizeVisitor,
   createVisitor,
   findWebsiteByKey,
+  markWidgetSeen,
   countAvailableMembers,
   resumeVisitor,
   visitorRepositories,
@@ -77,6 +78,9 @@ function visitorFlow(json: string | null): { flow?: { stepId: string; choices: {
 
 /** Of the members with an open socket, how many have not set themselves away. */
 export const availableMembers = (db: Database, workspaceId: string, memberIds: string[]): Promise<number> => countAvailableMembers(db, workspaceId, memberIds);
+
+/** For the setup checklist. */
+export const widgetSeen = (deps: Pick<AuthDeps, 'db'>, websiteId: string): Promise<void> => markWidgetSeen(deps.db, websiteId);
 
 export const websiteForWidget = (deps: Pick<AuthDeps, 'db'>, websiteKey: string): Promise<PublicWebsite | null> => findWebsiteByKey(deps.db, websiteKey);
 

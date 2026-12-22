@@ -658,8 +658,8 @@ function InstagramSettings({ website, workspaceId, connection, onChange }: { web
   );
 }
 
-type Tab = 'install' | 'appearance' | 'chat' | 'greetings' | 'hours' | 'whatsapp' | 'messenger' | 'telegram' | 'email' | 'details';
-const TABS: { tab: Tab; label: MessageKey }[] = [
+export type WebsiteTab = 'install' | 'appearance' | 'chat' | 'greetings' | 'hours' | 'whatsapp' | 'messenger' | 'telegram' | 'email' | 'details';
+const TABS: { tab: WebsiteTab; label: MessageKey }[] = [
   { tab: 'install', label: 'websiteTabInstall' },
   { tab: 'appearance', label: 'websiteTabAppearance' },
   { tab: 'chat', label: 'websiteTabChat' },
@@ -695,10 +695,10 @@ function FlowSelect({ label, value, flows, onChange, help }: { label: string; va
 }
 
 /** One website. Everything is one form, saved together, whichever tab is showing. */
-function WebsiteEditor({ website, workspaceId, onClose }: { website: Website; workspaceId: string; onClose: () => void }) {
+function WebsiteEditor({ website, workspaceId, start = 'install', onClose }: { website: Website; workspaceId: string; start?: WebsiteTab; onClose: () => void }) {
   const client = useQueryClient();
   const initial = website.settings;
-  const [tab, setTab] = useState<Tab>('install');
+  const [tab, setTab] = useState<WebsiteTab>(start);
   const [name, setName] = useState(website.name);
   const [origins, setOrigins] = useState(website.allowedOrigins.join('\n'));
   const [welcomeMessage, setWelcome] = useState(initial.welcomeMessage ?? '');
@@ -902,16 +902,18 @@ const hostOf = (origin: string) => {
  * `canEdit` is for installation admins: they read through the admin route, which needs no membership, and can add
  * and change. Everyone else reads their own workspace's websites and copies the code.
  */
-export function WebsitesManager({ workspaceId, canEdit }: { workspaceId: string; canEdit: boolean }) {
+/** `start` opens the first website on that tab, or the form for a first website: the setup checklist leads here. */
+export function WebsitesManager({ workspaceId, canEdit, start }: { workspaceId: string; canEdit: boolean; start?: WebsiteTab | undefined }) {
   const websites = useQuery({
     queryKey: [canEdit ? 'admin-websites' : 'websites', workspaceId],
     queryFn: () => (canEdit ? api.listAdminWebsites(workspaceId) : api.listWebsites(workspaceId)),
   });
   const [open, setOpen] = useState<string | null>(null);
+  const [started, setStarted] = useState(start);
   const [adding, setAdding] = useState(false);
   const list = websites.data?.data ?? [];
-  const current = canEdit ? list.find((website) => website.id === open) : undefined;
-  if (current) return <WebsiteEditor key={current.id} website={current} workspaceId={workspaceId} onClose={() => setOpen(null)} />;
+  const current = canEdit ? (list.find((website) => website.id === open) ?? (started ? list[0] : undefined)) : undefined;
+  if (current) return <WebsiteEditor key={current.id} website={current} workspaceId={workspaceId} {...(started ? { start: started } : {})} onClose={() => { setOpen(null); setStarted(undefined); }} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">

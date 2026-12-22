@@ -61,6 +61,16 @@ export interface InboxSummaryRow {
   teams: { teamId: string; open: number }[];
 }
 
+/** What a workspace has set up, for the checklist on the Dashboard. */
+export interface SetupProgressRow {
+  installed: boolean;
+  appearance: boolean;
+  conversation: boolean;
+  team: boolean;
+  openingHours: boolean;
+  channel: boolean;
+}
+
 export const WEBSITE_COLUMNS = `id, name, website_key AS websiteKey, allowed_origins_json AS originsJson, settings_json AS settingsJson`;
 export type RawWebsite = Omit<WebsiteRow, 'allowedOrigins' | 'settings'> & { originsJson: string; settingsJson: string | null };
 export const toWebsite = ({ originsJson, settingsJson, ...row }: RawWebsite): WebsiteRow => ({
@@ -629,6 +639,22 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
     },
 
     websites: {
+      async setupProgress(): Promise<SetupProgressRow> {
+        const connected = ['whatsapp_connections', 'messenger_connections', 'telegram_connections', 'website_email_channels'].map((table) => `EXISTS (SELECT 1 FROM ${table} WHERE workspace_id = ?1 AND enabled = 1)`).join(' OR ');
+        const row = await d1
+          .prepare(
+            `SELECT EXISTS (SELECT 1 FROM websites WHERE workspace_id = ?1 AND widget_seen_at IS NOT NULL) AS installed,
+                    EXISTS (SELECT 1 FROM websites WHERE workspace_id = ?1 AND COALESCE(json_extract(settings_json, '$.primaryColor'), json_extract(settings_json, '$.welcomeMessage')) IS NOT NULL) AS appearance,
+                    EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1) AS conversation,
+                    (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1 AND status = 'active') > 1 AS team,
+                    EXISTS (SELECT 1 FROM websites WHERE workspace_id = ?1 AND json_extract(settings_json, '$.openingHours') IS NOT NULL) AS openingHours,
+                    (${connected}) AS channel`,
+          )
+          .bind(w)
+          .first<Record<keyof SetupProgressRow, number>>();
+        return Object.fromEntries(Object.entries(row!).map(([name, value]) => [name, value === 1])) as unknown as SetupProgressRow;
+      },
+
       async list(): Promise<WebsiteRow[]> {
         const { results } = await d1.prepare(`SELECT ${WEBSITE_COLUMNS} FROM websites WHERE workspace_id = ?1 ORDER BY id`).bind(w).all<RawWebsite>();
         return results.map(toWebsite);

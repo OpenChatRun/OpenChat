@@ -33,6 +33,8 @@ export interface PublicWebsite {
   workspaceId: string;
   allowedOrigins: string[];
   settings: Record<string, unknown>;
+  /** Whether a page on one of its origins has loaded the widget yet. */
+  widgetSeen: boolean;
 }
 
 export interface VisitorConversationRow {
@@ -185,11 +187,16 @@ const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.c
 
 export async function findWebsiteByKey(database: Database, websiteKey: string): Promise<PublicWebsite | null> {
   const row = await rawHandle(database)
-    .prepare(`SELECT id, workspace_id AS workspaceId, allowed_origins_json AS origins, settings_json AS settings FROM websites WHERE website_key = ?1`)
+    .prepare(`SELECT id, workspace_id AS workspaceId, allowed_origins_json AS origins, settings_json AS settings, widget_seen_at IS NOT NULL AS widgetSeen FROM websites WHERE website_key = ?1`)
     .bind(websiteKey)
-    .first<{ id: string; workspaceId: string; origins: string; settings: string | null }>();
+    .first<{ id: string; workspaceId: string; origins: string; settings: string | null; widgetSeen: number }>();
   if (!row) return null;
-  return { id: row.id, workspaceId: row.workspaceId, allowedOrigins: JSON.parse(row.origins) as string[], settings: row.settings ? (JSON.parse(row.settings) as Record<string, unknown>) : {} };
+  return { widgetSeen: row.widgetSeen === 1, id: row.id, workspaceId: row.workspaceId, allowedOrigins: JSON.parse(row.origins) as string[], settings: row.settings ? (JSON.parse(row.settings) as Record<string, unknown>) : {} };
+}
+
+/** The first time a website's own page loads its widget, for the setup checklist. Later calls change nothing. */
+export async function markWidgetSeen(database: Database, websiteId: string): Promise<void> {
+  await rawHandle(database).prepare(`UPDATE websites SET widget_seen_at = ${DB_NOW_MS} WHERE id = ?1 AND widget_seen_at IS NULL`).bind(websiteId).run();
 }
 
 /**

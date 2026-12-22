@@ -16,12 +16,13 @@ import { VisitorsPage } from './visitors-page';
 import { HelpPage } from './help-page';
 import { HomePage } from './home-page';
 import { SettingsPage } from './settings-page';
+import { hideSetup, SetupChecklist, setupHidden, stepsLeft, useSetup, type SetupStep } from './setup-checklist';
 import { AuditLogPage } from './audit-log-page';
 import { FailedJobsPage } from './failed-jobs-page';
 import { PeoplePage } from './people-page';
 import { TargetsPanel } from './targets-panel';
 import { TeamsPanel } from './teams-panel';
-import { ChannelPage, WebsitesManager, type ChannelName } from './websites';
+import { ChannelPage, WebsitesManager, type ChannelName, type WebsiteTab } from './websites';
 import { WorkspacesAdminPage } from './workspaces-admin-page';
 import { SoftwareFooter } from '../software-footer';
 import { UpdateNotice } from '../update-notice';
@@ -338,6 +339,25 @@ export function WorkspaceApp() {
     // An open conversation belongs to the workspace being left.
     if (route.conversationId) navigate({ section: 'inbox', adminPage: null, conversationId: null }, { replace: true });
   };
+  const setup = useSetup(currentId, isAdmin);
+  const [, setSetupChanged] = useState(0);
+  const setSetupHidden = (hidden: boolean) => {
+    if (currentId) hideSetup(currentId, hidden);
+    setSetupChanged((count) => count + 1);
+  };
+  const unfinished = isAdmin && setup !== undefined && stepsLeft(setup) > 0;
+  const showSetup = unfinished && currentId !== undefined && !setupHidden(currentId);
+  // The tab the checklist asked for, until another page is opened.
+  const [websiteTab, setWebsiteTab] = useState<WebsiteTab>();
+  useEffect(() => {
+    if (tab !== 'websites') setWebsiteTab(undefined);
+  }, [tab]);
+  const openStep = (step: SetupStep) => {
+    if (step === 'team') return navigate({ section: null, adminPage: 'people', conversationId: null });
+    if (step === 'channel') return openSection('whatsapp');
+    setWebsiteTab(step === 'appearance' ? 'appearance' : step === 'openingHours' ? 'hours' : 'install');
+    openSection('websites');
+  };
   const unanswered = useUnanswered(currentId, isSupervisor ? (websites.data?.data ?? []).map((website) => website.id) : []);
   const members = useQuery({ queryKey: ['members', currentId], queryFn: () => api.listMembers(currentId!), enabled: currentId !== undefined });
   const away = members.data?.data.find((member) => member.id === current?.memberId)?.away === true;
@@ -358,8 +378,8 @@ export function WorkspaceApp() {
                 label={t(label)}
                 icon={icon}
                 current={!adminPage && (tab === name || (name === 'contacts' && tab === 'visitors'))}
-                badge={name === 'inbox' ? unread : name === 'assistant' ? unanswered : 0}
-                badgeText={name === 'inbox' ? `${unread} ${t('unread')}` : `${t('unansweredTitle')}: ${unanswered}`}
+                badge={name === 'inbox' ? unread : name === 'assistant' ? unanswered : name === 'home' && showSetup ? stepsLeft(setup) : 0}
+                badgeText={name === 'inbox' ? `${unread} ${t('unread')}` : name === 'home' && setup ? t('checklistLeft', { count: String(stepsLeft(setup)) }) : `${t('unansweredTitle')}: ${unanswered}`}
                 onClick={() => openSection(name)}
               />
             ))}
@@ -393,14 +413,14 @@ export function WorkspaceApp() {
           {isAdmin && adminPage === 'jobs' && <FailedJobsPage />}
           {isAdmin && adminPage === 'audit' && <AuditLogPage />}
           {me.data && !adminPage && tab === 'notifications' && <AlertsSetting />}
-          {me.data && !adminPage && tab === 'settings' && <SettingsPage me={me.data} membership={current} onSignOut={() => void signOut()} />}
+          {me.data && !adminPage && tab === 'settings' && <SettingsPage me={me.data} membership={current} onShowSetup={unfinished && !showSetup ? () => { setSetupHidden(false); openSection('home'); } : undefined} onSignOut={() => void signOut()} />}
           {me.data && !current && !adminPage && !own && (
             <p className="card text-sm">{t(isAdmin ? 'notInWorkspaceAdmin' : 'notInWorkspace')}</p>
           )}
           {current && !adminPage && !own && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} folder={folder} /> : tab === 'contacts' ? <ContactsTabs visitors={false} shown={showsVisitors}><ContactsPage workspaceId={current.workspace.id} isSupervisor={isSupervisor} /></ContactsTabs> : tab === 'visitors' ? <ContactsTabs visitors shown><VisitorsPage workspaceId={current.workspace.id} /></ContactsTabs> : isChannel(tab) ? <ChannelPage key={tab} workspaceId={current.workspace.id} channel={tab} /> : tab === 'targets' ? <TargetsPanel workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} setup={showSetup && <SetupChecklist progress={setup} siteUrl={websites.data?.data.flatMap((website) => website.allowedOrigins)[0]} onStep={openStep} onHide={() => setSetupHidden(true)} />} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} folder={folder} /> : tab === 'contacts' ? <ContactsTabs visitors={false} shown={showsVisitors}><ContactsPage workspaceId={current.workspace.id} isSupervisor={isSupervisor} /></ContactsTabs> : tab === 'visitors' ? <ContactsTabs visitors shown><VisitorsPage workspaceId={current.workspace.id} /></ContactsTabs> : isChannel(tab) ? <ChannelPage key={tab} workspaceId={current.workspace.id} channel={tab} /> : tab === 'targets' ? <TargetsPanel workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} start={websiteTab} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>

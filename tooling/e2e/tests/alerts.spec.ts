@@ -155,3 +155,38 @@ test('the folders count what is in them, beside the list on a wide screen and in
   await page.mouse.click(1000, 400);
   await expect(folders).toHaveCount(0);
 });
+
+test('the setup checklist ticks itself, leads to each setting, and can be hidden and shown again', async ({ page }) => {
+  await signIn(page, OWNER);
+  await newConversation('A first conversation');
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  const list = page.getByRole('region', { name: 'Get OpenChat ready' });
+  const step = (name: string) => list.getByRole('listitem').filter({ hasText: name });
+  await expect(step('Invite your team')).toContainText('Done');
+  await expect(step('Connect another channel')).toContainText('Optional');
+  await expect(page.getByRole('button', { name: 'Dashboard', exact: true })).toHaveAccessibleDescription(/steps left: \d/);
+
+  await step('Set your opening hours').getByRole('button', { name: 'Set hours' }).click();
+  await expect(page.getByRole('tab', { name: 'Opening hours' })).toHaveAttribute('aria-selected', 'true');
+  // Back in the list of websites, the checklist's choice is over.
+  await page.getByRole('button', { name: 'All websites' }).click();
+  await expect(page.getByRole('button', { name: /^Settings for / }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await list.getByRole('button', { name: 'Hide' }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dashboard', exact: true })).not.toHaveAccessibleDescription(/left/);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'In the inbox now' })).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Show the checklist' }).click();
+  await expect(list).toBeVisible();
+});
+
+test('someone who cannot set anything up sees no checklist', async ({ page }) => {
+  await signIn(page, AGENT);
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'In the inbox now' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Get OpenChat ready' })).toHaveCount(0);
+});
