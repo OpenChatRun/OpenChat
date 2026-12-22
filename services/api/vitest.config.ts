@@ -12,7 +12,7 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.template.jsonc' },
-      miniflare: { bindings: { AUTH_SIGNING_KEY, TEST_MIGRATIONS: await readD1Migrations('../../packages/database/migrations') } },
+      miniflare: { bindings: { ENVIRONMENT: 'development', AUTH_SIGNING_KEY, TEST_MIGRATIONS: await readD1Migrations('../../packages/database/migrations') } },
     }),
   ],
   // These tests use real scrypt, on purpose, and some hash over 20 times. CI runners are much slower than laptops.

@@ -5,7 +5,7 @@ import { ipLimitValue, limitKey, LIMITS, PASSWORD_RESET_JOB } from '@openchat/co
 import type { EmailMessage } from '@openchat/email';
 import type { JobEnvelope } from '@openchat/shared';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleQueue } from '../src/background';
+import { handleQueue, sendsEmail } from '../src/background';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 
@@ -623,6 +623,22 @@ describe('choosing an email provider', () => {
   it('retries rather than sending when Resend is chosen with no key', async () => {
     const id = await createUser();
     expect(await runJob({ EMAIL_PROVIDER: 'resend' }, id)).toEqual({ acked: 0, retried: 1 });
+  });
+
+  it('writes email to the log only in development, and anywhere else treats it as no provider', async () => {
+    const id = await createUser();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(await runJob({ EMAIL_PROVIDER: 'console', ENVIRONMENT: 'development' }, id)).toEqual({ acked: 1, retried: 0 });
+      log.mockClear();
+      expect(await runJob({ EMAIL_PROVIDER: 'console', ENVIRONMENT: 'production' }, id)).toEqual({ acked: 0, retried: 1 });
+      expect(await runJob({ EMAIL_PROVIDER: 'console', ENVIRONMENT: '' }, id)).toEqual({ acked: 0, retried: 1 });
+      expect(log.mock.calls.flat().join(' ')).not.toContain('[console email]');
+      expect(sendsEmail({ ...env, EMAIL_PROVIDER: 'console', ENVIRONMENT: 'production' } as unknown as Env)).toBe(false);
+      expect(sendsEmail({ ...env, EMAIL_PROVIDER: 'console', ENVIRONMENT: 'development' } as unknown as Env)).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

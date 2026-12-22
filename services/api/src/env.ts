@@ -13,6 +13,8 @@ export interface Env {
   /** JSON: { active: { kid, privateKey, publicKey }, retired?: [{ kid, publicKey }] }. Worker secret. */
   AUTH_SIGNING_KEY?: string;
   /** `resend`, `cloudflare`, or `console` for local development only. With none, email jobs retry and dead-letter. */
+  /** `development` on a developer's machine and in the tests. Anything else, or unset, is a real installation. */
+  ENVIRONMENT?: string;
   EMAIL_PROVIDER?: string;
   /** Worker secret. */
   RESEND_API_KEY?: string;
