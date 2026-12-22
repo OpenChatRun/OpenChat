@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 /** A visitor's conversation, made through the API: this file is about the dashboard's addresses. */
 async function newConversation(): Promise<string> {
@@ -22,12 +22,12 @@ async function newConversation(): Promise<string> {
 test('each page has its own address, which a refresh and the back button keep', async ({ page }) => {
   await signIn(page, OWNER);
 
-  await page.getByRole('button', { name: 'Websites', exact: true }).click();
+  await openSettings(page, 'Websites');
   await expect(page).toHaveURL(/\/websites$/);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Websites' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await openSettings(page, 'Workspaces');
   await expect(page).toHaveURL(/\/admin\/workspaces$/);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Workspaces' })).toBeVisible();
@@ -40,6 +40,56 @@ test('each page has its own address, which a refresh and the back button keep', 
   // The help centre's own pages are at /help/, so the dashboard's Help page is elsewhere.
   await page.goto('/help-centre');
   await expect(page.getByRole('heading', { level: 1, name: 'Help centre' })).toBeVisible();
+});
+
+test('settings are one menu, whose pages keep the addresses they had', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Settings', exact: true }).click();
+  const menu = page.getByRole('navigation', { name: 'Settings', exact: true });
+  await expect(menu.getByRole('group')).toHaveCount(4);
+  await expect(menu.getByRole('button', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+  for (const [name, path] of [['Team', '/members'], ['Reply emails', '/email'], ['Integrations', '/integrations'], ['Accounts', '/admin/people'], ['WhatsApp', '/settings/whatsapp'], ['Response times', '/settings/response-times']] as const) {
+    await openSettings(page, name);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(menu.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page');
+  }
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Response times' })).toBeVisible();
+});
+
+test('a channel has one page for every website', async ({ page }) => {
+  await signIn(page, OWNER);
+  await openSettings(page, 'Telegram');
+  const shop = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Shop', exact: true }) });
+  await expect(shop).toContainText('Not connected');
+  await shop.getByRole('button', { name: 'Settings for Shop' }).click();
+  await expect(shop.getByRole('textbox').first()).toBeVisible();
+});
+
+test('a search typed on Contacts stays when its tabs appear', async ({ page }) => {
+  await signIn(page, OWNER);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/v1\/workspaces\/[^/]+\/websites$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/contacts');
+  const search = page.getByRole('region', { name: 'Contacts' }).getByRole('searchbox');
+  await search.fill('parcel');
+  await expect(page.getByRole('tab', { name: 'On your site now' })).toHaveCount(0);
+  release();
+  await expect(page.getByRole('tab', { name: 'On your site now' })).toBeVisible();
+  await expect(search).toHaveValue('parcel');
+});
+
+test('a settings address shows someone who may not open it their own settings', async ({ page }) => {
+  await signIn(page, AGENT);
+  for (const path of ['/settings/whatsapp', '/settings/response-times']) {
+    await page.goto(path);
+    await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
+  }
 });
 
 test('an open conversation has its own address', async ({ page }) => {
@@ -57,5 +107,5 @@ test('an admin page address shows someone who is not an admin the inbox', async 
   await signIn(page, AGENT);
   await page.goto('/admin/people');
   await expect(page.getByRole('region', { name: 'Conversations' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'People' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toHaveCount(0);
 });

@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { OWNER } from './fixtures';
-import { signIn } from './helpers';
+import { openSettings, signIn } from './helpers';
 
 /** ADR-0033 step 2: a supervisor adds a webhook, sees its secret once, sends a test event and reads the attempt. */
 test('a supervisor adds a webhook, sends it a test event, reads the attempt, and deletes it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await signIn(page, OWNER);
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Integrations', exact: true }).click();
+  await openSettings(page, 'Integrations');
   const hooks = page.getByRole('region', { name: 'Webhooks' });
   await hooks.getByRole('button', { name: 'Add a webhook' }).click();
   // Not HTTPS: refused with a reason.

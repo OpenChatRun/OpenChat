@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 /** A visitor's conversation, made through the API: this file is about how the team hears of it. */
 async function newConversation(content: string): Promise<string> {
@@ -47,7 +47,7 @@ async function watchNotifications(page: Page, { focused, permission = 'granted' 
 test('a new message is announced on any page, counted on the rail and in the title, and opens from the notification', async ({ page }) => {
   await watchNotifications(page, { focused: false });
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Websites', exact: true }).click();
+  await openSettings(page, 'Websites');
   await expect(page.getByRole('heading', { level: 1, name: 'Websites' })).toBeVisible();
   const id = await newConversation('Is my order on its way?');
   await expect.poll(() => shown(page)).toEqual([{ title: `Visitor ${id.slice(-6)}`, body: 'Is my order on its way?' }]);
@@ -75,7 +75,7 @@ test('the inbox offers notifications once, and Settings turns them off', async (
   await signIn(page, AGENT);
   await page.getByRole('button', { name: 'Turn on', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Turn on', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page, 'Notifications');
   const section = page.getByRole('region', { name: 'Notifications' });
   const browser = section.getByLabel('Show browser notifications');
   await expect(browser).toBeChecked();
@@ -113,11 +113,19 @@ test('pages fill the window beside the rail', async ({ page }) => {
   await page.setViewportSize({ width: 1720, height: 1000 });
   await signIn(page, OWNER);
   const rail = (await page.locator('aside').first().boundingBox())!;
-  for (const name of ['Inbox', 'Members', 'Websites', 'Analytics', 'People']) {
-    await page.getByRole('button', { name, exact: true }).click();
+  const fills = async (name: string, start: number) => {
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     const main = (await page.getByRole('main').boundingBox())!;
-    expect(Math.round(main.x), name).toBe(Math.round(rail.width));
-    expect(Math.round(main.width), name).toBe(1720 - Math.round(rail.width));
+    expect(Math.round(main.x), name).toBe(Math.round(start));
+    expect(Math.round(main.x + main.width), name).toBe(1720);
+  };
+  for (const name of ['Inbox', 'Analytics', 'Contacts']) {
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+    await fills(name, rail.width);
+  }
+  for (const name of ['Team', 'Websites', 'Accounts']) {
+    await openSettings(page, name);
+    const menu = (await page.getByRole('navigation', { name: 'Settings', exact: true }).locator('..').boundingBox())!;
+    await fills(name, menu.x + menu.width);
   }
 });

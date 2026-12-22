@@ -83,7 +83,7 @@ Open the link and set a password. The link works once, for one hour. If you miss
 
 Open `https://oc-production.<subdomain>.workers.dev` and sign in with your email and the password you just set. You should see the inbox of the `Support` workspace, which is empty.
 
-You are the installation admin. **People** adds your team, and **Workspaces** holds workspaces and their websites.
+You are the installation admin. Under **Settings**, **Accounts** adds your team, and **Workspaces** holds workspaces and their websites.
 
 ### Optional: email
 
@@ -118,7 +118,7 @@ pnpm oc deploy --env production --source-url https://git.company.com/openchat
 
 ## 5. Put the chat widget on your website
 
-1. In the dashboard, open **Websites** in the side rail.
+1. In the dashboard, open **Settings**, **Websites**.
 2. Choose **Add website**. Name it, and under **Allowed origins** enter your site's address, such as `https://www.company.com`, with no path. The widget refuses to load anywhere else.
 3. Open the website's **Install** tab, and choose **Copy code**. The code looks like `<script src="https://oc-production.../widget/widget.js" data-website-key="..." async></script>`.
 4. Paste it into your site's HTML, just before `</body>`, and publish.

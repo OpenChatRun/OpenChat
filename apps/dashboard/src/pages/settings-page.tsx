@@ -3,11 +3,9 @@ import type { Me } from '@openchat/api-client';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../app-context';
 import { Initials } from '../icons';
-import { AlertsSetting } from '../inbox/alerts-setting';
 import { t } from '../i18n';
 import { LanguagePicker } from '../language-picker';
 import { ThemePicker } from '../theme-picker';
-import { navigate } from '../routes';
 import { AwaySetting } from './away-setting';
 
 type Membership = Me['memberships'][number];
@@ -40,15 +38,7 @@ export function SettingsPage({ me, membership, onSignOut }: { me: Me; membership
           </label>
         </div>
       </section>
-      <AlertsSetting />
       {membership && <AwaySetting membership={membership} headingClass="font-medium" />}
-      {membership && (
-        <section className="card space-y-3" aria-label={t('sectionIntegrations')}>
-          <h2 className="font-medium">{t('sectionIntegrations')}</h2>
-          <p className={quiet}>{t('settingsIntegrationsMoved')}</p>
-          <button type="button" className="button-quiet" onClick={() => navigate({ section: 'integrations', adminPage: null, conversationId: null })}>{t('settingsOpenIntegrations')}</button>
-        </section>
-      )}
       <section className="card space-y-3" aria-label={t('settingsPassword')}>
         <h2 className="font-medium">{t('settingsPassword')}</h2>
         <p className={quiet}>{t('settingsPasswordHelp')}</p>

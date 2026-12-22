@@ -96,7 +96,7 @@ Every check should pass.
 
 **9. Add the chat button, if they gave a website.** Ask the person to do this in the OpenChat dashboard, and to send you the code:
 
-1. Open **Websites**, and choose **Add website**.
+1. Open **Settings > Websites**, and choose **Add website**.
 2. Enter a name, and the site's address under **Allowed origins**, such as `https://www.company.com`, with no path.
 3. Open the website's **Install** tab, and choose **Copy code**.
 
@@ -108,7 +108,7 @@ The code is one `<script>` line. If the website's code is in front of you, add t
 - what was turned on: the AI assistant, the relay for the apps;
 - where the chat button's line was added, and that it shows once their site is published;
 - that `.openchat/` must be kept and backed up, because upgrades need it;
-- what is left for them: adding their team under **People**, [email](self-hosting.md#optional-email), [backups](backup-and-restore.md), and, for the AI assistant, giving it something to answer from under **Assistant > Knowledge**;
+- what is left for them: adding their team under **Settings > Accounts**, [email](self-hosting.md#optional-email), [backups](backup-and-restore.md), and, for the AI assistant, giving it something to answer from under **Assistant > Knowledge**;
 - how to upgrade later: [step 7 of the self-hosting guide](self-hosting.md#7-keep-it-up-to-date).
 
 Say plainly what you did not do or could not check.

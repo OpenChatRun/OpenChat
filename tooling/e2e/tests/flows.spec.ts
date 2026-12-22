@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { FLOWS_WEBSITE_KEY, OWNER, SITE_ORIGIN, WELCOME_WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 /**
  * ADR-0042 step 1: a supervisor writes a chatbot flow as an outline, tries it as a visitor would, and starts it with a
@@ -137,7 +137,7 @@ test("a visitor answers a website's welcome flow before any conversation exists"
   await expect(row).toBeVisible();
 
   const settings = async () => {
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Websites', exact: true }).click();
+    await openSettings(page, 'Websites');
     await page.getByRole('button', { name: 'Settings for Welcomer' }).click();
     const card = page.getByRole('region', { name: 'Welcomer', exact: true });
     await card.getByRole('tab', { name: 'Appearance' }).click();

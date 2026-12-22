@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { OWNER } from './fixtures';
-import { signIn } from './helpers';
+import { openSettings, signIn } from './helpers';
 
 test('an installation admin replays a failed job, and dismisses one that cannot be replayed', async ({ page }) => {
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Failed jobs', exact: true }).click();
+  await openSettings(page, 'Failed jobs');
   const jobs = page.getByRole('region', { name: 'Failed jobs' });
   await expect(jobs).toBeVisible();
 

@@ -15,3 +15,17 @@ export async function signIn(page: Page, who: { email: string }) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('region', { name: 'Conversations' })).toBeVisible();
 }
+
+/** A page under Settings, by its name in the settings menu, which a narrow screen keeps behind a button. */
+export async function openSettings(page: Page, name: string) {
+  const menu = page.getByRole('navigation', { name: 'Settings', exact: true });
+  const folded = page.getByRole('button', { name: 'Settings menu' });
+  const rail = page.getByRole('navigation', { name: 'Sections' });
+  // Just after a load, the rail has no sections until the account is known, and the menu is not there yet.
+  await expect(rail.getByRole('button', { name: 'Inbox', exact: true })).toBeVisible();
+  const settings = rail.getByRole('button', { name: 'Settings', exact: true });
+  if ((await settings.getAttribute('aria-current')) !== 'page') await settings.click();
+  await expect(menu.or(folded).first()).toBeVisible();
+  if (!(await menu.isVisible())) await folded.click();
+  await menu.getByRole('button', { name, exact: true }).click();
+}

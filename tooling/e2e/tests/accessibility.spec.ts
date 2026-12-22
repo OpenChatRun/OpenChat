@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { HELP_ARTICLE, HELP_WEBSITE_KEY, OWNER, SITE_ORIGIN, STYLED_WEBSITE_KEY, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -42,11 +42,11 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     // Each waits for something only the loaded screen has. The dashboard keeps a socket open, so the network is never idle.
-    const sections = { Websites: (p: Page) => p.getByRole('heading', { name: 'Shop' }), Members: (p: Page) => p.getByRole('listitem').filter({ hasText: OWNER.email }), Email: (p: Page) => p.getByRole('region', { name: 'Follow-up emails' }) };
+    const sections = { Websites: (p: Page) => p.getByRole('heading', { name: 'Shop' }), Team: (p: Page) => p.getByRole('listitem').filter({ hasText: OWNER.email }), Notifications: (p: Page) => p.getByRole('region', { name: 'Notifications' }), WhatsApp: (p: Page) => p.getByRole('button', { name: 'Settings for Shop' }), 'Reply emails': (p: Page) => p.getByRole('region', { name: 'Follow-up emails' }) };
     for (const [section, loaded] of Object.entries(sections)) {
       test(`the ${section} section`, async ({ page }) => {
         await signIn(page, OWNER);
-        await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: section, exact: true }).click();
+        await openSettings(page, section);
         await expect(loaded(page).first()).toBeVisible();
         expect(await violations(page)).toEqual([]);
       });
@@ -67,19 +67,19 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await violations(page)).toEqual([]);
     });
 
-    const admin = { People: (p: Page) => p.getByRole('listitem').filter({ hasText: OWNER.email }), Workspaces: (p: Page) => p.getByRole('region', { name: 'Retention' }), 'Failed jobs': (p: Page) => p.getByRole('region', { name: 'Failed jobs' }).getByRole('listitem').or(p.getByText('No failed jobs.')), 'Audit log': (p: Page) => p.getByRole('region', { name: 'Audit log' }).getByRole('listitem').or(p.getByText('Nothing recorded yet.')) };
+    const admin = { Accounts: (p: Page) => p.getByRole('listitem').filter({ hasText: OWNER.email }), Workspaces: (p: Page) => p.getByRole('region', { name: 'Retention' }), 'Failed jobs': (p: Page) => p.getByRole('region', { name: 'Failed jobs' }).getByRole('listitem').or(p.getByText('No failed jobs.')), 'Audit log': (p: Page) => p.getByRole('region', { name: 'Audit log' }).getByRole('listitem').or(p.getByText('Nothing recorded yet.')) };
     for (const [name, loaded] of Object.entries(admin)) {
       test(`the ${name} page`, async ({ page }) => {
         await signIn(page, OWNER);
-        await page.getByRole('button', { name, exact: true }).click();
+        await openSettings(page, name);
         await expect(loaded(page).first()).toBeVisible();
         expect(await violations(page)).toEqual([]);
       });
     }
 
-    test('the People page, with a person open', async ({ page }) => {
+    test('the Accounts page, with a person open', async ({ page }) => {
       await signIn(page, OWNER);
-      await page.getByRole('button', { name: 'People', exact: true }).click();
+      await openSettings(page, 'Accounts');
       const row = page.getByRole('listitem').filter({ hasText: OWNER.email }).locator('button[aria-expanded]');
       await row.click();
       await expect(row).toHaveAttribute('aria-expanded', 'true');
@@ -121,19 +121,14 @@ test('every dashboard screen fits 320 pixels without scrolling sideways', async 
   const fits = async (screen: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth), screen).toBeLessThanOrEqual(320);
   await expect(page.getByRole('main')).toBeVisible();
   await fits('inbox');
-  for (const section of ['Websites', 'Members', 'Email', 'Automations', 'Integrations']) {
+  for (const section of ['Dashboard', 'Assistant', 'Automations', 'Contacts', 'Analytics', 'Help centre']) {
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: section, exact: true }).click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(400);
     await fits(section);
   }
-  for (const name of ['Dashboard', 'Settings']) {
-    await page.getByRole('button', { name, exact: true }).click();
-    await page.waitForTimeout(500);
-    await fits(name);
-  }
-  for (const name of ['People', 'Workspaces', 'Failed jobs', 'Audit log']) {
-    await page.getByRole('navigation', { name: 'Administration' }).getByRole('button', { name, exact: true }).click();
-    await page.waitForTimeout(500);
+  for (const name of ['Profile', 'Notifications', 'Websites', 'WhatsApp', 'Team', 'Response times', 'Reply emails', 'Integrations', 'Accounts', 'Workspaces', 'Failed jobs', 'Audit log']) {
+    await openSettings(page, name);
+    await page.waitForTimeout(400);
     await fits(name);
   }
 });
@@ -146,6 +141,8 @@ test('a chosen theme wins over the device’s, and is remembered', async ({ page
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark');
   await expect.poll(body).toBe('rgb(0, 0, 0)');
+  // Buttons and boxes fade to their new colours for a moment. What they settle on is what is checked.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
   expect(await violations(page)).toEqual([]);
   await page.reload();
   await expect.poll(body).toBe('rgb(0, 0, 0)');

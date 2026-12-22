@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 const headers = (token?: string) => ({ origin: SITE_ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': nextIp(), ...(token ? { authorization: `Bearer ${token}` } : {}) });
 
@@ -24,8 +24,7 @@ async function startVisitor(): Promise<string> {
  */
 test('a supervisor sets a response-time target and the inbox shows the conversation due', async ({ page }) => {
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Members' }).click();
-  await page.getByRole('tab', { name: 'Response times' }).click();
+  await openSettings(page, 'Response times');
   await page.getByRole('button', { name: 'New target' }).click();
   const name = `Urgent ${Date.now()}`;
   const form = page.getByRole('form', { name: 'New target' });
@@ -57,8 +56,7 @@ test('a supervisor sets a response-time target and the inbox shows the conversat
     await expect(list.getByRole('button', { name: new RegExp(contact) })).toHaveCount(0);
     await list.getByRole('combobox', { name: 'Order' }).selectOption('recent');
   } finally {
-    await page.getByRole('button', { name: 'Members' }).click();
-    await page.getByRole('tab', { name: 'Response times' }).click();
+    await openSettings(page, 'Response times');
     page.once('dialog', (dialog) => void dialog.accept());
     await row.getByRole('button', { name: `Delete ${name}` }).click();
     await expect(row).toHaveCount(0);

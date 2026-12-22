@@ -1,12 +1,12 @@
 # Administration
 
-For installation admins. The first admin is the person `oc deploy` set up. Admin pages are in the dashboard's side rail, below a line, after the workspace's own sections: **People**, **Workspaces**, **Failed jobs** and **Audit log**. Point at an icon to see its name. On a phone the rail is a bar along the top.
+For installation admins. The first admin is the person `oc deploy` set up. Admin pages are in the dashboard under **Settings**, in the **Administration** group: **Accounts**, **Workspaces**, **Failed jobs** and **Audit log**.
 
-Being an admin lets you change settings, not read conversations. To read a workspace's conversations, add yourself to it on the People page, which the audit log records.
+Being an admin lets you change settings, not read conversations. To read a workspace's conversations, add yourself to it on the Accounts page, which the audit log records.
 
 ## People
 
-**People** is every account on the installation, across all workspaces, and only installation admins see it. **Members**, in each workspace's own sections, is the people in that workspace with their roles, and every member sees it. You add someone under People, then give them a role in a workspace; they then appear under that workspace's Members.
+**Accounts** is every account on the installation, across all workspaces, and only installation admins see it. **Team**, in the **Workspace** group, is the people in that workspace with their roles, and every member sees it. You add someone under Accounts, then give them a role in a workspace; they then appear under that workspace's Team.
 
 **Add someone.** Enter their name and email, then **Add**. OpenChat emails them how to sign in: with a code by email, or with a password they choose from a link that lasts seven days. Then add them to a workspace, as an agent or a supervisor. Without a workspace they can sign in but see nothing.
 
@@ -35,7 +35,7 @@ Choose a workspace under **Workspace to manage**. Creating one with **Create wor
 
 ### Websites
 
-Each website has its own chat button. Websites are on a workspace's **Websites** tab here, and, for a workspace you belong to, on its own **Websites** page in the side rail, where members who are not admins can copy the code and nothing more. **Add website** with a name and its **allowed origins**: the exact addresses of the sites it may appear on, one per line, such as `https://www.company.com`. No paths and no wildcards. The widget refuses to load anywhere else.
+Each website has its own chat button. Websites are on a workspace's **Websites** tab here, and, for a workspace you belong to, under **Settings**, **Websites**, where members who are not admins can copy the code and nothing more. **Add website** with a name and its **allowed origins**: the exact addresses of the sites it may appear on, one per line, such as `https://www.company.com`. No paths and no wildcards. The widget refuses to load anywhere else.
 
 Choose **Settings** beside a website to open it. **Install** has the code to paste into the site, with **Copy code**; **Appearance** the colour, welcome message and language, beside a sketch of the widget; **Chat** what it asks of visitors; **Greetings** (see below); **Opening hours**; **WhatsApp** the website's WhatsApp number, saved on its own (see below); and **Details** the name and allowed origins. **Save changes** saves every other tab at once. See [the website widget](widget.md) for installing, and for these settings:
 
@@ -71,14 +71,14 @@ Nothing is stored about a greeting a visitor ignores. If they answer, the conver
 
 ### Visitors on the site
 
-On a website's **Chat** tab, **Show visitors on the site** puts everyone who has the website open now on the **Visitors** page of the dashboard, for every member of the workspace: the page they are on, how long they have been on the site, how many pages they have seen, the site they came from (its name only), their country, their browser's language, whether they are on a phone, and their name and conversation if they have written before. It changes as they move around, and they leave the list a few seconds after closing the page. Members can also write to a visitor from there, which opens the chat on their page ([inbox guide](inbox.md)). It is off until you turn it on.
+On a website's **Chat** tab, **Show visitors on the site** puts everyone who has the website open now under **Contacts**, **On your site now**, for every member of the workspace: the page they are on, how long they have been on the site, how many pages they have seen, the site they came from (its name only), their country, their browser's language, whether they are on a phone, and their name and conversation if they have written before. It changes as they move around, and they leave the list a few seconds after closing the page. Members can also write to a visitor from there, which opens the chat on their page ([inbox guide](inbox.md)). It is off until you turn it on.
 
 - **Nothing is stored.** The list is held in memory by one Cloudflare Durable Object for the website, and is gone when the last visitor leaves. No row, log or history is kept about anyone who has not written, and the IP address is not kept. Their browser keeps the visit's start, page count and referring site in session storage, which ends with the tab.
 - **Not listed:** visitors on a page with `data-consent="pending"` until it calls `grantConsent()`, browsers that send Global Privacy Control, and anyone past the first 5,000 open tabs. The page shows the 500 most recent, with the total.
 - **Your privacy notice** should say that the team can see who is on the site and these details, as it covers the chat itself. See [privacy and data](privacy.md#visitors-on-the-site).
 - **Cost.** Each page view opens a connection to Cloudflare, about one to two million Durable Object requests a month for a million page views, beyond what the chat uses. On Workers Paid that is roughly US$0.15 to US$0.30 past the included million.
 
-Whoever runs the installation can turn it off for every website with the Worker variable `VISITOR_LIST` set to `off`, or with `VISITOR_PAGE=off`, which also stops reporting a conversation's page. The Visitors page then says so.
+Whoever runs the installation can turn it off for every website with the Worker variable `VISITOR_LIST` set to `off`, or with `VISITOR_PAGE=off`, which also stops reporting a conversation's page. That page then says so.
 
 ### Connecting WhatsApp
 
@@ -219,7 +219,7 @@ OpenChat knows who you are by email: the email address of your Slack account mus
 
 ## Replies by email
 
-A visitor who closes your website does not see your reply until they come back. So a reply they have not read is emailed to them, if they gave an email address. This is on for every workspace. A supervisor turns it off, or changes the wait, on the workspace's **Email** tab under **Replies by email**.
+A visitor who closes your website does not see your reply until they come back. So a reply they have not read is emailed to them, if they gave an email address. This is on for every workspace. A supervisor turns it off, or changes the wait, under **Settings**, **Reply emails**, **Replies by email**.
 
 - **When.** A visitor who has left the chat gets the email a minute or two after the reply. One who still has the chat open in a browser, with the reply unread, gets it after the wait you set, 5 minutes unless you change it. A visitor who has read the reply gets no email.
 - **What is in it.** The unread replies from your team and from the AI assistant, each under its writer's name, or your workspace's name if the website does not show names. Replies sent close together go in one email. Files are listed by name and are not attached. It never has an internal note, and never what the visitor wrote, because their address was typed in and not proven.
@@ -247,7 +247,7 @@ When a reply has gone by email, the follow-up email for that same reply is not s
 
 ## Response-time targets
 
-A supervisor sets how quickly the team promises to answer, on the **Targets** tab of the Members page ([ADR-0041](../architecture/decisions/0041-response-time-targets.md)). A target has up to three times, each from 1 minute to 30 days, or none:
+A supervisor sets how quickly the team promises to answer, under **Settings**, **Response times** ([ADR-0041](../architecture/decisions/0041-response-time-targets.md)). A target has up to three times, each from 1 minute to 30 days, or none:
 
 - **First reply**: from the customer's first message to the team's first reply.
 - **Next reply**: from a customer's message that follows the team's reply, to the team's next reply.
@@ -298,7 +298,7 @@ A rule for a quiet conversation, or one waiting for the customer, runs once each
 
 The follow-up email is an action of rules that wait for a quiet conversation: **When** the conversation goes quiet, **then** send the follow-up email. It keeps its own rules: it goes only to website visitors who gave an email address and ticked the box to allow it, never to an address on the list of addresses not to email, with a fixed text, no message content and a link to unsubscribe. Runs say when it was not sent because there was no address or no agreement, the conversation is not from your website, or the installation does not send email.
 
-Follow-up rules made on the Email tab before still work there. Choose **Move to Automations** on the Email tab to bring one here, with its name, time and switch; it is not sent twice for a quiet period it already followed up.
+Follow-up rules made on the Reply emails page before still work there. Choose **Move to Automations** there to bring one here, with its name, time and switch; it is not sent twice for a quiet period it already followed up.
 
 ### Flows
 
@@ -360,7 +360,7 @@ many chose each button or wrote something else. Changes to flows are in the audi
 
 ## Follow-up emails
 
-Follow-up emails are now [automation rules](#the-follow-up-email): **When** the conversation goes quiet, **then** send the follow-up email. The **Email** tab points there. Follow-up rules made on the Email tab before still run, and are listed there with a switch, **Move to Automations** and **Delete**; new ones are made on the Automations page. Older follow-up rules send one email when an open website conversation has had no messages for a set time. Either way, it goes only to visitors who gave an email address and ticked the box to allow it, with a fixed text, no message content, and a link to unsubscribe.
+Follow-up emails are now [automation rules](#the-follow-up-email): **When** the conversation goes quiet, **then** send the follow-up email. The **Reply emails** page points there. Follow-up rules made on that page before still run, and are listed there with a switch, **Move to Automations** and **Delete**; new ones are made on the Automations page. Older follow-up rules send one email when an open website conversation has had no messages for a set time. Either way, it goes only to visitors who gave an email address and ticked the box to allow it, with a fixed text, no message content, and a link to unsubscribe.
 
 **Addresses not to email** lists who will get no more follow-ups or replies by email, and why: unsubscribed, bounced, reported as unwanted, or added by hand. Every email to a visitor ends with "Didn't start this chat?" and a link to report it, because the address in the chat is whatever the visitor typed. Someone who reports an email is listed as reported as unwanted, as is anyone whose mail provider says they marked it as spam. You can add an address, and remove those added by hand.
 

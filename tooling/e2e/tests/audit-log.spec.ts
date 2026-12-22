@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
 import { OWNER, PASSWORD, WORKSPACE_ID } from './fixtures';
-import { nextIp, signIn } from './helpers';
+import { nextIp, openSettings, signIn } from './helpers';
 
 /** Changes the E2E workspace's retention, then sets it back, so that no other test sees a difference. */
 async function changeRetentionAndBack() {
@@ -24,7 +24,7 @@ async function changeRetentionAndBack() {
 test('an installation admin reads what was changed, in words, and filters by workspace', async ({ page }) => {
   await changeRetentionAndBack();
   await signIn(page, OWNER);
-  await page.getByRole('button', { name: 'Audit log', exact: true }).click();
+  await openSettings(page, 'Audit log');
   const log = page.getByRole('region', { name: 'Audit log' });
   const changed = log.getByRole('listitem').filter({ hasText: 'changed how long E2E keeps closed conversations, from forever to 1 year' });
   await expect(changed.first()).toContainText(OWNER.name);

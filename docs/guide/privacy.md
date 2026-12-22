@@ -59,7 +59,7 @@ A person may have written from several browsers, or to several workspaces, each 
 
 ## Replies by email
 
-A reply a website visitor has not read is emailed to the address they gave, without a tick box: it is the answer to their own question, and the widget says under its email field that this happens. The owner of OpenChat has not had this wording checked by a lawyer for your country, so check it against your own rules, and turn the switch off on the workspace's **Email** tab if you would rather ask first. The address is the one the visitor typed and is not proven, which is why the email holds only your side of the conversation. Each email has an unsubscribe link, which stops these and follow-ups for that workspace.
+A reply a website visitor has not read is emailed to the address they gave, without a tick box: it is the answer to their own question, and the widget says under its email field that this happens. The owner of OpenChat has not had this wording checked by a lawyer for your country, so check it against your own rules, and turn the switch off under **Settings**, **Reply emails** if you would rather ask first. The address is the one the visitor typed and is not proven, which is why the email holds only your side of the conversation. Each email has an unsubscribe link, which stops these and follow-ups for that workspace.
 
 On an installation that [receives answers by email](admin.md#answers-by-email), the visitor's answer comes in through Cloudflare Email Routing. The whole email is stored in the installation's own R2 bucket until it has been read into the conversation, normally seconds, and at most 7 days if that keeps failing. What is kept afterwards is the message, its attachments, and, when the answer came from another address than the contact's, that address. Each reply email is answered at an address of its own, of which only a hash is stored. It stops taking answers 90 days after its email was sent, and is deleted then, or sooner with the conversation.
 
@@ -73,7 +73,7 @@ A message an [automation rule](admin.md#sending-the-customer-a-message) sends is
 
 ## Follow-up emails
 
-Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them, whether the rule is an automation rule or an older one from the Email tab. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
+Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them, whether the rule is an automation rule or an older one from the Reply emails page. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
 
 ## Webhooks
 

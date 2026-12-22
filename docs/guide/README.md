@@ -23,7 +23,7 @@ Before relying on OpenChat, read the [known issues](../known-issues.md).
 - **An installation** is one company's OpenChat: one address, such as `https://chat.company.com`, one database, and one set of accounts. Nothing is shared with other companies.
 - **A workspace** is a team or brand inside it, with its own conversations, contacts and websites. Members of one workspace cannot see another's.
 - **A website** belongs to a workspace, and has its own chat button and settings.
-- **People** have one account for the installation, and a role in each workspace they belong to:
+- **Accounts**: each person has one account for the installation, and a role in each workspace they belong to:
 
 | Role | Can |
 |---|---|
