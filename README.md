@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/inbox.png" width="72%" alt="The team inbox: a navy side rail, the list of conversations, an open conversation, and the visitor's details">
+  <img src="docs/assets/screenshots/inbox.png" width="72%" alt="The team inbox: the menu with Dashboard, Inbox, Assistant, Automations, Contacts and Analytics, the list of conversations, an open conversation, and the visitor's details">
   &nbsp;
   <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's question and the team's answer">
 </p>
