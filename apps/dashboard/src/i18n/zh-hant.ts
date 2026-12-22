@@ -173,8 +173,6 @@ export const zhHant: Messages = {
   reconnecting: '正在重新連線。傳送仍可使用。',
   conversations: '對話',
   status: '狀態',
-  assignedTo: '指派給',
-  everyone: '所有人',
   me: '我',
   unassigned: '未指派',
   statusOpen: '處理中',
@@ -1396,4 +1394,9 @@ export const zhHant: Messages = {
   channelNotConnected: "未連線",
   contactsAll: "所有聯絡人",
   contactsOnSite: "正在瀏覽網站",
+  inboxFolders: "資料夾",
+  folderGroupOpen: "處理中",
+  folderGroupOther: "其他",
+  folderAllOpen: "全部處理中",
+  rowYours: "你",
 };

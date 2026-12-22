@@ -173,8 +173,6 @@ export const zhHans: Messages = {
   reconnecting: '正在重新连接。发送仍然可用。',
   conversations: '会话',
   status: '状态',
-  assignedTo: '分配给',
-  everyone: '所有人',
   me: '我',
   unassigned: '未分配',
   statusOpen: '进行中',
@@ -1396,4 +1394,9 @@ export const zhHans: Messages = {
   channelNotConnected: "未连接",
   contactsAll: "所有联系人",
   contactsOnSite: "正在访问网站",
+  inboxFolders: "文件夹",
+  folderGroupOpen: "进行中",
+  folderGroupOther: "其他",
+  folderAllOpen: "全部进行中",
+  rowYours: "你",
 };

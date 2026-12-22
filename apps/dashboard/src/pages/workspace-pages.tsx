@@ -2,7 +2,8 @@ import type { Me } from '@openchat/api-client';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorMessage, preference, queryClient, session } from '../app-context';
-import { DEFAULT_VIEW, InboxPanel, type InboxView } from '../inbox/inbox-panel';
+import { DEFAULT_FOLDER, type Folder } from '../inbox/folders';
+import { InboxPanel } from '../inbox/inbox-panel';
 import { AlertsSetting } from '../inbox/alerts-setting';
 import { LiveProvider, summaryKey } from '../inbox/live';
 import { FollowUpRulesPanel, ReplyEmailsPanel, SuppressionsPanel } from './email-panels';
@@ -43,14 +44,14 @@ function Failure({ error }: { error: unknown }) {
 }
 
 /** The list of members changes rarely, and the inbox needs names and assignees. */
-function InboxWithMembers({ membership, conversationId, view }: { membership: Membership; conversationId: string | null; view: InboxView }) {
+function InboxWithMembers({ membership, conversationId, folder }: { membership: Membership; conversationId: string | null; folder: Folder }) {
   const members = useQuery({ queryKey: ['members', membership.workspace.id], queryFn: () => api.listMembers(membership.workspace.id) });
   return (
     <InboxPanel
       membership={membership}
       members={members.data?.data ?? []}
       selected={conversationId}
-      initialView={view}
+      initialFolder={folder}
       onSelect={(id) => navigate({ section: 'inbox', adminPage: null, conversationId: id })}
     />
   );
@@ -303,12 +304,12 @@ export function WorkspaceApp() {
   // The address is the page. Someone who is not an admin, given an admin page's address, sees the inbox.
   const adminPage = me.data && !isAdmin ? null : route.adminPage;
   // Which conversations the inbox shows first: all the open ones, unless a number on the Dashboard was chosen.
-  const [inboxView, setInboxView] = useState<InboxView>(DEFAULT_VIEW);
-  const openInbox = (view: InboxView) => {
-    setInboxView(view);
+  const [folder, setFolder] = useState<Folder>(DEFAULT_FOLDER);
+  const openInbox = (next: Folder) => {
+    setFolder(next);
     navigate({ section: 'inbox', adminPage: null, conversationId: null });
   };
-  const openSection = (section: Section) => section === 'inbox' ? openInbox(DEFAULT_VIEW) : navigate({ section, adminPage: null, conversationId: null });
+  const openSection = (section: Section) => section === 'inbox' ? openInbox(DEFAULT_FOLDER) : navigate({ section, adminPage: null, conversationId: null });
 
   const memberships = me.data?.memberships ?? [];
   // A remembered workspace may be gone, or belong to someone else who used this browser.
@@ -323,7 +324,7 @@ export function WorkspaceApp() {
   const websites = useQuery({ queryKey: ['websites', current?.workspace.id], queryFn: () => api.listWebsites(current!.workspace.id), enabled: current !== undefined });
   const showsVisitors = websites.data?.data.some((website) => website.settings?.showVisitors === true) ?? false;
   const currentId = current?.workspace.id;
-  const summary = useQuery({ queryKey: summaryKey(currentId ?? ''), queryFn: () => api.getInboxSummary(currentId!), enabled: currentId !== undefined });
+  const summary = useQuery({ queryKey: summaryKey(currentId ?? ''), queryFn: () => api.getInboxSummary(currentId!), enabled: currentId !== undefined, refetchInterval: 60_000 });
   const unread = summary.data?.unread ?? 0;
   useEffect(() => {
     document.title = unread > 0 ? `(${unread}) OpenChat` : 'OpenChat';
@@ -399,7 +400,7 @@ export function WorkspaceApp() {
           {current && !adminPage && !own && (
             // The key gives each workspace fresh component state, so nothing typed in one appears in another.
             <div key={current.workspace.id}>
-              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} view={inboxView} /> : tab === 'contacts' ? <ContactsTabs visitors={false} shown={showsVisitors}><ContactsPage workspaceId={current.workspace.id} isSupervisor={isSupervisor} /></ContactsTabs> : tab === 'visitors' ? <ContactsTabs visitors shown><VisitorsPage workspaceId={current.workspace.id} /></ContactsTabs> : isChannel(tab) ? <ChannelPage key={tab} workspaceId={current.workspace.id} channel={tab} /> : tab === 'targets' ? <TargetsPanel workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
+              {tab === 'home' ? <HomePage membership={current} name={me.data?.name ?? ''} onOpenInbox={openInbox} onOpenAnalytics={() => openSection('analytics')} /> : tab === 'inbox' ? <InboxWithMembers membership={current} conversationId={route.conversationId} folder={folder} /> : tab === 'contacts' ? <ContactsTabs visitors={false} shown={showsVisitors}><ContactsPage workspaceId={current.workspace.id} isSupervisor={isSupervisor} /></ContactsTabs> : tab === 'visitors' ? <ContactsTabs visitors shown><VisitorsPage workspaceId={current.workspace.id} /></ContactsTabs> : isChannel(tab) ? <ChannelPage key={tab} workspaceId={current.workspace.id} channel={tab} /> : tab === 'targets' ? <TargetsPanel workspaceId={current.workspace.id} /> : tab === 'analytics' ? <AnalyticsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'websites' ? <section aria-label={t('sectionWebsites')}><WebsitesManager key={current.workspace.id} workspaceId={current.workspace.id} canEdit={isAdmin} /></section> : tab === 'email' ? <EmailPanels workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'assistant' ? <AssistantPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'help' ? <HelpPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : tab === 'integrations' ? <IntegrationsPage membership={current} /> : tab === 'automations' ? <AutomationsPage workspaceId={current.workspace.id} isSupervisor={current.role === 'supervisor'} /> : <MembersPanel membership={current} />}
             </div>
           )}
         </main>

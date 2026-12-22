@@ -180,8 +180,6 @@ export const en = {
   reconnecting: 'Reconnecting. Sending still works.',
   conversations: 'Conversations',
   status: 'Status',
-  assignedTo: 'Assigned to',
-  everyone: 'Everyone',
   me: 'Me',
   unassigned: 'Unassigned',
   statusOpen: 'Open',
@@ -1409,6 +1407,11 @@ export const en = {
   channelNotConnected: "Not connected",
   contactsAll: "All contacts",
   contactsOnSite: "On your site now",
+  inboxFolders: "Folders",
+  folderGroupOpen: "Open",
+  folderGroupOther: "Other",
+  folderAllOpen: "All open",
+  rowYours: "You",
 };
 
 export type Messages = Record<keyof typeof en, string>;

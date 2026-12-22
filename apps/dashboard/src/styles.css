@@ -165,11 +165,11 @@
   .rail-label {
     @apply max-w-full text-center text-[0.6875rem] leading-tight font-medium break-words hyphens-auto;
   }
-  /* A page in the settings menu. */
+  /* A page in the settings menu, or a folder in the inbox. */
   .settings-item {
     @apply block min-h-9 w-full cursor-pointer rounded-lg px-3 py-1.5 text-start text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800;
   }
-  .settings-item[aria-current='page'] {
+  .settings-item[aria-current] {
     @apply bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-300;
   }
 }

@@ -6,7 +6,7 @@ In the dashboard, the navy rail on the left holds the pages you use every day: *
 
 Everything you set up once is under **Settings**, in one menu: **You** (your profile and notifications), **Channels** (websites, and each messaging channel), **Workspace** (the team, response times, reply emails and integrations) and, for installation admins, **Administration**. You see only what you may open. On a phone, choose **Settings menu** at the top of the page.
 
-The inbox has three columns: the list of conversations, the open conversation, and the visitor's contact details and tags.
+The inbox has four columns: the folders, the list of conversations in the open folder, the open conversation, and the visitor's contact details and tags. In a narrower window the folders are behind the button above the list, which names the open one.
 
 ## Signing in
 
@@ -36,24 +36,31 @@ The browser asks for permission first: choose **Turn on** in the inbox, or tick 
 
 ## Finding conversations
 
-The list on the left shows one status at a time, newest activity first. Choose the status, and whose conversations, at the top of the list:
+Choose a folder to see its conversations, newest activity first. The number beside a folder is how many it holds. The inbox starts on **All open**.
 
-| Status | Means |
+| Folder | Holds |
 |---|---|
-| open | Waiting for the team. New conversations start here |
-| pending | Waiting for the visitor, or for something outside the chat |
-| resolved | Finished |
-| archived | Put away |
+| **Assigned to you** | Open conversations you have |
+| **Unassigned** | Open conversations nobody has |
+| **Overdue** | Open conversations past a [response time](admin.md#response-time-targets). Shown once a supervisor has set one |
+| **All open** | Everything waiting for the team. New conversations start here |
+| A team's name | That team's open conversations, once the workspace has [teams](#teams). **My teams** joins the ones you are in, when you are in several |
+| **Pending** | Waiting for the visitor, or for something outside the chat |
+| **Resolved** | Finished |
+| **Archived** | Put away |
+| **Spam** | Email whose sender could not be proven |
+
+**Resolved** and **Archived** have no number, because they only grow.
 
 A message from the visitor puts a conversation back to **open**, whatever its status, so that someone sees it.
 
-**Assigned to** filters by **Everyone**, **Me** or **Unassigned**. Once the workspace has [teams](#teams), **Team** filters by **All teams**, **My teams** or one team. High and urgent conversations are marked in the list.
+Under each conversation in the list is who has it and its team, such as "You · Support" or "Unassigned · Sales". High and urgent conversations are marked.
 
-Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. **Order** then offers **Due soonest** (the clock due first at the top) and **Overdue** (only those past due). The phone app shows the same marks, and **Due soonest** and **Overdue** beside the other filters, from its next store version. Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
+Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. The **Overdue** folder holds only those past due, and **Order**, above the list, offers **Due soonest**, with the clock due first at the top. The phone app shows the same marks, and **Due soonest** and **Overdue** beside the other filters, from its next store version. Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
 
 Each conversation shows when its newest message was written, and the start of it under the contact's name, marked when the message is an internal note or from the AI assistant.
 
-To find a conversation, type in the box above the list: part of the contact's name or email address, or words that were written in it, in a message or an internal note. A search looks in every status and at everyone's conversations, and shows each one's status. When a message matched, the list shows the newest one that did, with the words marked. The words must appear together, exactly as typed, though capitals do not matter. Clear the box to return to the list.
+To find a conversation, type in the box above the list: part of the contact's name or email address, or words that were written in it, in a message or an internal note. A search looks in every status and at everyone's conversations, and shows each one's status. When a message matched, the list shows the newest one that did, with the words marked. The words must appear together, exactly as typed, though capitals do not matter. Clear the box, or choose a folder, to return to the list.
 
 New messages appear as they arrive. If live updates are blocked, for example by a company network, the dashboard says so and checks every 30 seconds instead. Sending still works.
 
@@ -87,7 +94,7 @@ Whether the visitor is online now is shown on the conversation, with the page of
 
 A team is a named group of the workspace's members, such as Sales or Support. Under **Settings**, **Team**, the **Teams** tab lists them with who is in each. A supervisor adds a team with **New team**, and can rename it, change its members or delete it. A member can be in several teams, and a workspace can have 50.
 
-At the top of a conversation, **Conversation team** puts it in a team, or in none. A supervisor can change any conversation's team; an agent can change it while the conversation is assigned to them or to nobody. In the list, **Team** shows one team's conversations, or **My teams** for all the teams you are in.
+At the top of a conversation, **Conversation team** puts it in a team, or in none. A supervisor can change any conversation's team; an agent can change it while the conversation is assigned to them or to nobody. Each team is a folder in the inbox.
 
 Teams sort and filter; they hide nothing. Every member still sees every conversation in the workspace. Deleting a team leaves its conversations as they are, with no team, and does not change who they are assigned to. In the phone app, a member of a team has a **My teams** filter, a conversation's header names its team, and **Team…** in its menu changes it; teams themselves are set up in the dashboard.
 

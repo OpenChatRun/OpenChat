@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../app-context';
 import { intlLocale, t } from '../i18n';
 import { duration, percent } from './analytics-page';
-import { DEFAULT_VIEW, type InboxView } from '../inbox/inbox-panel';
+import { DEFAULT_FOLDER, type Folder } from '../inbox/folders';
 import { summaryKey } from '../inbox/live';
 import { AwaySetting } from './away-setting';
 
@@ -23,7 +23,7 @@ function Tile({ label, value, detail, onClick }: { label: string; value: string;
   );
 }
 
-export function HomePage({ membership, name, onOpenInbox, onOpenAnalytics }: { membership: Membership; name: string; onOpenInbox: (view: InboxView) => void; onOpenAnalytics: () => void }) {
+export function HomePage({ membership, name, onOpenInbox, onOpenAnalytics }: { membership: Membership; name: string; onOpenInbox: (folder: Folder) => void; onOpenAnalytics: () => void }) {
   const workspaceId = membership.workspace.id;
   const isSupervisor = membership.role === 'supervisor';
   const summary = useQuery({ queryKey: summaryKey(workspaceId), queryFn: () => api.getInboxSummary(workspaceId), refetchInterval: 30_000 });
@@ -42,15 +42,15 @@ export function HomePage({ membership, name, onOpenInbox, onOpenAnalytics }: { m
       <section className="space-y-3" aria-label={t('homeInbox')}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">{t('homeInbox')}</h2>
-          <button type="button" className="text-sm text-brand-600 underline dark:text-brand-300" onClick={() => onOpenInbox(DEFAULT_VIEW)}>{t('homeOpenInbox')}</button>
+          <button type="button" className="text-sm text-brand-600 underline dark:text-brand-300" onClick={() => onOpenInbox(DEFAULT_FOLDER)}>{t('homeOpenInbox')}</button>
         </div>
         {summary.data && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <Tile label={t('homeOpen')} value={number.format(summary.data.open)} onClick={() => onOpenInbox(DEFAULT_VIEW)} />
-            <Tile label={t('homeUnread')} value={number.format(summary.data.unread)} onClick={() => onOpenInbox(DEFAULT_VIEW)} />
-            <Tile label={t('homeMine')} value={number.format(summary.data.mine)} onClick={() => onOpenInbox({ status: 'open', assignee: 'me' })} />
-            <Tile label={t('homeUnassigned')} value={number.format(summary.data.unassigned)} onClick={() => onOpenInbox({ status: 'open', assignee: 'none' })} />
-            <Tile label={t('homePending')} value={number.format(summary.data.pending)} onClick={() => onOpenInbox({ status: 'pending', assignee: 'all' })} />
+            <Tile label={t('homeOpen')} value={number.format(summary.data.open)} onClick={() => onOpenInbox(DEFAULT_FOLDER)} />
+            <Tile label={t('homeUnread')} value={number.format(summary.data.unread)} onClick={() => onOpenInbox(DEFAULT_FOLDER)} />
+            <Tile label={t('homeMine')} value={number.format(summary.data.mine)} onClick={() => onOpenInbox('mine')} />
+            <Tile label={t('homeUnassigned')} value={number.format(summary.data.unassigned)} onClick={() => onOpenInbox('none')} />
+            <Tile label={t('homePending')} value={number.format(summary.data.pending)} onClick={() => onOpenInbox('pending')} />
           </div>
         )}
       </section>

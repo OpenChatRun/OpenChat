@@ -53,6 +53,12 @@ export interface InboxSummaryRow {
   mine: number;
   pending: number;
   unread: number;
+  /** Open conversations with a response-time clock past due. Null while the workspace has no target switched on. */
+  overdue: number | null;
+  /** In every status, as the Spam folder shows them. */
+  spam: number;
+  /** Open conversations in each team that has any. */
+  teams: { teamId: string; open: number }[];
 }
 
 export const WEBSITE_COLUMNS = `id, name, website_key AS websiteKey, allowed_origins_json AS originsJson, settings_json AS settingsJson`;
@@ -653,24 +659,46 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
        * message in the same batch, so last_message_at is set and the row comparison is safe.
        */
       /**
-       * One pass over the open and pending rows of conversations_inbox_idx. Unread counts open conversations
-       * with a message past this member's read position.
+       * One pass over the open and pending rows of conversations_inbox_idx, a row for each team and one for no team,
+       * added up here. Unread counts open conversations with a message past this member's read position.
        */
       async summary(): Promise<InboxSummaryRow> {
-        const row = await d1
+        const counts = d1
           .prepare(
-            `SELECT COALESCE(SUM(c.status = 'open'), 0) AS open,
+            `SELECT c.team_id AS teamId,
+                    COALESCE(SUM(c.status = 'open'), 0) AS open,
                     COALESCE(SUM(c.status = 'open' AND c.assigned_member_id IS NULL), 0) AS unassigned,
                     COALESCE(SUM(c.status = 'open' AND c.assigned_member_id = ?1), 0) AS mine,
                     COALESCE(SUM(c.status = 'pending'), 0) AS pending,
-                    COALESCE(SUM(c.status = 'open' AND c.last_message_seq > COALESCE(r.read_seq, 0)), 0) AS unread
+                    COALESCE(SUM(c.status = 'open' AND c.last_message_seq > COALESCE(r.read_seq, 0)), 0) AS unread,
+                    COALESCE(SUM(c.status = 'open' AND c.target_due_at <= ${DB_NOW_MS}), 0) AS overdue
                FROM conversations c
                LEFT JOIN conversation_read_cursors r ON r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'member' AND r.reader_id = ?1
-              WHERE c.workspace_id = ?2 AND c.status IN ('open', 'pending') AND c.spam_at IS NULL`,
+              WHERE c.workspace_id = ?2 AND c.status IN ('open', 'pending') AND c.spam_at IS NULL
+              GROUP BY c.team_id`,
           )
-          .bind(ctx.memberId, w)
-          .first<InboxSummaryRow>();
-        return row ?? { open: 0, unassigned: 0, mine: 0, pending: 0, unread: 0 };
+          .bind(ctx.memberId, w);
+        const rest = d1
+          .prepare(
+            `SELECT (SELECT COUNT(*) FROM conversations WHERE workspace_id = ?1 AND spam_at IS NOT NULL) AS spam,
+                    EXISTS (SELECT 1 FROM response_targets WHERE workspace_id = ?1 AND enabled = 1) AS hasTargets`,
+          )
+          .bind(w);
+        type Counts = Record<'open' | 'unassigned' | 'mine' | 'pending' | 'unread' | 'overdue', number>;
+        const [byTeam, other] = await d1.batch<unknown>([counts, rest]);
+        const rows = byTeam!.results as (Counts & { teamId: string | null })[];
+        const { spam, hasTargets } = other!.results[0] as { spam: number; hasTargets: number };
+        const total = (name: keyof Counts) => rows.reduce((sum, row) => sum + row[name], 0);
+        return {
+          open: total('open'),
+          unassigned: total('unassigned'),
+          mine: total('mine'),
+          pending: total('pending'),
+          unread: total('unread'),
+          overdue: hasTargets ? total('overdue') : null,
+          spam,
+          teams: rows.flatMap((row) => (row.teamId && row.open > 0 ? [{ teamId: row.teamId, open: row.open }] : [])),
+        };
       },
 
       async list(filter: ConversationFilter): Promise<ConversationRow[]> {

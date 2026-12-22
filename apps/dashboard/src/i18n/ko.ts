@@ -173,8 +173,6 @@ export const ko: Messages = {
   reconnecting: '다시 연결하는 중입니다. 보내기는 계속 작동합니다.',
   conversations: '대화',
   status: '상태',
-  assignedTo: '담당자',
-  everyone: '전체',
   me: '나',
   unassigned: '미배정',
   statusOpen: '진행 중',
@@ -1396,4 +1394,9 @@ export const ko: Messages = {
   channelNotConnected: "연결 안 됨",
   contactsAll: "모든 연락처",
   contactsOnSite: "지금 사이트에 있음",
+  inboxFolders: "폴더",
+  folderGroupOpen: "진행 중",
+  folderGroupOther: "기타",
+  folderAllOpen: "진행 중 전체",
+  rowYours: "나",
 };

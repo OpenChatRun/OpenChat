@@ -129,7 +129,8 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
           applyConversationPatch(client, workspaceId, data.conversation as ConversationPatch);
           break;
         case 'conversation.targets':
-          // Its response-time clocks moved (ADR-0041).
+          // Its response-time clocks moved (ADR-0041), and with them what is overdue.
+          recount();
           applyTargets(client, workspaceId, String(data.conversationId), (data.responseTargets ?? null) as Conversation['responseTargets'] & object);
           break;
         case 'conversation.read':

@@ -173,8 +173,6 @@ export const fr: Messages = {
   reconnecting: 'Reconnexion. L’envoi fonctionne toujours.',
   conversations: 'Conversations',
   status: 'Statut',
-  assignedTo: 'Assignées à',
-  everyone: 'Tout le monde',
   me: 'Moi',
   unassigned: 'Non assignée',
   statusOpen: 'Ouverte',
@@ -1396,4 +1394,9 @@ export const fr: Messages = {
   channelNotConnected: "Non connecté",
   contactsAll: "Tous les contacts",
   contactsOnSite: "Sur votre site maintenant",
+  inboxFolders: "Dossiers",
+  folderGroupOpen: "Ouvertes",
+  folderGroupOther: "Autres",
+  folderAllOpen: "Toutes les ouvertes",
+  rowYours: "Vous",
 };

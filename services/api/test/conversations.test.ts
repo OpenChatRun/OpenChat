@@ -325,7 +325,7 @@ describe('teams (ADR-0031)', () => {
 describe('the inbox summary', () => {
   it('counts what this member sees: open, unassigned, theirs, pending and unread', async () => {
     const summary = async (token = tokens.agent) => json(await call('GET', `${W}/inbox-summary`, token));
-    expect(await summary()).toEqual({ open: 1, unassigned: 1, mine: 0, pending: 0, unread: 0 });
+    expect(await summary()).toEqual({ open: 1, unassigned: 1, mine: 0, pending: 0, unread: 0, overdue: null, spam: 0, teams: [] });
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, assigned_member_id, status, last_message_seq, last_message_at, created_at, updated_at) VALUES
         ('conv_2', 'work_1', 'site_1', 'cont_1', 'mem_agent', 'open', 3, 200, 1, 1), ('conv_3', 'work_1', 'site_1', 'cont_1', 'mem_other', 'open', 2, 300, 1, 1),
@@ -333,9 +333,26 @@ describe('the inbox summary', () => {
       env.DB.prepare(`INSERT INTO conversation_read_cursors (workspace_id, conversation_id, reader_type, reader_id, delivered_seq, read_seq, updated_at) VALUES
         ('work_1', 'conv_2', 'member', 'mem_agent', 3, 3, 1), ('work_1', 'conv_3', 'member', 'mem_agent', 1, 1, 1), ('work_1', 'conv_3', 'member', 'mem_other', 2, 2, 1)`),
     ]);
-    expect(await summary()).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1 });
-    expect(await summary(tokens.other)).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1 });
+    expect(await summary()).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [] });
+    expect(await summary(tokens.other)).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [] });
     expect((await call('GET', `${W}/inbox-summary`)).status).toBe(401);
+  });
+
+  it('counts each team, what is overdue and spam, as the inbox folders show them', async () => {
+    const summary = async () => json(await call('GET', `${W}/inbox-summary`, tokens.agent));
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_a', 'work_1', 'Sales', 1, 1), ('team_b', 'work_1', 'Support', 1, 1)`),
+      env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, team_id, status, spam_at, target_due_at, last_message_seq, last_message_at, created_at, updated_at) VALUES
+        ('conv_2', 'work_1', 'site_1', 'cont_1', 'team_a', 'open', NULL, 1, 1, 200, 1, 1), ('conv_3', 'work_1', 'site_1', 'cont_1', 'team_a', 'open', NULL, 99999999999999, 1, 300, 1, 1),
+        ('conv_4', 'work_1', 'site_1', 'cont_1', 'team_b', 'resolved', NULL, NULL, 1, 400, 1, 1), ('conv_5', 'work_1', 'site_1', 'cont_1', 'team_b', 'pending', NULL, 1, 1, 500, 1, 1),
+        ('conv_6', 'work_1', 'site_1', 'cont_1', 'team_a', 'open', 5, 1, 1, 600, 1, 1), ('conv_7', 'work_1', 'site_1', 'cont_1', NULL, 'resolved', 5, NULL, 1, 700, 1, 1)`),
+    ]);
+    // Spam is in no other count, and a team with nothing open is left out.
+    expect(await summary()).toMatchObject({ open: 3, pending: 1, overdue: null, spam: 2, teams: [{ teamId: 'team_a', open: 2 }] });
+    await env.DB.prepare(`INSERT INTO response_targets (id, workspace_id, name, enabled, position, conditions_json, first_reply_minutes, created_at, updated_at) VALUES ('rt_1', 'work_1', 'All', 1, 0, '[]', 60, 1, 1)`).run();
+    expect(await summary()).toMatchObject({ overdue: 1 });
+    await env.DB.prepare(`UPDATE response_targets SET enabled = 0`).run();
+    expect(await summary()).toMatchObject({ overdue: null });
   });
 });
 

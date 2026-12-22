@@ -630,7 +630,7 @@ test('text from a stranger stays text, on the visitor\'s page and in the inbox',
   const agentContext = await browser.newContext();
   const agent = await agentContext.newPage();
   await signIn(agent, OWNER);
-  await agent.getByRole('region', { name: 'Conversations' }).getByRole('button').first().click();
+  await agent.getByRole('region', { name: 'Conversations' }).getByRole('listitem').getByRole('button').first().click();
   await expect(agent.getByText('visitor words', { exact: false }).first()).toBeVisible();
   await expect(agent.getByText(fileName, { exact: false }).first()).toBeVisible();
 
