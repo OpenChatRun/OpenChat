@@ -1488,4 +1488,9 @@ export const ar: Messages = {
   flowCallTimeName: "وقت الاتصال",
   flowCallPhone: "على أي رقم نتصل بك؟",
   flowCallThanks: "شكرًا لك. سنؤكد لك الموعد.",
+  mention: "إشارة",
+  mentionWho: "من تريد الإشارة إليه",
+  mentionTeam: "كل من في {team}",
+  noteNotified: "تم إشعار: {names}",
+  alertMentioned: "أشار إليك {name}",
 };

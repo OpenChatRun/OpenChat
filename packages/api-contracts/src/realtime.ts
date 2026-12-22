@@ -60,6 +60,9 @@ export const GreetingRefSchema = z.object({ id: z.string() }).openapi('GreetingR
 /** What a member wrote, when a reply was sent translated (ADR-0024). */
 export const OriginalSchema = z.object({ language: z.string(), content: z.string() }).openapi('MessageOriginal');
 
+/** Whom an internal note mentions (ADR-0044): those named, and everyone told, who are also those teams' members then. */
+export const MentionsSchema = z.object({ memberIds: z.array(z.string()), teamIds: z.array(z.string()), notified: z.array(z.string()) }).openapi('Mentions');
+
 export const WireMessageSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -81,6 +84,8 @@ export const WireMessageSchema = z.object({
   greeting: GreetingRefSchema.optional(),
   /** A note an automation rule wrote, or a message it sent (ADR-0040). */
   automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional(),
+  /** Internal notes only, so never sent to a visitor. */
+  mentions: MentionsSchema.optional(),
   /** A chatbot flow's message (ADR-0042), as a system message: the flow, its name at the time, the step, and a question's buttons. */
   flow: z.object({ flowId: z.string(), flowName: z.string(), stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() }).optional(),
 });

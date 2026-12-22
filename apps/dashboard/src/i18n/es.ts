@@ -1477,4 +1477,9 @@ export const es: Messages = {
   flowCallTimeName: "Hora para llamar",
   flowCallPhone: "¿A qué número podemos llamarte?",
   flowCallThanks: "Gracias. Te confirmaremos la hora.",
+  mention: "Mencionar",
+  mentionWho: "A quién mencionar",
+  mentionTeam: "Todos en {team}",
+  noteNotified: "Avisados: {names}",
+  alertMentioned: "{name} te ha mencionado",
 };

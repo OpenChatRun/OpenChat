@@ -1477,4 +1477,9 @@ export const zhHans: Messages = {
   flowCallTimeName: "通话时间",
   flowCallPhone: "我们可以拨打哪个号码？",
   flowCallThanks: "谢谢。我们会与你确认时间。",
+  mention: "提及",
+  mentionWho: "提及谁",
+  mentionTeam: "{team} 的所有人",
+  noteNotified: "已通知：{names}",
+  alertMentioned: "{name} 提到了你",
 };

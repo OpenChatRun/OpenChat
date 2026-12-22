@@ -190,3 +190,35 @@ test('someone who cannot set anything up sees no checklist', async ({ page }) =>
   await expect(page.getByRole('region', { name: 'In the inbox now' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Get OpenChat ready' })).toHaveCount(0);
 });
+
+test('a colleague named in an internal note is told, though the conversation is not theirs', async ({ page, browser }) => {
+  const id = await newConversation('Do you have spare lids?');
+  await signIn(page, OWNER);
+  await page.goto(`/inbox/${id}`);
+  const context = await browser.newContext();
+  const colleague = await context.newPage();
+  try {
+    await watchNotifications(colleague, { focused: false });
+    const socket = colleague.waitForEvent('websocket');
+    await signIn(colleague, AGENT);
+    await (await socket).waitForEvent('framereceived');
+
+    await page.getByRole('button', { name: 'Internal note', exact: true }).click();
+    const note = page.getByRole('textbox', { name: 'Internal note' });
+    await page.getByRole('button', { name: 'Mention' }).click();
+    await expect(page.getByRole('listbox', { name: 'Who to mention' }).getByRole('option').first()).toBeVisible();
+    await note.pressSequentially('and');
+    await expect(page.getByRole('listbox', { name: 'Who to mention' }).getByRole('option', { name: 'Andy Agent' })).toHaveAttribute('aria-selected', 'true');
+    // Picks the name, and does not send.
+    await note.press('Enter');
+    await expect(note).toHaveValue('@Andy Agent ');
+    await note.pressSequentially('do we have spare lids?');
+    await note.press('Enter');
+    const log = page.getByRole('list', { name: 'Messages' });
+    await expect(log.locator('strong', { hasText: '@Andy Agent' })).toBeVisible();
+    await expect(log.getByText('Notified: Andy Agent')).toBeVisible();
+    await expect.poll(async () => (await shown(colleague)).map((n) => n.title)).toContain('Olive Owner mentioned you');
+  } finally {
+    await context.close();
+  }
+});

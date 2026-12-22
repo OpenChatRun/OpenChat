@@ -461,6 +461,9 @@
                           "ruleName"
                         ]
                       },
+                      "mentions": {
+                        "$ref": "#/components/schemas/Mentions"
+                      },
                       "flow": {
                         "type": "object",
                         "properties": {
@@ -1183,6 +1186,34 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "Mentions": {
+        "type": "object",
+        "properties": {
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "teamIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notified": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "memberIds",
+          "teamIds",
+          "notified"
         ]
       },
       "ResponseTargetsState": {
@@ -6058,6 +6089,16 @@
               "ruleName"
             ],
             "description": "An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message."
+          },
+          "mentions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Mentions"
+              },
+              {
+                "description": "On an internal note, whom it mentions (ADR-0044). From API minor 40."
+              }
+            ]
           },
           "flow": {
             "type": "object",
@@ -16631,6 +16672,31 @@
                   "translate": {
                     "type": "boolean",
                     "description": "Send a reply translated into the visitor's language when the workspace translates and they read another (ADR-0024). If it cannot be translated, nothing is sent: 409 `translation_unavailable`, 429 `translation_limit`, or 502 `translation_failed`. Send again without it to send the words as written."
+                  },
+                  "mentions": {
+                    "type": "object",
+                    "properties": {
+                      "memberIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "maxItems": 50,
+                        "default": []
+                      },
+                      "teamIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "maxItems": 20,
+                        "default": []
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Only on an internal note: the members and teams it mentions, who are told of it. The words are in `content`. An ID that is not of this workspace is left out. From API minor 40."
                   }
                 },
                 "required": [

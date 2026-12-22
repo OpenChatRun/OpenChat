@@ -34,7 +34,7 @@ An administrator of a new installation or workspace sees **Get OpenChat ready** 
 
 ### Notifications in the browser
 
-While the dashboard is open, on any of its pages, it tells you of a new message you are not looking at: with a sound, and, when you are in another tab or window, with a notification from your browser showing who wrote and the start of the message. Choose the notification to open the conversation. You hear of a visitor's message when the conversation is yours or nobody's, though not while the AI assistant is answering, until it hands over; and of a colleague's reply or note in a conversation that is yours. Being assigned a conversation is not announced here, only on the phone.
+While the dashboard is open, on any of its pages, it tells you of a new message you are not looking at: with a sound, and, when you are in another tab or window, with a notification from your browser showing who wrote and the start of the message. Choose the notification to open the conversation. You hear of a visitor's message when the conversation is yours or nobody's, though not while the AI assistant is answering, until it hands over; of a colleague's reply or note in a conversation that is yours; and of any note that mentions you or your team. Being assigned a conversation is not announced here, only on the phone.
 
 The browser asks for permission first: choose **Turn on** in the inbox, or tick **Show browser notifications** in Settings, where the sound has its own switch and **Try it** tests both. The choices are kept in that browser. Chrome on Android does not allow these notifications; use the app there.
 
@@ -75,7 +75,7 @@ If you belong to more than one workspace, choose it at the top right of the page
 Open a conversation to see its messages, and the visitor's contact card beside them.
 
 - **Reply** goes to the visitor. **Enter** sends, and **Shift+Enter** starts a new line.
-- **Internal note** is seen only by your team. It never reaches the visitor, in the widget or in an email.
+- **Internal note** is seen only by your team. It never reaches the visitor, in the widget or in an email. Type **@** in it, or choose **Mention**, to name a colleague or a whole team: they are told at once, whoever has the conversation, and the note shows who was. A mention does not assign the conversation.
 - **Attach a file** to send up to 25 MB: images (PNG, JPEG, GIF, WebP), PDF, ZIP, Word, Excel, PowerPoint, plain text or CSV. Other types, including HTML and SVG, are refused.
 
 - **Emoji** puts one in where the cursor is.

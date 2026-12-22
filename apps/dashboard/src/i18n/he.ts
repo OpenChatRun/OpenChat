@@ -1488,4 +1488,9 @@ export const he: Messages = {
   flowCallTimeName: "שעה לשיחה",
   flowCallPhone: "לאיזה מספר אפשר להתקשר?",
   flowCallThanks: "תודה. נאשר איתכם את השעה.",
+  mention: "אזכור",
+  mentionWho: "את מי לאזכר",
+  mentionTeam: "כולם ב{team}",
+  noteNotified: "קיבלו התראה: {names}",
+  alertMentioned: "אוזכרת על ידי {name}",
 };
