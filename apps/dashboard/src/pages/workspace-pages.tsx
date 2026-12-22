@@ -15,6 +15,7 @@ import { ContactsPage } from './contacts-page';
 import { VisitorsPage } from './visitors-page';
 import { HelpPage } from './help-page';
 import { HomePage } from './home-page';
+import { QuickSearch } from '../quick-search';
 import { SettingsPage } from './settings-page';
 import { hideSetup, SetupChecklist, setupHidden, stepsLeft, useSetup, type SetupStep } from './setup-checklist';
 import { AuditLogPage } from './audit-log-page';
@@ -149,6 +150,11 @@ function linkedWorkspace(): string | null {
   return id;
 }
 
+type Access = { isAdmin: boolean; role: Membership['role'] | undefined };
+const mayOpen = (item: SettingsItem, { isAdmin, role }: Access) =>
+  item.admin ? isAdmin : item.page === 'settings' || item.page === 'notifications' || (role !== undefined && (!item.who || (item.who === 'admin' ? isAdmin : role === 'supervisor')));
+const openItem = (item: SettingsItem) => navigate(item.admin ? { section: null, adminPage: item.admin, conversationId: null } : { section: item.page, adminPage: null, conversationId: null });
+
 const isChannel = (section: Section): section is ChannelName => section === 'whatsapp' || section === 'messenger' || section === 'telegram' || section === 'emailChannel';
 
 /** Daily work, at the top of the rail. */
@@ -219,8 +225,6 @@ function RailButton({ label, icon, current, badge = 0, badgeText = '', onClick }
 function SettingsMenu({ route, isAdmin, role }: { route: Route; isAdmin: boolean; role: Membership['role'] | undefined }) {
   const [open, setOpen] = useState(false);
   const isCurrent = (item: SettingsItem) => (item.admin ? route.adminPage === item.admin : route.section === item.page);
-  const allowed = (item: SettingsItem) =>
-    item.admin ? isAdmin : item.page === 'settings' || item.page === 'notifications' || (role !== undefined && (!item.who || (item.who === 'admin' ? isAdmin : role === 'supervisor')));
   return (
     <div className="shrink-0 border-slate-200 bg-white max-md:border-b md:w-60 md:border-e dark:border-slate-800 dark:bg-slate-900">
       <button type="button" className="flex min-h-12 w-full cursor-pointer items-center justify-between px-4 text-sm font-medium md:hidden" aria-expanded={open} aria-controls="settings-menu" onClick={() => setOpen(!open)}>
@@ -229,7 +233,7 @@ function SettingsMenu({ route, isAdmin, role }: { route: Route; isAdmin: boolean
       </button>
       <nav id="settings-menu" aria-label={t('sectionSettings')} className={`space-y-4 p-3 md:sticky md:top-0 md:block md:max-h-dvh md:overflow-y-auto ${open ? '' : 'hidden'}`}>
         {SETTINGS.map((group) => {
-          const items = group.items.filter(allowed);
+          const items = group.items.filter((item) => mayOpen(item, { isAdmin, role }));
           if (items.length === 0) return null;
           return (
             // OpenChat Cloud adds its billing link to the group named "workspace".
@@ -243,7 +247,7 @@ function SettingsMenu({ route, isAdmin, role }: { route: Route; isAdmin: boolean
                   aria-current={isCurrent(item) ? 'page' : undefined}
                   onClick={() => {
                     setOpen(false);
-                    navigate(item.admin ? { section: null, adminPage: item.admin, conversationId: null } : { section: item.page, adminPage: null, conversationId: null });
+                    openItem(item);
                   }}
                 >
                   {t(item.label)}
@@ -362,6 +366,11 @@ export function WorkspaceApp() {
   const members = useQuery({ queryKey: ['members', currentId], queryFn: () => api.listMembers(currentId!), enabled: currentId !== undefined });
   const away = members.data?.data.find((member) => member.id === current?.memberId)?.away === true;
   const named = SETTINGS_ITEMS.find((item) => (adminPage ? item.admin === adminPage : item.page === tab))?.label ?? (tab === 'help' ? 'sectionHelp' : DAILY.find(([name]) => name === (tab === 'visitors' ? 'contacts' : tab))?.[1]);
+  const quickPages = [
+    ...DAILY.filter(([name]) => name !== 'automations' || isSupervisor).map(([name, label]) => ({ label: t(label), run: () => openSection(name) })),
+    { label: t('sectionHelp'), run: () => openSection('help') },
+    ...SETTINGS_ITEMS.filter((item) => mayOpen(item, { isAdmin, role: current?.role })).map((item) => ({ label: t(item.label), run: () => openItem(item) })),
+  ];
   const title = named && (current || inSettings) ? t(named) : 'OpenChat';
   const wide = tab === 'inbox' && !adminPage;
 
@@ -396,6 +405,7 @@ export function WorkspaceApp() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 md:px-6 dark:border-slate-800 dark:bg-slate-900">
           <h1 className="flex-1 text-lg font-semibold tracking-tight">{title}</h1>
+          {current && <QuickSearch key={current.workspace.id} workspaceId={current.workspace.id} pages={quickPages} />}
           {memberships.length > 0 && current && (
             <select className="field w-auto max-w-56" aria-label={t('workspace')} value={current.workspace.id} onChange={(e) => select(e.target.value)}>
               {memberships.map((m) => <option key={m.workspace.id} value={m.workspace.id}>{m.workspace.name}</option>)}

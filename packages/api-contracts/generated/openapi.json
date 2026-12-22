@@ -2716,6 +2716,41 @@
           "canResend"
         ]
       },
+      "ContactDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Contact"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the team wrote about this person. Only members see it. From API minor 40."
+              },
+              "repliesByEmail": {
+                "type": "boolean",
+                "description": "True when a reply they do not read on the website is emailed to them: the workspace emails replies, and they gave an address that has not opted out. From API minor 40."
+              }
+            }
+          }
+        ]
+      },
+      "ConversationChannel": {
+        "type": "string",
+        "enum": [
+          "web",
+          "whatsapp",
+          "messenger",
+          "instagram",
+          "email",
+          "telegram"
+        ],
+        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), `email`, email forwarded from a support address (ADR-0030, from API minor 14), or `telegram`, a Telegram bot (ADR-0036, from API minor 27)."
+      },
       "ContactExport": {
         "type": "object",
         "properties": {
@@ -2747,6 +2782,13 @@
                   },
                   "createdAt": {
                     "type": "string"
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The team's notes about them, only with `include=notes`. From API minor 40."
                   }
                 },
                 "required": [
@@ -3089,6 +3131,12 @@
                     "null"
                   ]
                 },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "attributes": {
                   "allOf": [
                     {
@@ -3135,18 +3183,6 @@
           "emailSuppressions"
         ],
         "description": "Everything this workspace holds about one contact, for a request from that person. Files are listed, not included."
-      },
-      "ConversationChannel": {
-        "type": "string",
-        "enum": [
-          "web",
-          "whatsapp",
-          "messenger",
-          "instagram",
-          "email",
-          "telegram"
-        ],
-        "description": "Where the customer writes from: `web`, the website widget, `whatsapp` (ADR-0026), `messenger`, Facebook Messenger (ADR-0027, from API minor 9), `instagram`, Instagram direct messages (ADR-0028, from API minor 12), `email`, email forwarded from a support address (ADR-0030, from API minor 14), or `telegram`, a Telegram bot (ADR-0036, from API minor 27)."
       },
       "ConversationRating": {
         "type": [
@@ -10473,7 +10509,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Contact"
+                  "$ref": "#/components/schemas/ContactDetail"
                 }
               }
             }
@@ -10495,7 +10531,7 @@
           "conversations"
         ],
         "operationId": "updateContact",
-        "summary": "Correct a name or phone number",
+        "summary": "Correct a name or phone number, or write notes",
         "description": "The email is the visitor's to give, in the widget, with their consent to follow-ups. A member cannot set or change it, and a body that names it is refused with 400.",
         "security": [
           {
@@ -10543,6 +10579,14 @@
                     ],
                     "maxLength": 40,
                     "pattern": "^\\P{Cc}*$/u"
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 4000,
+                    "description": "For members only. Null or empty clears them. From API minor 40."
                   }
                 },
                 "additionalProperties": false
@@ -10556,7 +10600,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Contact"
+                  "$ref": "#/components/schemas/ContactDetail"
                 }
               }
             }
@@ -10606,6 +10650,110 @@
         "responses": {
           "204": {
             "description": "Erased"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/contacts/{contactId}/conversations": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "listContactConversations",
+        "summary": "A contact's 20 newest conversations. From API minor 40.",
+        "description": "Spam is left out.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "contactId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversations, the most recently active first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "pending",
+                              "resolved",
+                              "archived"
+                            ]
+                          },
+                          "channel": {
+                            "$ref": "#/components/schemas/ConversationChannel"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "An email's subject, or the start of the first thing they wrote."
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "lastMessageAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "channel",
+                          "title",
+                          "createdAt",
+                          "lastMessageAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
           },
           "default": {
             "description": "RFC 9457 problem details",
@@ -16640,6 +16788,92 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MessageTranslation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/rewrite": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "rewriteReply",
+        "summary": "Improve the wording of the caller's own draft with AI (ADR-0043). From API minor 40.",
+        "description": "Returns a suggestion. Nothing is sent, stored or logged. Counts as one answer against the assistant's daily limit: 429 `rewrite_limit` past it, 502 `rewrite_failed` if the model fails, 409 `rewrite_unavailable` without Workers AI, which `available` in getTranslationSettings also tells.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "correct",
+                      "shorter",
+                      "friendlier",
+                      "formal"
+                    ]
+                  }
+                },
+                "required": [
+                  "content",
+                  "style"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content"
+                  ]
                 }
               }
             }

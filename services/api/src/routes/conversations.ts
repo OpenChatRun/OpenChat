@@ -1,11 +1,12 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listContactDuplicatesRoute, markContactsNotDuplicateRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, exportContact, eraseContact, mergeContact, listContactDuplicates, markContactsNotDuplicate, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
+import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, listContactConversationsRoute, rewriteReplyRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listContactDuplicatesRoute, markContactsNotDuplicateRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, listContactConversations, rewriteReply, exportContact, eraseContact, mergeContact, listContactDuplicates, markContactsNotDuplicate, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
 import { dispatchOutboxRows, dispatchSoon, publishRead, socketUrl } from '../dispatch';
 import { shareOutWaiting } from '../auto-assign';
-import { translationDeps } from '../translation';
+import { emailConfigured } from '../email/delivery';
+import { rewriteDeps, translationDeps } from '../translation';
 import { siteVisitorsName } from '@openchat/realtime';
 import { dataKeysFor } from '../whatsapp';
 
@@ -67,13 +68,24 @@ export function registerConversationRoutes(app: App) {
   app.openapi(getContactRoute, async (c) => {
     const { workspaceId, contactId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    return c.json(await getContact(db, ctx, contactId), 200);
+    return c.json(await getContact(db, ctx, contactId, emailConfigured(c.env)), 200);
+  });
+
+  app.openapi(listContactConversationsRoute, async (c) => {
+    const { workspaceId, contactId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    return c.json(await listContactConversations(db, ctx, contactId), 200);
+  });
+
+  app.openapi(rewriteReplyRoute, async (c) => {
+    const { ctx } = await scoped(c, c.req.valid('param').workspaceId);
+    return c.json(await rewriteReply(rewriteDeps(c.env), ctx, c.req.valid('json')), 200);
   });
 
   app.openapi(updateContactRoute, async (c) => {
     const { workspaceId, contactId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    return c.json(await updateContact(db, ctx, contactId, c.req.valid('json')), 200);
+    return c.json(await updateContact(db, ctx, contactId, c.req.valid('json'), emailConfigured(c.env)), 200);
   });
 
   app.openapi(exportContactRoute, async (c) => {

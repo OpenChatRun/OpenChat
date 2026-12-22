@@ -159,8 +159,8 @@ export async function translateVisitorMessage(deps: TranslationDeps, workspaceId
 
 // ---------- A member asks ----------
 
-const withTimeout = <T>(promise: Promise<T>, ms: number) =>
-  Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Translation timed out')), ms))]);
+export const withTimeout = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('The model timed out')), ms))]);
 
 /** Into the language asked for, or else the caller's. The first translation stored for a language is the one kept. */
 export async function translateMessageOnRequest(deps: TranslationDeps, ctx: WorkspaceContext, userId: string, request: { conversationId: string; messageId: string; language?: string | undefined }) {

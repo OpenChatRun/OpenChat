@@ -345,6 +345,8 @@ export const contacts = sqliteTable(
     name: text('name'),
     email: nocase('email'),
     phone: text('phone'),
+    /** What the team wrote about them. Only members see it. */
+    notes: text('notes'),
     attributesJson: json('attributes_json'),
     /** NULL means no consent recorded. */
     followUpConsentAt: integer('follow_up_consent_at'),

@@ -360,3 +360,35 @@ describe("a member's reply (step 3)", () => {
     expect((await json(await reply(conversationId, { content: 'Hi', translate: true }))).code).toBe('translation_unavailable');
   });
 });
+
+describe('Improve with AI (ADR-0043)', () => {
+  const improve = (content: string, style = 'shorter') => call('POST', `/api/v1/workspaces/${W}/rewrite`, { token: agent, body: { content, style } });
+  const stored = async () => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<{ n: number }>())!.n;
+
+  it('suggests other words for a draft, and sends and stores nothing', async () => {
+    const before = await stored();
+    expect(await json(await improve('sorry for the wait'))).toEqual({ content: '?: sorry for the wait' });
+    const messages = calls[0]!.input.messages as { role: string; content: string }[];
+    expect(messages[0]!.content).toContain('Make it shorter');
+    expect(messages[1]!.content).toBe('<reply>\nsorry for the wait\n</reply>');
+    expect(await stored()).toBe(before);
+    expect((await improve('Hi', 'rude')).status).toBe(400);
+    expect((await improve('  ')).status).toBe(400);
+  });
+
+  it("counts against the assistant's daily limit, and asks no model past it", async () => {
+    target = envWith({ LIMIT_ASSISTANT_ANSWERS_PER_WORKSPACE_PER_DAY: '1' });
+    expect((await improve('One')).status).toBe(200);
+    calls = [];
+    const refused = await improve('Two');
+    expect([refused.status, (await json(refused)).code]).toEqual([429, 'rewrite_limit']);
+    expect(calls).toEqual([]);
+  });
+
+  it('says so when the model fails, or there is no Workers AI', async () => {
+    failing = true;
+    expect((await json(await improve('Hi'))).code).toBe('rewrite_failed');
+    target = envWith({ AI: undefined });
+    expect((await json(await improve('Hi'))).code).toBe('rewrite_unavailable');
+  });
+});

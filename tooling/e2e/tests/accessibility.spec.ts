@@ -45,6 +45,13 @@ for (const scheme of ['light', 'dark'] as const) {
       // Only the menu: it covers part of the list behind it, as a menu does.
       expect(await violations(page, '#inbox-folders')).toEqual([]);
       await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Emoji' }).click();
+      expect(await violations(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Search or go to' }).click();
+      await page.getByRole('combobox', { name: 'Search or go to' }).fill('a');
+      await expect(page.getByRole('option').first()).toBeVisible();
+      expect(await violations(page, 'dialog')).toEqual([]);
+      await page.keyboard.press('Escape');
       await page.setViewportSize({ width: 1500, height: 900 });
       await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
       expect(await violations(page)).toEqual([]);

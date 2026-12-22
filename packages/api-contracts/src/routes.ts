@@ -161,7 +161,7 @@ export const getSecurityTxtRoute = createRoute({
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
- * - 40: getSetupProgress.
+ * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact.
  */
 export const API_MINOR_VERSION = 40;
 
@@ -1930,6 +1930,19 @@ export const translateMessageRoute = createRoute({
   responses: { 200: { description: 'Translation', ...json(MessageTranslationSchema) }, default: problemResponse },
 });
 
+export const rewriteReplyRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/rewrite',
+  tags: ['conversations'],
+  operationId: 'rewriteReply',
+  summary: "Improve the wording of the caller's own draft with AI (ADR-0043). From API minor 40.",
+  description:
+    "Returns a suggestion. Nothing is sent, stored or logged. Counts as one answer against the assistant's daily limit: 429 `rewrite_limit` past it, 502 `rewrite_failed` if the model fails, 409 `rewrite_unavailable` without Workers AI, which `available` in getTranslationSettings also tells.",
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ content: z.string().trim().min(1).max(4000), style: z.enum(['correct', 'shorter', 'friendlier', 'formal']) })) } },
+  responses: { 200: { description: 'The suggestion', ...json(z.object({ content: z.string() })) }, default: problemResponse },
+});
+
 export const sendMessageRoute = createRoute({
   method: 'post',
   path: '/api/v1/workspaces/{workspaceId}/conversations/{conversationId}/messages',
@@ -2561,6 +2574,43 @@ export const listContactsRoute = createRoute({
   },
 });
 
+/** A contact as a member opens it. The list, webhooks and automatic exports carry the plain Contact, without the notes. */
+export const ContactDetailSchema = ContactSchema.extend({
+  notes: z.string().nullable().optional().openapi({ description: "What the team wrote about this person. Only members see it. From API minor 40." }),
+  repliesByEmail: z.boolean().optional().openapi({ description: 'True when a reply they do not read on the website is emailed to them: the workspace emails replies, and they gave an address that has not opted out. From API minor 40.' }),
+}).openapi('ContactDetail');
+
+export const listContactConversationsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}/conversations',
+  tags: ['conversations'],
+  operationId: 'listContactConversations',
+  summary: "A contact's 20 newest conversations. From API minor 40.",
+  description: 'Spam is left out.',
+  security: bearer,
+  request: { params: contactParams },
+  responses: {
+    200: {
+      description: 'Conversations, the most recently active first',
+      ...json(
+        z.object({
+          data: z.array(
+            z.object({
+              id: z.string(),
+              status: ConversationStatusSchema,
+              channel: ConversationChannelSchema,
+              title: z.string().nullable().openapi({ description: "An email's subject, or the start of the first thing they wrote." }),
+              createdAt: z.string(),
+              lastMessageAt: z.string(),
+            }),
+          ),
+        }),
+      ),
+    },
+    default: problemResponse,
+  },
+});
+
 export const getContactRoute = createRoute({
   method: 'get',
   path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}',
@@ -2569,7 +2619,7 @@ export const getContactRoute = createRoute({
   summary: 'Get a contact',
   security: bearer,
   request: { params: contactParams },
-  responses: { 200: { description: 'Contact', ...json(ContactSchema) }, default: problemResponse },
+  responses: { 200: { description: 'Contact', ...json(ContactDetailSchema) }, default: problemResponse },
 });
 
 export const updateContactRoute = createRoute({
@@ -2577,7 +2627,7 @@ export const updateContactRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}',
   tags: ['conversations'],
   operationId: 'updateContact',
-  summary: 'Correct a name or phone number',
+  summary: 'Correct a name or phone number, or write notes',
   description: "The email is the visitor's to give, in the widget, with their consent to follow-ups. A member cannot set or change it, and a body that names it is refused with 400.",
   security: bearer,
   request: {
@@ -2589,12 +2639,13 @@ export const updateContactRoute = createRoute({
           .strictObject({
             name: SafeName.nullable().optional(),
             phone: z.string().trim().max(40).regex(/^\P{Cc}*$/u, 'Must not contain control characters').nullable().optional(),
+            notes: z.string().trim().max(4000).nullable().optional().openapi({ description: 'For members only. Null or empty clears them. From API minor 40.' }),
           })
-          .refine((b) => b.name !== undefined || b.phone !== undefined, 'Nothing to change'),
+          .refine((b) => b.name !== undefined || b.phone !== undefined || b.notes !== undefined, 'Nothing to change'),
       ),
     },
   },
-  responses: { 200: { description: 'Updated', ...json(ContactSchema) }, default: problemResponse },
+  responses: { 200: { description: 'Updated', ...json(ContactDetailSchema) }, default: problemResponse },
 });
 
 export const ContactExportSchema = z
@@ -2605,6 +2656,7 @@ export const ContactExportSchema = z
       followUpConsentAt: z.string().nullable(),
       followUpConsentSource: z.string().nullable(),
       createdAt: z.string(),
+      notes: z.string().nullable().optional().openapi({ description: "The team's notes about them, only with `include=notes`. From API minor 40." }),
     }),
     tags: z.array(z.string()),
     browsers: z.array(z.object({ id: z.string(), websiteId: z.string(), firstSeenAt: z.string(), lastSeenAt: z.string() })),
@@ -2655,6 +2707,7 @@ export const ContactExportSchema = z
           name: z.string().nullable(),
           email: z.string().nullable(),
           phone: z.string().nullable(),
+          notes: z.string().nullable().optional(),
           attributes: VisitorAttributesSchema,
           firstSeenAt: z.string(),
           lastSeenAt: z.string(),

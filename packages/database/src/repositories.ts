@@ -186,6 +186,24 @@ export interface ContactRow {
   mergedIntoContactId: string | null;
 }
 
+/** A contact as a member opens it: with the team's notes, and whether unread replies on the website reach them by email. */
+export interface ContactDetailRow extends ContactRow {
+  notes: string | null;
+  replyEmails: number;
+}
+
+/** One of a contact's conversations, for the list beside an open one. */
+export interface ContactConversationRow {
+  id: string;
+  status: string;
+  channel: string;
+  subject: string | null;
+  /** The start of the first thing they wrote. */
+  opening: string | null;
+  createdAt: number;
+  lastMessageAt: number;
+}
+
 /** A contact as the Contacts page lists it: with the conversation that changed last, and how many there are. */
 export interface ContactListRow extends ContactRow {
   conversationCount: number;
@@ -194,7 +212,7 @@ export interface ContactListRow extends ContactRow {
 }
 
 export interface ContactExportRows {
-  contact: ContactRow & { followUpConsentAt: number | null; followUpConsentSource: string | null; createdAt: number };
+  contact: ContactRow & { notes: string | null; followUpConsentAt: number | null; followUpConsentSource: string | null; createdAt: number };
   tags: string[];
   browsers: { id: string; websiteId: string; firstSeenAt: number; lastSeenAt: number }[];
   whatsapp: { phoneNumberId: string; userId: string | null; waId: string | null; createdAt: number }[];
@@ -206,7 +224,7 @@ export interface ContactExportRows {
   files: { messageId: string; filename: string; contentType: string; size: number }[];
   suppressions: { email: string; reason: string; createdAt: number }[];
   /** Contacts merged into this one (ADR-0037), with their own fields as they were when merged. */
-  mergedFrom: { id: string; name: string | null; email: string | null; phone: string | null; attributesJson: string; firstSeenAt: number; lastSeenAt: number; mergedAt: number }[];
+  mergedFrom: { id: string; name: string | null; email: string | null; phone: string | null; notes: string | null; attributesJson: string; firstSeenAt: number; lastSeenAt: number; mergedAt: number }[];
 }
 
 export interface ConversationRow {
@@ -355,7 +373,6 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
   LEFT JOIN assistant_settings asst ON m.assistant_id IS NOT NULL AND asst.workspace_id = m.workspace_id AND asst.id = m.assistant_id`;
 
 /** ?1 is the calling member, for their read position. */
-const CONTACT_SELECT = `SELECT id, name, email, phone, attributes_json AS attributesJson, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, merged_into_contact_id AS mergedIntoContactId FROM contacts`;
 const MAX_TAGS = 500;
 
 /** The member is an installation admin, and active here. ADR-0016: managing does not include reading, so both are needed. */
@@ -460,8 +477,31 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
 
   return {
     contacts: {
-      get(contactId: string): Promise<ContactRow | null> {
-        return d1.prepare(`${CONTACT_SELECT} WHERE workspace_id = ?1 AND id = ?2`).bind(w, contactId).first<ContactRow>();
+      get(contactId: string): Promise<ContactDetailRow | null> {
+        return d1
+          .prepare(
+            `SELECT k.id, k.name, k.email, k.phone, k.notes, k.attributes_json AS attributesJson, k.first_seen_at AS firstSeenAt, k.last_seen_at AS lastSeenAt, k.merged_into_contact_id AS mergedIntoContactId,
+                    (k.email IS NOT NULL AND (SELECT reply_email_enabled FROM workspaces WHERE id = k.workspace_id) = 1
+                      AND NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = k.workspace_id AND s.email = k.email)) AS replyEmails
+               FROM contacts k WHERE k.workspace_id = ?1 AND k.id = ?2`,
+          )
+          .bind(w, contactId)
+          .first<ContactDetailRow>();
+      },
+      /** The newest first, spam left out. Null if there is no such contact here. */
+      async conversations(contactId: string, limit: number): Promise<ContactConversationRow[] | null> {
+        const [contact, conversations] = await d1.batch([
+          d1.prepare(`SELECT 1 FROM contacts WHERE workspace_id = ?1 AND id = ?2`).bind(w, contactId),
+          d1
+            .prepare(
+              `SELECT c.id, c.status, COALESCE(c.channel_kind, c.channel) AS channel, c.subject, c.created_at AS createdAt, c.last_message_at AS lastMessageAt,
+                      (SELECT substr(m.content, 1, 100) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.sender_type = 'visitor' AND m.content <> '' ORDER BY m.seq LIMIT 1) AS opening
+                 FROM conversations c WHERE c.workspace_id = ?1 AND c.contact_id = ?2 AND c.spam_at IS NULL
+                ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?3`,
+            )
+            .bind(w, contactId, limit),
+        ]);
+        return contact?.results.length ? (conversations?.results as ContactConversationRow[]) : null;
       },
       /**
        * Contacts who have a conversation, the one whose conversation changed last first. It walks the conversations by
@@ -494,15 +534,15 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
        * Undefined leaves a field alone, and null clears it. There is no email here: it is the visitor's to give, with
        * their consent to follow-ups, and a member cannot change it.
        */
-      async update(contactId: string, change: { name?: string | null | undefined; phone?: string | null | undefined }): Promise<boolean> {
+      async update(contactId: string, change: { name?: string | null | undefined; phone?: string | null | undefined; notes?: string | null | undefined }): Promise<boolean> {
         const field = (value: string | null | undefined) => [value === undefined ? 0 : 1, value ?? null];
         const result = await d1
           .prepare(
             `UPDATE contacts
-                SET name = CASE WHEN ?1 THEN ?2 ELSE name END, phone = CASE WHEN ?3 THEN ?4 ELSE phone END, updated_at = ${DB_NOW_MS}
+                SET name = CASE WHEN ?1 THEN ?2 ELSE name END, phone = CASE WHEN ?3 THEN ?4 ELSE phone END, notes = CASE WHEN ?7 THEN ?8 ELSE notes END, updated_at = ${DB_NOW_MS}
               WHERE workspace_id = ?5 AND id = ?6`,
           )
-          .bind(...field(change.name), ...field(change.phone), w, contactId)
+          .bind(...field(change.name), ...field(change.phone), w, contactId, ...field(change.notes))
           .run();
         return result.meta.changes === 1;
       },
@@ -517,7 +557,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions, telegram, mergedFrom] = await d1.batch([
           d1
             .prepare(
-              `SELECT id, name, email, phone, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
+              `SELECT id, name, email, phone, ${includeNotes ? 'notes' : 'NULL AS notes'}, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
                       follow_up_consent_source AS followUpConsentSource, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, created_at AS createdAt,
                       merged_into_contact_id AS mergedIntoContactId
                  FROM contacts WHERE workspace_id = ?1 AND id = ?2`,
@@ -554,7 +594,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1.prepare(`SELECT bot_id AS botId, user_id AS userId, username, created_at AS createdAt FROM telegram_identities WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1
             .prepare(
-              `SELECT id, name, email, phone, attributes_json AS attributesJson, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, updated_at AS mergedAt
+              `SELECT id, name, email, phone, ${includeNotes ? 'notes' : 'NULL AS notes'}, attributes_json AS attributesJson, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, updated_at AS mergedAt
                  FROM contacts WHERE workspace_id = ?1 AND merged_into_contact_id = ?2 ORDER BY updated_at`,
             )
             .bind(w, contactId),

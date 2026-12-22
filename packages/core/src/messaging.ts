@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, memberIsActive, sessionIsLive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactRow, type ConversationChange, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { adminRepository, memberIsActive, sessionIsLive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactDetailRow, type ContactRow, type ConversationChange, type ConversationChannel, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -491,11 +491,22 @@ export const toContact = (row: ContactRow) => ({
   mergedIntoContactId: row.mergedIntoContactId,
 });
 
-export async function getContact(db: Database, ctx: WorkspaceContext, contactId: string) {
+export async function getContact(db: Database, ctx: WorkspaceContext, contactId: string, canEmail: boolean) {
   requireCapability(ctx, 'conversation.view');
   const row = await repositories(db, ctx).contacts.get(contactId);
   if (!row) throw notFound();
-  return toContact(row);
+  return toContactDetail(row, canEmail);
+}
+
+/** What only members see, so it is not in `toContact`, which webhooks send too. `canEmail`: this installation sends email at all. */
+const toContactDetail = (row: ContactDetailRow, canEmail: boolean) => ({ ...toContact(row), notes: row.notes, repliesByEmail: canEmail && row.replyEmails === 1 });
+
+const CONTACT_CONVERSATIONS = 20;
+export async function listContactConversations(db: Database, ctx: WorkspaceContext, contactId: string) {
+  requireCapability(ctx, 'conversation.view');
+  const rows = await repositories(db, ctx).contacts.conversations(contactId, CONTACT_CONVERSATIONS);
+  if (!rows) throw notFound();
+  return { data: rows.map((row) => ({ id: row.id, status: row.status as ConversationStatus, channel: row.channel as ConversationChannel, title: row.subject || row.opening, createdAt: toIso(row.createdAt), lastMessageAt: toIso(row.lastMessageAt) })) };
 }
 
 /** Contacts with a conversation, the most recently active first. `q` looks in names and email addresses. */
@@ -513,11 +524,11 @@ export async function listContacts(db: Database, ctx: WorkspaceContext, input: {
   };
 }
 
-export async function updateContact(db: Database, ctx: WorkspaceContext, contactId: string, change: { name?: string | null | undefined; phone?: string | null | undefined }) {
+export async function updateContact(db: Database, ctx: WorkspaceContext, contactId: string, change: { name?: string | null | undefined; phone?: string | null | undefined; notes?: string | null | undefined }, canEmail: boolean) {
   requireCapability(ctx, 'conversation.reply');
   const contacts = repositories(db, ctx).contacts;
   if (!(await contacts.update(contactId, change))) throw notFound();
-  return toContact((await contacts.get(contactId))!);
+  return toContactDetail((await contacts.get(contactId))!, canEmail);
 }
 
 export async function listTags(db: Database, ctx: WorkspaceContext) {
@@ -637,6 +648,7 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     includesInternalNotes: includeNotes,
     contact: {
       ...toContact(rows.contact),
+      ...(includeNotes ? { notes: rows.contact.notes } : {}),
       followUpConsentAt: rows.contact.followUpConsentAt === null ? null : toIso(rows.contact.followUpConsentAt),
       followUpConsentSource: rows.contact.followUpConsentSource,
       createdAt: toIso(rows.contact.createdAt),
@@ -681,6 +693,7 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
       name: m.name,
       email: m.email,
       phone: m.phone,
+      ...(includeNotes ? { notes: m.notes } : {}),
       attributes: contactAttributes(m.attributesJson),
       firstSeenAt: toIso(m.firstSeenAt),
       lastSeenAt: toIso(m.lastSeenAt),

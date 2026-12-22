@@ -58,7 +58,7 @@ beforeEach(async () => {
 
 describe('contacts', () => {
   it('reads, with times as dates, and shows on the conversation', async () => {
-    expect(await json(await call('GET', C, agent))).toEqual({ id: 'cont_1', name: 'Ann', email: 'ann@example.com', phone: '123', attributes: {}, firstSeenAt: new Date(1000).toISOString(), lastSeenAt: new Date(2000).toISOString(), mergedIntoContactId: null });
+    expect(await json(await call('GET', C, agent))).toEqual({ id: 'cont_1', name: 'Ann', email: 'ann@example.com', phone: '123', attributes: {}, firstSeenAt: new Date(1000).toISOString(), lastSeenAt: new Date(2000).toISOString(), mergedIntoContactId: null, notes: null, repliesByEmail: expect.any(Boolean) });
     expect(await conversation()).toMatchObject({ contactName: 'Ann', contactEmail: 'ann@example.com', tags: [] });
   });
 
@@ -81,6 +81,44 @@ describe('contacts', () => {
     expect((await json<{ data: { attributes: unknown }[] }>(await call('GET', `${W}/contacts`, agent))).data[0]?.attributes).toEqual({ customerId: 'C-1042', seats: 3, paying: true });
     await env.DB.prepare(`UPDATE contacts SET attributes_json = 'not json' WHERE id = 'cont_1'`).run();
     expect((await json<{ attributes: unknown }>(await call('GET', C, agent))).attributes).toEqual({});
+  });
+
+  it("keeps the team's notes for members, out of the list, and clears them when emptied", async () => {
+    expect(await json(await call('PATCH', C, agent, { notes: ' Prefers email.\nHad a broken jar. ' }))).toMatchObject({ name: 'Ann', notes: 'Prefers email.\nHad a broken jar.' });
+    expect(await json(await call('PATCH', C, owner, { name: 'Anna' }))).toMatchObject({ notes: 'Prefers email.\nHad a broken jar.' });
+    expect(await (await call('GET', `${W}/contacts`, agent)).text()).not.toContain('broken jar');
+    expect((await call('PATCH', C, agent, { notes: 'x'.repeat(4001) })).status).toBe(400);
+    expect(await json(await call('PATCH', C, agent, { notes: null }))).toMatchObject({ notes: null });
+  });
+
+  it('says whether replies reach them by email: only with the setting on, an address, and no opt-out', async () => {
+    const byEmail = async (extra: Record<string, unknown> = { EMAIL_PROVIDER: 'console' }) => {
+      const response = await worker.fetch(new Request(`${ORIGIN}${C}`, { headers: { 'cf-connecting-ip': `203.0.113.${++counter}`, authorization: `Bearer ${agent}` } }), { ...testEnv, ...extra } as Env, createExecutionContext());
+      return (await json<{ repliesByEmail: boolean }>(response)).repliesByEmail;
+    };
+    await env.DB.prepare(`UPDATE workspaces SET reply_email_enabled = 1 WHERE id = 'work_1'`).run();
+    expect(await byEmail()).toBe(true);
+    expect(await byEmail({ EMAIL_PROVIDER: '' })).toBe(false);
+    await env.DB.prepare(`INSERT INTO email_suppressions (workspace_id, email, reason, created_at) VALUES ('work_1', 'ANN@example.com', 'unsubscribe', 1)`).run();
+    expect(await byEmail()).toBe(false);
+    await env.DB.prepare(`DELETE FROM email_suppressions`).run();
+    await env.DB.prepare(`UPDATE workspaces SET reply_email_enabled = 0 WHERE id = 'work_1'`).run();
+    expect(await byEmail()).toBe(false);
+    await env.DB.prepare(`UPDATE workspaces SET reply_email_enabled = 1 WHERE id = 'work_1'`).run();
+    await env.DB.prepare(`UPDATE contacts SET email = NULL WHERE id = 'cont_1'`).run();
+    expect(await byEmail()).toBe(false);
+  });
+
+  it('lists their conversations, newest first, by subject or by what they wrote, without spam or notes', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, status, subject, spam_at, last_message_at, created_at, updated_at) VALUES
+        ('conv_2', 'work_1', 'site_1', 'cont_1', 'resolved', 'Broken jar', NULL, 9, 1, 1), ('conv_3', 'work_1', 'site_1', 'cont_1', 'open', 'Win money', 5, 10, 1, 1)`),
+      env.DB.prepare(`INSERT INTO messages (id, workspace_id, conversation_id, seq, public_seq, sender_type, sender_id, message_type, visibility, content, created_at) VALUES
+        ('msg_n', 'work_1', 'conv_1', 1, NULL, 'member', 'mem_a', 'internal_note', 'internal', 'Watch out', 1), ('msg_v', 'work_1', 'conv_1', 2, 1, 'visitor', 'cont_1', 'text', 'public', 'Do you ship to Austria?', 2)`),
+    ]);
+    const { data } = await json<{ data: Record<string, unknown>[] }>(await call('GET', `${C}/conversations`, agent));
+    expect(data.map((c) => [c.id, c.status, c.title])).toEqual([['conv_2', 'resolved', 'Broken jar'], ['conv_1', 'open', 'Do you ship to Austria?']]);
+    expect((await call('GET', `${W}/contacts/cont_none/conversations`, agent)).status).toBe(404);
   });
 
   it('refuses nothing to change and control characters', async () => {
