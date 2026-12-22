@@ -1109,7 +1109,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const conflict = update.error instanceof ApiError && update.error.status === 409;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-    <section aria-label={t('conversation')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={t('conversation')} className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
       <button className="button-quiet m-3 mb-0 self-start md:hidden" onClick={props.onBack}>
         <Icon name="back" className="size-4" />
         {t('backToList')}

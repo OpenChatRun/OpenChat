@@ -520,6 +520,11 @@ test('a supervisor saves a reply, and an agent puts it in the box with a slash',
   await saved.getByRole('button', { name: 'New saved reply' }).click();
   await saved.getByLabel('Title').fill(title);
   await saved.getByLabel('Reply text').fill('We ship within two working days.');
+  // The tall panel scrolls inside the conversation, rather than running under the page's footer, which would cover Save.
+  const save = saved.getByRole('button', { name: 'Save', exact: true });
+  await save.scrollIntoViewIfNeeded();
+  const [button, footer] = [(await save.boundingBox())!, (await page.getByRole('link', { name: 'Source code' }).boundingBox())!];
+  expect(button.y + button.height).toBeLessThanOrEqual(footer.y);
   await saved.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(saved.getByRole('button', { name: new RegExp(title) }).first()).toBeVisible();
 
