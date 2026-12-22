@@ -1108,6 +1108,17 @@ OpenChat Cloud caps AI use per organisation with a trigger on `assistant_usage`,
 
 A trigger is dropped with its table, so a migration that rebuilds a table loses any trigger an operator added to it.
 
+## Inbox folder counts on real Cloudflare (2026-12-22)
+
+A throwaway installation, `oc-preview-folders`, on this release's code. All of it was deleted afterwards.
+
+| What | Result |
+|---|---|
+| `GET /inbox-summary` on a new workspace | All zeros, `overdue: null` and no teams, in 133 ms |
+| The same with a one-minute target, three open conversations, two of them in a team, and one pending | `open 3, unassigned 2, mine 1, pending 1, overdue 0`, and the team's 2, in 90 ms |
+| The same a minute later | `overdue 3`, in 301 ms |
+| One of the three resolved while the dashboard was open | The counts beside the folders changed within 2.5 seconds, with no reload |
+
 ## Sources
 
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/), [migrations](https://developers.cloudflare.com/d1/reference/migrations/), [foreign keys](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), [read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/), [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
