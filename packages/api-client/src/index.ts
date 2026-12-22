@@ -7,6 +7,7 @@ import type {
   createAgentTicketRoute,
   createTagRoute,
   getContactRoute,
+  listContactConversationsRoute,
   updateContactRoute,
   exportContactRoute,
   createWebsiteRoute,
@@ -88,6 +89,7 @@ import type {
   getAssistantRoute,
   getTranslationSettingsRoute,
   translateMessageRoute,
+  rewriteReplyRoute,
   addAssistantSourceRoute,
   testAssistantRoute,
   listLearnedAnswersRoute,
@@ -169,6 +171,8 @@ export type LoginInput = BodyOf<typeof loginRoute>;
 export type CodeLoginInput = BodyOf<typeof loginWithCodeRoute>;
 export type Assistant = Json200<typeof getAssistantRoute>;
 export type TranslationSettings = Json200<typeof getTranslationSettingsRoute>;
+export type ContactConversation = Json200<typeof listContactConversationsRoute>['data'][number];
+export type RewriteStyle = 'correct' | 'shorter' | 'friendlier' | 'formal';
 export type MessageTranslation = Json200<typeof translateMessageRoute>;
 export type AssistantSource = Assistant['sources'][number];
 export type AssistantSourceInput = BodyOf<typeof addAssistantSourceRoute>;
@@ -444,6 +448,7 @@ export function createClient(options: ClientOptions) {
     retryEmailMessage: (workspaceId: string, id: string, messageId: string) => request<Message>('POST', `${conversation(workspaceId, id)}/messages/${encodeURIComponent(messageId)}/email-retry`),
     markConversationRead: (workspaceId: string, id: string, seq: number) => request<void>('POST', `${conversation(workspaceId, id)}/read`, { deliveredSeq: seq, readSeq: seq }),
     getContact: (workspaceId: string, id: string) => get<Contact>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
+    listContactConversations: (workspaceId: string, id: string) => get<{ data: ContactConversation[] }>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/conversations`),
     updateContact: (workspaceId: string, id: string, input: ContactUpdate) => request<Contact>('PATCH', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`, input),
     exportContact: (workspaceId: string, id: string, includeNotes = false) => get<ContactExport>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/export${includeNotes ? '?include=notes' : ''}`),
     eraseContact: (workspaceId: string, id: string) => request<void>('DELETE', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
@@ -502,6 +507,8 @@ export function createClient(options: ClientOptions) {
     updateTranslationSettings: (workspaceId: string, input: { enabled: boolean; model: string }) => request<TranslationSettings>('PUT', `${workspace(workspaceId)}/translation`, input),
     translateMessage: (workspaceId: string, conversationId: string, messageId: string, language?: string) =>
       request<MessageTranslation>('POST', `${conversation(workspaceId, conversationId)}/messages/${encodeURIComponent(messageId)}/translation`, language ? { language } : {}),
+    /** Improve with AI (ADR-0043): a suggestion for the caller's own draft. */
+    rewriteReply: (workspaceId: string, content: string, style: RewriteStyle) => request<Json200<typeof rewriteReplyRoute>>('POST', `${workspace(workspaceId)}/rewrite`, { content, style }),
     getAssistant: (workspaceId: string, websiteId: string) => get<Assistant>(`${workspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/assistant`),
     saveAssistantSettings: (workspaceId: string, websiteId: string, input: { name: string; model: string | null; enabled?: boolean; learn?: boolean; instructions?: string | null; handoverMessage?: string | null }) =>
       request<NonNullable<Assistant['settings']>>('PUT', `${workspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}/assistant/settings`, input),

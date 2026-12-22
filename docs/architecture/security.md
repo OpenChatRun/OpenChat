@@ -234,6 +234,10 @@ Installation admins read it on the dashboard's **Audit log** page (`GET /api/v1/
 - **A visitor's language is a well-formed BCP 47 tag of at most 35 characters,** checked by the contract and stored in its canonical spelling. Only the conversation's first one is kept, so a visitor cannot change what the team sees after it is set; only a supervisor can (`conversation.language`), and that is recorded as a conversation event.
 - **A member's language** is one of OpenChat's thirteen, and each person can change only their own.
 
+### Improve with AI
+
+[ADR-0043](decisions/0043-help-with-writing-replies.md). A member's own draft goes to a text model inside `<reply>` tags, with one of four fixed tasks. The draft and the suggestion are neither stored nor logged, the suggestion goes back only to that member, and it needs `conversation.reply`. Each one counts against the assistant's daily limit before the model is called.
+
 ### Automatic translation
 
 - **Visitors never see translations.** The visitor message query and mapper do not read them, and the `message.translated` event is dropped by `toVisitorEvent` and goes only to the workspace hub, carrying IDs and languages, not text.

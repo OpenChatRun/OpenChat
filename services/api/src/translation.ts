@@ -2,7 +2,7 @@
  * Automatic translation on Workers AI (ADR-0024, step 2). The job runs on the assistant's queue, so that slow model
  * calls never hold up other jobs; without that queue or Workers AI, translation is off.
  */
-import { translateVisitorMessage, type TranslationDeps, type TranslationRuntime } from '@openchat/core';
+import { translateVisitorMessage, type RewriteDeps, type TranslationDeps, type TranslationRuntime } from '@openchat/core';
 import { openDatabase, type OutboxRow } from '@openchat/database';
 import { hubName } from '@openchat/realtime';
 import { createLogger, newId, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
@@ -30,6 +30,9 @@ export function translationRuntime(env: Env): TranslationRuntime | null {
 }
 
 export const translationDeps = (env: Env): TranslationDeps => ({ db: openDatabase(env.DB), runtime: translationRuntime(env), limits: readAbuseLimits(env), defaultModel: env.ASSISTANT_MODEL });
+
+/** For Improve with AI (ADR-0043): the same models, against the assistant's limit rather than translation's. */
+export const rewriteDeps = (env: Env): RewriteDeps => ({ db: openDatabase(env.DB), runtime: translationRuntime(env), limits: readAbuseLimits(env), defaultModel: env.ASSISTANT_MODEL });
 
 /** One job per visitor message. It decides from what is true when it runs, so it is queued whenever translation can run. */
 export async function queueTranslation(env: Env, row: OutboxRow, message: { senderType: string; type: string }): Promise<void> {

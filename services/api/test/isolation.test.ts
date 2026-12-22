@@ -133,7 +133,8 @@ const CASES: Record<string, Case> = {
   // The owner's website lists its visitors, and the tab is not there: nothing is sent.
   writeToSiteVisitor: { kind: 'workspace', body: { content: 'Hello' }, ownerStatus: 200 },
   getContact: { kind: 'workspace', ownerStatus: 200 },
-  updateContact: { kind: 'workspace', body: { name: 'Taken over' }, ownerStatus: 200 },
+  updateContact: { kind: 'workspace', body: { name: 'Taken over', notes: 'Taken over' }, ownerStatus: 200 },
+  listContactConversations: { kind: 'workspace', ownerStatus: 200 },
   // The owner here is a supervisor, not an installation admin. contact-privacy.test.ts covers an admin.
   exportContact: { kind: 'workspace', ownerStatus: 403 },
   eraseContact: { kind: 'workspace', ownerStatus: 403 },
@@ -222,6 +223,7 @@ const CASES: Record<string, Case> = {
   listMessages: { kind: 'workspace', ownerStatus: 200 },
   getTranslationSettings: { kind: 'workspace', ownerStatus: 200 },
   updateTranslationSettings: { kind: 'workspace', body: { enabled: true, model: '@cf/meta/m2m100-1.2b' }, ownerStatus: 409 },
+  rewriteReply: { kind: 'workspace', body: { content: 'helo', style: 'correct' }, ownerStatus: 409 },
   translateMessage: { kind: 'workspace', body: { language: 'en' }, ownerStatus: 409 },
   // The owner's message is on the website, not WhatsApp or Messenger, so there is nothing to send again.
   retryWhatsAppMessage: { kind: 'workspace', ownerStatus: 409 },

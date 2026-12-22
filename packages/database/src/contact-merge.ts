@@ -54,6 +54,8 @@ export async function mergeContacts(database: Database, ctx: WorkspaceContext, k
       `UPDATE contacts SET
               name = COALESCE(contacts.name, d.name),
               phone = COALESCE(contacts.phone, d.phone),
+              -- Both teams' notes are kept, one under the other.
+              notes = CASE WHEN contacts.notes IS NULL THEN d.notes WHEN d.notes IS NULL OR d.notes = contacts.notes THEN contacts.notes ELSE contacts.notes || char(10) || d.notes END,
               follow_up_consent_at = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.follow_up_consent_at ELSE contacts.follow_up_consent_at END,
               follow_up_consent_source = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.follow_up_consent_source ELSE contacts.follow_up_consent_source END,
               email_trusted_at = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.email_trusted_at ELSE contacts.email_trusted_at END,

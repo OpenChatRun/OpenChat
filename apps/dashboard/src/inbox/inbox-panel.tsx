@@ -9,9 +9,13 @@ import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
 import { AlertsPrompt } from './alerts-setting';
 import { ContactMerge } from './contact-merge';
+import { ContactNotes, PastConversations } from './contact-history';
+import { EmojiPicker } from './emoji';
 import { DEFAULT_FOLDER, FolderColumn, folderFilter, folderGroups, FolderMenu, type Folder } from './folders';
 import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
 import { DueMark, TargetsCard, useNow } from './response-targets';
+import { ImproveReply } from './improve';
+import { useConversationActions } from '../quick-search';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
 import { dayOf, fullTime, listTime } from './when';
@@ -634,7 +638,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram' | 'telegram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
+function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; away: MessageKey | null; canImprove: boolean; startNote: { current: () => void }; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram' | 'telegram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -658,6 +662,14 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
   const [saved, setSaved] = useState<string | null>(null);
   // WhatsApp templates (ADR-0034), offered once Meta's window has closed.
   const [templates, setTemplates] = useState(false);
+  const [emoji, setEmoji] = useState(false);
+  const [improving, setImproving] = useState(false);
+  useEffect(() => {
+    props.startNote.current = () => {
+      setMode('internal_note');
+      box.current?.focus();
+    };
+  }, [props.startNote]);
   const templateWebsite = channel === 'whatsapp' && notesOnly ? props.replyWindow?.websiteId : undefined;
   const me = useQuery({ queryKey: ['me'], queryFn: api.getMe });
   const supervisor = me.data?.memberships.some((m) => m.workspace.id === workspaceId && m.role === 'supervisor') === true;
@@ -686,6 +698,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
       void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
       setDraft('');
       setFiles([]);
+      setImproving(false);
     },
     // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
     onError: (error) => {
@@ -755,6 +768,40 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           }}
         />
       )}
+      {emoji && (
+        <EmojiPicker
+          onClose={() => {
+            setEmoji(false);
+            box.current?.focus();
+          }}
+          onPick={(picked) => {
+            const at = box.current?.selectionStart ?? draft.length;
+            const end = box.current?.selectionEnd ?? at;
+            setDraft(draft.slice(0, at) + picked + draft.slice(end));
+            setEmoji(false);
+            // After the new text is in the box, or the browser puts the cursor at the end.
+            requestAnimationFrame(() => {
+              box.current?.focus();
+              box.current?.setSelectionRange(at + picked.length, at + picked.length);
+            });
+          }}
+        />
+      )}
+      {improving && !note && (
+        <ImproveReply
+          workspaceId={workspaceId}
+          draft={draft}
+          onClose={() => {
+            setImproving(false);
+            box.current?.focus();
+          }}
+          onUse={(content) => {
+            setDraft(content);
+            setImproving(false);
+            box.current?.focus();
+          }}
+        />
+      )}
       <textarea dir="auto"
         ref={box}
         className="field resize-none"
@@ -783,6 +830,7 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           }
         }}
       />
+      {!note && props.away && <p className="text-xs text-slate-600 dark:text-slate-400">{t(props.away)}</p>}
       {!note && translateTo && <p className="text-xs text-slate-600 dark:text-slate-400">{t('replyTranslatedInto', { language: languageName(translateTo) })}</p>}
       {send.error ? <p className="error" role="alert">{t('notSent', { error: errorMessage(send.error) })}</p> : null}
       {refused && !send.isPending && (
@@ -803,18 +851,30 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           {uploading > 0 && <li className="px-2 py-1" role="status">{t('uploading')}</li>}
         </ul>
       )}
-      <div className="flex flex-row-reverse items-center gap-2">
-        <button className="button" disabled={send.isPending || uploading > 0 || (!draft.trim() && files.length === 0)}>
+      <div className="flex gap-2 max-sm:flex-col sm:items-end">
+        <div className="-ms-2 flex min-w-0 flex-1 flex-wrap items-center">
+          <button type="button" className="composer-tool" title={t('emoji')} aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
+            <Icon name="emoji" />
+            <span className="sr-only">{t('emoji')}</span>
+          </button>
+          <button type="button" className="composer-tool" title={t('attachFile')} onClick={() => picker.current?.click()}>
+            <Icon name="attach" />
+            <span className="sr-only">{t('attachFile')}</span>
+          </button>
+          <button type="button" className="composer-tool" aria-expanded={saved !== null} onClick={() => setSaved(saved === null ? '' : null)}>
+            <Icon name="savedReply" className="size-4" />
+            {t('savedReplies')}
+          </button>
+          {props.canImprove && !note && (
+            <button type="button" className="composer-tool" aria-expanded={improving} disabled={!draft.trim() && !improving} onClick={() => setImproving(!improving)}>
+              <Icon name="assistant" className="size-4" />
+              {t('improve')}
+            </button>
+          )}
+        </div>
+        <button className="button shrink-0 self-end" disabled={send.isPending || uploading > 0 || (!draft.trim() && files.length === 0)}>
           <Icon name="send" className="size-4" />
           {t(note ? 'addNote' : 'sendReply')}
-        </button>
-        <button type="button" className="button-quiet me-auto border-transparent bg-transparent dark:bg-transparent" onClick={() => picker.current?.click()}>
-          <Icon name="attach" className="size-4" />
-          {t('attachFile')}
-        </button>
-        <button type="button" className="button-quiet border-transparent bg-transparent dark:bg-transparent" aria-expanded={saved !== null} onClick={() => setSaved(saved === null ? '' : null)}>
-          <Icon name="savedReply" className="size-4" />
-          {t('savedReplies')}
         </button>
         <input
           ref={picker}
@@ -1104,6 +1164,21 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const translation = translationSettings.data?.enabled && from && !sameLanguage(from, reader) ? { workspaceId, reader, from } : null;
   // Replies go out translated only for a member whose account has a language: the server translates from it.
   const translateTo = translationSettings.data?.enabled && from && me.data?.language && !sameLanguage(from, me.data.language) ? from : null;
+  // Only the website's chat can be left. On the other channels a reply always arrives where they wrote.
+  const contact = useQuery({ queryKey: ['contact', workspaceId, data?.contactId], queryFn: () => api.getContact(workspaceId, data!.contactId), enabled: data?.channel === 'web' });
+  const away: MessageKey | null = data?.channel !== 'web' || props.visitorOnline || contact.data?.repliesByEmail === undefined ? null : contact.data.repliesByEmail ? 'awayByEmail' : 'awayInChat';
+  const startNote = useRef(() => undefined as void);
+  const myId = me.data?.memberships.find((m) => m.workspace.id === workspaceId)?.memberId;
+  const live = data?.status === 'open' || data?.status === 'pending';
+  useConversationActions(
+    data
+      ? [
+          { label: t(live ? 'resolveConversation' : 'reopenConversation'), run: () => update.mutate({ status: live ? 'resolved' : 'open' }) },
+          ...(myId && data.assignedMemberId !== myId ? [{ label: t('assignToMe'), run: () => update.mutate({ assignedMemberId: myId }) }] : []),
+          { label: t('quickNote'), run: () => startNote.current() },
+        ]
+      : [],
+  );
   const conflict = update.error instanceof ApiError && update.error.status === 409;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
@@ -1202,7 +1277,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
-      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} replyWindow={
+      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} away={away} canImprove={translationSettings.data?.available === true} startNote={startNote} replyWindow={
           conversation.data?.channel === 'whatsapp'
             ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null, websiteId: conversation.data.websiteId, contactName: conversation.data.contactName ?? null }
             : conversation.data?.channel === 'messenger'
@@ -1217,6 +1292,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
     {data && (
       <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
+        <ContactNotes key={`notes-${data.contactId}`} workspaceId={workspaceId} contactId={data.contactId} />
+        <PastConversations workspaceId={workspaceId} conversation={data} statusLabel={STATUS_LABEL} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
         <TargetsCard workspaceId={workspaceId} conversation={data} />
         <AutomationHistory workspaceId={workspaceId} conversation={data} members={props.members} />

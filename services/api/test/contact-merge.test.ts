@@ -151,6 +151,12 @@ describe('merging (ADR-0037)', () => {
     ]);
   });
 
+  it("keeps the team's notes about both", async () => {
+    await env.DB.batch([env.DB.prepare(`UPDATE contacts SET notes = 'Prefers email' WHERE id = 'cont_web'`), env.DB.prepare(`UPDATE contacts SET notes = 'Broken jar' WHERE id = 'cont_mail'`)]);
+    expect((await merge('cont_web', 'cont_mail')).status).toBe(200);
+    expect(await one(`SELECT notes FROM contacts WHERE id = 'cont_web'`)).toEqual({ notes: 'Prefers email\nBroken jar' });
+  });
+
   it('keeps an email the kept contact already has, and its consent', async () => {
     await env.DB.prepare(`UPDATE contacts SET email = 'ANN@example.com', follow_up_consent_at = NULL, email_trusted_at = NULL WHERE id = 'cont_web'`).run();
     expect((await merge('cont_web', 'cont_mail')).status).toBe(200);

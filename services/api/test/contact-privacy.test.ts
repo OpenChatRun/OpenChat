@@ -147,6 +147,12 @@ describe('export', () => {
     for (const absent of ['Seems upset', 'Agent Smith', 'mem_agent', 'Bob', 'conv_bob']) expect(text).not.toContain(absent);
   });
 
+  it("includes the team's notes about them only when asked", async () => {
+    await env.DB.prepare(`UPDATE contacts SET notes = 'Difficult on the phone' WHERE id = 'cont_ann'`).run();
+    expect(await (await call('GET', `${ANN}/export`, tokens.admin)).text()).not.toContain('Difficult');
+    expect(await (await call('GET', `${ANN}/export?include=notes`, tokens.admin)).json()).toMatchObject({ contact: { notes: 'Difficult on the phone' } });
+  });
+
   it('includes internal notes only when asked', async () => {
     const body = (await (await call('GET', `${ANN}/export?include=notes`, tokens.admin)).json()) as { includesInternalNotes: boolean; conversations: { messages: { id: string; internal: boolean; content: string }[] }[] };
     expect(body.includesInternalNotes).toBe(true);

@@ -37,6 +37,7 @@ export * from './reply-emails';
 export * from './email-answers';
 export * from './email-channel';
 export * from './email-channel-replies';
+export * from './rewrite';
 export * from './saved-replies';
 export * from './teams';
 export * from './analytics';

@@ -8,6 +8,8 @@ Everything you set up once is under **Settings**, in one menu: **You** (your pro
 
 The inbox has four columns: the folders, the list of conversations in the open folder, the open conversation, and the visitor's contact details and tags. In a narrower window the folders are behind the button above the list, which names the open one.
 
+**Search or go to**, at the top of every page, finds a person, a conversation, a page or a setting, and does things to the open conversation: resolve it, assign it to you, or add an internal note. Press **⌘K** on a Mac or **Ctrl+K** elsewhere, type, choose with the arrow keys, and press **Enter**.
+
 ## Signing in
 
 Open your installation's address, such as `https://chat.company.com`, type your email address and choose **Email me a code**. A 6-digit code arrives by email. It works once, for 10 minutes; type it and choose **Sign in**. **Send a new code** sends another, and only the newest one works.
@@ -76,6 +78,12 @@ Open a conversation to see its messages, and the visitor's contact card beside t
 - **Internal note** is seen only by your team. It never reaches the visitor, in the widget or in an email.
 - **Attach a file** to send up to 25 MB: images (PNG, JPEG, GIF, WebP), PDF, ZIP, Word, Excel, PowerPoint, plain text or CSV. Other types, including HTML and SVG, are refused.
 
+- **Emoji** puts one in where the cursor is.
+
+On a chat from your website, a line under the reply box says how your reply will arrive when the visitor has left: by email, if your workspace [emails replies](admin.md#replies-by-email) and they gave an address, or when they next open the chat.
+
+**Improve with AI.** Where the installation has AI, this offers other words for what you wrote: spelling and grammar corrected, shorter, friendlier or more formal. It suggests, and **Use this** puts the suggestion in the box; **Keep mine** leaves your own words. Nothing is sent until you send it. Read it first, because AI can make mistakes. The AI sees only your draft, and each suggestion counts as one of the workspace's AI answers for the day.
+
 **Saved replies.** For answers you give often, choose **Saved replies** under the reply box, or type `/` in an empty box. Search by title or text, and click one, or press **Enter** for the first, to put it in the box. You can still edit it before sending. A supervisor adds, edits and deletes saved replies in the same place; a workspace can hold 200.
 
 If your workspace translates visitors' messages, a message in another language shows its translation into your dashboard language, labelled **Translated from …**, with **Show original**. A new message shows **Translating…** for a second or two. If there is no translation, choose **Translate**.
@@ -137,6 +145,8 @@ If an admin has [turned on Instagram](admin.md#connecting-instagram) for a websi
 The contact card shows what the visitor told you: a name, and an email address if the website asked for one. **The address is not verified.** Anyone can type any address, so do not share account details because of it. You can correct the name, or add a phone number, and **Save contact**. The address is the visitor's own to give, in the widget, where they also choose whether to allow follow-up emails, so nobody on the team can change it.
 
 **From your website** appears on the card when the website's page told OpenChat something about the visitor, such as a customer number or a plan ([the website widget](widget.md#telling-your-team-who-the-visitor-is)). You cannot edit it, and it is not verified either: it comes from the visitor's browser.
+
+**Notes about this person**, under the card, are for your team only: what they prefer, or what went wrong last time. Everyone in the workspace can read and change them. When two people save at the same moment, the last one stays. **Past conversations** lists the same person's other conversations, up to the 20 newest; click one to open it.
 
 Tags help find and group conversations. Type a tag to add it to the conversation, or choose one the workspace already uses.
 
