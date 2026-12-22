@@ -427,9 +427,9 @@ test('a greeting appears on its page, opens the chat, and starts the conversatio
 
   await inboxRow(agent, conversationId).click();
   const messages = agent.getByRole('list', { name: 'Messages' });
-  await expect(messages.getByRole('listitem').first()).toContainText('Greeting');
-  await expect(messages.getByRole('listitem').first()).toContainText('Hello! Can we help you find something?');
-  await expect(messages.getByRole('listitem').nth(1)).toContainText('Yes, the blue one');
+  await expect(messages.locator('[data-seq]').first()).toContainText('Greeting');
+  await expect(messages.locator('[data-seq]').first()).toContainText('Hello! Can we help you find something?');
+  await expect(messages.locator('[data-seq]').nth(1)).toContainText('Yes, the blue one');
 
   // Talking to the team now: no greeting on the next page.
   await page.reload();
@@ -966,8 +966,8 @@ test('a member writes to a visitor on the site, who answers and starts the conve
   // The member's own message opens it, and the conversation is theirs.
   await agent.goto(`${new URL(agent.url()).origin}/inbox/${conversationId}`);
   const messages = agent.getByRole('list', { name: 'Messages' });
-  await expect(messages.getByRole('listitem').first()).toContainText('Need a hand choosing a plan?');
-  await expect(messages.getByRole('listitem').nth(1)).toContainText('Yes, the yearly one');
+  await expect(messages.locator('[data-seq]').first()).toContainText('Need a hand choosing a plan?');
+  await expect(messages.locator('[data-seq]').nth(1)).toContainText('Yes, the yearly one');
   await expect(agent.getByLabel('Assignee')).toHaveValue(OWNER.memberId);
   await context.close();
   await agent.context().close();

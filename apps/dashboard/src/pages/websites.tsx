@@ -916,7 +916,7 @@ export function WebsitesManager({ workspaceId, canEdit }: { workspaceId: string;
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-48 flex-1 text-sm text-slate-600 dark:text-slate-400">{t(canEdit ? 'websitesIntroAdmin' : 'websitesIntro')}</p>
-        {canEdit && !adding && <button type="button" className="button" onClick={() => setAdding(true)}>{t('addWebsite')}</button>}
+        {canEdit && !adding && <button type="button" className="button ms-auto" onClick={() => setAdding(true)}>{t('addWebsite')}</button>}
       </div>
       <Failure error={websites.error} />
       {adding && <AddWebsite workspaceId={workspaceId} onDone={(id) => { setAdding(false); if (id) setOpen(id); }} />}

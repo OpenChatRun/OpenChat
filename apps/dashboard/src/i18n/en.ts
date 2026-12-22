@@ -1384,6 +1384,21 @@ export const en = {
   flowNoneChosen: "None",
   flowOffNamed: "{name} (off)",
   flowGone: "A flow that was deleted",
+  alertsTitle: "Notifications",
+  alertsHelp: "For new messages in conversations that are yours or nobody's, on any page of the dashboard. These choices are for this browser only.",
+  alertsBrowser: "Show browser notifications when I am in another tab or window",
+  alertsBlocked: "This browser is blocking notifications from OpenChat. Allow them in its settings for this site.",
+  alertsUnsupported: "This browser cannot show notifications.",
+  alertsSound: "Play a sound",
+  alertsTest: "Try it",
+  alertsTestText: "Notifications are working.",
+  alertsOffer: "Get a notification when a customer writes while you are in another tab.",
+  alertsTurnOn: "Turn on",
+  alertsNotNow: "Not now",
+  alertHandover: "The AI assistant handed this conversation to the team.",
+  alertFile: "Sent a file",
+  resolveConversation: "Resolve",
+  reopenConversation: "Reopen",
 };
 
 export type Messages = Record<keyof typeof en, string>;

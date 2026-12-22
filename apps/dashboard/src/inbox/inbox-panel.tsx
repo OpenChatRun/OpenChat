@@ -3,34 +3,22 @@
  * fresh, and everything still works without it. Content is rendered as text, never as HTML.
  */
 import { ApiError, type Conversation, type Me, type Member, type Message } from '@openchat/api-client';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { Icon, Initials } from '../icons';
+import { AlertsPrompt } from './alerts-setting';
 import { ContactMerge } from './contact-merge';
-import { applyTargets, DueMark, TargetsCard, useNow } from './response-targets';
+import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
+import { DueMark, TargetsCard, useNow } from './response-targets';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
+import { dayOf, fullTime, listTime } from './when';
 import { getLocale, intlLocale, t, type MessageKey } from '../i18n';
 import { VISITOR_LANGUAGES } from '../i18n/locales';
-import { createRealtime, type Realtime, type RealtimeStatus, type ServerFrame } from '@openchat/api-client/realtime';
+import type { Realtime, RealtimeStatus } from '@openchat/api-client/realtime';
 import { sameLanguage } from '@openchat/shared';
-import {
-  applyPatch,
-  hasGap,
-  highestSeq,
-  markReadInPages,
-  matchesFilter,
-  mergeMessages,
-  patchPages,
-  recordNewMessage,
-  shouldSendTyping,
-  TYPING_EXPIRES_MS,
-  unreadCount,
-  type ConversationPages,
-  type ConversationPatch,
-  type InboxFilter,
-} from '@openchat/api-client/inbox-state';
+import { highestSeq, markReadInPages, mergeMessages, shouldSendTyping, unreadCount, type InboxFilter } from '@openchat/api-client/inbox-state';
 
 type Membership = Me['memberships'][number];
 
@@ -48,14 +36,10 @@ function pageLabel(url: string): string {
 
 const STATUS_LABEL: Record<Conversation['status'], MessageKey> = { open: 'statusOpen', pending: 'statusPending', resolved: 'statusResolved', archived: 'statusArchived' };
 const PRIORITY_LABEL: Record<Conversation['priority'], MessageKey> = { low: 'priorityLow', normal: 'priorityNormal', high: 'priorityHigh', urgent: 'priorityUrgent' };
-const POLL_MS = 30_000;
 /** Larger than any position, to ask for the newest page. */
 const NEWEST = 2_147_483_647;
 
-const listKey = (workspaceId: string) => ['conversations', workspaceId];
-const threadKey = (workspaceId: string, id: string) => ['messages', workspaceId, id];
 const TRANSLATION_WAIT_MS = 20_000;
-const detailKey = (workspaceId: string, id: string) => ['conversation', workspaceId, id];
 /** The workspace's teams (ADR-0031), which change rarely. The Members page changes them, and drops this cache. */
 export const teamsKey = (workspaceId: string) => ['teams', workspaceId];
 function useTeams(workspaceId: string) {
@@ -63,47 +47,6 @@ function useTeams(workspaceId: string) {
 }
 
 const label = (conversation: Pick<Conversation, 'id' | 'contactName' | 'contactEmail'>) => conversation.contactName ?? conversation.contactEmail ?? t('visitorNumber', { id: conversation.id.slice(-6) });
-
-function eachList(client: QueryClient, workspaceId: string, change: (data: ConversationPages, filter: InboxFilter) => ConversationPages) {
-  for (const query of client.getQueryCache().findAll({ queryKey: listKey(workspaceId) })) {
-    const filter = query.queryKey[2] as InboxFilter;
-    const data = query.state.data as ConversationPages | undefined;
-    if (data) client.setQueryData(query.queryKey, change(data, filter));
-  }
-}
-
-function applyConversationPatch(client: QueryClient, workspaceId: string, patch: ConversationPatch) {
-  client.setQueryData<Conversation>(detailKey(workspaceId, patch.id), (current) => (current ? applyPatch(current, patch) : current));
-  let missing = false;
-  eachList(client, workspaceId, (data, filter) => {
-    const result = patchPages(data, patch, filter);
-    // It may have just entered this view, and a patch does not hold a whole row.
-    if (!result.found && patch.status !== undefined && matchesFilter({ status: patch.status, assignedMemberId: patch.assignedMemberId ?? null }, filter)) missing = true;
-    return result.data;
-  });
-  if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
-}
-
-async function catchUp(client: QueryClient, workspaceId: string, conversationId: string) {
-  const key = threadKey(workspaceId, conversationId);
-  void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
-  // One page per pass, and a page shorter than full means that this is the end.
-  for (let pass = 0; pass < 20; pass++) {
-    const known = client.getQueryData<Message[]>(key);
-    if (!known) return;
-    const { data } = await api.listMessages(workspaceId, conversationId, { afterSeq: highestSeq(known) });
-    if (data.length === 0) return;
-    client.setQueryData<Message[]>(key, mergeMessages(client.getQueryData<Message[]>(key) ?? [], data));
-    if (data.length < 50) return;
-  }
-}
-
-interface TypingEntry {
-  conversationId: string;
-  actorType: string;
-  actorId: string;
-}
-
 
 /** "Still need help?" in the widget: the help article the visitor was reading when they wrote (ADR-0023). */
 function FromArticle({ workspaceId, articleId }: { workspaceId: string; articleId: string }) {
@@ -143,132 +86,10 @@ function VisitorLanguage({ workspaceId, language, disabled, onChange }: { worksp
   );
 }
 
-function useInboxSocket(workspaceId: string, selectedRef: { current: string | null }) {
-  const client = useQueryClient();
-  const [status, setStatus] = useState<RealtimeStatus>('connecting');
-  const [typing, setTyping] = useState<TypingEntry[]>([]);
-  const [visitorsOnline, setVisitorsOnline] = useState<ReadonlySet<string>>(new Set());
-  const [membersOnline, setMembersOnline] = useState<ReadonlySet<string>>(new Set());
-  const realtime = useRef<Realtime | null>(null);
-
-  useEffect(() => {
-    const setOnline = (set: typeof setMembersOnline, id: string, online: boolean) =>
-      set((current) => {
-        const next = new Set(current);
-        if (online) next.add(id);
-        else next.delete(id);
-        return next;
-      });
-
-    const onFrame = ({ type, data }: ServerFrame) => {
-      switch (type) {
-        case 'message.created': {
-          const message = data.message as Message;
-          let missing = false;
-          eachList(client, workspaceId, (pages, filter) => {
-            const result = recordNewMessage(pages, message);
-            // A row beyond what is loaded should come to the top. Other views would refetch for no gain.
-            if (!result.found && filter.status === 'open' && filter.assignee === undefined && filter.team === undefined && filter.teams === undefined) missing = true;
-            return result.data;
-          });
-          if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
-          const detail = detailKey(workspaceId, message.conversationId);
-          // Every message moves the version. Without the new one, the next change here would be refused.
-          if (typeof data.conversationVersion === 'number') {
-            const version = data.conversationVersion;
-            client.setQueryData<Conversation>(detail, (current) => (current && current.version < version ? { ...current, version } : current));
-          } else {
-            void client.invalidateQueries({ queryKey: detail });
-          }
-          client.setQueryData<Conversation>(detail, (current) => (current && current.lastMessageSeq < message.seq ? { ...current, lastMessageSeq: message.seq, lastMessageAt: message.createdAt } : current));
-          const key = threadKey(workspaceId, message.conversationId);
-          const known = client.getQueryData<Message[]>(key);
-          if (known) {
-            client.setQueryData<Message[]>(key, mergeMessages(known, [message]));
-            if (hasGap(known, message)) void catchUp(client, workspaceId, message.conversationId).catch(() => undefined);
-          }
-          break;
-        }
-        case 'conversation.created':
-          void client.invalidateQueries({ queryKey: listKey(workspaceId) });
-          break;
-        case 'conversation.updated':
-          applyConversationPatch(client, workspaceId, data.conversation as ConversationPatch);
-          break;
-        case 'conversation.targets':
-          // Its response-time clocks moved (ADR-0041).
-          applyTargets(client, workspaceId, String(data.conversationId), (data.responseTargets ?? null) as Conversation['responseTargets'] & object);
-          break;
-        case 'typing': {
-          const actor = data.actor as { type: string; id: string };
-          const entry = { conversationId: String(data.conversationId), actorType: actor.type, actorId: actor.id };
-          setTyping((current) => [...current.filter((t) => t.actorId !== entry.actorId), entry]);
-          setTimeout(() => setTyping((current) => current.filter((t) => t !== entry)), TYPING_EXPIRES_MS);
-          break;
-        }
-        case 'presence.member':
-          setOnline(setMembersOnline, String(data.memberId), data.online === true);
-          break;
-        case 'presence.visitor':
-          setOnline(setVisitorsOnline, String(data.conversationId), data.online === true);
-          break;
-        case 'message.updated':
-        case 'message.translated': {
-          // A hint without the text: the message comes through REST, from that message on (ADR-0024, ADR-0026).
-          const conversationId = String(data.conversationId);
-          const key = threadKey(workspaceId, conversationId);
-          const seq = client.getQueryData<Message[]>(key)?.find((m) => m.id === data.messageId)?.seq;
-          if (seq !== undefined) {
-            void api
-              .listMessages(workspaceId, conversationId, { afterSeq: seq - 1 })
-              .then(({ data: fresh }) => client.setQueryData<Message[]>(key, (known) => (known ? mergeMessages(known, fresh.filter((m) => known.some((k) => k.id === m.id))) : known)))
-              .catch(() => undefined);
-          }
-          break;
-        }
-        default:
-        // Clients ignore what they do not know, because clients and servers upgrade independently.
-      }
-    };
-
-    const connection = createRealtime(
-      { getTicket: () => api.createRealtimeTicket(workspaceId), openSocket: (url) => new WebSocket(url) as never },
-      {
-        onStatus: setStatus,
-        onFrame,
-        onConnected: () => {
-          // Anything may have happened while this was away.
-          void client.invalidateQueries({ queryKey: listKey(workspaceId) });
-          if (selectedRef.current) void catchUp(client, workspaceId, selectedRef.current).catch(() => undefined);
-        },
-        onRevoked: () => void client.invalidateQueries({ queryKey: ['me'] }),
-      },
-    );
-    realtime.current = connection;
-    connection.start();
-    return () => {
-      connection.stop();
-      realtime.current = null;
-    };
-  }, [client, workspaceId, selectedRef]);
-
-  const polling = status === 'polling';
-  useEffect(() => {
-    if (!polling) return;
-    const timer = setInterval(() => {
-      void client.invalidateQueries({ queryKey: listKey(workspaceId) });
-      if (selectedRef.current) void catchUp(client, workspaceId, selectedRef.current).catch(() => undefined);
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [client, workspaceId, polling, selectedRef]);
-
-  return { status, typing, visitorsOnline, membersOnline, realtime };
-}
-
 function ConnectionNotice({ status }: { status: RealtimeStatus }) {
   if (status === 'connected' || status === 'connecting') return null;
   return (
-    <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200" role="status">
+    <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200" role="status">
       {t(status === 'polling' ? 'liveUnavailable' : 'reconnecting')}
     </p>
   );
@@ -287,13 +108,20 @@ function Marked({ text, words }: { text: string; words: string }) {
   );
 }
 
-function ConversationList(props: { workspaceId: string; memberId: string; selected: string | null; onSelect: (id: string) => void; visitorsOnline: ReadonlySet<string>; hidden: boolean }) {
+/** What the list shows first: a number on the Dashboard opens the conversations it counted. */
+export interface InboxView {
+  status: 'open' | 'pending';
+  assignee: 'all' | 'me' | 'none';
+}
+export const DEFAULT_VIEW: InboxView = { status: 'open', assignee: 'all' };
+
+function ConversationList(props: { initialView: InboxView; workspaceId: string; memberId: string; selected: string | null; onSelect: (id: string) => void; visitorsOnline: ReadonlySet<string>; hidden: boolean }) {
   const { workspaceId, memberId, selected, onSelect, visitorsOnline } = props;
   // 'spam' is the Spam view (ADR-0030): email whose sender was not proven, in every status.
-  const [view, setView] = useState<Conversation['status'] | 'spam'>('open');
+  const [view, setView] = useState<Conversation['status'] | 'spam'>(props.initialView.status);
   const spam = view === 'spam';
   const status: Conversation['status'] = spam ? 'open' : view;
-  const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>('all');
+  const [assignee, setAssignee] = useState<'all' | 'me' | 'none'>(props.initialView.assignee);
   // '' is every team, 'mine' the member's own teams, otherwise a team's ID (ADR-0031).
   const [team, setTeam] = useState('');
   // Response-time targets (ADR-0041): newest first, the soonest due first, or only those overdue.
@@ -389,7 +217,10 @@ function ConversationList(props: { workspaceId: string; memberId: string; select
                   {visitorsOnline.has(row.id) && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${unread > 0 ? 'font-semibold' : ''}`}>{label(row)}</span>
+                  <span className="flex items-baseline gap-2">
+                    <span className={`min-w-0 flex-1 truncate ${unread > 0 ? 'font-semibold' : ''}`}>{label(row)}</span>
+                    {row.lastMessageAt && <time className="shrink-0 text-xs text-slate-600 dark:text-slate-400" dateTime={row.lastMessageAt} title={fullTime(row.lastMessageAt)}>{listTime(row.lastMessageAt, now)}</time>}
+                  </span>
                   {row.subject && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.subject}</span>}
                   {q && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{t(STATUS_LABEL[row.status])}</span>}
                   {row.searchMatch ? (
@@ -575,11 +406,11 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
         : 'rounded-es-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100';
   return (
     <li className={`flex ${fromTeam ? 'justify-end' : 'justify-start'}`} data-seq={message.seq}>
-      <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${look}`}>
+      <div className={`max-w-[min(85%,40rem)] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${look}`}>
         <div className="mb-1 text-xs opacity-85">
           {ai && <span className="me-1.5 rounded border border-current px-1 font-semibold">{t('aiLabel')}</span>}
           {message.whatsapp?.template && <span className="me-1.5 rounded border border-current px-1 font-semibold" title={message.whatsapp.template.name}>{t('templateLabel')}</span>}
-          {note ? t('internalNoteFrom', { name: sender }) : sender} · <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
+          {note ? t('internalNoteFrom', { name: sender }) : sender} · <time dateTime={message.createdAt} title={fullTime(message.createdAt)}>{new Date(message.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
         </div>
         {message.content && translation && message.sender.type === 'visitor' && message.type === 'text' ? (
           <TranslatedContent workspaceId={translation.workspaceId} message={message} reader={translation.reader} from={translation.from} />
@@ -1209,6 +1040,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const client = useQueryClient();
   const teams = useTeams(workspaceId);
   const key = threadKey(workspaceId, conversationId);
+  const now = useNow();
   // No event says that the visitor moved to another page, so while they are online the conversation is read again.
   const conversation = useQuery({ queryKey: detailKey(workspaceId, conversationId), queryFn: () => api.getConversation(workspaceId, conversationId), refetchInterval: props.visitorOnline ? 20_000 : false });
   const messages = useQuery({
@@ -1249,6 +1081,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       .markConversationRead(workspaceId, conversationId, newest)
       .then(() => {
         eachList(client, workspaceId, (data) => markReadInPages(data, conversationId, newest));
+        void client.invalidateQueries({ queryKey: summaryKey(workspaceId) });
         client.setQueryData<Conversation>(detailKey(workspaceId, conversationId), (current) => (current ? { ...current, lastReadSeq: Math.max(current.lastReadSeq, newest) } : current));
       })
       .catch(() => {
@@ -1276,7 +1109,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const conflict = update.error instanceof ApiError && update.error.status === 409;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-    <section aria-label={t('conversation')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={t('conversation')} className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
       <button className="button-quiet m-3 mb-0 self-start md:hidden" onClick={props.onBack}>
         <Icon name="back" className="size-4" />
         {t('backToList')}
@@ -1312,6 +1145,9 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
                 </span>
               )}
             </h2>
+            <button type="button" className={`${data.status === 'open' || data.status === 'pending' ? 'button' : 'button-quiet'} ms-auto shrink-0 self-start`} disabled={update.isPending} onClick={() => update.mutate({ status: data.status === 'open' || data.status === 'pending' ? 'resolved' : 'open' })}>
+              {t(data.status === 'open' || data.status === 'pending' ? 'resolveConversation' : 'reopenConversation')}
+            </button>
           </div>
           {data.assistantState === 'answering' && <p className="text-xs text-slate-600 dark:text-slate-400" role="status">{t('assistantAnsweringHelp')}</p>}
           {data.helpArticleId && <FromArticle workspaceId={workspaceId} articleId={data.helpArticleId} />}
@@ -1356,7 +1192,15 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         {rows.length > 0 && (rows[0]?.seq ?? 1) > 1 && !noMoreHistory && <button className="button-quiet mx-auto mb-3 flex" disabled={older.isPending} onClick={() => older.mutate()}>{t('loadEarlier')}</button>}
         {/* Polite, so a screen reader reads a new message once it finishes what it is saying, as the widget does. */}
         <ol className="space-y-3" aria-label={t('messages')} aria-live="polite">
-          {rows.map((message) => <MessageBubble key={message.id} workspaceId={workspaceId} message={message} translation={translation} instagram={conversation.data?.channel === 'instagram'} />)}
+          {rows.map((message, index) => {
+            const day = dayOf(message.createdAt, now);
+            return (
+              <Fragment key={message.id}>
+                {(index === 0 || day !== dayOf(rows[index - 1]!.createdAt, now)) && <li className="py-1 text-center text-xs font-medium text-slate-600 dark:text-slate-400">{day}</li>}
+                <MessageBubble workspaceId={workspaceId} message={message} translation={translation} instagram={conversation.data?.channel === 'instagram'} />
+              </Fragment>
+            );
+          })}
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
@@ -1385,20 +1229,20 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
 }
 
 /** The open conversation is in the page's address, so the caller holds it. */
-export function InboxPanel({ membership, members, selected, onSelect }: { membership: Membership; members: Member[]; selected: string | null; onSelect: (id: string | null) => void }) {
+export function InboxPanel({ membership, members, selected, initialView, onSelect }: { membership: Membership; members: Member[]; initialView: InboxView; selected: string | null; onSelect: (id: string | null) => void }) {
   const workspaceId = membership.workspace.id;
-  const selectedRef = useRef<string | null>(null);
-  selectedRef.current = selected;
   const drafts = useRef(new Map<string, string>());
-  const { status, typing, visitorsOnline, membersOnline, realtime } = useInboxSocket(workspaceId, selectedRef);
+  const { status, typing, visitorsOnline, membersOnline, realtime } = useLiveInbox();
   const online = members.filter((m) => m.id !== membership.memberId && membersOnline.has(m.id));
   return (
-    <div className="space-y-3">
+    // The inbox takes all the room beside the rail and under the header, which is 4rem. Wide enough for three columns,
+    // it fills the window and each column scrolls on its own.
+    <div className="flex min-h-[calc(100dvh-11rem)] flex-col bg-white md:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] lg:min-h-[30rem] dark:bg-slate-900">
       <ConnectionNotice status={status} />
-      {online.length > 0 && <p className="text-xs text-slate-600 dark:text-slate-400">{t('alsoOnline', { names: online.map((m) => m.name).join(', ') })}</p>}
-      {/* Wide enough for three columns, the inbox fills the window and each column scrolls on its own. The header and padding above it are about 7.5rem. */}
-      <div className="flex min-h-[min(720px,calc(100dvh-11rem))] overflow-hidden rounded-2xl lg:h-[calc(100dvh-7.5rem)] lg:min-h-[30rem] border border-slate-200 bg-white shadow-sm shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900">
-        <ConversationList workspaceId={workspaceId} memberId={membership.memberId} selected={selected} onSelect={onSelect} visitorsOnline={visitorsOnline} hidden={selected !== null} />
+      <AlertsPrompt />
+      {online.length > 0 && <p className="border-b border-slate-200 px-4 py-1.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">{t('alsoOnline', { names: online.map((m) => m.name).join(', ') })}</p>}
+      <div className="flex min-h-0 flex-1">
+        <ConversationList initialView={initialView} workspaceId={workspaceId} memberId={membership.memberId} selected={selected} onSelect={onSelect} visitorsOnline={visitorsOnline} hidden={selected !== null} />
         {selected ? (
           <Thread
             key={selected}

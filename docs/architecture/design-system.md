@@ -45,7 +45,7 @@ A website's own colour, set on the Workspaces page, replaces the primary colour 
 
 ## Layout
 
-**Dashboard.** A navy rail down the left (the right, in Arabic and Hebrew) holds the logo, the workspace's sections, the installation admin's pages, and signing out. Each item is an icon with its name read out and shown on hover. On a phone the rail is a bar along the top. The inbox is one framed surface in three panes: conversations, the open conversation on a tinted background, and the contact and tags.
+**Dashboard.** A navy rail down the left (the right, in Arabic and Hebrew) holds the logo, the workspace's sections, the installation admin's pages, and signing out. Each item is an icon with its name read out and shown on hover. On a phone the rail is a bar along the top. Every page fills the window beside the rail; only long lines of text and one-line boxes stop sooner (`.page` in `styles.css`). The inbox runs to the edges, in three panes: conversations, the open conversation on a tinted background, and the contact and tags.
 
 **Widget.** A round launcher that turns into a close arrow while the panel is open. The panel has a tall header in the website's colour with a curved lower edge, an online dot on its avatar, and a button that minimises it. The team's messages have the sender's initial beside the first of each run, and the message box is one rounded field with round icon buttons to attach and send. On a phone, or any screen up to 640 pixels wide or 500 high, the open panel fills the screen, inside the safe area, over the launcher.
 

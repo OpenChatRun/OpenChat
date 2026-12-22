@@ -2,7 +2,7 @@
 
 For agents and supervisors. The inbox is the same on the web dashboard and in the iPhone app, though the app has fewer settings.
 
-In the dashboard, the navy rail on the left holds the workspace's sections, **Inbox**, **Contacts**, **Analytics**, **Websites**, **Members** and **Email**, and **Sign out** at the bottom. Point at an icon to see its name. The OpenChat mark at the top of the rail opens the **Dashboard**, and your initials at the bottom open your **Settings**. The inbox has three columns: the list of conversations, the open conversation, and the visitor's contact details and tags.
+In the dashboard, the navy rail on the left holds the workspace's sections, **Inbox**, **Contacts**, **Analytics**, **Websites**, **Members** and **Email**, and **Sign out** at the bottom. Point at an icon to see its name. A number on **Inbox** counts the open conversations with messages you have not read; the browser tab's title shows it too. The OpenChat mark at the top of the rail opens the **Dashboard**, and your initials at the bottom open your **Settings**. The inbox has three columns: the list of conversations, the open conversation, and the visitor's contact details and tags.
 
 ## Signing in
 
@@ -16,13 +16,19 @@ You stay signed in while you keep using OpenChat, for up to 90 days on the dashb
 
 ## The dashboard and your settings
 
-**Dashboard**, opened with the OpenChat mark, shows what is in the inbox now: open conversations, those with messages you have not read, those assigned to you, unassigned and pending ones. Choose a number to open the inbox. A supervisor also sees the last 7 days from [Analytics](#analytics). Your **Away** switch is there too.
+**Dashboard**, opened with the OpenChat mark, shows what is in the inbox now: open conversations, those with messages you have not read, those assigned to you, unassigned and pending ones. Choose a number to open the inbox on those conversations; **With unread messages** opens all the open ones, where unread ones are in bold. A supervisor also sees the last 7 days from [Analytics](#analytics). Your **Away** switch is there too.
 
-**Settings**, opened with your initials, holds your profile, the dashboard's theme (light, dark, or as your device) and language, your **Away** switch, and **Email me a link** to choose a new password. An installation admin changes your name and email address. Signing in still opens the inbox.
+**Settings**, opened with your initials, holds your profile, the dashboard's theme (light, dark, or as your device) and language, your **Away** switch, [notifications](#notifications-in-the-browser), and **Email me a link** to choose a new password. An installation admin changes your name and email address. Signing in still opens the inbox.
 
 **API keys**, on the **Integrations** page in the sidebar, let a script or a service such as Zapier or Make use the [OpenChat API](../../packages/api-contracts/generated/openapi.json) in your workspace as you, with your role. Give the key a name, choose **Read only** or **Read and write**, and choose **Make a key**. Copy it then: it is never shown again. Send it as `Authorization: Bearer ock_...` to the routes under `/api/v1/workspaces/<workspace ID>/`. A key stops working when you revoke it, or when you are removed from the workspace or suspended. You can have 10 at a time. A supervisor can tick **Show everyone's keys** to see every member's, with when each was last used, and revoke any of them. Keep keys secret: anyone with one can do what it allows, as you. Whoever runs the installation can turn API keys off with the Worker variable `API_KEYS` set to `off`; the section then disappears and every key is refused.
 
 **Webhooks**, also on **Integrations**, for supervisors, send the workspace's conversations and messages to another system as they happen. See [webhooks and API keys](webhooks.md).
+
+### Notifications in the browser
+
+While the dashboard is open, on any of its pages, it tells you of a new message you are not looking at: with a sound, and, when you are in another tab or window, with a notification from your browser showing who wrote and the start of the message. Choose the notification to open the conversation. You hear of a visitor's message when the conversation is yours or nobody's, though not while the AI assistant is answering, until it hands over; and of a colleague's reply or note in a conversation that is yours. Being assigned a conversation is not announced here, only on the phone.
+
+The browser asks for permission first: choose **Turn on** in the inbox, or tick **Show browser notifications** in Settings, where the sound has its own switch and **Try it** tests both. The choices are kept in that browser. Chrome on Android does not allow these notifications; use the app there.
 
 ## Finding conversations
 
@@ -41,7 +47,7 @@ A message from the visitor puts a conversation back to **open**, whatever its st
 
 Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. **Order** then offers **Due soonest** (the clock due first at the top) and **Overdue** (only those past due). The phone app shows the same marks, and **Due soonest** and **Overdue** beside the other filters, from its next store version. Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
 
-Each conversation shows the start of its newest message under the contact's name, marked when it is an internal note or from the AI assistant.
+Each conversation shows when its newest message was written, and the start of it under the contact's name, marked when the message is an internal note or from the AI assistant.
 
 To find a conversation, type in the box above the list: part of the contact's name or email address, or words that were written in it, in a message or an internal note. A search looks in every status and at everyone's conversations, and shows each one's status. When a message matched, the list shows the newest one that did, with the words marked. The words must appear together, exactly as typed, though capitals do not matter. Clear the box to return to the list.
 
@@ -65,7 +71,7 @@ Your replies to that visitor are then translated into their language before they
 
 Under the visitor's name is the **visitor's language**, as their widget or browser gave it. A supervisor can correct it there. The dashboard keeps the language you choose for it in your account too, so a new device starts in it.
 
-At the top of the conversation you can change its **status**, its **priority** (low, normal, high or urgent) and who it is **assigned** to. An agent can assign conversations to themselves, and reassign only their own. A supervisor can assign anyone's. Once the workspace has [teams](#teams), **Conversation team** is there too.
+**Resolve**, at the top of the conversation, finishes it in one click, and **Reopen** takes it back. You can also change its **status**, its **priority** (low, normal, high or urgent) and who it is **assigned** to. An agent can assign conversations to themselves, and reassign only their own. A supervisor can assign anyone's. Once the workspace has [teams](#teams), **Conversation team** is there too.
 
 If someone else changes a conversation at the same moment as you, your change is refused with "This conversation just changed". Check what changed, and try again.
 
