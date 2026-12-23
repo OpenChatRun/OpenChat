@@ -204,6 +204,8 @@ export async function receiveTelegramUpdate(db: Database, connection: TelegramCo
     const customer = await telegramCustomer(db, bot, item.user);
     if (item.sharedPhone) await giveTelegramContactPhone(db, bot.workspaceId, customer.contactId, item.sharedPhone);
     const stored = await receiveTelegramMessage(db, bot, customer, { key: item.key, content: item.content, telegram: item.telegram, language: item.language });
+    // Dropped, and nobody is told (ADR-0045).
+    if (stored.outcome === 'blocked') continue;
     if (stored.outcome === 'refused') {
       result.refused += 1;
       continue;

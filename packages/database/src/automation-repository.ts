@@ -624,10 +624,13 @@ export async function automationSendMessage(database: Database, actor: Automatio
   const row = await d1
     .prepare(
       `SELECT EXISTS (SELECT 1 FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3) AS sent,
-              EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present`,
+              EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present,
+              EXISTS (SELECT 1 FROM conversations c JOIN contacts k ON k.workspace_id = c.workspace_id AND k.id = c.contact_id
+                       WHERE c.workspace_id = ?1 AND c.id = ?2 AND k.blocked_at IS NOT NULL) AS blocked`,
     )
     .bind(actor.workspaceId, actor.conversationId, input.clientMessageId)
-    .first<{ sent: number; present: number }>();
-  if (row?.sent === 1) return 'unchanged';
+    .first<{ sent: number; present: number; blocked: number }>();
+  // Nothing goes to someone the team blocked (ADR-0045).
+  if (row?.sent === 1 || row?.blocked === 1) return 'unchanged';
   return row?.present === 1 ? 'limit_reached' : 'gone';
 }

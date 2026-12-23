@@ -1,5 +1,5 @@
-import { downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, listContactConversationsRoute, rewriteReplyRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listContactDuplicatesRoute, markContactsNotDuplicateRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
-import { agentAttachment, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, listContactConversations, rewriteReply, exportContact, eraseContact, mergeContact, listContactDuplicates, markContactsNotDuplicate, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
+import { blockContactRoute, downloadAttachmentRoute, uploadAttachmentRoute, createAgentTicketRoute, createTagRoute, deleteTagRoute, getAnalyticsRoute, listContactsRoute, getContactRoute, listContactConversationsRoute, rewriteReplyRoute, exportContactRoute, eraseContactRoute, mergeContactRoute, listContactDuplicatesRoute, markContactsNotDuplicateRoute, listTagsRoute, setConversationTagsRoute, updateContactRoute, getConversationRoute, listConversationsRoute, listMessagesRoute, markConversationReadRoute, sendMessageRoute, updateConversationRoute, getTranslationSettingsRoute, updateTranslationSettingsRoute, translateMessageRoute, retryWhatsAppMessageRoute, listWhatsAppTemplatesRoute, sendWhatsAppTemplateRoute, startWhatsAppTemplateRoute, retryMessengerMessageRoute, retryTelegramMessageRoute, retryEmailMessageRoute, listSiteVisitorsRoute, writeToSiteVisitorRoute } from '@openchat/api-contracts';
+import { agentAttachment, blockContact, beginAgentUpload, createAgentTicket, createTag, deleteTag, getAnalytics, listContacts, getContact, listContactConversations, rewriteReply, exportContact, eraseContact, mergeContact, listContactDuplicates, markContactsNotDuplicate, listTags, setConversationTags, updateContact, getConversation, listConversations, listMessages, markConversationRead, sendMessage, updateConversation, workspaceContext, getTranslationSettings, saveTranslationSettings, translateMessageOnRequest, retryWhatsAppMessage, listWhatsAppTemplates, sendWhatsAppTemplate, startWhatsAppTemplate, enforce, limitKey, retryMessengerMessage, retryTelegramMessage, retryEmailMessage, listSiteVisitors, writeToSiteVisitor } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
@@ -86,6 +86,12 @@ export function registerConversationRoutes(app: App) {
     const { workspaceId, contactId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
     return c.json(await updateContact(db, ctx, contactId, c.req.valid('json'), emailConfigured(c.env)), 200);
+  });
+
+  app.openapi(blockContactRoute, async (c) => {
+    const { workspaceId, contactId } = c.req.valid('param');
+    const { db, ctx } = await scoped(c, workspaceId);
+    return c.json(await blockContact(db, ctx, contactId, c.req.valid('json').blocked, emailConfigured(c.env)), 200);
   });
 
   app.openapi(exportContactRoute, async (c) => {

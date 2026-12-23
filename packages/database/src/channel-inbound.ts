@@ -8,7 +8,7 @@ import { deterministicId, newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { routeNewConversationStatement } from './internal/routing';
-import { liveContactSql } from './contact-merge';
+import { contactBlockedSql, isContactBlocked, liveContactSql } from './contact-merge';
 
 export type InboundChannelKind = 'messenger' | 'instagram' | 'telegram';
 
@@ -31,7 +31,9 @@ export interface ChannelMessageInput {
 export type ChannelReceiveResult =
   | { outcome: 'created' | 'replayed'; conversationId: string; messageId: string; conversationCreated: boolean }
   /** No new conversation could be made, because the installation refused it in SQL, as Cloud's free allowance does. */
-  | { outcome: 'refused' };
+  | { outcome: 'refused' }
+  /** A member blocked them (ADR-0045): the message is dropped, and nobody is told. */
+  | { outcome: 'blocked' };
 
 /** Into the customer's newest open or pending conversation on this channel and website, or a new one. A resolved one is not reopened. */
 export async function receiveChannelMessage(database: Database, input: ChannelMessageInput): Promise<ChannelReceiveResult> {
@@ -69,7 +71,8 @@ export async function receiveChannelMessage(database: Database, input: ChannelMe
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel_kind, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')}, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+               SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')}, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+                WHERE NOT ${contactBlockedSql('?2', liveContactSql('?2', '?4'))} ON CONFLICT (id) DO NOTHING`,
             )
             .bind(conversationId, w, input.websiteId, input.contactId, channel),
         ]),
@@ -104,6 +107,7 @@ export async function receiveChannelMessage(database: Database, input: ChannelMe
   if (inserted) return { outcome: 'created', conversationId, messageId, conversationCreated: !current && results[results.length - 2]?.meta.changes === 1 };
   const again = await d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, conversationId, input.clientMessageId).first<{ id: string }>();
   if (!again) {
+    if (await isContactBlocked(d1, w, input.contactId)) return { outcome: 'blocked' };
     if (!current && !(await d1.prepare(`SELECT 1 AS found FROM conversations WHERE workspace_id = ?1 AND id = ?2`).bind(w, conversationId).first())) return { outcome: 'refused' };
     throw new Error(`A ${channel} message was neither written nor found`);
   }

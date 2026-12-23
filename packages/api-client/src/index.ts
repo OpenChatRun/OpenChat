@@ -450,6 +450,8 @@ export function createClient(options: ClientOptions) {
     getContact: (workspaceId: string, id: string) => get<Contact>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
     listContactConversations: (workspaceId: string, id: string) => get<{ data: ContactConversation[] }>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/conversations`),
     updateContact: (workspaceId: string, id: string, input: ContactUpdate) => request<Contact>('PATCH', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`, input),
+    /** Drops their new messages, without telling them (ADR-0045). */
+    blockContact: (workspaceId: string, id: string, blocked: boolean) => request<Contact>('PUT', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/block`, { blocked }),
     exportContact: (workspaceId: string, id: string, includeNotes = false) => get<ContactExport>(`${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}/export${includeNotes ? '?include=notes' : ''}`),
     eraseContact: (workspaceId: string, id: string) => request<void>('DELETE', `${workspace(workspaceId)}/contacts/${encodeURIComponent(id)}`),
     /** Merges `duplicateId` into `id`, which is kept (ADR-0037). Supervisors only. */

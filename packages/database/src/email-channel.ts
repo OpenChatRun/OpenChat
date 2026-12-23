@@ -13,7 +13,7 @@ import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { routeNewConversationStatement } from './internal/routing';
-import { liveContactSql } from './contact-merge';
+import { contactBlockedSql, isContactBlocked, liveContactSql } from './contact-merge';
 
 export interface EmailChannelRow {
   id: string;
@@ -252,7 +252,9 @@ export interface ChannelEmailInput {
 export type ChannelEmailResult =
   | { outcome: 'created' | 'replayed'; conversationId: string; messageId: string; conversationCreated: boolean }
   /** The conversation went while this ran, or the installation refused a new one in SQL, as Cloud's free allowance does. */
-  | { outcome: 'refused' };
+  | { outcome: 'refused' }
+  /** A member blocked them (ADR-0045): the message is dropped, and nobody is told. */
+  | { outcome: 'blocked' };
 
 /** A conversation's ID for the email that starts it. */
 export const emailConversationId = (workspaceId: string, websiteId: string, clientMessageId: string) => deterministicId('conversation', `email|${workspaceId}|${websiteId}|${clientMessageId}`);
@@ -287,6 +289,7 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
                SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'email', ?5,
                       CASE WHEN ?6 = 0 AND NOT EXISTS (SELECT 1 FROM contacts k WHERE k.workspace_id = ?2 AND k.id = ${liveContactSql('?2', '?4')} AND k.email_trusted_at IS NOT NULL) THEN ${DB_NOW_MS} END,
                       ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+                WHERE NOT ${contactBlockedSql('?2', liveContactSql('?2', '?4'))}
                ON CONFLICT (id) DO NOTHING`,
             )
             .bind(conversationId, w, input.websiteId, input.contactId, input.subject, input.proven ? 1 : 0),
@@ -336,7 +339,7 @@ export async function receiveChannelEmail(database: Database, input: ChannelEmai
   }
   const again = await find();
   if (again) return { outcome: 'replayed', conversationId, messageId: again.id, conversationCreated: false };
-  return { outcome: 'refused' };
+  return { outcome: (await isContactBlocked(d1, w, input.contactId)) ? 'blocked' : 'refused' };
 }
 
 // ---------- The daily limit ----------

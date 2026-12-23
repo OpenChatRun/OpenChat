@@ -6,6 +6,7 @@
  * files' IDs from the message and their place in it.
  */
 import { newId } from '@openchat/shared';
+import { isContactBlocked } from './contact-merge';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { HOUSEKEEPING } from './retention-repository';
@@ -80,7 +81,7 @@ export interface EmailAnswerInput {
  * The answer, as a visitor's message in the conversation, with its files, in one batch. A resolved conversation
  * opens again, as for a message from the widget. `replayed` when this email is already there.
  */
-export async function receiveEmailAnswer(database: Database, target: ReplyAddressTarget, context: EmailAnswerContext, input: EmailAnswerInput): Promise<{ outcome: 'created' | 'replayed' | 'gone'; messageId?: string }> {
+export async function receiveEmailAnswer(database: Database, target: ReplyAddressTarget, context: EmailAnswerContext, input: EmailAnswerInput): Promise<{ outcome: 'created' | 'replayed' | 'gone' | 'blocked'; messageId?: string }> {
   const d1 = rawHandle(database);
   const { workspaceId: w, conversationId: c } = target;
   const find = () => d1.prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND client_message_id = ?3`).bind(w, c, input.clientMessageId).first<{ id: string }>();
@@ -111,5 +112,7 @@ export async function receiveEmailAnswer(database: Database, target: ReplyAddres
   ]);
   if (results[input.files.length]?.meta.changes === 1) return { outcome: 'created', messageId };
   const again = await find();
-  return again ? { outcome: 'replayed', messageId: again.id } : { outcome: 'gone' };
+  if (again) return { outcome: 'replayed', messageId: again.id };
+  // Dropped quietly, since a member blocked them (ADR-0045), or the conversation has gone.
+  return { outcome: (await isContactBlocked(d1, w, context.contactId)) ? 'blocked' : 'gone' };
 }

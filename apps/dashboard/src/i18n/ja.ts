@@ -1482,4 +1482,12 @@ export const ja: Messages = {
   mentionTeam: "{team}の全員",
   noteNotified: "通知しました: {names}",
   alertMentioned: "{name}さんがあなたをメンションしました",
+  blocking: "ブロック",
+  blocked: "ブロック中",
+  blockPerson: "この人をブロック",
+  blockHelp: "新しいメッセージがチームに届かなくなります。相手には知らされません。",
+  blockedHelp: "この人からの新しいメッセージは届きません。相手には知らされません。",
+  unblock: "ブロックを解除",
+  auditContactBlocked: "{actor} が {target} をブロックしました",
+  auditContactUnblocked: "{actor} が {target} のブロックを解除しました",
 };

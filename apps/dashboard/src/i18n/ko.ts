@@ -1482,4 +1482,12 @@ export const ko: Messages = {
   mentionTeam: "{team}의 모든 사람",
   noteNotified: "알림을 보냄: {names}",
   alertMentioned: "{name}님이 나를 멘션했습니다",
+  blocking: "차단",
+  blocked: "차단됨",
+  blockPerson: "이 사람 차단",
+  blockHelp: "새 메시지가 더 이상 팀에 전달되지 않습니다. 상대방에게는 알리지 않습니다.",
+  blockedHelp: "이 사람의 새 메시지는 전달되지 않습니다. 상대방에게는 알리지 않습니다.",
+  unblock: "차단 해제",
+  auditContactBlocked: "{actor} 님이 {target}을(를) 차단했습니다",
+  auditContactUnblocked: "{actor} 님이 {target}의 차단을 해제했습니다",
 };

@@ -287,6 +287,17 @@ describe('an email to the address', () => {
     expect(all[0]!.contactId).toBe(all[1]!.contactId);
   });
 
+  it('drops the email of someone blocked, whether it answers one or starts another (ADR-0045)', async () => {
+    const { address } = await setUp();
+    await receive(address, mime({ messageId: '<one@customer.example>' }));
+    const [first] = await conversations();
+    await env.DB.prepare(`UPDATE contacts SET blocked_at = 1`).run();
+    await receive(address, mime({ subject: 'Another question' }));
+    await receive(address, mime({ inReplyTo: '<one@customer.example>' }));
+    expect(await conversations()).toHaveLength(1);
+    expect(await messagesOf(first!.id)).toHaveLength(1);
+  });
+
   it('is written once, however often it arrives or its job runs', async () => {
     const { address } = await setUp();
     const raw = mime({ messageId: '<same@customer.example>' });

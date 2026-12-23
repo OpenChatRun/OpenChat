@@ -503,7 +503,7 @@ export async function getContact(db: Database, ctx: WorkspaceContext, contactId:
 }
 
 /** What only members see, so it is not in `toContact`, which webhooks send too. `canEmail`: this installation sends email at all. */
-const toContactDetail = (row: ContactDetailRow, canEmail: boolean) => ({ ...toContact(row), notes: row.notes, repliesByEmail: canEmail && row.replyEmails === 1 });
+const toContactDetail = (row: ContactDetailRow, canEmail: boolean) => ({ ...toContact(row), notes: row.notes, repliesByEmail: canEmail && row.replyEmails === 1, blockedAt: row.blockedAt === null ? null : toIso(row.blockedAt) });
 
 const CONTACT_CONVERSATIONS = 20;
 export async function listContactConversations(db: Database, ctx: WorkspaceContext, contactId: string) {
@@ -523,7 +523,7 @@ export async function listContacts(db: Database, ctx: WorkspaceContext, input: {
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   return {
-    data: page.map((row) => ({ ...toContact(row), conversationCount: row.conversationCount, lastConversationId: row.lastConversationId, lastActivityAt: toIso(row.lastActivityAt) })),
+    data: page.map((row) => ({ ...toContact(row), conversationCount: row.conversationCount, lastConversationId: row.lastConversationId, lastActivityAt: toIso(row.lastActivityAt), blocked: row.blocked === 1 })),
     nextCursor: rows.length > input.limit && last ? encodeCursor({ v: 1, f: filters, at: last.lastActivityAt, id: last.lastConversationId }) : null,
   };
 }
@@ -533,6 +533,17 @@ export async function updateContact(db: Database, ctx: WorkspaceContext, contact
   const contacts = repositories(db, ctx).contacts;
   if (!(await contacts.update(contactId, change))) throw notFound();
   return toContactDetail((await contacts.get(contactId))!, canEmail);
+}
+
+/** Any member may, and it is in the audit log (ADR-0045). Nothing is said to the person. Doing it twice changes nothing. */
+export async function blockContact(db: Database, ctx: WorkspaceContext, contactId: string, blocked: boolean, canEmail: boolean) {
+  requireCapability(ctx, 'conversation.reply');
+  const contacts = repositories(db, ctx).contacts;
+  await contacts.setBlocked(contactId, blocked);
+  const row = await contacts.get(contactId);
+  if (!row) throw notFound();
+  if (row.mergedIntoContactId !== null) throw new AppError(409, 'contact_merged', 'This contact was merged into another. Use that contact instead');
+  return toContactDetail(row, canEmail);
 }
 
 export async function listTags(db: Database, ctx: WorkspaceContext) {
@@ -652,7 +663,7 @@ export async function exportContact(db: Database, ctx: WorkspaceContext, contact
     includesInternalNotes: includeNotes,
     contact: {
       ...toContact(rows.contact),
-      ...(includeNotes ? { notes: rows.contact.notes } : {}),
+      ...(includeNotes ? { notes: rows.contact.notes, blockedAt: rows.contact.blockedAt === null ? null : toIso(rows.contact.blockedAt) } : {}),
       followUpConsentAt: rows.contact.followUpConsentAt === null ? null : toIso(rows.contact.followUpConsentAt),
       followUpConsentSource: rows.contact.followUpConsentSource,
       createdAt: toIso(rows.contact.createdAt),

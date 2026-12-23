@@ -295,6 +295,26 @@ describe('receiving WhatsApp messages (ADR-0026 step 2)', () => {
     expect((await thread(conversation!.id)).map((m) => m.content)).toEqual(['Do you ship to Spain?', 'Thanks']);
   });
 
+  it('drops what a blocked person writes, in a conversation they have and in a new one, and takes it again once unblocked (ADR-0045)', async () => {
+    const connection = await connect();
+    await deliver(connection.id, inbound([textMessage('wamid.1', 'Hi')]));
+    const [conversation] = await inbox();
+    const contactId = (await env.DB.prepare(`SELECT contact_id FROM conversations WHERE id = ?1`).bind(conversation!.id).first<string>('contact_id'))!;
+    const setBlocked = async (blocked: boolean) => expect((await call('PUT', `/api/v1/workspaces/work_1/contacts/${contactId}/block`, { token: tokens.lead, body: { blocked } })).status).toBe(200);
+    await setBlocked(true);
+    await deliver(connection.id, inbound([textMessage('wamid.2', 'Buy this')]));
+    expect(await thread(conversation!.id)).toHaveLength(1);
+    // Resolved, so that the next would start a conversation.
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    await deliver(connection.id, inbound([textMessage('wamid.3', 'Buy that')]));
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first<number>('n')).toBe(1);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<number>('n')).toBe(1);
+    await setBlocked(false);
+    await deliver(connection.id, inbound([textMessage('wamid.3', 'Buy that')]));
+    expect((await inbox()).map((row) => row.id)).not.toContain(conversation!.id);
+    expect(await inbox()).toHaveLength(1);
+  });
+
   it('puts a new conversation in a team by its channel, once (ADR-0031 step 2)', async () => {
     const { id } = await connect();
     await env.DB.batch([

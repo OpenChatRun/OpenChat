@@ -58,7 +58,7 @@ beforeEach(async () => {
 
 describe('contacts', () => {
   it('reads, with times as dates, and shows on the conversation', async () => {
-    expect(await json(await call('GET', C, agent))).toEqual({ id: 'cont_1', name: 'Ann', email: 'ann@example.com', phone: '123', attributes: {}, firstSeenAt: new Date(1000).toISOString(), lastSeenAt: new Date(2000).toISOString(), mergedIntoContactId: null, notes: null, repliesByEmail: expect.any(Boolean) });
+    expect(await json(await call('GET', C, agent))).toEqual({ id: 'cont_1', name: 'Ann', email: 'ann@example.com', phone: '123', attributes: {}, firstSeenAt: new Date(1000).toISOString(), lastSeenAt: new Date(2000).toISOString(), mergedIntoContactId: null, blockedAt: null, notes: null, repliesByEmail: expect.any(Boolean) });
     expect(await conversation()).toMatchObject({ contactName: 'Ann', contactEmail: 'ann@example.com', tags: [] });
   });
 

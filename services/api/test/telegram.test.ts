@@ -326,6 +326,26 @@ describe("Telegram's webhook (ADR-0036)", () => {
     expect(await env.DB.prepare(`SELECT username FROM telegram_identities`).first('username')).toBe('ana_l');
   });
 
+  it('drops what a blocked person writes, in a conversation they have and in a new one, and takes it again once unblocked (ADR-0045)', async () => {
+    const connection = await connect();
+    expect((await deliver(connection, message(1, { text: 'Hi' }))).status).toBe(200);
+    const [conversation] = await inbox();
+    const contactId = (await env.DB.prepare(`SELECT contact_id FROM conversations WHERE id = ?1`).bind(conversation!.id).first<string>('contact_id'))!;
+    const setBlocked = async (blocked: boolean) => expect((await call('PUT', `/api/v1/workspaces/work_1/contacts/${contactId}/block`, { token: tokens.lead, body: { blocked } })).status).toBe(200);
+    await setBlocked(true);
+    expect((await deliver(connection, message(2, { text: 'Buy this' }))).status).toBe(200);
+    expect(await thread(conversation!.id)).toHaveLength(1);
+    // Resolved, so that the next would start a conversation.
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    expect((await deliver(connection, message(3, { text: 'Buy that' }))).status).toBe(200);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first<number>('n')).toBe(1);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<number>('n')).toBe(1);
+    await setBlocked(false);
+    expect((await deliver(connection, message(3, { text: 'Buy that' }))).status).toBe(200);
+    expect((await inbox()).map((row) => row.id)).not.toContain(conversation!.id);
+    expect(await inbox()).toHaveLength(1);
+  });
+
   it('opens the conversation quietly on Start, keeping the link payload', async () => {
     const connection = await connect();
     await deliver(connection, message(1, { text: '/start pricing-page' }));

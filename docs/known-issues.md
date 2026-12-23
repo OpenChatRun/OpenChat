@@ -243,6 +243,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 - **An installation made with the Deploy to Cloudflare button has no `oc` commands**, and no way to reset a password without email ([one-click deploy](operations/one-click-deploy.md#what-you-do-not-get)).
 - **Nothing caps total stored data** for a website, and there is no daily limit on files ([security review](architecture/security-review-m1b.md#gaps-to-close-later)).
+- **Blocking a person on a website blocks their browser** ([ADR-0045](architecture/decisions/0045-blocking-a-person.md)). In another browser, or after clearing this one, they are someone new. On WhatsApp, Messenger, Instagram, Telegram and email it is their account, number or address. The phone app cannot block yet, and does not show who is.
 - **A mention in a note is announced only to dashboards that are open** ([ADR-0044](architecture/decisions/0044-mentions-in-internal-notes.md)). Someone who is away finds the conversation unread, with nothing saying that they were named, and the phone app does not announce mentions yet.
 - **A former colleague's name cannot be erased.** Accounts can be deactivated, and their messages keep their name.
 - **A restore does not bring back files**, which are not in a backup, and **a contact erased after the restore point comes back**, so erase them again. Other limits apply ([backup and restore](operations/backup-and-restore.md#what-a-restore-does-not-put-back)).

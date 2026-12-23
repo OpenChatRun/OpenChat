@@ -136,10 +136,10 @@ export async function runEmailInboundJob(job: JobEnvelope, env: Env, dispatch: (
   const sender = email.from?.address?.trim().toLowerCase() ?? '';
   const otherSender = sender && sender !== context.contactEmail?.toLowerCase() ? sender.slice(0, 320) : null;
   const result = await receiveEmailAnswer(db, target, context, { clientMessageId, content, otherSender, filesNotKept, files });
-  if (result.outcome === 'gone') {
-    // The conversation went while this ran, as by erasure. Its files go too.
+  if (result.outcome === 'gone' || result.outcome === 'blocked') {
+    // The conversation went while this ran, as by erasure, or the team blocked them (ADR-0045). Its files go too.
     await Promise.all(files.map((file) => env.ATTACHMENTS.delete(file.storageKey)));
-    return done('email_inbound_conversation_gone');
+    return done(result.outcome === 'blocked' ? 'email_inbound_blocked_dropped' : 'email_inbound_conversation_gone');
   }
   // By the message's ID, which is what its outbox row is filed under, and on a second run too: that finishes a dispatch that died.
   if (result.messageId) await dispatch(target.workspaceId, [result.messageId, target.conversationId]);

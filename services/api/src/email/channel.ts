@@ -251,9 +251,9 @@ export async function runChannelEmailJob(job: JobEnvelope, env: Env, dispatch: (
     messageIdHash: ownId ? await messageIdHash(ownId) : null,
     proven,
   });
-  if (result.outcome === 'refused') {
+  if (result.outcome === 'refused' || result.outcome === 'blocked') {
     await Promise.all(files.map((file) => env.ATTACHMENTS.delete(file.storageKey)));
-    return done('email_channel_refused');
+    return done(result.outcome === 'blocked' ? 'email_channel_blocked_dropped' : 'email_channel_refused');
   }
   // By the message's ID, which its outbox row is filed under, and the conversation's for a new one; on a second run too.
   await dispatch(w, [result.messageId, result.conversationId]);

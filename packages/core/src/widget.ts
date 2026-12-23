@@ -21,7 +21,7 @@ import {
   type AnsweredInvite,
   type OverShare,
 } from '@openchat/database';
-import { AppError, canonicalLanguage, createLogger, notFound, toIso } from '@openchat/shared';
+import { AppError, canonicalLanguage, createLogger, newId, notFound, toIso } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
 import { issueTicket, parseFlowJson, visitorSocketUntil } from './messaging';
 import { answeredFlowOpening } from './flows';
@@ -177,6 +177,8 @@ export async function updateVisitorProfile(deps: Pick<AuthDeps, 'db' | 'limiter'
   const fromThePage = input.attributes !== undefined && input.name === undefined && input.email === undefined && input.followUpConsent === undefined;
   if (fromThePage) await enforce(deps.limiter, await limitKey('website-visitor-pages', ctx.websiteId), LIMITS.websiteVisitorPages);
   else await enforce(deps.limiter, await limitKey('website-visitor-writes', ctx.websiteId), LIMITS.websiteVisitorWrites);
+  // A blocked visitor's name and rating are words to the team too (ADR-0045).
+  if (ctx.blocked) return;
   await visitorRepositories(deps.db, ctx).profile.update(input);
 }
 
@@ -217,8 +219,23 @@ async function answeredInvite(deps: Pick<AuthDeps, 'verificationKeys' | 'install
   return { id: verified.claims.jti, memberId: verified.claims.sub, content: verified.claims.msg };
 }
 
+/**
+ * What a blocked visitor's widget is told (ADR-0045): that the message arrived. It is stored nowhere. Its place is the
+ * conversation's last, so that the team's next message, which has the next, still counts as new.
+ */
+const droppedMessage = (ctx: VisitorContext, input: { clientMessageId: string; content: string }, at: { conversationId: string; seq: number }, attachmentsJson = '[]') =>
+  toMessage(
+    { id: newId('message'), conversationId: at.conversationId, seq: at.seq, clientMessageId: input.clientMessageId, senderType: 'visitor', senderName: null, type: attachmentsJson === '[]' ? 'text' : 'file', content: input.content, createdAt: Date.now(), attachmentsJson, assistantKind: null, assistantCustom: null, originalLanguage: null, originalContent: null, greeting: null },
+    ctx,
+  );
+
 export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; welcomeFlow?: true | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
+  if (ctx.blocked) {
+    const id = newId('conversation');
+    const message = droppedMessage(ctx, input, { conversationId: id, seq: 1 });
+    return { created: true, messageId: message.id, conversation: { id, status: 'open' as const, lastSeq: 1, readSeq: 0, agentReadSeq: 0, rating: null, createdAt: message.createdAt, message } };
+  }
   const overShare = await aiShare(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
   const { greetingId, invite, welcomeFlow, ...rest } = input;
@@ -238,6 +255,12 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
 
 export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined; welcomeFlow?: true | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
+  if (ctx.blocked) {
+    const repos = visitorRepositories(deps.db, ctx);
+    const conversation = await repos.conversations.get(conversationId);
+    if (!conversation) throw notFound();
+    return { created: true, message: droppedMessage(ctx, input, { conversationId, seq: conversation.lastSeq }, input.attachmentIds?.length ? await repos.attachments.waiting(input.attachmentIds) : '[]') };
+  }
   const overShare = await aiShare(deps, ctx, ip, input.content);
   const repos = visitorRepositories(deps.db, ctx);
   const { attachmentIds, language, greetingId, invite, welcomeFlow, ...rest } = input;
@@ -282,6 +305,7 @@ export async function setVisitorPage(deps: Pick<AuthDeps, 'db' | 'limiter'>, ctx
   const repos = visitorRepositories(deps.db, ctx);
   // Whose conversation it is comes first, so that someone else's answers 404 whatever they send.
   if (!(await repos.conversations.get(conversationId))) throw notFound();
+  if (ctx.blocked) return;
   const invalid = () => new AppError(400, 'invalid_page', 'The page must be an address on the website the widget is on');
   const page = pageToKeep(url);
   if (!page) throw invalid();
@@ -294,6 +318,7 @@ export async function rateVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limit
   const repos = visitorRepositories(deps.db, ctx);
   // Whose conversation it is comes first, so that someone else's answers 404 whatever they send.
   if (!(await repos.conversations.get(conversationId))) throw notFound();
+  if (ctx.blocked) return;
   if (!(await repos.rating.set(conversationId, input.rating, input.comment || null))) {
     throw new AppError(409, 'rating_not_open', 'A conversation can be rated while it is resolved, on a website that asks for ratings');
   }
