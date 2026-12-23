@@ -87,10 +87,10 @@ Clients send `typing.set` at most every 3 seconds while typing, and the object f
 
 ### Presence
 
-Presence is advisory. It is derived from `getWebSockets()` when asked.
+Presence is advisory. A member's is derived from `getWebSockets()` when asked. A visitor's sockets are in their room, so the hub keeps a note of who a room last said is online.
 
 - **Agent:** online if a socket with their tag exists. A member can also set themselves **away**, which is stored on their membership in D1, not in the hub. It changes nothing in the hub and no frame announces it: clients read it with the member list.
-- **Visitor:** a room tells its hub on the first connect and last disconnect. Disconnects are debounced with a 15-second alarm so that page navigation does not flicker.
+- **Visitor:** a room tells its hub on the first connect and last disconnect. Disconnects are debounced with a 15-second alarm so that page navigation does not flicker. The hub stores the conversation's ID and the time, and deletes them when the visitor goes. Whoever connects to the hub is told of the visitors online, one `presence.visitor` frame each and 500 at most, so a dashboard opened or reloaded after a visitor arrived still shows them. A note older than 24 hours is dropped, in case a room's word that a visitor left was lost.
 - **Stale sockets:** a dead TCP connection may not produce a prompt close. This alarm is tested in workerd only: on real Cloudflare a socket with no heartbeat was gone at about 62 s, before the alarm could act. While sockets are present, an alarm closes those whose `getWebSocketAutoResponseTimestamp` is older than 90 seconds: every 60 seconds in hubs, every 5 minutes in rooms, and none when empty.
 
 Per spec §8.2, **disconnect is never treated as abandonment**. Follow-up decisions use message timestamps.

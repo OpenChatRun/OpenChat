@@ -56,6 +56,11 @@ const TYPING_INTERVAL_MS = 2000;
 const STALE_AFTER_MS = 90_000;
 /** Long enough that moving between pages does not look like leaving. */
 const VISITOR_OFFLINE_DELAY_MS = 15_000;
+/** The hub remembers a visitor as online for this long at most, in case a room's word that they left is ever lost. */
+const VISITOR_ONLINE_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** Visitors online that a newcomer to the hub is told about. More than this, and the rest show once they do something. */
+const MAX_VISITORS_TOLD = 500;
+const VISITOR_KEY = 'visitor:';
 
 const stringify = (type: string, data: unknown) => JSON.stringify({ v: 1, type, data });
 const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as SocketAttachment | null;
@@ -366,8 +371,11 @@ export class WorkspaceHub extends RealtimeObject {
     return sockets.length;
   }
 
-  /** RPC from a room. Advisory, so losing one costs a stale dot and nothing else. */
+  /** RPC from a room. Advisory, so losing one costs a stale dot and nothing else. Remembered for whoever connects later. */
   async visitorPresence(conversationId: string, online: boolean): Promise<void> {
+    const key = `${VISITOR_KEY}${conversationId}`;
+    if (online) await this.ctx.storage.put(key, Date.now());
+    else await this.ctx.storage.delete(key);
     this.broadcast(stringify('presence.visitor', { conversationId, online }));
   }
 
@@ -415,6 +423,20 @@ export class WorkspaceHub extends RealtimeObject {
     const online = new Set(this.openSockets().map((s) => attachmentOf(s)?.principalId));
     online.delete(claims.principalId);
     for (const memberId of online) socket.send(stringify('presence.member', { memberId, online: true }));
+    await this.tellVisitorsOnline(socket);
+  }
+
+  /** One frame each, which every client already understands. */
+  private async tellVisitorsOnline(socket: WebSocket): Promise<void> {
+    const since = Date.now() - VISITOR_ONLINE_MEMORY_MS;
+    const known = await this.ctx.storage.list<number>({ prefix: VISITOR_KEY, limit: MAX_VISITORS_TOLD });
+    const stale: string[] = [];
+    for (const [key, at] of known) {
+      if (at < since) stale.push(key);
+      else socket.send(stringify('presence.visitor', { conversationId: key.slice(VISITOR_KEY.length), online: true }));
+    }
+    // Storage deletes at most 128 keys at a time. The rest go when the next person connects.
+    if (stale.length > 0) await this.ctx.storage.delete(stale.slice(0, 128));
   }
 
   protected async onGone(claims: SocketAttachment): Promise<void> {
@@ -425,6 +447,8 @@ export class WorkspaceHub extends RealtimeObject {
 interface RoomScope {
   workspaceId: string;
   conversationId: string;
+  /** The hub was told by a version that remembers. Absent on a room announced before that, which tells it again. */
+  remembered?: true;
 }
 
 const SCOPE_KEY = 'announced';
@@ -467,8 +491,8 @@ export class ConversationRoom extends RealtimeObject {
 
   protected async onConnected(_socket: WebSocket, claims: SocketAttachment): Promise<void> {
     if (!claims.workspaceId || !claims.conversationId) return;
-    if (await this.ctx.storage.get<RoomScope>(SCOPE_KEY)) return;
-    const scope: RoomScope = { workspaceId: claims.workspaceId, conversationId: claims.conversationId };
+    if ((await this.ctx.storage.get<RoomScope>(SCOPE_KEY))?.remembered) return;
+    const scope: RoomScope = { workspaceId: claims.workspaceId, conversationId: claims.conversationId, remembered: true };
     await this.ctx.storage.put(SCOPE_KEY, scope);
     await this.hub(scope.workspaceId).visitorPresence(scope.conversationId, true);
   }
