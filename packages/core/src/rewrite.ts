@@ -37,7 +37,7 @@ export async function rewriteReply(deps: RewriteDeps, ctx: WorkspaceContext, inp
   requireCapability(ctx, 'conversation.reply');
   if (!deps.runtime) throw new AppError(409, 'rewrite_unavailable', 'This installation has no Workers AI. Its operator can add it with oc deploy --assistant');
   if (!(await takeAssistantAnswer(deps.db, ctx.workspaceId, deps.limits.assistantAnswersPerWorkspacePerDay, today()))) {
-    throw new AppError(429, 'rewrite_limit', 'This workspace has used its AI for today. It starts again tomorrow (UTC)');
+    throw new AppError(429, 'rewrite_limit', 'The AI has reached its limit for now. You can send your reply as it is');
   }
   const failed = () => new AppError(502, 'rewrite_failed', 'The AI could not improve this reply. Try again, or send it as it is');
   let output: string;
