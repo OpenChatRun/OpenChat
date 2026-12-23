@@ -27,9 +27,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/inbox.png" width="72%" alt="The team inbox: the menu with Dashboard, Inbox, Assistant, Automations, Contacts and Analytics, the list of conversations, an open conversation, and the visitor's details">
+  <img src="docs/assets/screenshots/inbox.png" width="72%" alt="The team inbox: the menu with Dashboard, Inbox, Assistant, Automations, Contacts and Analytics, the inbox folders, the list of conversations, a conversation the AI assistant passed to the team, and the visitor's details">
   &nbsp;
-  <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's question and the team's answer">
+  <img src="docs/assets/screenshots/widget.png" width="24%" alt="The website widget, open, with a visitor's questions, the AI assistant's answer, and the team's reply">
 </p>
 
 A chat button for your website, a team inbox on the web, iPhone and Android that also takes WhatsApp, Facebook Messenger, Instagram and Telegram messages and email to your support address, and follow-up emails to visitors who go quiet. Each company runs its own installation, so its conversations stay in its own account.
