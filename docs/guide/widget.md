@@ -25,7 +25,7 @@ Each of these pastes the snippet on every page. Afterwards, add every address th
 | Platform | Where the snippet goes |
 |---|---|
 | WordPress | A header-and-footer code plugin, in the footer, or the theme's `footer.php` just before `</body>`. A child theme keeps the change through theme updates |
-| Shopify | **Online Store** → **Themes** → **⋯** → **Edit code** → `layout/theme.liquid`, just before `</body>`. Allow both the `*.myshopify.com` address and your own domain |
+| Shopify | Install [OpenChat from the Shopify App Store](https://apps.shopify.com/openchat), connect it to OpenChat Cloud or your own server, and switch on **Chat widget** in the theme editor. No code, and the app gives the addresses to allow. By hand instead: **Online Store** → **Themes** → **⋯** → **Edit code** → `layout/theme.liquid`, just before `</body>`, and allow both the `*.myshopify.com` address and your own domain |
 | Wix | **Settings** → **Custom code** → **Add custom code**, on all pages, in **Body - end**. Wix allows this only on some plans |
 | Squarespace | **Settings** → **Developer tools** → **Code injection** → **Footer**. Squarespace allows this only on some plans |
 | Webflow | **Site settings** → **Custom code** → **Footer code**, then publish |
