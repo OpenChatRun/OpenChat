@@ -4,7 +4,7 @@
  */
 import { ApiError, type Conversation, type Me, type Member, type Message } from '@openchat/api-client';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
 import { saveFile } from '../csv';
 import { Icon, Initials } from '../icons';
@@ -16,6 +16,7 @@ import { DEFAULT_FOLDER, FolderColumn, folderFilter, folderGroups, FolderMenu, t
 import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
 import { DueMark, TargetsCard, useNow } from './response-targets';
 import { ImproveReply } from './improve';
+import { matchMentions, mentionBeingTyped, MentionList, mentionsIn, NoteContent, type Mentionable } from './mentions';
 import { useConversationActions } from '../quick-search';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
@@ -370,7 +371,7 @@ function SentTranslated({ message, original }: { message: Message; original: { l
   );
 }
 
-function MessageBubble({ workspaceId, message, translation, instagram = false }: { workspaceId: string; message: Message; translation?: { workspaceId: string; reader: string; from: string } | null; instagram?: boolean }) {
+function MessageBubble({ workspaceId, message, people, translation, instagram = false }: { workspaceId: string; message: Message; people: readonly Mentionable[]; translation?: { workspaceId: string; reader: string; from: string } | null; instagram?: boolean }) {
   const shown = message.sender.displayName ?? t('agent');
   if (message.assistant?.kind === 'handover') {
     return (
@@ -410,6 +411,8 @@ function MessageBubble({ workspaceId, message, translation, instagram = false }:
           <TranslatedContent workspaceId={translation.workspaceId} message={message} reader={translation.reader} from={translation.from} />
         ) : message.original ? (
           <SentTranslated message={message} original={message.original} />
+        ) : message.mentions ? (
+          <NoteContent message={message} people={people} />
         ) : (
           message.content && <div dir="auto" className="break-words whitespace-pre-wrap">{message.content}</div>
         )}
@@ -630,7 +633,7 @@ function useReplyWindow(endsAt: string | null | undefined): { open: boolean; unt
   return { open: until !== null && until.getTime() > now, until };
 }
 
-function Composer(props: { workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; away: MessageKey | null; canImprove: boolean; startNote: { current: () => void }; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram' | 'telegram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
+function Composer(props: { people: readonly Mentionable[]; workspaceId: string; conversationId: string; drafts: Map<string, string>; realtime: { current: Realtime | null }; translateTo: string | null; away: MessageKey | null; canImprove: boolean; startNote: { current: () => void }; replyWindow?: { channel: 'whatsapp' | 'messenger' | 'instagram' | 'telegram'; endsAt: string | null; websiteId?: string; contactName?: string | null } | undefined }) {
   const { workspaceId, conversationId, drafts, realtime, translateTo } = props;
   const channel = props.replyWindow?.channel;
   const replyWindow = useReplyWindow(props.replyWindow ? props.replyWindow.endsAt : undefined);
@@ -656,6 +659,9 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
   const [templates, setTemplates] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [improving, setImproving] = useState(false);
+  // The @name being typed in a note, and which of the names found is picked with Enter.
+  const [mention, setMention] = useState<{ at: number; query: string; active: number } | null>(null);
+  const mentionId = useId();
   useEffect(() => {
     props.startNote.current = () => {
       setMode('internal_note');
@@ -681,8 +687,8 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
     setDraftState(value);
   };
   const send = useMutation({
-    mutationFn: (input: { id: string; content: string; type: 'text' | 'internal_note'; attachmentIds: string[]; translate: boolean }) =>
-      api.sendMessage(workspaceId, conversationId, { clientMessageId: input.id, type: input.type, content: input.content, ...(input.attachmentIds.length > 0 ? { attachmentIds: input.attachmentIds } : {}), ...(input.translate ? { translate: true } : {}) }),
+    mutationFn: (input: { id: string; content: string; type: 'text' | 'internal_note'; attachmentIds: string[]; translate: boolean; mentions: ReturnType<typeof mentionsIn> }) =>
+      api.sendMessage(workspaceId, conversationId, { clientMessageId: input.id, type: input.type, content: input.content, ...(input.attachmentIds.length > 0 ? { attachmentIds: input.attachmentIds } : {}), ...(input.translate ? { translate: true } : {}), ...(input.mentions ? { mentions: input.mentions } : {}) }),
     onSuccess: (message) => {
       attempt.current = null;
       client.setQueryData<Message[]>(threadKey(workspaceId, conversationId), (known) => mergeMessages(known ?? [], [message]));
@@ -703,9 +709,25 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
     const attachmentIds = files.map((file) => file.id);
     const fileKey = attachmentIds.join();
     if (attempt.current?.content !== content || attempt.current.type !== mode || attempt.current.files !== fileKey) attempt.current = { id: crypto.randomUUID(), content, type: mode, files: fileKey };
-    send.mutate({ id: attempt.current.id, content, type: mode, attachmentIds, translate: mode === 'text' && translateTo !== null && !untranslated });
+    send.mutate({ id: attempt.current.id, content, type: mode, attachmentIds, translate: mode === 'text' && translateTo !== null && !untranslated, mentions: mode === 'internal_note' ? mentionsIn(content, props.people) : undefined });
+    setMention(null);
   };
   const note = mode === 'internal_note';
+  const found = note && mention ? matchMentions(props.people, mention.query) : [];
+  /** Puts text where the cursor is, from `from` on, and the cursor after it. */
+  const insert = (text: string, from = box.current?.selectionStart ?? draft.length) => {
+    const next = draft.slice(0, from) + text + draft.slice(box.current?.selectionEnd ?? from);
+    setDraft(next);
+    // After the new text is in the box, or the browser puts the cursor at the end.
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(from + text.length, from + text.length);
+    });
+  };
+  const pickMention = (who: Mentionable) => {
+    insert(`@${who.name} `, mention!.at);
+    setMention(null);
+  };
   const refused = send.error instanceof ApiError && TRANSLATION_REFUSALS.has(send.error.code);
   return (
     <form
@@ -767,15 +789,8 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
             box.current?.focus();
           }}
           onPick={(picked) => {
-            const at = box.current?.selectionStart ?? draft.length;
-            const end = box.current?.selectionEnd ?? at;
-            setDraft(draft.slice(0, at) + picked + draft.slice(end));
+            insert(picked);
             setEmoji(false);
-            // After the new text is in the box, or the browser puts the cursor at the end.
-            requestAnimationFrame(() => {
-              box.current?.focus();
-              box.current?.setSelectionRange(at + picked.length, at + picked.length);
-            });
           }}
         />
       )}
@@ -794,8 +809,11 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
           }}
         />
       )}
+      {found.length > 0 && <MentionList id={mentionId} found={found} active={Math.min(mention!.active, found.length - 1)} onPick={pickMention} />}
       <textarea dir="auto"
         ref={box}
+        aria-controls={found.length > 0 ? mentionId : undefined}
+        aria-activedescendant={found.length > 0 ? `${mentionId}-${Math.min(mention!.active, found.length - 1)}` : undefined}
         className="field resize-none"
         rows={3}
         maxLength={16000}
@@ -809,13 +827,27 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
             return;
           }
           setDraft(event.target.value);
+          const typed = note ? mentionBeingTyped(event.target.value, event.target.selectionStart) : null;
+          setMention(typed && { ...typed, active: 0 });
           const now = Date.now();
           if (event.target.value && shouldSendTyping(lastTyping.current, now)) {
             lastTyping.current = now;
             realtime.current?.send('typing.set', { conversationId, isTyping: true, internal: note });
           }
         }}
+        onBlur={() => setMention(null)}
         onKeyDown={(event) => {
+          if (found.length > 0 && !event.nativeEvent.isComposing) {
+            const active = Math.min(mention!.active, found.length - 1);
+            const move = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+            if (move || event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') {
+              event.preventDefault();
+              if (move) setMention({ ...mention!, active: (active + move + found.length) % found.length });
+              else if (event.key === 'Escape') setMention(null);
+              else pickMention(found[active]!);
+              return;
+            }
+          }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             submit();
@@ -857,6 +889,21 @@ function Composer(props: { workspaceId: string; conversationId: string; drafts: 
             <Icon name="savedReply" className="size-4" />
             {t('savedReplies')}
           </button>
+          {note && props.people.length > 0 && (
+            <button
+              type="button"
+              className="composer-tool"
+              onClick={() => {
+                const at = box.current?.selectionStart ?? draft.length;
+                const space = at > 0 && !/\s/.test(draft[at - 1]!) ? ' ' : '';
+                insert(`${space}@`);
+                setMention({ at: at + space.length, query: '', active: 0 });
+              }}
+            >
+              <span aria-hidden="true" className="text-base leading-none font-semibold">@</span>
+              {t('mention')}
+            </button>
+          )}
           {props.canImprove && !note && (
             <button type="button" className="composer-tool" aria-expanded={improving} disabled={!draft.trim() && !improving} onClick={() => setImproving(!improving)}>
               <Icon name="assistant" className="size-4" />
@@ -1145,6 +1192,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
     return () => document.removeEventListener('visibilitychange', markRead);
   }, [markRead, last]);
 
+  // Whom a note can name (ADR-0044). A note that named a colleague since removed still shows who it was.
+  const people: Mentionable[] = [...members.map((m) => ({ kind: 'member' as const, id: m.id, name: m.name })), ...teams.map((team) => ({ kind: 'team' as const, id: team.id, name: team.name }))];
   const memberName = (id: string) => members.find((m) => m.id === id)?.name ?? t('teammate');
   const typists = typing.filter((entry) => entry.conversationId === conversationId).map((entry) => (entry.actorType === 'visitor' ? t('theVisitor') : memberName(entry.actorId)));
   const data = conversation.data;
@@ -1161,6 +1210,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const away: MessageKey | null = data?.channel !== 'web' || props.visitorOnline || contact.data?.repliesByEmail === undefined ? null : contact.data.repliesByEmail ? 'awayByEmail' : 'awayInChat';
   const startNote = useRef(() => undefined as void);
   const myId = me.data?.memberships.find((m) => m.workspace.id === workspaceId)?.memberId;
+  const active = new Set(members.filter((m) => m.status === 'active' && m.id !== myId).map((m) => m.id));
+  const mentionable = people.filter((who) => (who.kind === 'member' ? active.has(who.id) : teams.some((team) => team.id === who.id && team.memberIds.some((id) => active.has(id)))));
   const live = data?.status === 'open' || data?.status === 'pending';
   useConversationActions(
     data
@@ -1262,14 +1313,14 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
             return (
               <Fragment key={message.id}>
                 {(index === 0 || day !== dayOf(rows[index - 1]!.createdAt, now)) && <li className="py-1 text-center text-xs font-medium text-slate-600 dark:text-slate-400">{day}</li>}
-                <MessageBubble workspaceId={workspaceId} message={message} translation={translation} instagram={conversation.data?.channel === 'instagram'} />
+                <MessageBubble workspaceId={workspaceId} message={message} people={people} translation={translation} instagram={conversation.data?.channel === 'instagram'} />
               </Fragment>
             );
           })}
         </ol>
       </div>
       <p className="min-h-6 bg-slate-50 px-4 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400" aria-live="polite">{typists.length > 0 ? t(typists.length > 1 ? 'typingMany' : 'typingOne', { names: typists.join(', ') }) : ''}</p>
-      <Composer key={conversationId} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} away={away} canImprove={translationSettings.data?.available === true} startNote={startNote} replyWindow={
+      <Composer key={conversationId} people={mentionable} workspaceId={workspaceId} conversationId={conversationId} drafts={drafts} realtime={realtime} translateTo={translateTo} away={away} canImprove={translationSettings.data?.available === true} startNote={startNote} replyWindow={
           conversation.data?.channel === 'whatsapp'
             ? { channel: 'whatsapp', endsAt: conversation.data.whatsappWindowEndsAt ?? null, websiteId: conversation.data.websiteId, contactName: conversation.data.contactName ?? null }
             : conversation.data?.channel === 'messenger'

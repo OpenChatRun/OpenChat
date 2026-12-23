@@ -33,4 +33,10 @@ describe('who a new message is announced to', () => {
     expect(concerns(colleague, about(), 'me')).toBe(false);
     expect(concerns(from('member', 'me'), about({ assignedMemberId: 'me' }), 'me')).toBe(false);
   });
+
+  it('tells whoever a note mentions, whoever has the conversation', () => {
+    const note = from('member', 'other', { mentions: { memberIds: ['me'], teamIds: [], notified: ['me'] } });
+    expect(concerns(note, about({ assignedMemberId: 'other' }), 'me')).toBe(true);
+    expect(concerns(note, about({ assignedMemberId: 'other' }), 'third')).toBe(false);
+  });
 });

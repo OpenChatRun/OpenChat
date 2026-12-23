@@ -1477,4 +1477,9 @@ export const ko: Messages = {
   flowCallTimeName: "통화 시간",
   flowCallPhone: "어느 번호로 전화드리면 될까요?",
   flowCallThanks: "감사합니다. 시간을 확인해 드리겠습니다.",
+  mention: "멘션",
+  mentionWho: "멘션할 사람",
+  mentionTeam: "{team}의 모든 사람",
+  noteNotified: "알림을 보냄: {names}",
+  alertMentioned: "{name}님이 나를 멘션했습니다",
 };

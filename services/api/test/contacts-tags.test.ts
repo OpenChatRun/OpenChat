@@ -179,6 +179,37 @@ describe('the contact list', () => {
   });
 });
 
+describe('mentions in a note (ADR-0044)', () => {
+  type Sent = { id: string; content: string; mentions?: { memberIds: string[]; teamIds: string[]; notified: string[] } };
+  const send = (mentions: unknown, type = 'internal_note') => call('POST', `${CONV}/messages`, owner, { clientMessageId: crypto.randomUUID(), type, content: '@Agent and @Support, look', mentions });
+
+  beforeEach(() =>
+    env.DB.batch([
+      env.DB.prepare(`DELETE FROM teams`),
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_1', 'work_1', 'Support', 1, 1), ('team_x', 'work_2', 'Theirs', 1, 1)`),
+      env.DB.prepare(`INSERT INTO team_members (workspace_id, team_id, member_id, created_at) VALUES ('work_1', 'team_1', 'mem_a', 1), ('work_1', 'team_1', 'mem_o', 1)`),
+    ]),
+  );
+
+  it('tells the people named and the teams, once each, and not the writer', async () => {
+    const sent = await json<Sent>(await send({ memberIds: ['mem_a', 'mem_o'], teamIds: ['team_1'] }));
+    expect(sent.mentions).toEqual({ memberIds: ['mem_a', 'mem_o'], teamIds: ['team_1'], notified: ['mem_a'] });
+    const { data } = await json<{ data: Sent[] }>(await call('GET', `${CONV}/messages`, agent));
+    expect(data.find((m) => m.id === sent.id)?.mentions?.notified).toEqual(['mem_a']);
+  });
+
+  it('leaves out who is not of this workspace, or no longer active', async () => {
+    await env.DB.prepare(`UPDATE workspace_members SET status = 'suspended' WHERE id = 'mem_a'`).run();
+    const sent = await json<Sent>(await send({ memberIds: ['mem_a', 'mem_elsewhere'], teamIds: ['team_x'] }));
+    expect(sent.content).toBe('@Agent and @Support, look');
+    expect(sent.mentions).toBeUndefined();
+  });
+
+  it('is for notes only', async () => {
+    expect((await send({ memberIds: ['mem_a'] }, 'text')).status).toBe(400);
+  });
+});
+
 describe('analytics', () => {
   const HOUR = 3_600_000;
   const DAY = 24 * HOUR;

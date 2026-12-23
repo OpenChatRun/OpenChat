@@ -1490,6 +1490,11 @@ export const en = {
   flowCallTimeName: "Time to call",
   flowCallPhone: "What number can we call you on?",
   flowCallThanks: "Thank you. We will confirm the time with you.",
+  mention: "Mention",
+  mentionWho: "Who to mention",
+  mentionTeam: "Everyone in {team}",
+  noteNotified: "Notified: {names}",
+  alertMentioned: "{name} mentioned you",
 };
 
 export type Messages = Record<keyof typeof en, string>;

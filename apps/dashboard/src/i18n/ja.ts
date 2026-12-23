@@ -1477,4 +1477,9 @@ export const ja: Messages = {
   flowCallTimeName: "電話の時間",
   flowCallPhone: "お電話番号を教えてください。",
   flowCallThanks: "ありがとうございます。時間は改めてご連絡します。",
+  mention: "メンション",
+  mentionWho: "メンションする相手",
+  mentionTeam: "{team}の全員",
+  noteNotified: "通知しました: {names}",
+  alertMentioned: "{name}さんがあなたをメンションしました",
 };

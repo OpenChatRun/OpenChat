@@ -93,6 +93,8 @@ export interface SendMessageInput {
   attachmentIds?: string[];
   /** What the member wrote, when `content` is its translation for the visitor (ADR-0024). */
   original?: { language: string; content: string } | undefined;
+  /** Stored on the message, such as whom an internal note mentions (ADR-0044). */
+  metadata?: Record<string, unknown> | undefined;
 }
 
 export interface StoredMessage {
@@ -140,6 +142,8 @@ export interface StoredMessage {
   automationRuleName?: string | null;
   /** A chatbot flow's message (ADR-0042): its `flow` metadata, as JSON. */
   flowJson?: string | null;
+  /** Whom an internal note mentions (ADR-0044), as JSON. */
+  mentionsJson?: string | null;
 }
 
 export type AssistantMessageKind = 'answer' | 'handover';
@@ -362,7 +366,8 @@ export const MESSAGE_SELECT = `SELECT m.id, m.workspace_id AS workspaceId, ${ATT
     CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.greeting.id') END AS greetingId,
     CASE WHEN m.message_type = 'internal_note' OR m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.automation.ruleId') END AS automationRuleId,
     CASE WHEN m.message_type = 'internal_note' OR m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.automation.ruleName') END AS automationRuleName,
-    CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.flow') END AS flowJson
+    CASE WHEN m.sender_type = 'system' THEN json_extract(m.metadata_json, '$.flow') END AS flowJson,
+    CASE WHEN m.message_type = 'internal_note' THEN json_extract(m.metadata_json, '$.mentions') END AS mentionsJson
   FROM messages m
   LEFT JOIN workspace_members sm ON m.sender_type = 'member' AND sm.workspace_id = m.workspace_id AND sm.id = m.sender_id
   LEFT JOIN users u ON u.id = sm.user_id
@@ -992,6 +997,28 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       /** A message already sent with this client ID, so that a retry need not be translated again. */
       byClientId(conversationId: string, clientMessageId: string): Promise<StoredMessage | null> {
         return d1.prepare(`${MESSAGE_SELECT} WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.client_message_id = ?3`).bind(w, conversationId, clientMessageId).first<StoredMessage>();
+      },
+
+      /**
+       * Whom a note's mentions tell (ADR-0044): the active members among these, and those in these teams, without the
+       * writer. IDs that are not of this workspace are left out, as a colleague removed a moment ago would be.
+       */
+      async mentioned(input: { memberIds: string[]; teamIds: string[] }): Promise<{ memberIds: string[]; teamIds: string[]; notified: string[] }> {
+        const active = `wm.workspace_id = ?1 AND wm.status = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = wm.user_id AND u.disabled_at IS NULL)`;
+        const [members, teams, notified] = await d1.batch<{ id: string }>([
+          d1.prepare(`SELECT wm.id FROM workspace_members wm WHERE ${active} AND wm.id IN (SELECT value FROM json_each(?2)) ORDER BY wm.id`).bind(w, JSON.stringify(input.memberIds)),
+          d1.prepare(`SELECT id FROM teams WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2)) ORDER BY id`).bind(w, JSON.stringify(input.teamIds)),
+          d1
+            .prepare(
+              `SELECT wm.id FROM workspace_members wm WHERE ${active} AND wm.id <> ?4
+                  AND (wm.id IN (SELECT value FROM json_each(?2))
+                       OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.workspace_id = ?1 AND tm.member_id = wm.id AND tm.team_id IN (SELECT value FROM json_each(?3))))
+                ORDER BY wm.id`,
+            )
+            .bind(w, JSON.stringify(input.memberIds), JSON.stringify(input.teamIds), ctx.memberId),
+        ]);
+        const ids = (result: { results: { id: string }[] } | undefined) => (result?.results ?? []).map((row) => row.id);
+        return { memberIds: ids(members), teamIds: ids(teams), notified: ids(notified) };
       },
 
       async send(input: SendMessageInput): Promise<SendResult> {

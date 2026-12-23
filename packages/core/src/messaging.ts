@@ -91,6 +91,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
   ...(row.automationRuleId ? { automation: { ruleId: row.automationRuleId, ruleName: row.automationRuleName ?? '' } } : {}),
   ...flowOfMessage(row.flowJson ?? null),
+  ...(row.mentionsJson ? { mentions: JSON.parse(row.mentionsJson) as { memberIds: string[]; teamIds: string[]; notified: string[] } } : {}),
 });
 
 /** A chatbot flow's message (ADR-0042), for members: which flow, and a question's buttons. */
@@ -385,7 +386,7 @@ export async function sendMessage(
   db: Database,
   ctx: WorkspaceContext,
   conversationId: string,
-  input: { clientMessageId: string; type: 'text' | 'internal_note'; content: string; attachmentIds?: string[] | undefined; translate?: boolean | undefined },
+  input: { clientMessageId: string; type: 'text' | 'internal_note'; content: string; attachmentIds?: string[] | undefined; translate?: boolean | undefined; mentions?: { memberIds: string[]; teamIds: string[] } | undefined },
   translation?: { deps: TranslationDeps; userId: string },
 ) {
   requireCapability(ctx, input.type === 'internal_note' ? 'conversation.note' : 'conversation.reply');
@@ -413,7 +414,10 @@ export async function sendMessage(
       reply = (await translateReply(translation.deps, ctx, { userId: translation.userId, visitorLanguage: conversation.visitorLanguage, content: input.content })) ?? reply;
     }
   }
-  const result = await repos.messages.send({ conversationId, clientMessageId: input.clientMessageId, sender: { type: 'member', id: ctx.memberId }, type: input.type, content: reply.content, original: reply.original, ...(input.attachmentIds?.length ? { attachmentIds: [...new Set(input.attachmentIds)] } : {}) });
+  const { memberIds = [], teamIds = [] } = input.mentions ?? {};
+  if (input.type !== 'internal_note' && input.mentions) throw new AppError(400, 'validation_failed', 'Only an internal note can mention someone');
+  const mentions = memberIds.length + teamIds.length > 0 ? await repos.messages.mentioned({ memberIds, teamIds }) : null;
+  const result = await repos.messages.send({ conversationId, clientMessageId: input.clientMessageId, sender: { type: 'member', id: ctx.memberId }, type: input.type, content: reply.content, original: reply.original, ...(mentions && mentions.memberIds.length + mentions.teamIds.length > 0 ? { metadata: { mentions } } : {}), ...(input.attachmentIds?.length ? { attachmentIds: [...new Set(input.attachmentIds)] } : {}) });
   if (result.outcome === 'not_found') throw notFound();
   if (result.outcome === 'invalid_attachments') throw invalidAttachments();
   return { created: result.outcome === 'created', message: toMessage(result.message) };

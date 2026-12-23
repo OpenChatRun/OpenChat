@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { NOTIFICATION_EVENTS } from '@openchat/notification-protocol';
 import { page, PaginationQuery, problemResponse } from './common';
-import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, GreetingRefSchema, OriginalSchema, ResponseTargetsStateSchema, VisitorWireMessageSchema } from './realtime';
+import { AssistantMessageSchema, AssistantStateSchema, ConversationPrioritySchema, ConversationStatusSchema, GreetingRefSchema, MentionsSchema, OriginalSchema, ResponseTargetsStateSchema, VisitorWireMessageSchema } from './realtime';
 
 export const HealthSchema = z.object({ status: z.literal('ok') }).openapi('Health');
 
@@ -161,7 +161,7 @@ export const getSecurityTxtRoute = createRoute({
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
- * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics.
+ * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note.
  */
 export const API_MINOR_VERSION = 40;
 
@@ -1703,6 +1703,7 @@ export const MessageSchema = z
     assistant: AssistantMessageSchema.optional().openapi({ description: 'Present when the AI assistant wrote it, as a system message. `sender.displayName` is its name.' }),
     greeting: GreetingRefSchema.optional().openapi({ description: "A website's greeting that the visitor answered (ADR-0032), as a system message. From API minor 19." }),
     automation: z.object({ ruleId: z.string(), ruleName: z.string() }).optional().openapi({ description: 'An internal note an automation rule wrote (ADR-0040): the rule, and its name at the time. Its sender is the member who last saved the rule. From API minor 33. From API minor 34, also a message a rule sent to the customer, as a system message.' }),
+    mentions: MentionsSchema.optional().openapi({ description: 'On an internal note, whom it mentions (ADR-0044). From API minor 40.' }),
     flow: z
       .object({ flowId: z.string(), flowName: z.string(), stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() })
       .optional()
@@ -1966,6 +1967,10 @@ export const sendMessageRoute = createRoute({
             description:
               "Send a reply translated into the visitor's language when the workspace translates and they read another (ADR-0024). If it cannot be translated, nothing is sent: 409 `translation_unavailable`, 429 `translation_limit`, or 502 `translation_failed`. Send again without it to send the words as written.",
           }),
+          mentions: z
+            .strictObject({ memberIds: z.array(z.string().max(64)).max(50).default([]), teamIds: z.array(z.string().max(64)).max(20).default([]) })
+            .optional()
+            .openapi({ description: 'Only on an internal note: the members and teams it mentions, who are told of it. The words are in `content`. An ID that is not of this workspace is left out. From API minor 40.' }),
         }).refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write something or attach a file' }),
       ),
     },

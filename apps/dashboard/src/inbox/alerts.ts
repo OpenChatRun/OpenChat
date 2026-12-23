@@ -111,7 +111,9 @@ export function showNotification(title: string, body: string, tag: string, onOpe
   }
 }
 
-type Told = Pick<Message, 'sender' | 'assistant' | 'automation' | 'flow'>;
+type Told = Pick<Message, 'sender' | 'assistant' | 'automation' | 'flow' | 'mentions'>;
+/** A colleague named this member, or their team, in an internal note (ADR-0044). */
+const mentions = (message: Told, memberId: string) => message.mentions?.notified.includes(memberId) === true;
 type About = Pick<Conversation, 'assignedMemberId' | 'assistantState' | 'spamAt'>;
 
 /** Whether a message could concern this member, before the conversation is asked for. */
@@ -122,9 +124,11 @@ export function mayConcern(message: Told, memberId: string): boolean {
 
 /**
  * A visitor's message is for whoever has the conversation, or everyone when nobody does, but not while the AI
- * assistant is answering: its handover is then what is told. A colleague's is only for the person who has it.
+ * assistant is answering: its handover is then what is told. A colleague's is only for the person who has it, and
+ * whoever it mentions.
  */
 export function concerns(message: Told, conversation: About, memberId: string): boolean {
+  if (mentions(message, memberId)) return true;
   if (!mayConcern(message, memberId) || conversation.spamAt) return false;
   if (message.sender.type === 'visitor' && conversation.assistantState === 'answering') return false;
   if (message.sender.type === 'member' && message.assistant?.kind !== 'handover') return conversation.assignedMemberId === memberId;
@@ -160,7 +164,8 @@ export async function announce({ workspaceId, memberId, message, openConversatio
     const who = conversation.contactName ?? conversation.contactEmail ?? t('visitorNumber', { id: conversation.id.slice(-6) });
     const words = message.assistant?.kind === 'handover' ? t('alertHandover') : message.content.trim() || t('alertFile');
     const text = message.type === 'internal_note' ? `${t('internalNote')}: ${words}` : words;
-    showNotification(who, [...text].slice(0, 140).join(''), message.conversationId, () => navigate({ section: 'inbox', adminPage: null, conversationId: message.conversationId }));
+    const title = mentions(message, memberId) ? t('alertMentioned', { name: message.sender.displayName ?? t('agent') }) : who;
+    showNotification(title, [...text].slice(0, 140).join(''), message.conversationId, () => navigate({ section: 'inbox', adminPage: null, conversationId: message.conversationId }));
   } catch {
     // It is still in the inbox, unread.
   }
