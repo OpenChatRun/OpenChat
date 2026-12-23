@@ -205,7 +205,7 @@ test('a visitor and an agent talk in real time, with status, typing, and unread'
   await expect(panel(page).getByText('Typing…')).toBeHidden();
 
   // A note, sent ahead of a reply down the same path, whose arrival proves that the note was not still coming.
-  await agent.getByRole('button', { name: 'Internal note' }).click();
+  await agent.getByRole('button', { name: 'Internal note', exact: true }).click();
   await agent.getByLabel('Internal note').fill('SECRET note');
   await agent.getByRole('button', { name: 'Add note' }).click();
   await expect(agent.getByRole('list', { name: 'Messages' })).toContainText('SECRET note');
@@ -515,7 +515,7 @@ test('files go both ways, and a note\'s file never reaches the visitor', async (
   await log(page).getByRole('button', { name: /Download invoice\.pdf/ }).click();
   expect((await download).suggestedFilename()).toBe('invoice.pdf');
 
-  await agent.getByRole('button', { name: 'Internal note' }).click();
+  await agent.getByRole('button', { name: 'Internal note', exact: true }).click();
   await agent.getByLabel('File to attach').setInputFiles({ name: 'SECRET.png', mimeType: 'image/png', buffer: PIXEL });
   await expect(agent.getByRole('list', { name: 'Files to send' })).toContainText('SECRET.png');
   await agent.getByRole('button', { name: 'Add note' }).click();

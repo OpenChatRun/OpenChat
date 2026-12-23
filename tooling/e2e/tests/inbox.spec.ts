@@ -127,7 +127,7 @@ test('a note is marked as a note, and never reaches the visitor', async ({ page 
   const frames: string[] = [];
   socket.addEventListener('message', (event) => frames.push(String(event.data)));
   await row(page, visitor).click();
-  await page.getByRole('button', { name: 'Internal note' }).click();
+  await page.getByRole('button', { name: 'Internal note', exact: true }).click();
   await page.getByLabel('Internal note').fill('Customer seems upset, SECRET');
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(messages(page).getByText('The visitor cannot see this')).toBeVisible();
@@ -340,7 +340,7 @@ test("the agent's typing reaches the visitor, unless it is a note", async ({ pag
   const frames: { type: string }[] = [];
   socket.addEventListener('message', (event) => frames.push(JSON.parse(String(event.data)) as { type: string }));
   await row(page, visitor).click();
-  await page.getByRole('button', { name: 'Internal note' }).click();
+  await page.getByRole('button', { name: 'Internal note', exact: true }).click();
   await page.getByLabel('Internal note').pressSequentially('thinking');
   await page.getByRole('button', { name: 'Reply', exact: true }).click();
   await page.waitForTimeout(3100);
