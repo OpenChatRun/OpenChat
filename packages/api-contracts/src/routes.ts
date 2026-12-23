@@ -162,8 +162,9 @@ export const getSecurityTxtRoute = createRoute({
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
  * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note; blockContact, `blockedAt` on a contact, and `blocked` in listContacts.
+ * - 41: a note's `mentions` are also sent to phones, as the `mention` event of the notification preferences.
  */
-export const API_MINOR_VERSION = 40;
+export const API_MINOR_VERSION = 41;
 
 // ---------- Authentication ----------
 
