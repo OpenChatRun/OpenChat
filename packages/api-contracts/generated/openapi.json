@@ -1993,6 +1993,72 @@
               ]
             }
           },
+          "hours": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "weekday": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "started": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weekday",
+                "hour",
+                "started"
+              ]
+            },
+            "description": "Conversations started by weekday (0 is Sunday) and hour, in the viewer's time. An hour with none is left out. From API minor 40."
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "started": {
+                "type": "integer"
+              },
+              "replied": {
+                "type": "integer"
+              },
+              "resolved": {
+                "type": "integer"
+              },
+              "medianFirstReplySeconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "assistantAnswered": {
+                "type": "integer"
+              },
+              "ratedGood": {
+                "type": "integer"
+              },
+              "ratedBad": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "started",
+              "replied",
+              "resolved",
+              "medianFirstReplySeconds",
+              "assistantAnswered",
+              "ratedGood",
+              "ratedBad"
+            ],
+            "description": "The same numbers for as many days just before, up to the same time of day. Left out when either period is `truncated`. From API minor 40."
+          },
           "members": {
             "type": "array",
             "items": {

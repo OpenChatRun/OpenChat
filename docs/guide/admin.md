@@ -334,9 +334,18 @@ conversation starts with the greeting, the flow's opening and their answer, and 
 that is off, or deleted, starts nothing, and the widget shows the greeting or the welcome message alone. One flow runs
 in a conversation at a time, and at most 5 start in one conversation in 24 hours.
 
-Below **New flow**, three ready-made flows open the editor filled in, in the dashboard's language: **Welcome with
-choices** (Sales, Support, Something else), **Leave your details outside opening hours** (a name and an email address,
-then the team) and **Help choosing a plan**. Nothing is saved until you choose **Save**.
+Below **New flow** are six ready-made flows, in the dashboard's language:
+
+- **Leave a message**: outside opening hours, asks for an email address and what it is about.
+- **Send to the right team**: offers Sales or Support and puts the conversation in the team of that name. If your teams
+  have other names, choose one before saving. Without teams it only answers.
+- **Common questions**: buttons for delivery, returns and payment. Write your own answers in it.
+- **Before you buy**: asks what they need and their budget, then hands over to Sales.
+- **Where is my order?**: asks for the order number, then hands over.
+- **Book a call**: asks for a good time and a phone number, then hands over. It books nothing in a calendar.
+
+Each opens the editor filled in and switched off. Nothing is saved until you choose **Save**, and it starts only once you
+switch it on. The answers are kept on the contact, under **From your website**.
 
 Each channel shows a question's buttons its own way:
 

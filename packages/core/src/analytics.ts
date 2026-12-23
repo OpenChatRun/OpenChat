@@ -2,11 +2,12 @@
  * The Analytics page: what happened to the conversations started in the last days. Everything is counted from those
  * conversations, so the numbers agree with each other. For supervisors, because it shows each member's replies.
  */
-import { analyticsRepository, type AnalyticsTargetRow, type Database, type WorkspaceContext } from '@openchat/database';
+import { analyticsRepository, type AnalyticsConversationRow, type AnalyticsTargetRow, type Database, type WorkspaceContext } from '@openchat/database';
 import { requireCapability } from './workspaces';
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 const median = (sorted: number[]) => (sorted.length === 0 ? null : sorted.length % 2 === 1 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2);
 
@@ -19,7 +20,11 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
   const offset = input.utcOffsetMinutes * MINUTE_MS;
   const firstDay = Math.floor((now + offset) / DAY_MS) * DAY_MS - (input.days - 1) * DAY_MS;
   const from = firstDay - offset;
-  const { conversations, members, truncated, templates, targets } = await analyticsRepository(db, ctx).period(from, now + 1, input.team ?? null);
+  const repository = analyticsRepository(db, ctx);
+  const span = input.days * DAY_MS;
+  // The period before ends as far into its last day as this one is into today, so that both had the same time.
+  const [{ conversations, members, truncated, templates, targets }, before] = await Promise.all([repository.period(from, now + 1, input.team ?? null), repository.conversations(from - span, now + 1 - span, input.team ?? null)]);
+  const hours = new Map<number, number>();
 
   const days = Array.from({ length: input.days }, (_, n) => ({ date: new Date(firstDay + n * DAY_MS).toISOString().slice(0, 10), started: 0 }));
   const waits: number[] = [];
@@ -39,6 +44,9 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
     }
     const day = days[Math.floor((row.createdAt + offset - firstDay) / DAY_MS)];
     if (day) day.started += 1;
+    // Of the week, from Sunday at midnight. 1 January 1970 was a Thursday.
+    const hour = (Math.floor((row.createdAt + offset) / HOUR_MS) + 4 * 24) % (7 * 24);
+    hours.set(hour, (hours.get(hour) ?? 0) + 1);
     if (row.firstReplyAt !== null) {
       replied += 1;
       waits.push(Math.max(0, row.firstReplyAt - row.createdAt));
@@ -65,10 +73,27 @@ export async function getAnalytics(db: Database, ctx: WorkspaceContext, input: {
     ratedGood,
     ratedBad,
     days,
+    hours: [...hours].sort(([a], [b]) => a - b).map(([hour, started]) => ({ weekday: Math.floor(hour / 24), hour: hour % 24, started })),
+    // Counted up to a limit, two periods cannot be compared.
+    ...(truncated || before.truncated ? {} : { previous: summary(before.rows) }),
     members,
     greetings: [...greetings].map(([id, counts]) => ({ id, ...counts })).sort((a, b) => b.started - a.started || (a.id < b.id ? -1 : 1)),
     whatsappTemplates: templateCounts(templates),
     responseTargets: targetCounts(targets),
+  };
+}
+
+function summary(rows: AnalyticsConversationRow[]) {
+  const answered = rows.filter((row) => row.firstReplyAt !== null);
+  const wait = median(answered.map((row) => Math.max(0, row.firstReplyAt! - row.createdAt)).sort((a, b) => a - b));
+  return {
+    started: rows.length,
+    replied: answered.length,
+    resolved: rows.filter((row) => row.status === 'resolved' || row.status === 'archived').length,
+    medianFirstReplySeconds: wait === null ? null : Math.round(wait / 1000),
+    assistantAnswered: rows.filter((row) => row.assistant).length,
+    ratedGood: rows.filter((row) => row.rating === 'good').length,
+    ratedBad: rows.filter((row) => row.rating === 'bad').length,
   };
 }
 

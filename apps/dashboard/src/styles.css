@@ -84,6 +84,9 @@
 }
 
 @layer base {
+  th {
+    text-align: start;
+  }
   :root {
     color-scheme: light dark;
   }

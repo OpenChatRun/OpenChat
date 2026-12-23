@@ -6,6 +6,7 @@ import { ApiError, type Conversation, type Me, type Member, type Message } from 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../app-context';
+import { saveFile } from '../csv';
 import { Icon, Initials } from '../icons';
 import { AlertsPrompt } from './alerts-setting';
 import { ContactMerge } from './contact-merge';
@@ -259,15 +260,6 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
 
 const PREVIEW_LIMIT_BYTES = 5 * 1024 * 1024;
 
-function saveBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
 
 function AttachmentView({ file }: { file: Message['attachments'][number] }) {
@@ -299,7 +291,7 @@ function AttachmentView({ file }: { file: Message['attachments'][number] }) {
         className="break-all underline"
         onClick={() => {
           setFailed(false);
-          api.downloadAttachment(file.url).then((blob) => saveBlob(blob, file.filename)).catch(() => setFailed(true));
+          api.downloadAttachment(file.url).then((blob) => saveFile(blob, file.filename)).catch(() => setFailed(true));
         }}
       >
         {t('download', { name: file.filename, size: formatSize(file.size) })}
@@ -969,7 +961,7 @@ function ContactRights({ workspaceId, contactId, label, onErased }: { workspaceI
   const [notes, setNotes] = useState(false);
   const exported = useMutation({
     mutationFn: () => api.exportContact(workspaceId, contactId, notes),
-    onSuccess: (data) => saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `contact-${contactId}.json`),
+    onSuccess: (data) => saveFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `contact-${contactId}.json`),
   });
   const erased = useMutation({
     mutationFn: () => api.eraseContact(workspaceId, contactId),

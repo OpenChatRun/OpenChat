@@ -2,6 +2,7 @@ import type { Analytics } from '@openchat/api-client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
+import { csv, saveFile } from '../csv';
 import { Initials } from '../icons';
 import { intlLocale, t, tn } from '../i18n';
 import { teamsKey } from '../inbox/inbox-panel';
@@ -19,12 +20,20 @@ export const percent = (part: number, whole: number) => new Intl.NumberFormat(in
 // A date with no time is read as UTC, and shown as UTC, so that it stays the day the server named.
 const dayLabel = (date: string, style: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intlLocale(), { ...style, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: string | undefined }) {
+/** How a number moved since the period before, or nothing if there was none to compare with. */
+function versus(now: number | null, before: number | null | undefined, show: (value: number) => string): string | undefined {
+  if (before === undefined || before === null) return undefined;
+  const moved = now === null || before === 0 ? '' : `${new Intl.NumberFormat(intlLocale(), { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format((now - before) / before)} · `;
+  return `${moved}${t('analyticsBefore', { value: show(before) })}`;
+}
+
+function Tile({ label, value, detail, before }: { label: string; value: string; detail?: string | undefined; before?: string | undefined }) {
   return (
     <div className="card">
       <div className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
       {detail && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{detail}</div>}
+      {before && <div className="mt-0.5 text-xs text-slate-600 tabular-nums dark:text-slate-400">{before}</div>}
     </div>
   );
 }
@@ -97,10 +106,62 @@ function DailyChart({ days }: { days: Analytics['days'] }) {
   );
 }
 
+/** When conversations start: a row a weekday, a column an hour, darker for more. The one under the pointer is named above. */
+function BusiestHours({ hours }: { hours: NonNullable<Analytics['hours']> }) {
+  const [active, setActive] = useState<[number, number] | null>(null);
+  const counts = new Map(hours.map((row) => [row.weekday * 24 + row.hour, row.started]));
+  const at = (weekday: number, hour: number) => counts.get(weekday * 24 + hour) ?? 0;
+  const busiest = hours.reduce((most, row) => (row.started > most.started ? row : most), hours[0]!);
+  // 4 January 1970 was a Sunday.
+  const day = (weekday: number, style: 'long' | 'short') => new Intl.DateTimeFormat(intlLocale(), { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + weekday)));
+  const time = (hour: number) => new Intl.DateTimeFormat(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 1, hour)));
+  const number = new Intl.NumberFormat(intlLocale());
+  const shown = active ?? [busiest.weekday, busiest.hour];
+  return (
+    <div className="card space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="busiest-hours" className="text-sm font-semibold">{t('analyticsBusiest')}</h2>
+        <p className="text-xs text-slate-600 tabular-nums dark:text-slate-400">{day(shown[0], 'long')}, {time(shown[1])}: {number.format(at(shown[0], shown[1]))}</p>
+      </div>
+      <table className="w-full table-fixed border-separate border-spacing-0.5 text-xs" aria-labelledby="busiest-hours" aria-describedby="busiest-hours-help" onMouseLeave={() => setActive(null)}>
+        <thead>
+          <tr className="text-slate-600 dark:text-slate-400">
+            <td className="w-10" />
+            {Array.from({ length: 24 }, (_, hour) => (
+              <th key={hour} scope="col" className="overflow-visible p-0 text-start font-normal whitespace-nowrap">
+                {hour % 6 === 0 ? <span aria-hidden="true">{time(hour)}</span> : null}
+                <span className="sr-only">{time(hour)}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[1, 2, 3, 4, 5, 6, 0].map((weekday) => (
+            <tr key={weekday}>
+              <th scope="row" className="truncate p-0 text-start font-normal text-slate-600 dark:text-slate-400">{day(weekday, 'short')}</th>
+              {Array.from({ length: 24 }, (_, hour) => {
+                const count = at(weekday, hour);
+                return (
+                  <td key={hour} className="relative h-6 rounded-sm bg-slate-100 p-0 dark:bg-slate-800" onMouseEnter={() => setActive([weekday, hour])}>
+                    {count > 0 && <span className="absolute inset-0 rounded-sm bg-brand-500" style={{ opacity: 0.2 + 0.8 * (count / busiest.started) }} aria-hidden="true" />}
+                    <span className="sr-only">{count}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p id="busiest-hours-help" className="text-xs text-slate-600 dark:text-slate-400">{t('analyticsBusiestHelp')}</p>
+    </div>
+  );
+}
+
 /** For supervisors: it names each member's replies. The API refuses anyone else. */
 export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: string; isSupervisor: boolean }) {
   const [days, setDays] = useState<Period>(7);
   const [team, setTeam] = useState('');
+  const [comparing, setComparing] = useState(true);
   const teams = useQuery({ queryKey: teamsKey(workspaceId), queryFn: () => api.listTeams(workspaceId), enabled: isSupervisor });
   const analytics = useQuery({
     queryKey: ['analytics', workspaceId, days, team],
@@ -116,6 +177,28 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
   const data = analytics.data;
   const number = new Intl.NumberFormat(intlLocale());
   const nameOf = (memberId: string) => members.data?.data.find((member) => member.id === memberId)?.name ?? null;
+  const previous = comparing && (data?.previous?.started ?? 0) > 0 ? data?.previous : undefined;
+  const download = (shown: Analytics) => {
+    const past = shown.previous;
+    const seconds = `${t('analyticsFirstReply')} (s)`;
+    const rows = [
+      ['', t('analyticsThisPeriod'), t('analyticsPeriodBefore')],
+      [t('analyticsStarted'), shown.started, past?.started ?? null],
+      [t('analyticsReplied'), shown.replied, past?.replied ?? null],
+      [seconds, shown.medianFirstReplySeconds, past?.medianFirstReplySeconds ?? null],
+      [t('analyticsResolved'), shown.resolved, past?.resolved ?? null],
+      [t('ratedGood'), shown.ratedGood, past?.ratedGood ?? null],
+      [t('ratedBad'), shown.ratedBad, past?.ratedBad ?? null],
+      [t('analyticsAssistant'), shown.assistantAnswered, past?.assistantAnswered ?? null],
+      [],
+      [t('analyticsDate'), t('analyticsStarted')],
+      ...shown.days.map((day) => [day.date, day.started]),
+      [],
+      [t('name'), t('analyticsReplies'), t('analyticsStarted')],
+      ...shown.members.map((row) => [nameOf(row.memberId) ?? t('analyticsFormerMember'), row.replies, row.conversations]),
+    ];
+    saveFile(new Blob([csv(rows)], { type: 'text/csv;charset=utf-8' }), `openchat-${shown.days[0]!.date}-${shown.days.at(-1)!.date}.csv`);
+  };
   const greetingText = (id: string) => websites.data?.data.flatMap((website) => website.settings.greetings ?? []).find((greeting) => greeting.id === id)?.message ?? null;
   return (
     <section className="space-y-4" aria-label={t('sectionAnalytics')}>
@@ -137,15 +220,22 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
           </select>
         </label>
       )}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={comparing} onChange={(e) => setComparing(e.target.checked)} />
+          {t('analyticsCompare')}
+        </label>
+        <button type="button" className="button-quiet ms-auto" disabled={!data || analytics.isPlaceholderData || members.isPending} onClick={() => data && download(data)}>{t('analyticsDownload')}</button>
+      </div>
       {analytics.isPending && <p className="text-sm" role="status">{t('loading')}</p>}
       {data && (
         <>
           {data.truncated && <p className="error">{t('analyticsTruncated')}</p>}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label={t('analyticsStarted')} value={number.format(data.started)} />
-            <Tile label={t('analyticsReplied')} value={number.format(data.replied)} detail={t('analyticsOfStarted', { percent: percent(data.replied, data.started) })} />
-            <Tile label={t('analyticsFirstReply')} value={data.medianFirstReplySeconds === null ? '–' : duration(data.medianFirstReplySeconds)} />
-            <Tile label={t('analyticsResolved')} value={number.format(data.resolved)} detail={t('analyticsOfStarted', { percent: percent(data.resolved, data.started) })} />
+            <Tile label={t('analyticsStarted')} value={number.format(data.started)} before={versus(data.started, previous?.started, number.format)} />
+            <Tile label={t('analyticsReplied')} value={number.format(data.replied)} detail={t('analyticsOfStarted', { percent: percent(data.replied, data.started) })} before={versus(data.replied, previous?.replied, number.format)} />
+            <Tile label={t('analyticsFirstReply')} value={data.medianFirstReplySeconds === null ? '–' : duration(data.medianFirstReplySeconds)} before={versus(data.medianFirstReplySeconds, previous?.medianFirstReplySeconds, duration)} />
+            <Tile label={t('analyticsResolved')} value={number.format(data.resolved)} detail={t('analyticsOfStarted', { percent: percent(data.resolved, data.started) })} before={versus(data.resolved, previous?.resolved, number.format)} />
             {data.ratedGood + data.ratedBad > 0 && (
               <Tile label={t('analyticsRatings')} value={percent(data.ratedGood, data.ratedGood + data.ratedBad)} detail={t('analyticsRatingsDetail', { good: number.format(data.ratedGood), bad: number.format(data.ratedBad) })} />
             )}
@@ -161,6 +251,7 @@ export function AnalyticsPage({ workspaceId, isSupervisor }: { workspaceId: stri
             )}
           </div>
           <DailyChart days={data.days} />
+          {data.hours && data.hours.length > 0 && <BusiestHours hours={data.hours} />}
           <div className="card space-y-2">
             <h2 className="text-sm font-semibold">{t('analyticsByMember')}</h2>
             {data.members.length === 0 ? (

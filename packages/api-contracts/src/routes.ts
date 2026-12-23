@@ -161,7 +161,7 @@ export const getSecurityTxtRoute = createRoute({
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
- * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact.
+ * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics.
  */
 export const API_MINOR_VERSION = 40;
 
@@ -2507,6 +2507,22 @@ export const AnalyticsSchema = z
     ratedGood: z.number().int().openapi({ description: 'Those their visitor rated good.' }),
     ratedBad: z.number().int().openapi({ description: 'Those their visitor rated bad.' }),
     days: z.array(z.object({ date: z.string().openapi({ example: '2026-11-24' }), started: z.number().int() })),
+    hours: z
+      .array(z.object({ weekday: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23), started: z.number().int() }))
+      .optional()
+      .openapi({ description: "Conversations started by weekday (0 is Sunday) and hour, in the viewer's time. An hour with none is left out. From API minor 40." }),
+    previous: z
+      .object({
+        started: z.number().int(),
+        replied: z.number().int(),
+        resolved: z.number().int(),
+        medianFirstReplySeconds: z.number().int().nullable(),
+        assistantAnswered: z.number().int(),
+        ratedGood: z.number().int(),
+        ratedBad: z.number().int(),
+      })
+      .optional()
+      .openapi({ description: 'The same numbers for as many days just before, up to the same time of day. Left out when either period is `truncated`. From API minor 40.' }),
     members: z.array(z.object({ memberId: z.string(), replies: z.number().int(), conversations: z.number().int() })).openapi({ description: 'Public replies by each member in these conversations, most first. A member who has left keeps their ID.' }),
     greetings: z
       .array(z.object({ id: z.string(), started: z.number().int(), replied: z.number().int() }))

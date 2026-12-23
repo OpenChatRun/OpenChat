@@ -128,13 +128,16 @@ test("a visitor answers a website's welcome flow before any conversation exists"
   await signIn(page, OWNER);
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Automations', exact: true }).click();
   await page.getByRole('tab', { name: 'Flows' }).click();
-  await page.getByRole('group', { name: 'Or start from a ready-made flow:' }).getByRole('button', { name: 'Welcome with choices' }).click();
+  await page.getByRole('button', { name: 'Use “Send to the right team”' }).click();
   const form = page.getByRole('form', { name: 'New flow' });
   const name = `Welcome ${Date.now()}`;
   await form.getByLabel('Flow name').fill(name);
   await form.getByRole('button', { name: 'Save' }).click();
   const row = page.getByRole('list', { name: 'Flows' }).getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible();
+  // A ready-made flow is saved switched off, so that its words are read first.
+  await expect(row.getByRole('switch')).not.toBeChecked();
+  await row.getByRole('switch').click();
+  await expect(row.getByRole('switch')).toBeChecked();
 
   const settings = async () => {
     await openSettings(page, 'Websites');
@@ -179,4 +182,20 @@ test("a visitor answers a website's welcome flow before any conversation exists"
     await row.getByRole('button', { name: `Delete ${name}` }).click();
     await expect(row).toHaveCount(0);
   }
+});
+
+test('every ready-made flow opens whole and switched off, and saves nothing by itself', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto('/automations');
+  await page.getByRole('tab', { name: 'Flows' }).click();
+  const starters = page.getByRole('region', { name: 'Start from a ready-made flow' });
+  for (const name of ['Leave a message', 'Send to the right team', 'Common questions', 'Before you buy', 'Where is my order?', 'Book a call']) {
+    await starters.getByRole('button', { name: `Use “${name}”` }).click();
+    const form = page.getByRole('form', { name: 'New flow' });
+    await expect(form.getByLabel('Flow name')).toHaveValue(name);
+    // A team of another name has to be chosen first, if this workspace has any.
+    if ((await form.getByRole('combobox', { name: 'Team' }).count()) === 0) await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await form.getByRole('button', { name: 'Cancel' }).click();
+  }
+  await expect(page.getByRole('list', { name: 'Flows' }).getByText('Where is my order?')).toHaveCount(0);
 });

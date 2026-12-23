@@ -185,6 +185,12 @@ For supervisors. **Analytics**, in the rail, shows what happened to the conversa
 
 Below is a bar for each day's new conversations. Point at a bar, or move to it with the keyboard, for its day and count, or choose **Show as a table**. **Replies by member** lists each member's public replies in these conversations, and in how many conversations they replied.
 
+**Compare with the period before** adds what each number was in as many days just before, up to the same time of day, and how much it moved. Conversations from longer ago have had more time to be answered and resolved.
+
+**Busiest hours** shows when conversations start, by weekday and hour on your own clock. Point at an hour for its count.
+
+**Download as a spreadsheet** saves these numbers, each day's conversations and the replies by member as a CSV file, which Excel, Numbers and Google Sheets open. It holds your colleagues' names and nothing about visitors.
+
 Every number is about the conversations started in the period, so a reply today in last month's conversation counts under 30 days and not under 7.
 
 Once the workspace has [response-time targets](admin.md#response-time-targets), **Response-time targets** shows how many of these conversations' clocks were met and missed, and the share met in time: by kind (first reply, next reply, resolve), by target when there are several, and by team. A clock still running and not yet due is not counted.

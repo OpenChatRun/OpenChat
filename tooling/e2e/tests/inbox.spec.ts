@@ -582,6 +582,9 @@ test('the Analytics page counts a conversation and its reply, for supervisors on
   await expect(page).toHaveURL(/\/analytics$/);
   const analytics = page.getByRole('region', { name: 'Analytics' });
   await expect(analytics.getByText('Answered by the team')).toBeVisible();
+  await expect(analytics.getByRole('table', { name: 'Busiest hours' }).getByRole('rowheader')).toHaveCount(7);
+  const [file] = await Promise.all([page.waitForEvent('download'), analytics.getByRole('button', { name: 'Download as a spreadsheet' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^openchat-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
   await expect(analytics.getByText('Median first reply')).toBeVisible();
   // Today's bar names today and a count of at least this conversation.
   const today = analytics.getByRole('button', { name: /: \d+$/ }).last();

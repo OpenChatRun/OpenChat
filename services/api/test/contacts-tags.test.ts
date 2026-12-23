@@ -221,6 +221,24 @@ describe('analytics', () => {
     expect((await get('?days=90')).started).toBe(5);
   });
 
+  it('compares with as many days before, up to the same time of day, and counts by weekday and hour', async () => {
+    const now = Date.now();
+    await env.DB.prepare(`DELETE FROM messages`).run();
+    await env.DB.batch([
+      conversation('conv_n1', now - 1000),
+      conversation('conv_n2', now - 1000),
+      // Seven days ago, a little before this time of day, answered after 60 s. An hour later on that day is neither.
+      conversation('conv_b1', now - 7 * DAY - 60_000, 'resolved'), message('conv_b1', now - 7 * DAY, 'member'),
+      conversation('conv_b2', now - 7 * DAY - 60_000),
+      conversation('conv_old', now - 15 * DAY),
+    ]);
+    const body = (await get('?days=7&utcOffsetMinutes=60')) as Analytics & { previous: unknown; hours: unknown };
+    expect(body.started).toBe(2);
+    expect(body.previous).toEqual({ started: 2, replied: 1, resolved: 1, medianFirstReplySeconds: 60, assistantAnswered: 0, ratedGood: 0, ratedBad: 0 });
+    const there = new Date(now - 1000 + HOUR);
+    expect(body.hours).toEqual([{ weekday: there.getUTCDay(), hour: there.getUTCHours(), started: 2 }]);
+  });
+
   it("puts a conversation on the viewer's day, not UTC's", async () => {
     // 23:30 UTC yesterday is today for someone two hours ahead.
     const midnight = Math.floor(Date.now() / DAY) * DAY;
