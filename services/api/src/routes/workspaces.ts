@@ -29,7 +29,7 @@ export function registerWorkspaceRoutes(app: App) {
     refuseApiKey(c);
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     if (c.env.API_KEYS === 'off') throw new AppError(404, 'api_keys_off', 'API keys are turned off on this installation');
-    return c.json(await createApiKey(deps.db, ctx, c.req.valid('json')), 201);
+    return c.json(await createApiKey(deps.db, ctx, { ...c.req.valid('json'), sessionId: c.get('principal').sessionId }), 201);
   });
 
   app.openapi(revokeApiKeyRoute, async (c) => {

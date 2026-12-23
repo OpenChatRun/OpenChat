@@ -56,7 +56,8 @@ access token: `Authorization: Bearer ock_...` ([ADR-0033](../architecture/decisi
 A member makes it in Settings for the workspace they are in, and it acts as them, with their role. A `read` key gets
 403 `api_key_read_only` on anything but GET; any key gets 403 `api_key_not_allowed` outside its workspace's routes
 or on `/api-keys`, and 404 on another workspace. It also gets 403 `api_key_not_allowed` when it adds a webhook, changes
-one or rolls its secret, so that no webhook it set up outlives it; it may list, delete and test them. A realtime ticket
+one or rolls its secret, so that no webhook it set up outlives it; it may list, delete and test them. It gets the same answer when it registers a phone for push, which would outlive it too.
+A password reset revokes every key of the account. A realtime ticket
 asked for with a key authorises its socket for 2 minutes, not 15, and the client renews it as usual, so a revoked
 key's sockets end within 2 minutes. A key that is unknown, revoked, expired or whose member has left
 gets 401. Past 120 requests a minute it gets 429.

@@ -7,7 +7,8 @@ it. Both were decided in [ADR-0033](../architecture/decisions/0033-webhooks-and-
   written. Use them to put new conversations in a CRM, post them to a Slack channel, or add rows to a spreadsheet.
   A supervisor sets them up, signed in: an API key cannot add or change one.
 - **API keys** let a script, or a service such as Zapier or Make, use the [OpenChat API](../api/conventions.md) as
-  you. Anyone can make their own; see [the inbox guide](inbox.md).
+  you. Anyone can make their own; see [the inbox guide](inbox.md). Resetting your password revokes your keys, so make
+  new ones afterwards.
 
 ## Adding a webhook
 

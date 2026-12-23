@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { generateSerializedKey, hashPassword } from '@openchat/auth';
+import { generateSerializedKey, hashOpaqueToken, hashPassword } from '@openchat/auth';
 import { fromBase64Url, generateX25519KeyPair, importPublicKey, openNotification, parseGrant, toBase64Url, verifyGrant, verifyRequest, type X25519KeyPair } from '@openchat/notification-protocol';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleQueue } from '../src/background';
@@ -101,7 +101,7 @@ beforeEach(async () => {
     return relayAnswer(url.pathname);
   });
 
-  const tables = ['assistant_settings', 'notification_preferences', 'push_subscriptions', 'outbox', 'audit_log', 'conversation_events', 'messages', 'conversation_read_cursors', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_tokens', 'auth_sessions', 'workspaces', 'users', 'installation', 'failed_jobs'];
+  const tables = ['api_keys', 'assistant_settings', 'notification_preferences', 'push_subscriptions', 'outbox', 'audit_log', 'conversation_events', 'messages', 'conversation_read_cursors', 'conversations', 'visitors', 'contacts', 'websites', 'workspace_members', 'auth_tokens', 'auth_sessions', 'workspaces', 'users', 'installation', 'failed_jobs'];
   await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO installation (id, name, public_base_url, created_at, updated_at) VALUES ('inst_test', 'Test', ?1, 1, 1)`).bind(ORIGIN),
@@ -328,6 +328,79 @@ describe('subscriptions', () => {
     await env.DB.prepare(`UPDATE outbox SET dispatched_at = NULL, created_at = created_at - 120000 WHERE topic = 'push.subscription_removed'`).run();
     await sweepOutbox(withRelay, Date.now());
     expect(queued).toMatchObject([{ type: 'notification.unregister', payload: { relaySubscriptionId: 'sub_one' } }]);
+  });
+});
+
+describe('a phone goes with the access that registered it', () => {
+  const rows = async () => (await env.DB.prepare(`SELECT relay_subscription_id AS id FROM push_subscriptions ORDER BY id`).all<{ id: string }>()).results.map((r) => r.id).sort();
+  const signIn = async (name: string, password = PASSWORD) => {
+    const response = await call('POST', '/api/v1/auth/login', { body: { email: `${name}@example.com`, password, clientType: 'mobile' } });
+    return (await response.json()) as { accessToken: string; refreshToken: string };
+  };
+  const unregistered = () => sent.filter((s) => s.path === '/v1/devices/unregister').map((s) => s.body.subscriptionId).sort();
+  const NEW_PASSWORD = 'a brand new password';
+  const reset = async (name: string) => {
+    await env.DB.prepare(`INSERT INTO auth_tokens (token_hash, user_id, purpose, expires_at) VALUES (?1, ?2, 'password_reset', ?3)`).bind(await hashOpaqueToken('reset-link'), `user_${name}`, Date.now() + 60_000).run();
+    expect((await call('POST', '/api/v1/auth/password-reset/confirm', { body: { token: 'reset-link', password: NEW_PASSWORD } })).status).toBe(204);
+  };
+  /** So that the relay can be asked to forget a phone. */
+  const known = async () => expect((await call('POST', `/api/v1/workspaces/${W}/push/grants`, { token: tokens.one! })).status).toBe(201);
+
+  it('a password reset takes every phone of the account, though its owner signs in again before the sweep', async () => {
+    await known();
+    await subscribe('one', 'sub_thief');
+    await subscribe('two');
+    await reset('one');
+    expect(await rows()).toEqual(['sub_two']);
+    tokens.one = (await signIn('one', NEW_PASSWORD)).accessToken;
+    await subscribe('one', 'sub_owner');
+
+    await env.DB.prepare(`UPDATE outbox SET created_at = created_at - 120000`).run();
+    await sweepOutbox(withRelay, Date.now());
+    await runQueue();
+    expect(await rows()).toEqual(['sub_owner', 'sub_two']);
+    expect(unregistered()).toEqual(['sub_thief']);
+  });
+
+  it('a password reset revokes the account\'s API keys, records it, and leaves other people\'s', async () => {
+    const make = async (name: string) => ((await (await call('POST', `/api/v1/workspaces/${W}/api-keys`, { token: tokens[name]!, body: { name: 'Script', scope: 'write' } })).json()) as { id: string; key: string });
+    const [mine, theirs] = [await make('one'), await make('two')];
+    await reset('one');
+    expect((await call('GET', `/api/v1/workspaces/${W}`, { token: mine.key })).status).toBe(401);
+    expect((await call('GET', `/api/v1/workspaces/${W}`, { token: theirs.key })).status).toBe(200);
+    const { results } = await env.DB.prepare(`SELECT target_id AS id, json_extract(metadata_json, '$.reason') AS reason FROM audit_log WHERE action = 'api_key.revoked'`).all();
+    expect(results).toEqual([{ id: mine.id, reason: 'password_reset' }]);
+  });
+
+  it('signing out takes only the phones that session registered', async () => {
+    await subscribe('one', 'sub_first');
+    const first = tokens.one!;
+    tokens.one = (await signIn('one')).accessToken;
+    await subscribe('one', 'sub_second');
+    expect((await call('POST', '/api/v1/auth/logout', { token: first })).status).toBe(204);
+    expect(await rows()).toEqual(['sub_second']);
+  });
+
+  it('a refresh token used twice takes the phones of that session, and those that name none', async () => {
+    await subscribe('one', 'sub_other');
+    await subscribe('two', 'sub_colleague');
+    const stolen = await signIn('one');
+    tokens.one = stolen.accessToken;
+    await subscribe('one', 'sub_stolen');
+    await subscribe('one', 'sub_legacy');
+    await env.DB.prepare(`UPDATE push_subscriptions SET session_id = NULL WHERE relay_subscription_id IN ('sub_legacy', 'sub_colleague')`).run();
+    const refresh = () => call('POST', '/api/v1/auth/refresh', { body: { refreshToken: stolen.refreshToken } });
+    expect((await refresh()).status).toBe(200);
+    expect(await rows()).toHaveLength(4);
+    expect((await refresh()).status).toBe(401);
+    expect(await rows()).toEqual(['sub_colleague', 'sub_other']);
+  });
+
+  it('an API key cannot register a phone, since a phone would outlive it', async () => {
+    const { key: secret } = (await (await call('POST', `/api/v1/workspaces/${W}/api-keys`, { token: tokens.one!, body: { name: 'Script', scope: 'write' } })).json()) as { key: string };
+    expect((await call('POST', `/api/v1/workspaces/${W}/push/grants`, { token: secret })).status).toBe(403);
+    expect((await call('POST', `/api/v1/workspaces/${W}/push/subscriptions`, { token: secret, body: { relaySubscriptionId: 'sub_key', previewKey: await newPreviewKey('sub_key') } })).status).toBe(403);
+    expect(await rows()).toEqual([]);
   });
 });
 

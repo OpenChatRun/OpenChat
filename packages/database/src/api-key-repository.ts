@@ -77,17 +77,21 @@ export function apiKeyRepository(database: Database, ctx: WorkspaceContext) {
       return results;
     },
 
-    /** For the caller. Refused past the limit, counted in SQL so that two at once cannot pass it. */
-    async create(input: { name: string; scope: 'read' | 'write'; expiresAt: number | null; keyHash: string; prefix: string }): Promise<ApiKeyRow | 'full'> {
+    /**
+     * For the caller. Refused past the limit, counted in SQL so that two at once cannot pass it. Also 'full' if the
+     * session ended meanwhile, so that a request a password reset overtook leaves no key behind.
+     */
+    async create(input: { sessionId: string; name: string; scope: 'read' | 'write'; expiresAt: number | null; keyHash: string; prefix: string }): Promise<ApiKeyRow | 'full'> {
       const id = newId('apiKey');
       const [insert] = await d1.batch([
         d1
           .prepare(
             `INSERT INTO api_keys (id, workspace_id, member_id, name, prefix, key_hash, scope, created_at, expires_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ${DB_NOW_MS}, ?8
-              WHERE (SELECT COUNT(*) FROM api_keys k WHERE k.workspace_id = ?2 AND k.member_id = ?3 AND ${LIVE}) < ?9`,
+              WHERE (SELECT COUNT(*) FROM api_keys k WHERE k.workspace_id = ?2 AND k.member_id = ?3 AND ${LIVE}) < ?9
+                AND EXISTS (SELECT 1 FROM auth_sessions s WHERE s.id = ?10 AND s.revoked_at IS NULL)`,
           )
-          .bind(id, w, ctx.memberId, input.name, input.prefix, input.keyHash, input.scope, input.expiresAt, MAX_API_KEYS_PER_MEMBER),
+          .bind(id, w, ctx.memberId, input.name, input.prefix, input.keyHash, input.scope, input.expiresAt, MAX_API_KEYS_PER_MEMBER, input.sessionId),
         // Only for the key just made: none if the limit refused it.
         d1
           .prepare(
