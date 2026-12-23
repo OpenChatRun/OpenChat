@@ -6,10 +6,17 @@
 import { addStyles, applyColor, colorKey, type Handoff, type HandoffScript } from './handoff';
 import { OPEN_LABEL, pageLanguages, pickLocale } from './locale';
 
+interface OpenChatUser {
+  userId?: string | number;
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
 declare global {
   interface Window {
-    OpenChatConfig?: { websiteKey?: string; apiUrl?: string; consent?: 'pending'; locale?: string; attributes?: Record<string, string | number | boolean> };
-    OpenChat?: { open(): void; close(): void; grantConsent(): void; setAttributes(attributes: Record<string, string | number | boolean>): void };
+    OpenChatConfig?: { websiteKey?: string; apiUrl?: string; consent?: 'pending'; locale?: string; attributes?: Record<string, string | number | boolean>; user?: OpenChatUser };
+    OpenChat?: { open(): void; close(): void; grantConsent(): void; setAttributes(attributes: Record<string, string | number | boolean>): void; identify(user: OpenChatUser): void; reset(): void };
   }
 }
 
@@ -32,7 +39,7 @@ const ICON =
   '<svg class="oc-shut" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 9.3a1 1 0 0 1 1.4 0L12 13.2l3.9-3.9a1 1 0 1 1 1.4 1.4l-4.6 4.6a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4z"/></svg>';
 const IDLE_FALLBACK_MS = 2500;
 
-function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: string, chatUrl: string, consentPending: boolean, locale: string | undefined, attributes: unknown): void {
+function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: string, chatUrl: string, consentPending: boolean, locale: string | undefined, attributes: unknown, user: unknown): void {
   const host = document.createElement('div');
   host.id = 'openchat-widget';
   // Beats any rule on the page, including one that hides every div. It has no box of its own, and custom properties are not reset.
@@ -51,7 +58,7 @@ function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: str
   button.innerHTML = `${ICON}<span class="oc-badge" hidden></span>`;
   shadow.appendChild(button);
 
-  const handoff: Handoff = { websiteKey, apiUrl, shadow, host, button, consentPending, openOnStart: false, attributes, ...(locale ? { locale } : {}), ...(script?.nonce ? { nonce: script.nonce } : {}) };
+  const handoff: Handoff = { websiteKey, apiUrl, shadow, host, button, consentPending, openOnStart: false, attributes, user, ...(locale ? { locale } : {}), ...(script?.nonce ? { nonce: script.nonce } : {}) };
   if (!consentPending) {
     try {
       applyColor(host, localStorage.getItem(colorKey(websiteKey)));
@@ -100,6 +107,23 @@ function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: str
       handoff.attributes = next;
       handoff.chat?.setAttributes?.(next);
     },
+    // Who the visitor is, once they have signed in to the page.
+    identify(next) {
+      handoff.user = next;
+      handoff.chat?.identify?.(next);
+    },
+    // They have signed out: the next person in this browser gets a chat of their own.
+    reset() {
+      handoff.user = handoff.attributes = undefined;
+      if (handoff.chat) return handoff.chat.reset?.();
+      handoff.openOnStart = false;
+      // The page may be leaving, so this does not wait for the chat bundle.
+      try {
+        for (const area of [localStorage, sessionStorage]) area.removeItem(`openchat:${websiteKey}`);
+      } catch {
+        // Storage can be refused, and then nothing was kept.
+      }
+    },
   };
 
   document.body.appendChild(host);
@@ -121,7 +145,7 @@ function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: str
   const consentPending = (script?.dataset.consent ?? config.consent) === 'pending';
   // For a page that knows its visitor's language better than the browser does.
   const locale = script?.dataset.locale ?? config.locale;
-  const begin = () => start(script, websiteKey, apiUrl, chatUrl, consentPending, locale, config.attributes);
+  const begin = () => start(script, websiteKey, apiUrl, chatUrl, consentPending, locale, config.attributes, config.user);
   if (document.body) begin();
   else document.addEventListener('DOMContentLoaded', begin, { once: true });
 })();

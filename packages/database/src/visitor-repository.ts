@@ -543,11 +543,11 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
        * Consent keeps its first timestamp while it stays on, and withdrawing clears it. It was given for one address, so a new address needs it again.
        * `attributes` is what the website's page says about the visitor, and replaces what it said before.
        */
-      async update(input: { name?: string | undefined; email?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }): Promise<void> {
+      async update(input: { name?: string | undefined; email?: string | undefined; phone?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }): Promise<void> {
         const consent = input.followUpConsent === undefined ? null : input.followUpConsent ? 1 : 0;
         await d1
           .prepare(
-            `UPDATE contacts SET name = COALESCE(?1, name), email = COALESCE(?2, email),
+            `UPDATE contacts SET name = COALESCE(?1, name), email = COALESCE(?2, email), phone = COALESCE(?7, phone),
                     follow_up_consent_at = CASE WHEN ?3 = 0 THEN NULL
                                                 WHEN ?2 IS NOT NULL AND email IS NOT ?2 THEN CASE WHEN ?3 = 1 THEN ${DB_NOW_MS} END
                                                 WHEN ?3 = 1 THEN COALESCE(follow_up_consent_at, ${DB_NOW_MS}) ELSE follow_up_consent_at END,
@@ -558,7 +558,7 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
                     updated_at = ${DB_NOW_MS}
               WHERE workspace_id = ?4 AND id = ?5`,
           )
-          .bind(input.name ?? null, input.email ?? null, consent, w, ctx.contactId, input.attributes === undefined ? null : JSON.stringify(input.attributes))
+          .bind(input.name ?? null, input.email ?? null, consent, w, ctx.contactId, input.attributes === undefined ? null : JSON.stringify(input.attributes), input.phone ?? null)
           .run();
       },
     },

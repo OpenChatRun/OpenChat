@@ -15,8 +15,10 @@ export interface Handoff {
   openOnStart: boolean;
   /** What the page says about its visitor, as the page gave it: not yet checked. */
   attributes?: unknown;
-  /** Set by the chat bundle. An older one has no setAttributes. */
-  chat?: { setOpen(open: boolean): void; grantConsent(): void; setAttributes?(attributes: unknown): void };
+  /** Who the page says its visitor is, as the page gave it: not yet checked. */
+  user?: unknown;
+  /** Set by the chat bundle. An older one has no setAttributes, identify or reset. */
+  chat?: { setOpen(open: boolean): void; grantConsent(): void; setAttributes?(attributes: unknown): void; identify?(user: unknown): void; reset?(): void };
 }
 
 export type HandoffScript = HTMLScriptElement & { openchat?: Handoff };

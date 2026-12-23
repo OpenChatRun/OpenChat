@@ -164,8 +164,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note; blockContact, `blockedAt` on a contact, and `blocked` in listContacts.
  * - 41: a note's `mentions` are also sent to phones, as the `mention` event of the notification preferences.
  * - 42: `website` in listConversations, and `websites` in getInboxSummary.
+ * - 43: `phone` in updateVisitorProfile.
  */
-export const API_MINOR_VERSION = 42;
+export const API_MINOR_VERSION = 43;
 
 // ---------- Authentication ----------
 
@@ -2223,16 +2224,16 @@ export const updateVisitorProfileRoute = createRoute({
   path: '/api/v1/widget/me',
   tags: ['widget'],
   operationId: 'updateVisitorProfile',
-  summary: 'Provide a name, email, follow-up consent, or what the website knows about the visitor',
-  description: 'An email is unverified, and never merges with an existing contact automatically. `attributes` comes from the page the widget is on, through `OpenChatConfig.attributes` or `OpenChat.setAttributes()`. It is unverified too, and replaces what was there: an empty object clears it.',
+  summary: 'Provide a name, email, phone number, follow-up consent, or what the website knows about the visitor',
+  description: 'A name, email or phone number is typed by the visitor, or given by the page the widget is on, through `OpenChatConfig.user` or `OpenChat.identify()`. An email is unverified, and never merges with an existing contact automatically. `attributes` comes from the page the widget is on, through `OpenChatConfig.attributes` or `OpenChat.setAttributes()`. It is unverified too, and replaces what was there: an empty object clears it.',
   security: visitor,
   request: {
     body: {
       required: true,
       ...json(
         z
-          .strictObject({ name: SafeName.optional(), email: z.email().max(254).optional(), followUpConsent: z.boolean().optional(), attributes: VisitorAttributesSchema.optional() })
-          .refine((b) => b.name !== undefined || b.email !== undefined || b.followUpConsent !== undefined || b.attributes !== undefined, 'Nothing to change'),
+          .strictObject({ name: SafeName.optional(), email: z.email().max(254).optional(), phone: z.string().trim().min(1).max(40).regex(NoControl, 'Must not contain control characters').optional(), followUpConsent: z.boolean().optional(), attributes: VisitorAttributesSchema.optional() })
+          .refine((b) => b.name !== undefined || b.email !== undefined || b.phone !== undefined || b.followUpConsent !== undefined || b.attributes !== undefined, 'Nothing to change'),
       ),
     },
   },

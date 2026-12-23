@@ -20,9 +20,22 @@ Both live in a Shadow DOM, so the host page's styles cannot reach them and their
 | `data-locale` | `locale` | The widget's language, such as `fr` or `zh-Hant`. See [Languages](#languages) |
 | | `apiUrl` | The API, if not where `widget.js` came from. For local development |
 
+| | `user` | Who the page says its visitor is. See [Identity](#identity) |
 | | `attributes` | What the page knows about its visitor. See [Attributes](#attributes) |
 
-`window.OpenChat` also has `open()`, `close()`, and `setAttributes()`.
+`window.OpenChat` also has `open()`, `close()`, `setAttributes()`, `identify()`, and `reset()`.
+
+## Identity
+
+A page whose visitors sign in says who they are with `OpenChatConfig.user` or `window.OpenChat.identify({ userId, name, email, phone })`, and ends the chat with `window.OpenChat.reset()`.
+
+- **Cleaned like attributes,** in `apps/widget/src/identity.ts`. An email address the API would refuse is left out, never cut, and then the visitor is still asked for one.
+- **Told before the first words,** so that whoever is notified of the conversation sees a name. Otherwise it waits for a conversation, as attributes do: a page view makes no session and no contact.
+- **Sent when the page says something new.** The browser keeps a fingerprint of the last details, not a copy, so a name a member corrected is not written over on each page.
+- **`userId` is an attribute.** It is sent as `attributes.userId`, ahead of the page's own, and kept in the browser's storage. The server gives it no meaning. It chooses only whether this browser's chat goes on: a page that names another one gets a new chat.
+- **Unverified, so it opens nothing.** Knowing an ID or an email address gives no history and joins no contacts, as with an email the visitor types. A signed identity, which could, is not built and needs its own ADR.
+- **No consent.** An email address the page gives is stored without follow-up consent, and hides the form that asks for it. A changed address clears consent given for the old one.
+- **Reset starts another chat, and lets go of the old one whole:** a new controller, API client and storage, so that an answer still on its way cannot reach the next person. It removes `openchat:<key>` from both storages, which other open tabs notice, and works before the chat bundle has loaded. The visitor session is not revoked on the server; its token is only forgotten.
 
 ## Attributes
 

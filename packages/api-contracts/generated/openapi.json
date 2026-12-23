@@ -14909,8 +14909,8 @@
           "widget"
         ],
         "operationId": "updateVisitorProfile",
-        "summary": "Provide a name, email, follow-up consent, or what the website knows about the visitor",
-        "description": "An email is unverified, and never merges with an existing contact automatically. `attributes` comes from the page the widget is on, through `OpenChatConfig.attributes` or `OpenChat.setAttributes()`. It is unverified too, and replaces what was there: an empty object clears it.",
+        "summary": "Provide a name, email, phone number, follow-up consent, or what the website knows about the visitor",
+        "description": "A name, email or phone number is typed by the visitor, or given by the page the widget is on, through `OpenChatConfig.user` or `OpenChat.identify()`. An email is unverified, and never merges with an existing contact automatically. `attributes` comes from the page the widget is on, through `OpenChatConfig.attributes` or `OpenChat.setAttributes()`. It is unverified too, and replaces what was there: an empty object clears it.",
         "security": [
           {
             "visitorAuth": []
@@ -14933,6 +14933,12 @@
                     "type": "string",
                     "maxLength": 254,
                     "format": "email"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^\\P{Cc}*$/u"
                   },
                   "followUpConsent": {
                     "type": "boolean"

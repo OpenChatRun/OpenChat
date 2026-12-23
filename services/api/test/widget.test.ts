@@ -810,6 +810,20 @@ describe('the profile', () => {
     expect((await save({ ['k'.repeat(40)]: 'v'.repeat(255) })).status).toBe(204);
   });
 
+  it('takes a phone number the page gives, alone or with a name, and gives no consent by it', async () => {
+    const { accessToken: token } = await session();
+    const save = (body: unknown) => call('PATCH', '/api/v1/widget/me', { token, body });
+    const phone = async () => (await rows(`SELECT phone FROM contacts`))[0]!.phone;
+    expect((await save({ name: 'Vera', email: 'vera@example.com', phone: ' +44 20 7946 0000 ' })).status).toBe(204);
+    expect(await phone()).toBe('+44 20 7946 0000');
+    expect(await contact()).toEqual({ name: 'Vera', email: 'vera@example.com', consented: 0, source: null });
+    await save({ name: 'Vera V' });
+    expect(await phone()).toBe('+44 20 7946 0000');
+    expect((await save({ phone: '+1 555 0100' })).status).toBe(204);
+    expect(await phone()).toBe('+1 555 0100');
+    for (const bad of ['', '1'.repeat(41), '1\u00002', 5]) expect((await save({ phone: bad })).status).toBe(400);
+  });
+
   it('refuses an invalid email or an empty change', async () => {
     const { accessToken: token } = await session();
     expect((await call('PATCH', '/api/v1/widget/me', { token, body: { email: 'nope' } })).status).toBe(400);

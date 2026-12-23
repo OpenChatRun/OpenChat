@@ -6,7 +6,7 @@
  */
 export type Attributes = Record<string, string | number | boolean>;
 
-const ENTRIES = 20;
+export const ATTRIBUTE_ENTRIES = 20;
 const KEY_CHARS = 40;
 const VALUE_CHARS = 255;
 const CONTROL = /\p{Cc}/gu;
@@ -17,7 +17,7 @@ export function cleanAttributes(input: unknown): Attributes | null {
   const clean: Attributes = {};
   let count = 0;
   for (const [name, value] of Object.entries(input)) {
-    if (count === ENTRIES) break;
+    if (count === ATTRIBUTE_ENTRIES) break;
     const key = name.replace(CONTROL, ' ').trim().slice(0, KEY_CHARS);
     if (!key || key in clean) continue;
     if (typeof value === 'string') clean[key] = value.replace(CONTROL, ' ').slice(0, VALUE_CHARS);

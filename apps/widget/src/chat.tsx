@@ -3,7 +3,8 @@ import { render } from 'preact';
 import { createApi, type Session } from './api';
 import { App } from './app';
 import { createController } from './controller';
-import { addStyles, applyColor, colorKey, type HandoffScript } from './handoff';
+import { addStyles, applyColor, colorKey, type Handoff, type HandoffScript } from './handoff';
+import { cleanUser } from './identity';
 import { pageLanguages } from './locale';
 import { createStorage } from './storage';
 import { createChallenge } from './turnstile';
@@ -13,28 +14,13 @@ import { createSiteVisitors, nextVisit, referrerHost, siteVisitorsUrl, type Visi
 
 const handoff = (document.currentScript as HandoffScript | null)?.openchat;
 
-if (handoff) {
-  const storage = createStorage(handoff.websiteKey, handoff.consentPending);
+if (handoff) start(handoff);
+
+function start(handoff: Handoff) {
   // Kept out of Preact's tree, because Turnstile writes inside it. The panel gives it a place on the screen.
   const challengeHost = document.createElement('div');
   const challenge = createChallenge(challengeHost, handoff.nonce);
-  const api = createApi({
-    solveChallenge: () => challenge.solve(),
-    apiUrl: handoff.apiUrl,
-    websiteKey: handoff.websiteKey,
-    loadSession: () => storage.get().session ?? null,
-    saveSession: (session: Session) => storage.set({ session }),
-  });
   let consented = !handoff.consentPending;
-  const controller = createController({
-    api,
-    storage,
-    openSocket: (url) => new WebSocket(url) as never,
-    isVisible: () => document.visibilityState === 'visible',
-    // Nothing about the page before consent. The query and fragment never leave the browser.
-    currentPage: () => (consented ? `${location.origin}${location.pathname}` : null),
-    currentPath: () => location.pathname,
-  });
   // The Visitors page (ADR-0032 part 2): only when the website asks, after consent, and never with Global Privacy Control.
   const visitKey = `openchat:visit:${handoff.websiteKey}`;
   let visit: Visit | null = null;
@@ -52,26 +38,101 @@ if (handoff) {
       // As above.
     }
   };
-  const siteVisitors = createSiteVisitors({
-    url: (ticket) => siteVisitorsUrl(handoff.apiUrl, handoff.websiteKey, visit!, { language: navigator.language || null, mobile: /Mobi|Android/i.test(navigator.userAgent), ticket }),
-    ticket: async () => {
-      const conversationId = controller.getState().conversation?.id;
-      return conversationId ? (await api.ticket(conversationId)).ticket : null;
-    },
-    openSocket: (url) => new WebSocket(url) as never,
-    onInvite: (invite) => controller.showInvite(invite),
-  });
-  const listed = () => consented && controller.getState().siteVisitors && (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl !== true;
-  const maybeList = () => {
-    if (visit !== null || !listed()) return;
-    countPage();
-    siteVisitors.start();
+
+  addStyles(handoff.shadow, CHAT_CSS);
+  const root = document.createElement('div');
+  handoff.shadow.appendChild(root);
+  let color: string | undefined;
+  let people = 0;
+
+  /**
+   * One person's chat. When the page says that they signed out, or that someone else is here, everything of theirs
+   * is let go of at once, by starting again with another: what was still on its way can only reach the old one.
+   */
+  const begin = (open: boolean) => {
+    const storage = createStorage(handoff.websiteKey, !consented);
+    const api = createApi({
+      solveChallenge: () => challenge.solve(),
+      apiUrl: handoff.apiUrl,
+      websiteKey: handoff.websiteKey,
+      loadSession: () => storage.get().session ?? null,
+      saveSession: (session: Session) => storage.set({ session }),
+    });
+    const controller = createController({
+      api,
+      storage,
+      openSocket: (url) => new WebSocket(url) as never,
+      isVisible: () => document.visibilityState === 'visible',
+      // Nothing about the page before consent. The query and fragment never leave the browser.
+      currentPage: () => (consented ? `${location.origin}${location.pathname}` : null),
+      currentPath: () => location.pathname,
+    });
+    const siteVisitors = createSiteVisitors({
+      url: (ticket) => siteVisitorsUrl(handoff.apiUrl, handoff.websiteKey, visit!, { language: navigator.language || null, mobile: /Mobi|Android/i.test(navigator.userAgent), ticket }),
+      ticket: async () => {
+        const conversationId = controller.getState().conversation?.id;
+        return conversationId ? (await api.ticket(conversationId)).ticket : null;
+      },
+      openSocket: (url) => new WebSocket(url) as never,
+      onInvite: (invite) => controller.showInvite(invite),
+    });
+    const listed = () => consented && controller.getState().siteVisitors && (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl !== true;
+    let listing = false;
+    const maybeList = () => {
+      if (listing || !listed()) return;
+      listing = true;
+      if (visit === null) countPage();
+      siteVisitors.start();
+    };
+
+    controller.setAttributes(cleanAttributes(handoff.attributes));
+    const user = cleanUser(handoff.user);
+    if (user) controller.identify(user);
+    render(<App key={++people} controller={controller} button={handoff.button} challengeHost={challengeHost} pageLocale={handoff.locale} pageLanguages={pageLanguages()} />, root);
+    if (open) controller.setOpen(true);
+
+    controller.subscribe(() => {
+      maybeList();
+      challenge.setSiteKey(controller.getState().turnstileSiteKey ?? undefined);
+      const next = controller.getState().settings?.primaryColor;
+      if (!next || next === color) return;
+      color = next;
+      applyColor(handoff.host, next);
+      storage.remember(colorKey(handoff.websiteKey), next);
+    });
+    const stop = () => {
+      siteVisitors.stop();
+      controller.stop();
+    };
+    void controller.start().then((allowed) => {
+      if (allowed) return;
+      stop();
+      handoff.host.remove();
+      // The site's developer needs to know why the widget went away.
+      console.warn('OpenChat: this page is not allowed to use this website key. Check the allowed origins.');
+    });
+    return { storage, controller, siteVisitors, maybeList, stop };
+  };
+
+  /** Whether the page names someone other than the person this browser's chat belongs to. */
+  const isSomeoneElse = (known: string | undefined) => {
+    const userId = cleanUser(handoff.user)?.userId;
+    return known !== undefined && userId !== undefined && userId !== known;
+  };
+  const before = createStorage(handoff.websiteKey, !consented);
+  if (isSomeoneElse(before.get().userId)) before.forget();
+
+  let chat = begin(handoff.openOnStart);
+  const reset = (byAnotherTab?: boolean) => {
+    chat.stop();
+    chat.storage.forget(byAnotherTab);
+    chat = begin(false);
   };
   const pageChanged = () => {
-    controller.pageMaybeChanged();
+    chat.controller.pageMaybeChanged();
     if (visit === null || visit.page === location.pathname) return;
     countPage();
-    siteVisitors.page(location.pathname);
+    chat.siteVisitors.page(location.pathname);
   };
 
   // A single-page site changes its address without loading anything, and has no one event for it.
@@ -79,47 +140,35 @@ if (handoff) {
   setInterval(() => {
     if (document.visibilityState === 'visible') pageChanged();
   }, 3000);
+  // Reset in another tab. This one would otherwise go on showing the chat, and write it back.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== `openchat:${handoff.websiteKey}` || event.newValue !== null) return;
+    handoff.user = handoff.attributes = undefined;
+    reset(true);
+  });
 
-  addStyles(handoff.shadow, CHAT_CSS);
-  const root = document.createElement('div');
-  handoff.shadow.appendChild(root);
-
-  controller.setAttributes(cleanAttributes(handoff.attributes));
   handoff.chat = {
-    setOpen: (open) => controller.setOpen(open),
-    setAttributes: (attributes) => controller.setAttributes(cleanAttributes(attributes)),
+    setOpen: (open) => chat.controller.setOpen(open),
+    setAttributes: (attributes) => chat.controller.setAttributes(cleanAttributes(attributes)),
+    identify: (given) => {
+      const user = cleanUser(given);
+      if (!user) return;
+      // What the page said until now was about the person before.
+      if (isSomeoneElse(chat.controller.userId())) {
+        handoff.attributes = undefined;
+        reset();
+      } else chat.controller.identify(user);
+    },
+    reset: () => reset(),
     grantConsent: () => {
-      storage.grantConsent();
+      chat.storage.grantConsent();
       consented = true;
-      controller.pageMaybeChanged();
-      maybeList();
+      chat.controller.pageMaybeChanged();
+      chat.maybeList();
     },
   };
-  handoff.button.addEventListener('click', () => controller.setOpen(!controller.getState().open));
+  handoff.button.addEventListener('click', () => chat.controller.setOpen(!chat.controller.getState().open));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') controller.onVisible();
-  });
-
-  render(<App controller={controller} button={handoff.button} challengeHost={challengeHost} pageLocale={handoff.locale} pageLanguages={pageLanguages()} />, root);
-  if (handoff.openOnStart) controller.setOpen(true);
-
-  let color: string | undefined;
-  controller.subscribe(() => {
-    maybeList();
-    challenge.setSiteKey(controller.getState().turnstileSiteKey ?? undefined);
-    const next = controller.getState().settings?.primaryColor;
-    if (!next || next === color) return;
-    color = next;
-    applyColor(handoff.host, next);
-    storage.remember(colorKey(handoff.websiteKey), next);
-  });
-
-  void controller.start().then((allowed) => {
-    if (allowed) return;
-    siteVisitors.stop();
-    controller.stop();
-    handoff.host.remove();
-    // The site's developer needs to know why the widget went away.
-    console.warn('OpenChat: this page is not allowed to use this website key. Check the allowed origins.');
+    if (document.visibilityState === 'visible') chat.controller.onVisible();
   });
 }

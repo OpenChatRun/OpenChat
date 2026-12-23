@@ -130,6 +130,22 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+// The widget is a guest on a page that has landmarks of its own. A second banner there is one too many, and this is
+// a best practice rather than a WCAG rule, so the checks above do not look for it.
+test('the open widget adds no second banner to the page it is on', async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: { 'cf-connecting-ip': nextIp() } });
+  await context.route(`${SITE_ORIGIN}/**`, (route) =>
+    route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><head><title>Shop</title></head><body><header>Shop</header><main><h1>Shop</h1></main><footer>Shop</footer><script src="${BASE_URL}/widget/widget.js" data-website-key="${HELP_WEBSITE_KEY}" async></script></body></html>` }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${SITE_ORIGIN}/`);
+  await page.locator('#openchat-widget .oc-launcher').click();
+  await expect(page.getByRole('dialog', { name: 'Chat' })).toBeVisible();
+  const { violations: found } = await new AxeBuilder({ page }).withRules(['landmark-no-duplicate-banner', 'landmark-no-duplicate-contentinfo', 'landmark-no-duplicate-main', 'landmark-unique']).analyze();
+  expect(found.map(({ id, nodes }) => ({ id, at: nodes.map((node) => node.target.join(' ')) }))).toEqual([]);
+  await context.close();
+});
+
 // WCAG 1.4.10: at 320 CSS pixels wide, which is 1280 at 400% zoom, nothing scrolls sideways.
 test('every dashboard screen fits 320 pixels without scrolling sideways', async ({ page }) => {
   await signIn(page, OWNER);
