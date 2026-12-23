@@ -308,6 +308,9 @@ export async function confirmPasswordReset(database: Database, tokenHash: string
           WHERE revoked_at IS NULL AND member_id IN (SELECT id FROM workspace_members WHERE user_id = ${userOfAttempt})`,
       )
       .bind(attempt, tokenHash),
+    // Codes on their way: one emailed, or one Google sign-in gave a phone app.
+    d1.prepare(`DELETE FROM login_codes WHERE user_id = ${userOfAttempt}`).bind(attempt, tokenHash),
+    d1.prepare(`DELETE FROM google_app_codes WHERE user_id = ${userOfAttempt}`).bind(attempt, tokenHash),
     // Other reset links for this user stop working too.
     d1
       .prepare(`UPDATE auth_tokens SET consumed_at = ${DB_NOW_MS} WHERE purpose = 'password_reset' AND consumed_at IS NULL AND user_id = ${userOfAttempt}`)

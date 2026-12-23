@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SESSION_MAX_AGE_MS, SESSION_TTL_MS, confirmEmailVerification, confirmPasswordReset, createSession, openDatabase, revokeSession, rotateRefreshToken, sessionIsLive } from '../src/index';
+import { SESSION_MAX_AGE_MS, SESSION_TTL_MS, confirmEmailVerification, confirmPasswordReset, createSession, hasLiveLoginCode, openDatabase, revokeSession, rotateRefreshToken, sessionIsLive, storeGoogleAppCode, storeLoginCode, takeGoogleAppCode } from '../src/index';
 
 const db = () => openDatabase(env.DB);
 const hashOf = async () => (await env.DB.prepare(`SELECT password_hash AS h FROM users WHERE id = 'usr_a'`).first<{ h: string }>())!.h;
@@ -62,6 +62,17 @@ describe('confirmPasswordReset', () => {
     expect(await hashOf()).toBe('new');
     expect(await confirmEmailVerification(db(), 'verify')).toBe(true);
   });
+});
+
+it('a password reset ends the sign-in codes on their way', async () => {
+  await storeLoginCode(db(), 'usr_a', 'code', 60_000);
+  await storeGoogleAppCode(db(), { codeHash: 'app', userId: 'usr_a', challenge: 'c', ttlMs: 60_000 });
+  await insertToken('t');
+  expect(await confirmPasswordReset(db(), 'wrong', 'new')).toBe(false);
+  expect(await hasLiveLoginCode(db(), 'usr_a')).toBe(true);
+  expect(await confirmPasswordReset(db(), 't', 'new')).toBe(true);
+  expect(await hasLiveLoginCode(db(), 'usr_a')).toBe(false);
+  expect(await takeGoogleAppCode(db(), 'app')).toBeNull();
 });
 
 // A sign-in checks the password, then makes the session. A reset can come between the two, and only the insert sees it.

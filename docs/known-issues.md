@@ -16,7 +16,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The project's relay is open to any installation that proves control of its domain**, within [limits](notification-relay/protocol.md#rate-limits). Using it means accepting its [terms](legal/relay-terms.md).
 - **Tested on one iPhone.** Several devices, a token change, and signing out while offline were not tried on real phones ([M2](plan/milestones.md#m2-exit-check), [M3](plan/milestones.md#m3-exit-check)).
 - **Push text is in English.** There are no notifications for a transfer as such (it arrives as an assignment), or for other changes to a conversation.
-- **A phone stays subscribed while any of its sessions lasts**, so ending one session does not stop that phone's notifications.
+- **A session that only runs out does not stop its phone's notifications** while the person has another session. Signing out, a password reset and a refresh token used twice do. A phone registered before this release names no session, so signing out through the API alone does not remove it; the app removes it itself.
 - **Not built:** rotating an installation's relay signing key, and alerts on failed deliveries.
 - **The app holds one installation at a time** ([ADR-0014](architecture/decisions/0014-one-installation-in-the-app.md)). To use a second installation, you sign out of the first, and notifications from the first stop. The original brief asked for both at once ([M6 exit check](plan/milestones.md#m6-exit-check)).
 
