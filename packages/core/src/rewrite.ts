@@ -5,7 +5,7 @@
 import { takeAssistantAnswer, type Database, type WorkspaceContext } from '@openchat/database';
 import { AppError, type AbuseLimits } from '@openchat/shared';
 import { defaultModelOf, today } from './assistant';
-import { replyTimeoutMs, withTimeout, type TranslationRuntime } from './translation';
+import { withTimeout, type TranslationRuntime } from './translation';
 import { requireCapability } from './workspaces';
 
 export const REWRITE_STYLES = ['correct', 'shorter', 'friendlier', 'formal'] as const;
@@ -18,6 +18,9 @@ export interface RewriteDeps {
   limits: Pick<AbuseLimits, 'assistantAnswersPerWorkspacePerDay'>;
   defaultModel?: string | undefined;
 }
+
+/** Longer than sending waits for a translation: nothing is held up by a suggestion. On real Workers AI a short one took 0.6 to 5 seconds. */
+const REWRITE_TIMEOUT_MS = 15_000;
 
 const TASKS: Record<RewriteStyle, string> = {
   correct: 'Correct the spelling, grammar and punctuation. Change nothing else: keep the words, the tone and the length.',
@@ -48,7 +51,7 @@ export async function rewriteReply(deps: RewriteDeps, ctx: WorkspaceContext, inp
         ],
         Math.min(4096, input.content.length + 200),
       ),
-      replyTimeoutMs(input.content),
+      REWRITE_TIMEOUT_MS,
     );
   } catch {
     throw failed();
