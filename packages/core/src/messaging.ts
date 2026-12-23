@@ -257,6 +257,7 @@ export async function listConversations(
     status: ConversationStatus;
     assignee?: string | undefined;
     team?: string | undefined;
+    website?: string | undefined;
     q?: string | undefined;
     spam?: boolean | undefined;
     cursor?: string | undefined;
@@ -285,12 +286,13 @@ export async function listConversations(
     ? `q|${q}`
     : input.spam
       ? 'spam'
-      : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}${input.team === undefined ? '' : `|team:${input.team}`}${due ? (due.overdue ? '|overdue' : '|due') : ''}`;
+      : `${input.status}|${assignee === undefined ? '*' : (assignee ?? 'none')}${input.team === undefined ? '' : `|team:${input.team}`}${input.website === undefined ? '' : `|website:${input.website}`}${due ? (due.overdue ? '|overdue' : '|due') : ''}`;
   const cursor = input.cursor ? decodeCursor(input.cursor, filters) : undefined;
   const rows = await repo.list({
     status: input.status,
     assignee,
     team: input.team,
+    website: input.website,
     q,
     spam: input.spam === true && !q,
     before: cursor ? { lastMessageAt: cursor.at, id: cursor.id } : undefined,

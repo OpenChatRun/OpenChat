@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { folderFilter, folderGroups } from './folders';
 
-const summary = { open: 6, unassigned: 2, mine: 1, pending: 1, unread: 3, overdue: null, spam: 4, teams: [{ teamId: 'team_a', open: 2 }] };
+const summary = { open: 6, unassigned: 2, mine: 1, pending: 1, unread: 3, overdue: null, spam: 4, teams: [{ teamId: 'team_a', open: 2 }], websites: [{ websiteId: 'site_a', open: 5 }] };
 const team = (id: string, memberIds: string[]) => ({ id, name: id, memberIds });
 const names = (groups: ReturnType<typeof folderGroups>) => groups.map((group) => group.entries.map((entry) => entry.folder));
 
@@ -16,6 +16,14 @@ describe('the inbox folders', () => {
     expect(one[1]!.entries.map((entry) => [entry.folder, entry.count])).toEqual([['team_a', 2], ['team_b', 0]]);
     const both = folderGroups(summary, [team('team_a', ['mem_1']), team('team_b', ['mem_1'])], 'mem_1');
     expect(both[1]!.entries[0]).toMatchObject({ folder: 'myTeams', count: 2 });
+  });
+
+  it('list the websites once there are two', () => {
+    const site = (id: string) => ({ id, name: id });
+    expect(folderGroups(summary, [], 'mem_1', [site('site_a')])).toHaveLength(2);
+    const two = folderGroups(summary, [], 'mem_1', [site('site_a'), site('site_b')]);
+    expect(two[1]!.entries.map((entry) => [entry.folder, entry.count])).toEqual([['site_a', 5], ['site_b', 0]]);
+    expect(folderFilter('site_a', [], 'mem_1')).toEqual({ status: 'open', assignee: undefined, website: 'site_a' });
   });
 
   it('show no count for what only grows, or before the counts are known', () => {

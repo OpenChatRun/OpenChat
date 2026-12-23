@@ -59,6 +59,8 @@ export interface InboxSummaryRow {
   spam: number;
   /** Open conversations in each team that has any. */
   teams: { teamId: string; open: number }[];
+  /** Open conversations of each website that has any. */
+  websites: { websiteId: string; open: number }[];
 }
 
 /** What a workspace has set up, for the checklist on the Dashboard. */
@@ -324,6 +326,8 @@ export interface ConversationFilter {
   assignee?: string | null | undefined;
   /** A team's ID, or 'mine' for the teams the calling member is in (ADR-0031). Not applied with q or spam. */
   team?: string | undefined;
+  /** A website's ID. Not applied with q or spam. */
+  website?: string | undefined;
   /** Part of the contact's name or email, or of a message, already in lower case. With it, status and assignee are not applied. */
   q?: string | undefined;
   /** Only spam (ADR-0030), in every status and for every assignee. Without it, spam is left out. */
@@ -751,13 +755,13 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
        * message in the same batch, so last_message_at is set and the row comparison is safe.
        */
       /**
-       * One pass over the open and pending rows of conversations_inbox_idx, a row for each team and one for no team,
-       * added up here. Unread counts open conversations with a message past this member's read position.
+       * One pass over the open and pending rows of conversations_inbox_idx, a row for each website and
+       * team, or no team, added up here. Unread counts open conversations with a message past this member's read position.
        */
       async summary(): Promise<InboxSummaryRow> {
         const counts = d1
           .prepare(
-            `SELECT c.team_id AS teamId,
+            `SELECT c.team_id AS teamId, c.website_id AS websiteId,
                     COALESCE(SUM(c.status = 'open'), 0) AS open,
                     COALESCE(SUM(c.status = 'open' AND c.assigned_member_id IS NULL), 0) AS unassigned,
                     COALESCE(SUM(c.status = 'open' AND c.assigned_member_id = ?1), 0) AS mine,
@@ -767,7 +771,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                FROM conversations c
                LEFT JOIN conversation_read_cursors r ON r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'member' AND r.reader_id = ?1
               WHERE c.workspace_id = ?2 AND c.status IN ('open', 'pending') AND c.spam_at IS NULL
-              GROUP BY c.team_id`,
+              GROUP BY c.team_id, c.website_id`,
           )
           .bind(ctx.memberId, w);
         const rest = d1
@@ -777,9 +781,17 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           )
           .bind(w);
         type Counts = Record<'open' | 'unassigned' | 'mine' | 'pending' | 'unread' | 'overdue', number>;
-        const [byTeam, other] = await d1.batch<unknown>([counts, rest]);
-        const rows = byTeam!.results as (Counts & { teamId: string | null })[];
+        const [grouped, other] = await d1.batch<unknown>([counts, rest]);
+        const rows = grouped!.results as (Counts & { teamId: string | null; websiteId: string })[];
         const { spam, hasTargets } = other!.results[0] as { spam: number; hasTargets: number };
+        const openBy = (key: 'teamId' | 'websiteId') => {
+          const open = new Map<string, number>();
+          for (const row of rows) {
+            const id = row[key];
+            if (id && row.open > 0) open.set(id, (open.get(id) ?? 0) + row.open);
+          }
+          return [...open];
+        };
         const total = (name: keyof Counts) => rows.reduce((sum, row) => sum + row[name], 0);
         return {
           open: total('open'),
@@ -789,7 +801,8 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           unread: total('unread'),
           overdue: hasTargets ? total('overdue') : null,
           spam,
-          teams: rows.flatMap((row) => (row.teamId && row.open > 0 ? [{ teamId: row.teamId, open: row.open }] : [])),
+          teams: openBy('teamId').map(([teamId, open]) => ({ teamId, open })),
+          websites: openBy('websiteId').map(([websiteId, open]) => ({ websiteId, open })),
         };
       },
 
@@ -802,7 +815,9 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         // the contact first, then that conversation's messages, notes included, up to the first with the words. The
         // piece of text it shows is worked out only for the rows of the page.
         const assignee = filter.assignee === undefined ? '' : filter.assignee === null ? 'AND c.assigned_member_id IS NULL' : 'AND c.assigned_member_id = ?4';
-        // A search and the Spam view ignore the team, so only a status view binds one.
+        // A search and the Spam view ignore the team and the website, so only a status view binds them.
+        const websiteId = !filter.q && !filter.spam ? filter.website : undefined;
+        const website = !websiteId ? '' : 'AND c.website_id = ?10';
         const teamId = !filter.q && !filter.spam && filter.team !== undefined && filter.team !== 'mine' ? filter.team : undefined;
         const team =
           filter.team === undefined
@@ -815,15 +830,16 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                OR EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = c.workspace_id AND sm.conversation_id = c.id AND ${MESSAGE_HAS('?8')}))`
           : filter.spam
             ? ''
-            : `AND c.status = ?3 ${assignee} ${team}`;
+            : `AND c.status = ?3 ${assignee} ${team} ${website}`;
         const spam = filter.spam ? 'AND c.spam_at IS NOT NULL' : 'AND c.spam_at IS NULL';
         const { results } = await d1
           .prepare(`${filter.q ? conversationSelect(SEARCH_MATCH('?8')) : CONVERSATION_SELECT} WHERE c.workspace_id = ?2 ${where} ${spam} ${due} ${before} ORDER BY ${order} LIMIT ?7`)
           .bind(
             ctx.memberId, w, filter.status, filter.assignee ?? null, filter.before?.lastMessageAt ?? null, filter.before?.id ?? null, filter.limit,
             // Bound only when used, since D1 refuses more values than the statement has places for.
-            ...(filter.q || teamId ? [filter.q ?? null] : []),
-            ...(teamId ? [teamId] : []),
+            ...(filter.q || teamId || websiteId ? [filter.q ?? null] : []),
+            ...(teamId || websiteId ? [teamId ?? null] : []),
+            ...(websiteId ? [websiteId] : []),
           )
           .all<ConversationRow>();
         return results;

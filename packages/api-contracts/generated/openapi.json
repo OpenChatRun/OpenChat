@@ -7227,6 +7227,25 @@
               ]
             },
             "description": "Open conversations in each team that has any (ADR-0031). From API minor 39."
+          },
+          "websites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "websiteId": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "websiteId",
+                "open"
+              ]
+            },
+            "description": "Open conversations of each website that has any, whatever their channel. From API minor 42."
           }
         },
         "required": [
@@ -7237,7 +7256,8 @@
           "unread",
           "overdue",
           "spam",
-          "teams"
+          "teams",
+          "websites"
         ]
       },
       "SetupProgress": {
@@ -16306,6 +16326,17 @@
             "required": false,
             "description": "A team's ID, or `mine` for the teams the caller is in. Ignored with `q` or `spam`. From API minor 16.",
             "name": "team",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "A website's ID, for its conversations on every channel. Ignored with `q` or `spam`. From API minor 42."
+            },
+            "required": false,
+            "description": "A website's ID, for its conversations on every channel. Ignored with `q` or `spam`. From API minor 42.",
+            "name": "website",
             "in": "query"
           },
           {

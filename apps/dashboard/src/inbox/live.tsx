@@ -35,8 +35,8 @@ export function applyConversationPatch(client: QueryClient, workspaceId: string,
   let missing = false;
   eachList(client, workspaceId, (data, filter) => {
     const result = patchPages(data, patch, filter);
-    // It may have just entered this view, and a patch does not hold a whole row.
-    if (!result.found && patch.status !== undefined && matchesFilter({ status: patch.status, assignedMemberId: patch.assignedMemberId ?? null }, filter)) missing = true;
+    // It may have just entered this view, and a patch does not hold a whole row, nor say which website it is on.
+    if (!result.found && patch.status !== undefined && matchesFilter({ status: patch.status, assignedMemberId: patch.assignedMemberId ?? null, websiteId: filter.website }, filter)) missing = true;
     return result.data;
   });
   if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
@@ -99,7 +99,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
           eachList(client, workspaceId, (pages, filter) => {
             const result = recordNewMessage(pages, message);
             // A row beyond what is loaded should come to the top. Other views would refetch for no gain.
-            if (!result.found && filter.status === 'open' && filter.assignee === undefined && filter.team === undefined && filter.teams === undefined) missing = true;
+            if (!result.found && filter.status === 'open' && filter.assignee === undefined && filter.team === undefined && filter.teams === undefined && filter.website === undefined) missing = true;
             return result.data;
           });
           if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });

@@ -49,6 +49,7 @@ Choose a folder to see its conversations, newest activity first. The number besi
 | **Overdue** | Open conversations past a [response time](admin.md#response-time-targets). Shown once a supervisor has set one |
 | **All open** | Everything waiting for the team. New conversations start here |
 | A team's name | That team's open conversations, once the workspace has [teams](#teams). **My teams** joins the ones you are in, when you are in several |
+| A website's name | That website's open conversations, on every channel, once the workspace has two websites |
 | **Pending** | Waiting for the visitor, or for something outside the chat |
 | **Resolved** | Finished |
 | **Archived** | Put away |
@@ -58,7 +59,7 @@ Choose a folder to see its conversations, newest activity first. The number besi
 
 A message from the visitor puts a conversation back to **open**, whatever its status, so that someone sees it.
 
-Under each conversation in the list is who has it and its team, such as "You · Support" or "Unassigned · Sales". High and urgent conversations are marked.
+Under each conversation in the list is who has it and its team, such as "You · Support" or "Unassigned · Sales". High and urgent conversations are marked. In a workspace with two websites or more, each conversation also shows the name of the website it belongs to, in the list and at the top when it is open. That includes WhatsApp, Messenger, Instagram, Telegram and email, which are each connected to a website.
 
 Once a supervisor has set [response-time targets](admin.md#response-time-targets), a conversation with a clock running shows when its next reply, or its resolution, is due: grey while there is time, amber in the last quarter of it, and red once overdue. The **Overdue** folder holds only those past due, and **Order**, above the list, offers **Due soonest**, with the clock due first at the top. The phone app shows the same marks, and **Due soonest** and **Overdue** beside the other filters, from its next store version. Beside an open conversation, **Response times** shows each clock, and which targets were met or missed. A reply from you starts the next clock; notes, the AI assistant, greetings and rules' messages do not count as replies.
 

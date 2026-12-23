@@ -322,10 +322,45 @@ describe('teams (ADR-0031)', () => {
   });
 });
 
+describe('the inbox by website', () => {
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, created_at, updated_at) VALUES ('site_2', 'work_1', 'Shop', 'key_2', 1, 1)`),
+      env.DB.prepare(`INSERT INTO teams (id, workspace_id, name, created_at, updated_at) VALUES ('team_a', 'work_1', 'Sales', 1, 1)`),
+      env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, team_id, assigned_member_id, status, last_message_at, created_at, updated_at) VALUES
+        ('conv_2', 'work_1', 'site_2', 'cont_1', NULL, NULL, 'open', 200, 1, 1), ('conv_3', 'work_1', 'site_2', 'cont_1', 'team_a', 'mem_agent', 'open', 300, 1, 1),
+        ('conv_4', 'work_1', 'site_1', 'cont_1', 'team_a', NULL, 'open', 400, 1, 1), ('conv_5', 'work_1', 'site_2', 'cont_1', NULL, NULL, 'resolved', 500, 1, 1)`),
+    ]);
+  });
+  type Page = { data: { id: string; websiteId: string }[]; nextCursor: string | null };
+  const list = async (query: string) => json<Page>(await call('GET', `${W}/conversations${query}`, tokens.agent));
+  const ids = (page: Page) => page.data.map((c) => c.id);
+
+  it('shows one website, also with an assignee or team, with its own cursors', async () => {
+    expect(ids(await list('?website=site_2'))).toEqual(['conv_3', 'conv_2']);
+    expect(ids(await list('?website=site_2&status=resolved'))).toEqual(['conv_5']);
+    expect(ids(await list('?website=site_2&assignee=none'))).toEqual(['conv_2']);
+    expect(ids(await list('?website=site_2&team=team_a'))).toEqual(['conv_3']);
+    expect(ids(await list('?website=site_2&team=mine'))).toEqual([]);
+    expect(ids(await list('?website=site_none'))).toEqual([]);
+    // A search ignores the website.
+    expect(ids(await list('?website=site_none&q=vera'))).toHaveLength(5);
+    const first = await list('?website=site_2&limit=1');
+    expect(ids(await list(`?website=site_2&limit=1&cursor=${first.nextCursor}`))).toEqual(['conv_2']);
+    expect((await call('GET', `${W}/conversations?website=site_1&limit=1&cursor=${first.nextCursor}`, tokens.agent)).status).toBe(400);
+  });
+
+  it('counts each website and team once, however they mix', async () => {
+    const summary = await json<{ teams: unknown[]; websites: { websiteId: string; open: number }[] }>(await call('GET', `${W}/inbox-summary`, tokens.agent));
+    expect(summary).toMatchObject({ open: 4, teams: [{ teamId: 'team_a', open: 2 }] });
+    expect(summary.websites.toSorted((a, b) => a.websiteId.localeCompare(b.websiteId))).toEqual([{ websiteId: 'site_1', open: 2 }, { websiteId: 'site_2', open: 2 }]);
+  });
+});
+
 describe('the inbox summary', () => {
   it('counts what this member sees: open, unassigned, theirs, pending and unread', async () => {
     const summary = async (token = tokens.agent) => json(await call('GET', `${W}/inbox-summary`, token));
-    expect(await summary()).toEqual({ open: 1, unassigned: 1, mine: 0, pending: 0, unread: 0, overdue: null, spam: 0, teams: [] });
+    expect(await summary()).toEqual({ open: 1, unassigned: 1, mine: 0, pending: 0, unread: 0, overdue: null, spam: 0, teams: [], websites: [{ websiteId: 'site_1', open: 1 }] });
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO conversations (id, workspace_id, website_id, contact_id, assigned_member_id, status, last_message_seq, last_message_at, created_at, updated_at) VALUES
         ('conv_2', 'work_1', 'site_1', 'cont_1', 'mem_agent', 'open', 3, 200, 1, 1), ('conv_3', 'work_1', 'site_1', 'cont_1', 'mem_other', 'open', 2, 300, 1, 1),
@@ -333,8 +368,8 @@ describe('the inbox summary', () => {
       env.DB.prepare(`INSERT INTO conversation_read_cursors (workspace_id, conversation_id, reader_type, reader_id, delivered_seq, read_seq, updated_at) VALUES
         ('work_1', 'conv_2', 'member', 'mem_agent', 3, 3, 1), ('work_1', 'conv_3', 'member', 'mem_agent', 1, 1, 1), ('work_1', 'conv_3', 'member', 'mem_other', 2, 2, 1)`),
     ]);
-    expect(await summary()).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [] });
-    expect(await summary(tokens.other)).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [] });
+    expect(await summary()).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [], websites: [{ websiteId: 'site_1', open: 3 }] });
+    expect(await summary(tokens.other)).toEqual({ open: 3, unassigned: 1, mine: 1, pending: 1, unread: 1, overdue: null, spam: 0, teams: [], websites: [{ websiteId: 'site_1', open: 3 }] });
     expect((await call('GET', `${W}/inbox-summary`)).status).toBe(401);
   });
 
