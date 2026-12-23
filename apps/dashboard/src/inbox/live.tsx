@@ -175,7 +175,9 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
         onStatus: setStatus,
         onFrame,
         onConnected: () => {
-          // Anything may have happened while this was away.
+          // Anything may have happened while this was away. The hub says again who is online, right after this.
+          setVisitorsOnline(new Set());
+          setMembersOnline(new Set());
           recount();
           void client.invalidateQueries({ queryKey: listKey(workspaceId) });
           if (selectedRef.current) void catchUp(client, workspaceId, selectedRef.current).catch(() => undefined);

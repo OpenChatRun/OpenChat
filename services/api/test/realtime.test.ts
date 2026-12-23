@@ -1,5 +1,5 @@
 import { hashOpaqueToken } from '@openchat/auth';
-import { createExecutionContext, runDurableObjectAlarm, waitOnExecutionContext } from 'cloudflare:test';
+import { createExecutionContext, runDurableObjectAlarm, runInDurableObject, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -660,6 +660,32 @@ describe('presence', () => {
     const room = testEnv.CONVERSATION_ROOM.getByName(`conversation:work_1:${conversationId}`);
     expect(await runDurableObjectAlarm(room)).toBe(true);
     expect((await a.next('presence.visitor', mine)).data).toEqual({ conversationId, online: false });
+  });
+
+  it('tells an agent who connects later which visitors are already online, and forgets them once they go', async () => {
+    const early = await agentSocket();
+    const v = await visitorSocket();
+    await early.next('presence.visitor', mine);
+    const late = await agentSocket();
+    expect((await late.next('presence.visitor', mine)).data).toEqual({ conversationId, online: true });
+    expect(visitorFrames(early)).toEqual([]);
+
+    v.socket.close(1000);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await runDurableObjectAlarm(testEnv.CONVERSATION_ROOM.getByName(`conversation:work_1:${conversationId}`));
+    await early.next('presence.visitor', (d) => mine(d) && d.online === false);
+    const after = await agentSocket();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(visitorFrames(after)).toEqual([]);
+  });
+
+  it('does not call a visitor online on day-old word', async () => {
+    const hub = testEnv.WORKSPACE_HUB.getByName('workspace:work_1');
+    await runInDurableObject(hub, (_: unknown, state: DurableObjectState) => state.storage.put('visitor:conv_lost', Date.now() - 25 * 60 * 60 * 1000));
+    const a = await agentSocket();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(a.frames.filter((f) => f.type === 'presence.visitor' && f.data.conversationId === 'conv_lost')).toEqual([]);
+    expect(await runInDurableObject(hub, (_: unknown, state: DurableObjectState) => state.storage.get('visitor:conv_lost'))).toBeUndefined();
   });
 
   it('a visitor who comes straight back was never away', async () => {

@@ -346,6 +346,10 @@ test('typing shows while it happens, and goes away by itself', async ({ page }) 
   socket.send(JSON.stringify({ v: 1, type: 'typing.set', data: { conversationId: visitor.conversationId, isTyping: true } }));
   await expect(page.getByText('The visitor is typing…')).toBeVisible();
   await expect(page.getByText('The visitor is typing…')).toBeHidden({ timeout: 7000 });
+  // A dashboard loaded after the visitor arrived is told that they are here.
+  await page.reload();
+  await row(page, visitor).click();
+  await expect(page.getByText('Online now')).toBeVisible();
   socket.close();
 });
 
