@@ -1482,4 +1482,12 @@ export const fr: Messages = {
   mentionTeam: "Toute l’équipe {team}",
   noteNotified: "Prévenus : {names}",
   alertMentioned: "{name} vous a mentionné",
+  blocking: "Blocage",
+  blocked: "Bloqué",
+  blockPerson: "Bloquer cette personne",
+  blockHelp: "Ses nouveaux messages n’arrivent plus à votre équipe. Elle n’en est pas informée.",
+  blockedHelp: "Les nouveaux messages de cette personne ne sont pas remis. Elle n’en est pas informée.",
+  unblock: "Débloquer",
+  auditContactBlocked: "{actor} a bloqué {target}",
+  auditContactUnblocked: "{actor} a débloqué {target}",
 };

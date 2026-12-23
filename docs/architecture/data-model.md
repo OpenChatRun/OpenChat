@@ -133,6 +133,8 @@ For a person's request to see, or delete, what a workspace holds about them. Bot
 
 **Export** (`GET …/contacts/{id}/export`) reads in one batch, so it is one consistent view: the contact, including its attributes and follow-up consent; their tags; their browsers (`visitors`); how WhatsApp knows them (`whatsapp_identities`); how Messenger and Instagram know them (`messenger_identities`); how Telegram knows them (`telegram_identities`); their conversations, each with its channel, with every message; each file's name, type, and size, not its content; and the email suppression for their address. A message says only whether a visitor, a colleague, or the system wrote it, never which colleague. Internal notes are left out unless `include=notes`, because the export is usually handed to the person it is about. Reading changes nothing and is not audited.
 
+**A blocked contact** (`contacts.blocked_at`, migration 0068, [ADR-0045](decisions/0045-blocking-a-person.md)) gets nothing in: `messageStatements` refuses their messages, and the assistant's, a rule's and a flow's to them, and the statements that make a conversation for a customer refuse it.
+
 **The team's notes** about a contact (`contacts.notes`, migration 0067) are for members only. Only reading or changing one contact returns them: the contact list, webhooks and the visitor's side never do, and the export has them only with `include=notes`, like internal notes. Merging keeps both contacts' notes, one under the other. Erasure removes them with the contact.
 
 **Erasure** (`DELETE …/contacts/{id}`) is one batch in [Pattern 2a](#pattern-2a-the-audit-row-as-the-guard). The audit row `contact.erased` holds IDs only. Every statement after it depends on that row:

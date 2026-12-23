@@ -9,6 +9,7 @@ import { api, errorMessage } from '../app-context';
 import { saveFile } from '../csv';
 import { Icon, Initials } from '../icons';
 import { AlertsPrompt } from './alerts-setting';
+import { BlockContact } from './block-contact';
 import { ContactMerge } from './contact-merge';
 import { ContactNotes, PastConversations } from './contact-history';
 import { EmojiPicker } from './emoji';
@@ -1337,6 +1338,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
         <ContactNotes key={`notes-${data.contactId}`} workspaceId={workspaceId} contactId={data.contactId} />
         <PastConversations workspaceId={workspaceId} conversation={data} statusLabel={STATUS_LABEL} />
+        <BlockContact key={`block-${data.contactId}`} workspaceId={workspaceId} contactId={data.contactId} />
         <TagPicker workspaceId={workspaceId} conversation={data} />
         <TargetsCard workspaceId={workspaceId} conversation={data} />
         <AutomationHistory workspaceId={workspaceId} conversation={data} members={props.members} />

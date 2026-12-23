@@ -193,6 +193,66 @@ describe('starting a conversation', () => {
   });
 });
 
+describe('a blocked visitor (ADR-0045)', () => {
+  const contactOf = async (visitorId: string) => (await env.DB.prepare(`SELECT contact_id FROM visitors WHERE id = ?1`).bind(visitorId).first<string>('contact_id'))!;
+  const setBlocked = (contactId: string, blocked: boolean) => agentCall('PUT', `/contacts/${contactId}/block`, { blocked });
+  const say = (token: string, id: string, content: string) => call('POST', `/api/v1/widget/conversations/${id}/messages`, { token, body: { clientMessageId: crypto.randomUUID(), content } });
+
+  it('is answered as anyone is, while what they send is dropped, and reads what the team writes', async () => {
+    const { accessToken: token, visitorId } = await session();
+    const conversation = await start(token);
+    const contactId = await contactOf(visitorId);
+    expect(await json(await setBlocked(contactId, true))).toMatchObject({ id: contactId, blockedAt: expect.any(String) });
+    const before = await count('outbox');
+
+    const response = await say(token, conversation.id, 'Buy this');
+    expect(response.status).toBe(201);
+    const dropped = await json<Record<string, unknown>>(response);
+    expect(dropped).toMatchObject({ conversationId: conversation.id, seq: 1, content: 'Buy this', sender: { type: 'visitor' }, type: 'text', attachments: [] });
+    expect(await count('messages')).toBe(1);
+    expect(await count('outbox')).toBe(before);
+
+    // The team can still write, and it counts as new in the widget.
+    expect((await agentCall('POST', `/conversations/${conversation.id}/messages`, { clientMessageId: crypto.randomUUID(), type: 'text', content: 'Please stop' })).status).toBe(201);
+    expect((await messagesOf(token, conversation.id, '?afterSeq=1')).map((m) => m.content)).toEqual(['Please stop']);
+
+    // Unblocked, new messages arrive. The dropped one does not come back.
+    expect(await json(await setBlocked(contactId, false))).toMatchObject({ blockedAt: null });
+    expect((await say(token, conversation.id, 'Sorry')).status).toBe(201);
+    expect((await messagesOf(token, conversation.id)).map((m) => m.content)).toEqual(['Hello', 'Please stop', 'Sorry']);
+  });
+
+  it('starts nothing, and leaves no name, rating or page', async () => {
+    const { accessToken: token, visitorId } = await session();
+    const conversation = await start(token);
+    const contactId = await contactOf(visitorId);
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    await setBlocked(contactId, true);
+    const started = await call('POST', '/api/v1/widget/conversations', { token, body: { clientMessageId: 'second-message', content: 'Buy this' } });
+    expect(started.status).toBe(201);
+    expect(await json(started)).toMatchObject({ status: 'open', lastSeq: 1, message: { content: 'Buy this', seq: 1 } });
+    expect((await call('PATCH', '/api/v1/widget/me', { token, body: { name: 'Buy this' } })).status).toBeLessThan(300);
+    expect((await call('PUT', `/api/v1/widget/conversations/${conversation.id}/rating`, { token, body: { rating: 'bad', comment: 'Buy this' } })).status).toBeLessThan(300);
+    expect(await count('conversations')).toBe(1);
+    expect(await rows(`SELECT k.name, c.status, c.visitor_rating AS rating, c.visitor_rating_comment AS comment FROM contacts k JOIN conversations c ON c.contact_id = k.id`)).toEqual([{ name: null, status: 'resolved', rating: null, comment: null }]);
+  });
+
+  it('is in the audit log once, however often it is asked for, and shows in the list of contacts', async () => {
+    const { accessToken: token, visitorId } = await session();
+    await start(token);
+    const contactId = await contactOf(visitorId);
+    await setBlocked(contactId, true);
+    await setBlocked(contactId, true);
+    expect((await json<{ data: { blocked: boolean }[] }>(await agentCall('GET', '/contacts'))).data.map((c) => c.blocked)).toEqual([true]);
+    await setBlocked(contactId, false);
+    expect(await rows(`SELECT action, target_id AS target, actor_id AS actor FROM audit_log WHERE action LIKE 'contact.%' ORDER BY rowid`)).toEqual([
+      { action: 'contact.blocked', target: contactId, actor: 'user_a' },
+      { action: 'contact.unblocked', target: contactId, actor: 'user_a' },
+    ]);
+    expect((await setBlocked('cont_nope', true)).status).toBe(404);
+  });
+});
+
 describe('greetings (ADR-0032 part 1)', () => {
   const GREETINGS = [
     { id: 'pricing', message: 'Questions about plans?\nAsk us.', pages: 'prefix', path: '/pricing', delaySeconds: 5 },

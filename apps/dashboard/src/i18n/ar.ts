@@ -1493,4 +1493,12 @@ export const ar: Messages = {
   mentionTeam: "كل من في {team}",
   noteNotified: "تم إشعار: {names}",
   alertMentioned: "أشار إليك {name}",
+  blocking: "الحظر",
+  blocked: "محظور",
+  blockPerson: "حظر هذا الشخص",
+  blockHelp: "لن تصل رسائله الجديدة إلى فريقك. ولن يتم إبلاغه.",
+  blockedHelp: "لا يتم تسليم الرسائل الجديدة من هذا الشخص. ولن يتم إبلاغه.",
+  unblock: "إلغاء الحظر",
+  auditContactBlocked: "حظر {actor} {target}",
+  auditContactUnblocked: "ألغى {actor} حظر {target}",
 };

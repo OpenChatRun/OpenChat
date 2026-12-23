@@ -160,6 +160,8 @@ Tags help find and group conversations. Type a tag to add it to the conversation
 
 **Possible duplicates.** Supervisors see a **Possible duplicates** list at the top of the Contacts page when two contacts share an email address or a phone number (spaces, dashes, brackets and a leading + do not matter). Each pair shows which contact would be kept, with **Merge**, which asks once more, and **Not a duplicate**, which removes the pair from the list for good. A pair OpenChat would refuse shows the reason, without **Merge**. Nothing is ever merged automatically.
 
+**Block this person**, under the contact card, stops their new messages reaching your team, on every channel, and the assistant, rules and flows no longer write to them. They are not told: in the chat on your website their message looks sent. What they write meanwhile is not kept, so it does not come back when you choose **Unblock**. Any team member can block and unblock, and the audit log says who did. On your website a person is their browser, so someone who uses another one is new to OpenChat.
+
 An installation admin who is a member of the workspace also sees **Export data** and **Erase contact** on the card. See [privacy and data](privacy.md#a-persons-request-about-their-data).
 
 ## Flows in a conversation

@@ -50,7 +50,7 @@ export function ContactsPage({ workspaceId, isSupervisor }: { workspaceId: strin
               >
                 <span className="avatar" aria-hidden="true"><Initials name={contact.name} /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{contact.name || t('visitor')}</span>
+                  <span className="block truncate text-sm font-medium">{contact.name || t('visitor')}{contact.blocked && <span className="ms-2 rounded border border-red-300 px-1 text-xs text-red-700 dark:border-red-900 dark:text-red-400">{t('blocked')}</span>}</span>
                   {contact.email && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{contact.email}</span>}
                 </span>
                 <span className="shrink-0 text-end text-xs text-slate-600 dark:text-slate-400">

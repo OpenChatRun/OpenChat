@@ -162,6 +162,10 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditApiKeyRevoked', { name: String(m.name ?? '') }];
     case 'contact.erased':
       return ['auditContactErased', { target }];
+    case 'contact.blocked':
+      return ['auditContactBlocked', { target }];
+    case 'contact.unblocked':
+      return ['auditContactUnblocked', { target }];
     case 'contact.merged':
       return ['auditContactMerged', { target }];
     case 'contact.not_duplicate':

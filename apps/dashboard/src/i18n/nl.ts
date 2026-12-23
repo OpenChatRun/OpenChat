@@ -1482,4 +1482,12 @@ export const nl: Messages = {
   mentionTeam: "Iedereen in {team}",
   noteNotified: "Op de hoogte gebracht: {names}",
   alertMentioned: "{name} heeft je vermeld",
+  blocking: "Blokkeren",
+  blocked: "Geblokkeerd",
+  blockPerson: "Deze persoon blokkeren",
+  blockHelp: "Nieuwe berichten bereiken je team niet meer. De persoon hoort dit niet.",
+  blockedHelp: "Nieuwe berichten van deze persoon worden niet bezorgd. De persoon hoort dit niet.",
+  unblock: "Deblokkeren",
+  auditContactBlocked: "{actor} heeft {target} geblokkeerd",
+  auditContactUnblocked: "{actor} heeft {target} gedeblokkeerd",
 };

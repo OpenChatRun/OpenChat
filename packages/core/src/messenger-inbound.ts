@@ -251,6 +251,8 @@ export async function receiveMessengerWebhook(db: Database, connection: Messenge
       content: item.content,
       messenger: item.messenger,
     });
+    // Dropped, and nobody is told (ADR-0045).
+    if (stored.outcome === 'blocked') continue;
     if (stored.outcome === 'refused') {
       result.refused += 1;
       continue;

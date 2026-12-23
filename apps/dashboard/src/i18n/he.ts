@@ -1493,4 +1493,12 @@ export const he: Messages = {
   mentionTeam: "כולם ב{team}",
   noteNotified: "קיבלו התראה: {names}",
   alertMentioned: "אוזכרת על ידי {name}",
+  blocking: "חסימה",
+  blocked: "חסום",
+  blockPerson: "חסימת האדם הזה",
+  blockHelp: "הודעות חדשות ממנו לא יגיעו לצוות. לא תישלח לו הודעה על כך.",
+  blockedHelp: "הודעות חדשות מהאדם הזה לא נמסרות. לא תישלח לו הודעה על כך.",
+  unblock: "ביטול חסימה",
+  auditContactBlocked: "{actor} חסם/ה את {target}",
+  auditContactUnblocked: "{actor} ביטל/ה את החסימה של {target}",
 };

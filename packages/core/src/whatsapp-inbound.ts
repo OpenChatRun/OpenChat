@@ -228,6 +228,8 @@ export async function receiveWhatsAppWebhook(db: Database, keys: DataKeys, conne
     }
     const stored = await storeWhatsAppInbound(db, target, item);
     if (!stored) continue;
+    // Dropped, and nobody is told (ADR-0045).
+    if (stored.outcome === 'blocked') continue;
     if (stored.outcome === 'refused') {
       result.refused += 1;
       if (item.kind === 'message') result.refusedCustomers.push({ connection: target, sender: item.sender });

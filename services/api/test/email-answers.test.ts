@@ -216,6 +216,15 @@ describe('an answer by email', () => {
     expect(items.at(-2)!.email).toBeUndefined();
   });
 
+  it('is dropped from someone the team blocked, and its files go too (ADR-0045)', async () => {
+    const { id, replyTo } = await emailedReply();
+    const before = (await messagesOf(id)).length;
+    await env.DB.prepare(`UPDATE contacts SET blocked_at = 1`).run();
+    expect((await receive(replyTo, mime({ text: 'Buy this' }))).rejected).toBeNull();
+    expect(await messagesOf(id)).toHaveLength(before);
+    expect(await storedEmails()).toBe(0);
+  });
+
   it('opens a resolved conversation again', async () => {
     const { id, replyTo } = await emailedReply();
     await call('PATCH', `/api/v1/workspaces/${W}/conversations/${id}`, { token: tokens.boss!, body: { status: 'resolved' } });

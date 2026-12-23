@@ -151,6 +151,12 @@ describe('merging (ADR-0037)', () => {
     ]);
   });
 
+  it('stays blocked, whichever of the two was (ADR-0045)', async () => {
+    await env.DB.prepare(`UPDATE contacts SET blocked_at = 5 WHERE id = 'cont_mail'`).run();
+    expect((await merge('cont_web', 'cont_mail')).status).toBe(200);
+    expect(await one(`SELECT blocked_at AS at FROM contacts WHERE id = 'cont_web'`)).toEqual({ at: 5 });
+  });
+
   it("keeps the team's notes about both", async () => {
     await env.DB.batch([env.DB.prepare(`UPDATE contacts SET notes = 'Prefers email' WHERE id = 'cont_web'`), env.DB.prepare(`UPDATE contacts SET notes = 'Broken jar' WHERE id = 'cont_mail'`)]);
     expect((await merge('cont_web', 'cont_mail')).status).toBe(200);

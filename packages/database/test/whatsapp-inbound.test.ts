@@ -67,7 +67,7 @@ describe('WhatsApp messages', () => {
     const customer = await whatsappCustomer(db(), NUMBER, ANA);
     const media = { status: 'pending' as const, id: '99', kind: 'document', mimeType: 'application/pdf', filename: 'a.pdf' };
     const received = await receiveWhatsAppMessage(db(), NUMBER, customer, { wamid: 'm1', content: '', whatsapp: { media } });
-    if (received.outcome === 'refused') throw new Error('refused');
+    if (received.outcome === 'refused' || received.outcome === 'blocked') throw new Error(received.outcome);
     const pending = (await pendingWhatsAppMedia(db(), 'w1', received.messageId))!;
     expect(pending).toMatchObject({ conversationId: received.conversationId, senderId: customer.identityId, media });
     const storage = await whatsappMediaStorage(pending);
@@ -80,7 +80,7 @@ describe('WhatsApp messages', () => {
     expect(await failWhatsAppMedia(db(), 'w1', received.messageId)).toBe(false);
 
     const later = await receiveWhatsAppMessage(db(), NUMBER, customer, { wamid: 'm2', content: '', whatsapp: { media: { ...media, id: '100' } } });
-    if (later.outcome === 'refused') throw new Error('refused');
+    if (later.outcome === 'refused' || later.outcome === 'blocked') throw new Error(later.outcome);
     const waiting = (await pendingWhatsAppMedia(db(), 'w1', later.messageId))!;
     await env.DB.prepare(`DELETE FROM contacts`).run();
     expect(await attachWhatsAppMedia(db(), waiting, { ...(await whatsappMediaStorage(waiting)), filename: 'a.pdf', contentType: 'application/pdf', size: 10 })).toBe(false);

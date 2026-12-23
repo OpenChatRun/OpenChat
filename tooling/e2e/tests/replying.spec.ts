@@ -101,3 +101,19 @@ test('notes about a person are kept', async ({ page }) => {
   await page.reload();
   await expect(notes).toHaveValue('Prefers email');
 });
+
+test('a person is blocked and unblocked beside their conversation', async ({ page }) => {
+  const id = await newConversation('Buy my followers');
+  await signIn(page, OWNER);
+  await page.goto(`/inbox/${id}`);
+  const blocking = page.getByRole('region', { name: 'Blocking' });
+  await blocking.getByRole('button', { name: 'Block this person' }).click();
+  await expect(blocking.getByRole('status')).toContainText('New messages from this person are not delivered.');
+  await page.reload();
+  await expect(blocking.getByRole('button', { name: 'Unblock' })).toBeVisible();
+  await page.goto('/contacts');
+  await expect(page.getByRole('region', { name: 'Contacts' }).getByRole('listitem').first()).toContainText('Blocked');
+  await page.goto(`/inbox/${id}`);
+  await blocking.getByRole('button', { name: 'Unblock' }).click();
+  await expect(blocking.getByRole('button', { name: 'Block this person' })).toBeVisible();
+});

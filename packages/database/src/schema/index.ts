@@ -353,6 +353,8 @@ export const contacts = sqliteTable(
     followUpConsentSource: text('follow_up_consent_source'),
     /** A member marked an email of theirs Not spam (ADR-0030): their unproven email goes to the inbox, still marked. */
     emailTrustedAt: integer('email_trusted_at'),
+    /** A member blocked them (ADR-0045): their new messages are dropped on every channel. */
+    blockedAt: integer('blocked_at'),
     mergedIntoContactId: text('merged_into_contact_id'),
     firstSeenAt: ts('first_seen_at'),
     lastSeenAt: ts('last_seen_at'),

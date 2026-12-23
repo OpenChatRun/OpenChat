@@ -1482,4 +1482,12 @@ export const zhHant: Messages = {
   mentionTeam: "{team} 的所有人",
   noteNotified: "已通知：{names}",
   alertMentioned: "{name} 提到了你",
+  blocking: "封鎖",
+  blocked: "已封鎖",
+  blockPerson: "封鎖此人",
+  blockHelp: "對方的新訊息將不再送達你的團隊。對方不會收到通知。",
+  blockedHelp: "此人的新訊息不會送達。對方不會收到通知。",
+  unblock: "解除封鎖",
+  auditContactBlocked: "{actor} 封鎖了 {target}",
+  auditContactUnblocked: "{actor} 解除封鎖了 {target}",
 };

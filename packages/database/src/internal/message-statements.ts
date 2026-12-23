@@ -1,6 +1,6 @@
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS } from './handle';
-import { liveContactSql } from '../contact-merge';
+import { contactBlockedSql, liveContactSql } from '../contact-merge';
 
 /**
  * The shortest wait of the workspace's rules that look at quiet conversations, in the update below: follow-up email
@@ -102,7 +102,8 @@ export interface AttachmentJson {
  * fresh message ID, which exists only if the insert took effect, so a replay or a wrong owner changes
  * nothing. The insert is always first, so that callers can read whether it happened. A visitor's message
  * reopens a conversation, because someone has to see it. The insert also requires every named file to be
- * claimable, in SQL: a wrong ID means no message, rather than a message that lost its file.
+ * claimable, in SQL: a wrong ID means no message, rather than a message that lost its file. Nothing goes in from a
+ * contact a member blocked (ADR-0045), nor to them from the assistant, a rule or a flow. A member can still write.
  */
 export function messageStatements(d1: D1Database, input: MessageStatementsInput): D1PreparedStatement[] {
   const { id, workspaceId: w, conversationId: c } = input;
@@ -139,6 +140,7 @@ export function messageStatements(d1: D1Database, input: MessageStatementsInput)
             AND (?12 IS NULL OR (c.last_message_seq = ?14 AND c.assigned_member_id IS NULL
                  AND (c.assistant_state IS NULL OR c.assistant_state = 'answering') AND NOT ${FLOW_ACTIVE}
                  AND EXISTS (SELECT 1 FROM assistant_settings s WHERE s.workspace_id = c.workspace_id AND s.id = ?12 AND s.website_id = c.website_id AND s.enabled = 1)))
+            AND NOT ((?4 = 'visitor' OR ?12 IS NOT NULL OR ?18 IS NOT NULL OR ?19 IS NOT NULL) AND ${contactBlockedSql('c.workspace_id', 'c.contact_id')})
             AND (?16 IS NULL OR c.status NOT IN ('open', 'pending'))
             AND (?18 IS NULL OR ${AUTOMATION_SENT_TODAY} < ?18)
             AND (?19 IS NULL OR EXISTS (SELECT 1 FROM flow_runs fr WHERE fr.workspace_id = c.workspace_id AND fr.id = ?19 AND fr.conversation_id = c.id AND fr.state = 'running'))

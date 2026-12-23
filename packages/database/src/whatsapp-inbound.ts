@@ -11,7 +11,7 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { attachChannelMedia, channelMediaStorage, failChannelMedia, pendingChannelMedia, type ChannelMediaFile, type PendingChannelMedia } from './channel-media';
 import { routeNewConversationStatement } from './internal/routing';
-import { liveContactSql } from './contact-merge';
+import { contactBlockedSql, isContactBlocked, liveContactSql } from './contact-merge';
 
 export interface WhatsAppNumberRef {
   workspaceId: string;
@@ -145,7 +145,9 @@ export type WhatsAppReceiveResult =
    * No new conversation could be made, because the installation refused it in SQL, as Cloud's free allowance does
    * with a trigger. Nothing was written.
    */
-  | { outcome: 'refused' };
+  | { outcome: 'refused' }
+  /** A member blocked them (ADR-0045): the message is dropped, and nobody is told. */
+  | { outcome: 'blocked' };
 
 /**
  * Into the customer's newest open or pending WhatsApp conversation on this website, or a new one. A resolved
@@ -189,7 +191,8 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, channel, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'whatsapp', ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+               SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')}, 'whatsapp', ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+                WHERE NOT ${contactBlockedSql('?2', liveContactSql('?2', '?4'))} ON CONFLICT (id) DO NOTHING`,
             )
             .bind(conversationId, w, number.websiteId, customer.contactId),
         ]),
@@ -226,6 +229,7 @@ export async function receiveWhatsAppMessage(database: Database, number: WhatsAp
     .bind(w, conversationId, input.wamid)
     .first<{ id: string }>();
   if (!again) {
+    if (await isContactBlocked(d1, w, customer.contactId)) return { outcome: 'blocked' };
     if (!current && !(await d1.prepare(`SELECT 1 AS found FROM conversations WHERE workspace_id = ?1 AND id = ?2`).bind(w, conversationId).first())) return { outcome: 'refused' };
     throw new Error('A WhatsApp message was neither written nor found');
   }

@@ -15,6 +15,14 @@ export const CONTACT_MERGED_TOPIC = 'contact.merged';
 export const liveContactSql = (workspace: string, contact: string) =>
   `COALESCE((SELECT merged_into_contact_id FROM contacts WHERE workspace_id = ${workspace} AND id = ${contact}), ${contact})`;
 
+/** Whether a member blocked this contact (ADR-0045). `w` and `contact` are SQL. */
+export const contactBlockedSql = (w: string, contact: string) => `EXISTS (SELECT 1 FROM contacts bk WHERE bk.workspace_id = ${w} AND bk.id = ${contact} AND bk.blocked_at IS NOT NULL)`;
+
+/** Read after a message was not written, to say why. The insert itself decided. */
+export async function isContactBlocked(d1: D1Database, workspaceId: string, contactId: string): Promise<boolean> {
+  return (await d1.prepare(`SELECT ${contactBlockedSql('?1', liveContactSql('?1', '?2'))} AS blocked`).bind(workspaceId, contactId).first<number>('blocked')) === 1;
+}
+
 /** Why a merge is refused. Checked in this order, the same as the batch's guard. */
 export type ContactMergeRefusal = 'not_found' | 'same' | 'already_merged' | 'email_conflict' | 'channel_conflict' | 'changed';
 export type ContactMergeResult = { outcome: 'merged'; conversations: number } | { outcome: ContactMergeRefusal };
@@ -58,6 +66,8 @@ export async function mergeContacts(database: Database, ctx: WorkspaceContext, k
               notes = CASE WHEN contacts.notes IS NULL THEN d.notes WHEN d.notes IS NULL OR d.notes = contacts.notes THEN contacts.notes ELSE contacts.notes || char(10) || d.notes END,
               follow_up_consent_at = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.follow_up_consent_at ELSE contacts.follow_up_consent_at END,
               follow_up_consent_source = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.follow_up_consent_source ELSE contacts.follow_up_consent_source END,
+              -- Someone blocked stays blocked, whichever of the two it was.
+              blocked_at = COALESCE(contacts.blocked_at, d.blocked_at),
               email_trusted_at = CASE WHEN contacts.email IS NULL AND d.email IS NOT NULL THEN d.email_trusted_at ELSE contacts.email_trusted_at END,
               email = COALESCE(contacts.email, d.email),
               attributes_json = CASE WHEN json_valid(d.attributes_json) AND json_type(d.attributes_json) = 'object'

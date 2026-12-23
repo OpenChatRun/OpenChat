@@ -161,7 +161,7 @@ export const getSecurityTxtRoute = createRoute({
  *   website's settings, `flowOpenings` in the widget's bootstrap, `welcomeFlow` and `flowChoice` in
  *   createVisitorConversation, `welcomeFlow` in sendVisitorMessage, and getFlowStats.
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
- * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note.
+ * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note; blockContact, `blockedAt` on a contact, and `blocked` in listContacts.
  */
 export const API_MINOR_VERSION = 40;
 
@@ -2584,6 +2584,7 @@ export const listContactsRoute = createRoute({
       ...json(
         page(
           ContactSchema.extend({
+            blocked: z.boolean().optional().openapi({ description: 'A member blocked them (ADR-0045). From API minor 40.' }),
             conversationCount: z.number().int(),
             lastConversationId: z.string().openapi({ description: 'The conversation of theirs that changed last.' }),
             lastActivityAt: z.string().openapi({ description: 'When that conversation last changed, by a message or otherwise.' }),
@@ -2599,6 +2600,7 @@ export const listContactsRoute = createRoute({
 export const ContactDetailSchema = ContactSchema.extend({
   notes: z.string().nullable().optional().openapi({ description: "What the team wrote about this person. Only members see it. From API minor 40." }),
   repliesByEmail: z.boolean().optional().openapi({ description: 'True when a reply they do not read on the website is emailed to them: the workspace emails replies, and they gave an address that has not opted out. From API minor 40.' }),
+  blockedAt: z.string().nullable().optional().openapi({ description: 'When a member blocked them: their new messages are dropped (ADR-0045). From API minor 40.' }),
 }).openapi('ContactDetail');
 
 export const listContactConversationsRoute = createRoute({
@@ -2643,6 +2645,19 @@ export const getContactRoute = createRoute({
   responses: { 200: { description: 'Contact', ...json(ContactDetailSchema) }, default: problemResponse },
 });
 
+export const blockContactRoute = createRoute({
+  method: 'put',
+  path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}/block',
+  tags: ['conversations'],
+  operationId: 'blockContact',
+  summary: 'Block or unblock a contact. From API minor 40.',
+  description:
+    'While a contact is blocked, their new messages are dropped on every channel, and neither the assistant, a rule nor a flow writes to them (ADR-0045). They are not told, and what was dropped does not come back when they are unblocked. Any member may; it is in the audit log.',
+  security: bearer,
+  request: { params: contactParams, body: { required: true, ...json(z.strictObject({ blocked: z.boolean() })) } },
+  responses: { 200: { description: 'The contact as it is now', ...json(ContactDetailSchema) }, default: problemResponse },
+});
+
 export const updateContactRoute = createRoute({
   method: 'patch',
   path: '/api/v1/workspaces/{workspaceId}/contacts/{contactId}',
@@ -2677,6 +2692,7 @@ export const ContactExportSchema = z
       followUpConsentAt: z.string().nullable(),
       followUpConsentSource: z.string().nullable(),
       createdAt: z.string(),
+      blockedAt: z.string().nullable().optional().openapi({ description: 'When the team blocked them (ADR-0045), only with `include=notes`. From API minor 40.' }),
       notes: z.string().nullable().optional().openapi({ description: "The team's notes about them, only with `include=notes`. From API minor 40." }),
     }),
     tags: z.array(z.string()),

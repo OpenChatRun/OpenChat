@@ -477,6 +477,13 @@
       "when": 1797981142303,
       "tag": "0067_contact_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797983656789,
+      "tag": "0068_contact_blocked",
+      "breakpoints": true
     }
   ]
 }

@@ -1495,6 +1495,14 @@ export const en = {
   mentionTeam: "Everyone in {team}",
   noteNotified: "Notified: {names}",
   alertMentioned: "{name} mentioned you",
+  blocking: "Blocking",
+  blocked: "Blocked",
+  blockPerson: "Block this person",
+  blockHelp: "Their new messages stop reaching your team. They are not told.",
+  blockedHelp: "New messages from this person are not delivered. They are not told.",
+  unblock: "Unblock",
+  auditContactBlocked: "{actor} blocked {target}",
+  auditContactUnblocked: "{actor} unblocked {target}",
 };
 
 export type Messages = Record<keyof typeof en, string>;

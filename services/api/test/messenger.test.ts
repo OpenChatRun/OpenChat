@@ -388,6 +388,26 @@ describe('receiving Messenger messages (ADR-0027 step 2)', () => {
     expect(await count('contacts')).toBe(1);
   });
 
+  it('drops what a blocked person writes, in a conversation they have and in a new one, and takes it again once unblocked (ADR-0045)', async () => {
+    const connection = await connect();
+    await deliver(connection.id, inbound([text('m_1', 'Hi')]));
+    const [conversation] = await inbox();
+    const contactId = (await env.DB.prepare(`SELECT contact_id FROM conversations WHERE id = ?1`).bind(conversation!.id).first<string>('contact_id'))!;
+    const setBlocked = async (blocked: boolean) => expect((await call('PUT', `/api/v1/workspaces/work_1/contacts/${contactId}/block`, { token: tokens.lead, body: { blocked } })).status).toBe(200);
+    await setBlocked(true);
+    await deliver(connection.id, inbound([text('m_2', 'Buy this')]));
+    expect(await thread(conversation!.id)).toHaveLength(1);
+    // Resolved, so that the next would start a conversation.
+    await env.DB.prepare(`UPDATE conversations SET status = 'resolved'`).run();
+    await deliver(connection.id, inbound([text('m_3', 'Buy that')]));
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM conversations`).first<number>('n')).toBe(1);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages`).first<number>('n')).toBe(1);
+    await setBlocked(false);
+    await deliver(connection.id, inbound([text('m_3', 'Buy that')]));
+    expect((await inbox()).map((row) => row.id)).not.toContain(conversation!.id);
+    expect(await inbox()).toHaveLength(1);
+  });
+
   it('names the contact from Meta, keeping a name a member gave, and stays unnamed when Meta refuses', async () => {
     const { id } = await connect();
     await deliver(id, inbound([text('m_1', 'Hello'), text('m_2', 'Hi', '24000000000000002')]));

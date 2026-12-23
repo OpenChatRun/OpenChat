@@ -8,7 +8,7 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { ATTACHMENTS_JSON, messageStatements, type OverShare } from './internal/message-statements';
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
 import { routeNewConversationStatement } from './internal/routing';
-import { liveContactSql } from './contact-merge';
+import { contactBlockedSql, liveContactSql } from './contact-merge';
 import { flowOpeningStatements, type AnsweredFlowOpening } from './flow-repository';
 
 declare const visitorBrand: unique symbol;
@@ -25,6 +25,8 @@ export interface VisitorContext {
   readonly allowedOrigins: readonly string[];
   /** A workspace's choice. Off unless it says otherwise, so agents stay anonymous by default. */
   readonly showAgentNames: boolean;
+  /** A member blocked them (ADR-0045). They are not told: what they send is answered as if it arrived, and dropped. */
+  readonly blocked: boolean;
   readonly [visitorBrand]: true;
 }
 
@@ -248,15 +250,15 @@ export async function resumeVisitor(database: Database, websiteId: string, refre
 export async function authorizeVisitor(database: Database, claims: { visitorId: string; workspaceId: string; websiteId: string }): Promise<VisitorContext | null> {
   const row = await rawHandle(database)
     .prepare(
-      `SELECT v.contact_id AS contactId, s.allowed_origins_json AS origins, s.settings_json AS settings
+      `SELECT v.contact_id AS contactId, s.allowed_origins_json AS origins, s.settings_json AS settings, ${contactBlockedSql('v.workspace_id', 'v.contact_id')} AS blocked
          FROM visitors v JOIN websites s ON s.workspace_id = v.workspace_id AND s.id = v.website_id
         WHERE v.id = ?1 AND v.workspace_id = ?2 AND v.website_id = ?3`,
     )
     .bind(claims.visitorId, claims.workspaceId, claims.websiteId)
-    .first<{ contactId: string; origins: string; settings: string | null }>();
+    .first<{ contactId: string; origins: string; settings: string | null; blocked: number }>();
   if (!row) return null;
   const settings = row.settings ? (JSON.parse(row.settings) as { showAgentNames?: boolean }) : {};
-  return { ...claims, contactId: row.contactId, allowedOrigins: JSON.parse(row.origins) as string[], showAgentNames: settings.showAgentNames === true } as unknown as VisitorContext;
+  return { ...claims, contactId: row.contactId, allowedOrigins: JSON.parse(row.origins) as string[], showAgentNames: settings.showAgentNames === true, blocked: row.blocked === 1 } as unknown as VisitorContext;
 }
 
 export function visitorRepositories(database: Database, ctx: VisitorContext) {
@@ -338,9 +340,10 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
           d1
             .prepare(
               `INSERT INTO conversations (id, workspace_id, website_id, contact_id, help_article_id, last_message_at, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ${liveContactSql('?2', '?4')},
+               SELECT ?1, ?2, ?3, ${liveContactSql('?2', '?4')},
                        (SELECT id FROM help_articles WHERE workspace_id = ?2 AND website_id = ?3 AND id = ?5 AND status = 'published'),
-                       ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}) ON CONFLICT (id) DO NOTHING`,
+                       ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
+                WHERE NOT ${contactBlockedSql('?2', liveContactSql('?2', '?4'))} ON CONFLICT (id) DO NOTHING`,
             )
             .bind(id, w, ctx.websiteId, ctx.contactId, input.helpArticleId ?? null),
           ...greeting,
@@ -375,6 +378,18 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
     },
 
     attachments: {
+      /** Files of theirs not yet on a message, for answering a message that is dropped (ADR-0045). */
+      async waiting(ids: string[]): Promise<string> {
+        const row = await d1
+          .prepare(
+            `SELECT COALESCE(json_group_array(json_object('id', id, 'filename', filename, 'contentType', content_type, 'size', size)), '[]') AS files FROM attachments
+              WHERE workspace_id = ?1 AND uploaded_by_type = 'visitor' AND uploaded_by_id = ?2 AND message_id IS NULL AND id IN (SELECT value FROM json_each(?3))`,
+          )
+          .bind(w, ctx.visitorId, JSON.stringify(ids))
+          .first<{ files: string }>();
+        return row?.files ?? '[]';
+      },
+
       /** False unless this is a conversation of theirs. Pending until its bytes are stored. */
       async begin(input: NewAttachment): Promise<boolean> {
         const result = await d1

@@ -194,6 +194,7 @@ export interface ContactRow {
 export interface ContactDetailRow extends ContactRow {
   notes: string | null;
   replyEmails: number;
+  blockedAt: number | null;
 }
 
 /** One of a contact's conversations, for the list beside an open one. */
@@ -213,10 +214,11 @@ export interface ContactListRow extends ContactRow {
   conversationCount: number;
   lastConversationId: string;
   lastActivityAt: number;
+  blocked: number;
 }
 
 export interface ContactExportRows {
-  contact: ContactRow & { notes: string | null; followUpConsentAt: number | null; followUpConsentSource: string | null; createdAt: number };
+  contact: ContactRow & { notes: string | null; blockedAt: number | null; followUpConsentAt: number | null; followUpConsentSource: string | null; createdAt: number };
   tags: string[];
   browsers: { id: string; websiteId: string; firstSeenAt: number; lastSeenAt: number }[];
   whatsapp: { phoneNumberId: string; userId: string | null; waId: string | null; createdAt: number }[];
@@ -485,7 +487,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       get(contactId: string): Promise<ContactDetailRow | null> {
         return d1
           .prepare(
-            `SELECT k.id, k.name, k.email, k.phone, k.notes, k.attributes_json AS attributesJson, k.first_seen_at AS firstSeenAt, k.last_seen_at AS lastSeenAt, k.merged_into_contact_id AS mergedIntoContactId,
+            `SELECT k.id, k.name, k.email, k.phone, k.notes, k.blocked_at AS blockedAt, k.attributes_json AS attributesJson, k.first_seen_at AS firstSeenAt, k.last_seen_at AS lastSeenAt, k.merged_into_contact_id AS mergedIntoContactId,
                     (k.email IS NOT NULL AND (SELECT reply_email_enabled FROM workspaces WHERE id = k.workspace_id) = 1
                       AND NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE s.workspace_id = k.workspace_id AND s.email = k.email)) AS replyEmails
                FROM contacts k WHERE k.workspace_id = ?1 AND k.id = ?2`,
@@ -522,7 +524,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const { results } = await d1
           .prepare(
             `SELECT k.id, k.name, k.email, k.phone, k.attributes_json AS attributesJson, k.first_seen_at AS firstSeenAt, k.last_seen_at AS lastSeenAt,
-                    k.merged_into_contact_id AS mergedIntoContactId, c.id AS lastConversationId, c.updated_at AS lastActivityAt,
+                    k.merged_into_contact_id AS mergedIntoContactId, c.id AS lastConversationId, c.updated_at AS lastActivityAt, k.blocked_at IS NOT NULL AS blocked,
                     (SELECT COUNT(*) FROM conversations n WHERE n.workspace_id = c.workspace_id AND n.contact_id = c.contact_id) AS conversationCount
                FROM conversations c
                JOIN contacts k ON k.workspace_id = c.workspace_id AND k.id = c.contact_id
@@ -551,6 +553,25 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           .run();
         return result.meta.changes === 1;
       },
+      /**
+       * Blocks or unblocks (ADR-0045). The audit row goes in first, only if it changes something, and the change needs
+       * it. A contact merged into another is left alone: the other is the one that writes.
+       */
+      async setBlocked(contactId: string, blocked: boolean): Promise<void> {
+        const audit = newId('audit');
+        await d1.batch([
+          d1
+            .prepare(
+              `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, created_at)
+               SELECT ?1, ?2, 'user', (SELECT user_id FROM workspace_members WHERE id = ?4), ?5, 'contact', id, ${DB_NOW_MS} FROM contacts
+                WHERE workspace_id = ?2 AND id = ?3 AND merged_into_contact_id IS NULL AND (blocked_at IS NULL) = ?6`,
+            )
+            .bind(audit, w, contactId, ctx.memberId, blocked ? 'contact.blocked' : 'contact.unblocked', blocked ? 1 : 0),
+          d1
+            .prepare(`UPDATE contacts SET blocked_at = CASE WHEN ?4 THEN ${DB_NOW_MS} END, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?2 AND id = ?3 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?1)`)
+            .bind(audit, w, contactId, blocked ? 1 : 0),
+        ]);
+      },
       /** Whether the caller may export or erase contacts: an installation admin who is an active member here. */
       async callerIsAdmin(): Promise<boolean> {
         return (await d1.prepare(`SELECT 1 WHERE ${memberIsAdmin('?1', '?2')}`).bind(w, ctx.memberId).first()) !== null;
@@ -562,7 +583,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions, telegram, mergedFrom] = await d1.batch([
           d1
             .prepare(
-              `SELECT id, name, email, phone, ${includeNotes ? 'notes' : 'NULL AS notes'}, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
+              `SELECT id, name, email, phone, ${includeNotes ? 'notes, blocked_at' : 'NULL AS notes, NULL'} AS blockedAt, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
                       follow_up_consent_source AS followUpConsentSource, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, created_at AS createdAt,
                       merged_into_contact_id AS mergedIntoContactId
                  FROM contacts WHERE workspace_id = ?1 AND id = ?2`,
