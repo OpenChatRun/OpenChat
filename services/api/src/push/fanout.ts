@@ -82,6 +82,29 @@ function messageText(message: { senderType: string; senderName: string | null; t
 
 const ASSIGNED_TEXT: NotificationText = { sender: '', text: 'Conversation assigned to you' };
 
+interface Decision {
+  event: NotificationEvent;
+  eventId: string;
+  conversationId: string;
+  onlyMemberIds: string[] | null;
+  exceptMemberIds: string[];
+  text: NotificationText;
+}
+
+/**
+ * Whom a note mentions (ADR-0044) hears of it, whoever has the conversation, and in spam too, as in the dashboard. The
+ * server chose them when the note was written. The writer is not among them.
+ */
+async function mentionIn(env: Env, workspaceId: string, payload: FanoutPayload): Promise<Decision | null> {
+  if (payload.kind !== 'message') return null;
+  const message = await messageForDispatch(openDatabase(env.DB), workspaceId, payload.messageId);
+  if (!message?.mentionsJson || message.type !== 'internal_note') return null;
+  const { notified } = JSON.parse(message.mentionsJson) as { notified: string[] };
+  if (notified.length === 0) return null;
+  const { sender, text } = messageText(message);
+  return { event: 'mention', eventId: message.id, conversationId: message.conversationId, onlyMemberIds: notified, exceptMemberIds: [], text: { sender, text: text.replace(/^Note: /, 'Mentioned you: ') } };
+}
+
 /**
  * Decided from what is true now. A visitor's message goes to whoever has the conversation, or to everyone if nobody
  * does, unless the AI assistant is answering it (ADR-0022): then nobody hears until it hands over, and the handover
@@ -92,18 +115,19 @@ async function decide(
   env: Env,
   workspaceId: string,
   payload: FanoutPayload,
-): Promise<{ event: NotificationEvent; eventId: string; conversationId: string; onlyMemberId: string | null; exceptMemberId: string | null; text: NotificationText } | null> {
+): Promise<Decision | null> {
   const db = openDatabase(env.DB);
   if (payload.kind === 'assigned') {
     const current = await conversationAssignee(db, workspaceId, payload.conversationId);
     if (current?.assignedMemberId !== payload.memberId || payload.actorId === payload.memberId) return null;
-    return { event: 'conversation_assigned', eventId: payload.eventId, conversationId: payload.conversationId, onlyMemberId: payload.memberId, exceptMemberId: null, text: ASSIGNED_TEXT };
+    return { event: 'conversation_assigned', eventId: payload.eventId, conversationId: payload.conversationId, onlyMemberIds: [payload.memberId], exceptMemberIds: [], text: ASSIGNED_TEXT };
   }
   const message = await messageForDispatch(db, workspaceId, payload.messageId);
-  if (!message) return null;
+  // Spam (ADR-0030) announces nothing but a mention.
+  if (!message || message.spam) return null;
   const conversation = await conversationAssignee(db, workspaceId, message.conversationId);
   if (!conversation) return null;
-  const base = { eventId: message.id, conversationId: message.conversationId, onlyMemberId: conversation.assignedMemberId, text: messageText(message) };
+  const base = { eventId: message.id, conversationId: message.conversationId, onlyMemberIds: conversation.assignedMemberId ? [conversation.assignedMemberId] : null, exceptMemberIds: [], text: messageText(message) };
   if (message.senderType === 'visitor') {
     if (assistantCanReply(env) && (await assistantAnswersIn(db, workspaceId, message.conversationId))) return null;
     // A conversation can open with the website's greeting, which the visitor answered (ADR-0032).
@@ -111,22 +135,30 @@ async function decide(
     const opening =
       message.seq === 1 ||
       (message.seq === 2 && message.clientMessageId !== null && ((await hasClientMessage(db, workspaceId, message.conversationId, `greeting:${message.clientMessageId}`)) || (await opensWithInvite(db, workspaceId, message.conversationId))));
-    return { ...base, event: opening ? 'new_conversation' : 'new_message', exceptMemberId: null };
+    return { ...base, event: opening ? 'new_conversation' : 'new_message' };
   }
   if (message.assistantKind === 'handover') {
     // The client message ID names the visitor's message it followed.
     const answered = message.clientMessageId?.startsWith('assistant:') ? await messageForDispatch(db, workspaceId, message.clientMessageId.slice('assistant:'.length)) : null;
-    return { ...base, event: 'new_conversation', exceptMemberId: null, text: answered ? messageText(answered) : base.text };
+    return { ...base, event: 'new_conversation', text: answered ? messageText(answered) : base.text };
   }
   if (message.senderType !== 'member' || !conversation.assignedMemberId) return null;
-  return { ...base, event: 'new_message', exceptMemberId: message.senderId };
+  return { ...base, event: 'new_message', exceptMemberIds: message.senderId ? [message.senderId] : [] };
 }
 
 async function handleFanout(job: JobEnvelope, env: Env): Promise<void> {
+  const payload = job.payload as FanoutPayload;
+  const mention = await mentionIn(env, job.workspaceId!, payload);
+  const told = mention ? await fanOut(job, env, mention, `${job.idempotencyKey}:mention`) : [];
+  const decision = await decide(env, job.workspaceId!, payload);
+  // One push for a note, not two. Someone who turned mentions off still hears of it as a message, if it is theirs.
+  if (decision) await fanOut(job, env, { ...decision, exceptMemberIds: [...decision.exceptMemberIds, ...told] }, job.idempotencyKey);
+}
+
+/** Queues the pushes for one decision, and answers who gets one. */
+async function fanOut(job: JobEnvelope, env: Env, decision: Decision, key: string): Promise<string[]> {
   const workspaceId = job.workspaceId!;
-  const decision = await decide(env, workspaceId, job.payload as FanoutPayload);
-  if (!decision) return;
-  const recipients = await pushRecipients(openDatabase(env.DB), { workspaceId, eventType: decision.event, onlyMemberId: decision.onlyMemberId, exceptMemberId: decision.exceptMemberId });
+  const recipients = await pushRecipients(openDatabase(env.DB), { workspaceId, eventType: decision.event, onlyMemberIds: decision.onlyMemberIds, exceptMemberIds: decision.exceptMemberIds });
   const notifications: UnsealedNotification[] = await Promise.all(
     recipients.map(async (recipientId) => ({
       workspaceId,
@@ -139,10 +171,11 @@ async function handleFanout(job: JobEnvelope, env: Env): Promise<void> {
   );
   const jobs: { body: JobEnvelope<DispatchPayload> }[] = [];
   for (let i = 0; i < notifications.length; i += DISPATCH_CHUNK) {
-    jobs.push({ body: envelope(DISPATCH_JOB, `${job.idempotencyKey}:${i}`, workspaceId, { notifications: notifications.slice(i, i + DISPATCH_CHUNK), text: decision.text }, job.notAfter) });
+    jobs.push({ body: envelope(DISPATCH_JOB, `${key}:${i}`, workspaceId, { notifications: notifications.slice(i, i + DISPATCH_CHUNK), text: decision.text }, job.notAfter) });
   }
   // Queues takes at most 100 messages in a batch, and that is 5,000 people in one workspace.
   for (let i = 0; i < jobs.length; i += 100) await env.NOTIFICATIONS_QUEUE.sendBatch(jobs.slice(i, i + 100));
+  return recipients;
 }
 
 async function handleDispatch(job: JobEnvelope, env: Env, relay: RelayConfig): Promise<void> {

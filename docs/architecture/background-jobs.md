@@ -120,6 +120,7 @@ A job lives for one hour, by `notAfter`. Each step may run twice, because `notif
 | A visitor's message | Whoever has the conversation, or every member if nobody does. Nobody while the AI assistant answers the conversation | `new_conversation` for the first message, otherwise `new_message` |
 | The AI assistant handing over | Whoever has the conversation, or every member if nobody does, with the visitor's message it could not answer | `new_conversation` |
 | A member's reply or internal note | Whoever has the conversation, unless they wrote it. Nobody, if nobody has it | `new_message` |
+| An internal note that mentions people | Everyone it mentions, whoever has the conversation, and in spam too ([ADR-0046](decisions/0046-mention-notifications.md)). They get no `new_message` for the same note | `mention` |
 | An assignment | The person assigned, unless they did it themselves or it has changed since. An automatic assignment as a conversation starts or is handed over sends none: the `new_conversation` push after it already goes to that person alone ([ADR-0031](decisions/0031-teams-and-automatic-assignment.md)) | `conversation_assigned` |
 | A system message, or any other change | Nobody | |
 

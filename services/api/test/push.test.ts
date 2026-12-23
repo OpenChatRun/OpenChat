@@ -138,8 +138,8 @@ const subscribe = async (name: string, id = `sub_${name}`) => {
   return ((await response.json()) as { id: string }).id;
 };
 const assign = (member: string, by: string, expectedVersion = 1) => call('PATCH', `/api/v1/workspaces/${W}/conversations/${CONV}`, { token: tokens[by]!, body: { expectedVersion, assignedMemberId: member } });
-const memberSays = (name: string, type: 'text' | 'internal_note' = 'text') =>
-  call('POST', `/api/v1/workspaces/${W}/conversations/${CONV}/messages`, { token: tokens[name]!, body: { clientMessageId: crypto.randomUUID(), type, content: 'secret words from a member' } });
+const memberSays = (name: string, type: 'text' | 'internal_note' = 'text', mentions?: { memberIds: string[] }) =>
+  call('POST', `/api/v1/workspaces/${W}/conversations/${CONV}/messages`, { token: tokens[name]!, body: { clientMessageId: crypto.randomUUID(), type, content: 'secret words from a member', ...(mentions ? { mentions } : {}) } });
 
 async function visitorStarts(greetingId?: string): Promise<{ token: string; conversationId: string }> {
   const session = await call('POST', '/api/v1/widget/sessions', { origin: SITE, body: { websiteKey: 'key_a' } });
@@ -438,6 +438,45 @@ describe('who gets a push', () => {
     await memberSays('one');
     await runQueue();
     expect(recipients()).toEqual([]);
+  });
+
+  it('a mention goes to everyone named, whoever has the conversation, and is their only push for the note (ADR-0046)', async () => {
+    await assign('mem_one', 'two');
+    await runQueue();
+    sent = [];
+    const mention = (memberIds: string[]) => memberSays('two', 'internal_note', { memberIds });
+    // It is theirs, and they are named: one push, the mention.
+    await mention(['mem_one', 'mem_two']);
+    await runQueue();
+    expect(notifications()).toMatchObject([{ event: 'mention', recipientId: 'mem_one' }]);
+    const { notificationId, payloads } = notifications()[0] as unknown as { notificationId: string; payloads: { ciphertext: string }[] };
+    expect(await openNotification(phones.get('sub_one')!, payloads[0]!.ciphertext, { installationId: 'inst_test', workspaceId: W, notificationId, subscriptionId: 'sub_one' })).toEqual({ v: 1, title: 'Acme', sender: 'two', text: 'Mentioned you: secret words from a member' });
+    // Someone else's: the person named, and the one who has it hears of a note as before.
+    sent = [];
+    await env.DB.prepare(`UPDATE conversations SET assigned_member_id = 'mem_two'`).run();
+    await mention(['mem_one']);
+    await runQueue();
+    expect(notifications()).toMatchObject([{ event: 'mention', recipientId: 'mem_one' }]);
+    // With mentions off, the note is still a message in a conversation of theirs.
+    sent = [];
+    await env.DB.prepare(`UPDATE conversations SET assigned_member_id = 'mem_one'`).run();
+    await call('PUT', `/api/v1/workspaces/${W}/notification-preferences`, { token: tokens.one!, body: { preferences: [{ eventType: 'mention', channel: 'push', enabled: false }] } });
+    await mention(['mem_one']);
+    await runQueue();
+    expect(notifications()).toMatchObject([{ event: 'new_message', recipientId: 'mem_one' }]);
+  });
+
+  it('a mention in spam is told, and nothing else in it is (ADR-0046)', async () => {
+    await assign('mem_one', 'two');
+    await runQueue();
+    sent = [];
+    await env.DB.prepare(`UPDATE conversations SET spam_at = 1`).run();
+    await memberSays('two', 'internal_note');
+    await runQueue();
+    expect(notifications()).toEqual([]);
+    await memberSays('two', 'internal_note', { memberIds: ['mem_one'] });
+    await runQueue();
+    expect(notifications()).toMatchObject([{ event: 'mention', recipientId: 'mem_one' }]);
   });
 
   describe('while the AI assistant answers (ADR-0022)', () => {

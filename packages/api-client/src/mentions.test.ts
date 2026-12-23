@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../icons', () => ({ Icon: () => null, Initials: () => null }));
-const { matchMentions, mentionBeingTyped, mentionParts, mentionsIn } = await import('./mentions');
+import { describe, expect, it } from 'vitest';
+import { matchMentions, mentionBeingTyped, mentionParts, mentionsIn } from './mentions';
 
 const people = [
   { kind: 'member', id: 'ann', name: 'Ann' },

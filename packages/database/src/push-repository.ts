@@ -143,7 +143,7 @@ export async function forgetRelayRegistration(database: Database): Promise<void>
  * Who gets a push: active members with a device who have not turned this event off. Reading the conversation
  * needs only active membership, so nobody here learns of something they could not open.
  */
-export async function pushRecipients(database: Database, input: { workspaceId: string; eventType: string; onlyMemberId: string | null; exceptMemberId: string | null }): Promise<string[]> {
+export async function pushRecipients(database: Database, input: { workspaceId: string; eventType: string; onlyMemberIds: string[] | null; exceptMemberIds: string[] }): Promise<string[]> {
   const { results } = await rawHandle(database)
     .prepare(
       `SELECT DISTINCT s.member_id AS memberId
@@ -152,9 +152,10 @@ export async function pushRecipients(database: Database, input: { workspaceId: s
          JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
          LEFT JOIN notification_preferences p ON p.workspace_id = s.workspace_id AND p.member_id = s.member_id AND p.event_type = ?2 AND p.channel = 'push'
         WHERE s.workspace_id = ?1 AND COALESCE(p.enabled, 1) = 1
-          AND (?3 IS NULL OR s.member_id = ?3) AND (?4 IS NULL OR s.member_id <> ?4)`,
+          AND (?3 IS NULL OR s.member_id IN (SELECT value FROM json_each(?3)))
+          AND s.member_id NOT IN (SELECT value FROM json_each(?4))`,
     )
-    .bind(input.workspaceId, input.eventType, input.onlyMemberId, input.exceptMemberId)
+    .bind(input.workspaceId, input.eventType, input.onlyMemberIds && JSON.stringify(input.onlyMemberIds), JSON.stringify(input.exceptMemberIds))
     .all<{ memberId: string }>();
   return results.map((row) => row.memberId);
 }

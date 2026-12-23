@@ -17,7 +17,7 @@ import { DEFAULT_FOLDER, FolderColumn, folderFilter, folderGroups, FolderMenu, t
 import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
 import { DueMark, TargetsCard, useNow } from './response-targets';
 import { ImproveReply } from './improve';
-import { matchMentions, mentionBeingTyped, MentionList, mentionsIn, NoteContent, type Mentionable } from './mentions';
+import { MentionList, NoteContent } from './mentions';
 import { useConversationActions } from '../quick-search';
 import { SavedReplies } from './saved-replies';
 import { WhatsAppTemplates } from './whatsapp-templates';
@@ -27,6 +27,7 @@ import { VISITOR_LANGUAGES } from '../i18n/locales';
 import type { Realtime, RealtimeStatus } from '@openchat/api-client/realtime';
 import { sameLanguage } from '@openchat/shared';
 import { highestSeq, markReadInPages, mergeMessages, shouldSendTyping, unreadCount } from '@openchat/api-client/inbox-state';
+import { matchMentions, mentionBeingTyped, mentionsIn, type Mentionable } from '@openchat/api-client/mentions';
 
 type Membership = Me['memberships'][number];
 
