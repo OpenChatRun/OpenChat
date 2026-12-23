@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process';
 
 export type RunWrangler = (args: string[], options?: { input?: string; ci?: boolean }) => string;
 
+/** Wrangler prints its whole table again after each migration, so a new installation's output passes Node's limit of 1 MiB. */
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
 /** Always the project's pinned Wrangler, run from `pkg`. Output is captured, so that it can be searched and kept quiet. */
 export const wranglerIn =
   (root: string, pkg: string): RunWrangler =>
@@ -10,6 +13,7 @@ export const wranglerIn =
     execFileSync('pnpm', ['--filter', pkg, 'exec', 'wrangler', ...args], {
       cwd: root,
       encoding: 'utf8',
+      maxBuffer: MAX_OUTPUT_BYTES,
       stdio: ['pipe', 'pipe', 'pipe'],
       ...(options.input === undefined ? {} : { input: options.input }),
       env: { ...process.env, ...(options.ci ? { CI: 'true' } : {}) },

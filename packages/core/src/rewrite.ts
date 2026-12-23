@@ -5,7 +5,7 @@
 import { takeAssistantAnswer, type Database, type WorkspaceContext } from '@openchat/database';
 import { AppError, type AbuseLimits } from '@openchat/shared';
 import { defaultModelOf, today } from './assistant';
-import { replyTimeoutMs, withTimeout, type TranslationRuntime } from './translation';
+import { withTimeout, type TranslationRuntime } from './translation';
 import { requireCapability } from './workspaces';
 
 export const REWRITE_STYLES = ['correct', 'shorter', 'friendlier', 'formal'] as const;
@@ -18,6 +18,9 @@ export interface RewriteDeps {
   limits: Pick<AbuseLimits, 'assistantAnswersPerWorkspacePerDay'>;
   defaultModel?: string | undefined;
 }
+
+/** Longer than sending waits for a translation: nothing is held up by a suggestion. On real Workers AI a short one took 0.6 to 5 seconds. */
+const REWRITE_TIMEOUT_MS = 15_000;
 
 const TASKS: Record<RewriteStyle, string> = {
   correct: 'Correct the spelling, grammar and punctuation. Change nothing else: keep the words, the tone and the length.',
@@ -34,7 +37,7 @@ export async function rewriteReply(deps: RewriteDeps, ctx: WorkspaceContext, inp
   requireCapability(ctx, 'conversation.reply');
   if (!deps.runtime) throw new AppError(409, 'rewrite_unavailable', 'This installation has no Workers AI. Its operator can add it with oc deploy --assistant');
   if (!(await takeAssistantAnswer(deps.db, ctx.workspaceId, deps.limits.assistantAnswersPerWorkspacePerDay, today()))) {
-    throw new AppError(429, 'rewrite_limit', 'This workspace has used its AI for today. It starts again tomorrow (UTC)');
+    throw new AppError(429, 'rewrite_limit', 'The AI has reached its limit for now. You can send your reply as it is');
   }
   const failed = () => new AppError(502, 'rewrite_failed', 'The AI could not improve this reply. Try again, or send it as it is');
   let output: string;
@@ -48,7 +51,7 @@ export async function rewriteReply(deps: RewriteDeps, ctx: WorkspaceContext, inp
         ],
         Math.min(4096, input.content.length + 200),
       ),
-      replyTimeoutMs(input.content),
+      REWRITE_TIMEOUT_MS,
     );
   } catch {
     throw failed();
