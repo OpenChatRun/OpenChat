@@ -1,6 +1,6 @@
 # Known issues
 
-What does not work yet, what has not been tested, and what still needs a decision, as of 23 December 2026: release 1.18.2. Each item links to where it is recorded in more detail.
+What does not work yet, what has not been tested, and what still needs a decision, as of 23 December 2026: release 1.19.0. Each item links to where it is recorded in more detail.
 
 To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat/issues/new). For a vulnerability, follow [SECURITY.md](../SECURITY.md) instead.
 
@@ -118,6 +118,7 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 
 - **A visitor away for more than 180 days comes back as a new visitor.** Their browser's key stops working after 180 days unused, so the widget no longer shows their earlier conversations, which stay in the inbox under the old contact.
 - **One conversation per visitor.** The widget shows one, though the API allows more.
+- **Who a website says its visitor is, is not verified** ([identity](architecture/widget.md#identity)). A name or email address from `OpenChat.identify()` comes from the visitor's browser, so treat it as a hint. For the same reason a chat does not follow a signed-in person to another device, or come back after they sign out: that needs a signed identity, which is not built.
 - **No native SDK for mobile apps.** An app shows the widget from a chat page on the company's site, in a web view, and is not told about new replies ([widget guide](guide/widget.md#in-a-mobile-app)).
 - **"We are online" counts open dashboards and app screens only**, and not members who set themselves away. An agent who answers from a notification shows as away until the app is open, and an open widget does not see the change until it loads again ([realtime](architecture/realtime.md)).
 - **"Before the first message" email is enforced only by the widget**, not by the API.
