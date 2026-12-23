@@ -1119,6 +1119,18 @@ A throwaway installation, `oc-preview-folders`, on this release's code. All of i
 | The same a minute later | `overdue 3`, in 301 ms |
 | One of the three resolved while the dashboard was open | The counts beside the folders changed within 2.5 seconds, with no reload |
 
+## Checklist, rewriting, mentions and blocking on real Cloudflare (2026-12-23)
+
+Two throwaway installations on this release's code. All of it was deleted afterwards.
+
+| What | Result |
+|---|---|
+| `wrangler d1 migrations apply` with 69 migrations, its output captured | It prints the whole table again after each one: 1.08 MB, over Node's default of 1 MiB for captured output, so `oc deploy` stopped with ENOBUFS after every migration had been applied. 66 migrations print 0.99 MB. The limit is now 256 MiB |
+| 20 rewrites with the default text model, in English, German, Traditional Chinese and Arabic, five at a time | 0.6 to 5 seconds. One passed the 5 seconds it had, now 15. Order numbers, dates and links were kept in every answer |
+| A draft that tells the model to ignore its instructions | Two styles left it as it was. Two answered it instead of editing it. The member sees that before using it |
+| A note that mentions a colleague | Reached the colleague's socket. The visitor's own list of messages did not have it |
+| A blocked visitor writes, and starts a conversation | 201 both times. Neither reached the inbox, and messages arrived again once unblocked |
+
 ## Sources
 
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/), [migrations](https://developers.cloudflare.com/d1/reference/migrations/), [foreign keys](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), [read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/), [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
