@@ -25,7 +25,7 @@ Each of these pastes the snippet on every page. Afterwards, add every address th
 | Platform | Where the snippet goes |
 |---|---|
 | WordPress | A header-and-footer code plugin, in the footer, or the theme's `footer.php` just before `</body>`. A child theme keeps the change through theme updates |
-| Shopify | Install [OpenChat from the Shopify App Store](https://apps.shopify.com/openchat), connect it to OpenChat Cloud or your own server, and switch on **Chat widget** in the theme editor. No code, and the app gives the addresses to allow. By hand instead: **Online Store** → **Themes** → **⋯** → **Edit code** → `layout/theme.liquid`, just before `</body>`, and allow both the `*.myshopify.com` address and your own domain |
+| Shopify | Install [OpenChat from the Shopify App Store](https://apps.shopify.com/openchat), connect it to OpenChat Cloud or your own server, and switch on **Chat widget** in the theme editor: see [Shopify](#shopify). No code, and the app gives the addresses to allow. By hand instead: **Online Store** → **Themes** → **⋯** → **Edit code** → `layout/theme.liquid`, just before `</body>`, and allow both the `*.myshopify.com` address and your own domain |
 | Wix | **Settings** → **Custom code** → **Add custom code**, on all pages, in **Body - end**. Wix allows this only on some plans |
 | Squarespace | **Settings** → **Developer tools** → **Code injection** → **Footer**. Squarespace allows this only on some plans |
 | Webflow | **Site settings** → **Custom code** → **Footer code**, then publish |
@@ -54,6 +54,31 @@ import Script from 'next/script';
 ```
 
 To change the language when a visitor switches it in your app, reload the page with the new `data-locale`. The widget reads its options once.
+
+## Shopify
+
+1. Install [OpenChat from the Shopify App Store](https://apps.shopify.com/openchat), and open it under **Apps** in your Shopify admin.
+2. Press **Create free account** for OpenChat Cloud. If you already use OpenChat, press **Connect account or server** instead.
+3. Press **Open theme editor**, turn on **Chat widget** under **App embeds**, and press **Save**.
+
+To show your team the name, email and number of orders of shoppers who are signed in, tick **Show signed-in customers to your team** on the Chat widget in the theme editor. It is off until you do.
+
+### Shopify with your own server
+
+The same app works with OpenChat on your own server, for free.
+
+1. [Install OpenChat](../operations/deployment.md), at an address of its own such as `https://chat.company.com`. It needs `https`.
+2. In the Shopify admin, open **OpenChat** and press **Connect account or server**. If the store is already connected to OpenChat Cloud, press **Switch account or server**.
+3. Choose **My own server**. The page lists your store's addresses.
+4. In your own OpenChat dashboard, open **Websites**, add a website for the store with those addresses as its allowed origins, and copy its key.
+5. Back in Shopify, type your server's address, paste the key and press **Connect**.
+6. If you have not done so before, turn on **Chat widget** in the theme editor, as above.
+
+- **The chat changes over at once.** Until you press **Connect**, the store goes on using the chat it has.
+- **Conversations do not move.** Those from before stay in the account they are in, where you can still read them. A shopper who had a chat open starts a new one.
+- **If you pay for a Cloud plan through Shopify, choose the Free plan first.** The plan changes nothing on your own server, and Shopify goes on charging for it.
+- **You can switch back** in the same way, with the website key from your Cloud account.
+- **Shopify's requests about a customer's data go to Cloud, which cannot reach your server.** We forward them to the store's contact email address, and you answer them.
 
 ## Options
 
