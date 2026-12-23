@@ -48,13 +48,16 @@ export interface InboxFilter {
   team?: string | undefined;
   /** For a view of the member's own teams: the IDs of those teams. */
   teams?: readonly string[] | undefined;
+  /** A website's ID. */
+  website?: string | undefined;
 }
 
-export const matchesFilter = (conversation: Pick<Conversation, 'status' | 'assignedMemberId'> & { teamId?: string | null | undefined }, filter: InboxFilter) =>
+export const matchesFilter = (conversation: Pick<Conversation, 'status' | 'assignedMemberId'> & { teamId?: string | null | undefined; websiteId?: string | undefined }, filter: InboxFilter) =>
   conversation.status === filter.status &&
   (filter.assignee === undefined || (filter.assignee === 'none' ? conversation.assignedMemberId === null : conversation.assignedMemberId === filter.assignee)) &&
   (filter.team === undefined || conversation.teamId === filter.team) &&
-  (filter.teams === undefined || (conversation.teamId != null && filter.teams.includes(conversation.teamId)));
+  (filter.teams === undefined || (conversation.teamId != null && filter.teams.includes(conversation.teamId))) &&
+  (filter.website === undefined || conversation.websiteId === filter.website);
 
 const definedOnly = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 

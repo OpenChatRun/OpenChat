@@ -394,7 +394,7 @@ export function createClient(options: ClientOptions) {
     /** `sort: 'due'` and `overdue` order by response-time clocks (ADR-0041). */
     listConversations: (
       workspaceId: string,
-      input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; sort?: 'recent' | 'due' | undefined; overdue?: boolean | undefined },
+      input: { status: Conversation['status']; assignee?: string | undefined; team?: string | undefined; website?: string | undefined; q?: string | undefined; spam?: boolean | undefined; cursor?: string | undefined; sort?: 'recent' | 'due' | undefined; overdue?: boolean | undefined },
     ) => get<ConversationPage>(`${workspace(workspaceId)}/conversations${query({ ...input, spam: input.spam ? 'true' : undefined, overdue: input.overdue ? 'true' : undefined, limit: 50 })}`),
     getAnalytics: (workspaceId: string, input: { days: number; utcOffsetMinutes: number; team?: string | undefined }) => get<Analytics>(`${workspace(workspaceId)}/analytics${query(input)}`),
     listSiteVisitors: (workspaceId: string) => get<SiteVisitorList>(`${workspace(workspaceId)}/site-visitors`),

@@ -163,8 +163,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 39: `overdue`, `spam` and `teams` in getInboxSummary.
  * - 40: getSetupProgress; rewriteReply; listContactConversations; `notes` and `repliesByEmail` on a contact; `hours` and `previous` in getAnalytics; `mentions` on an internal note; blockContact, `blockedAt` on a contact, and `blocked` in listContacts.
  * - 41: a note's `mentions` are also sent to phones, as the `mention` event of the notification preferences.
+ * - 42: `website` in listConversations, and `websites` in getInboxSummary.
  */
-export const API_MINOR_VERSION = 41;
+export const API_MINOR_VERSION = 42;
 
 // ---------- Authentication ----------
 
@@ -499,6 +500,7 @@ export const InboxSummarySchema = z
     overdue: z.number().int().nullable().openapi({ description: 'Open conversations with a response-time clock past due (ADR-0041). Null while no target is switched on. From API minor 39.' }),
     spam: z.number().int().openapi({ description: 'Conversations marked as spam, in every status. From API minor 39.' }),
     teams: z.array(z.object({ teamId: z.string(), open: z.number().int() })).openapi({ description: "Open conversations in each team that has any (ADR-0031). From API minor 39." }),
+    websites: z.array(z.object({ websiteId: z.string(), open: z.number().int() })).openapi({ description: 'Open conversations of each website that has any, whatever their channel. From API minor 42.' }),
   })
   .openapi('InboxSummary');
 
@@ -1816,6 +1818,7 @@ export const listConversationsRoute = createRoute({
       status: ConversationStatusSchema.default('open'),
       assignee: z.string().max(64).optional().openapi({ description: 'A member ID, `me`, or `none`.' }),
       team: z.string().max(64).optional().openapi({ description: "A team's ID, or `mine` for the teams the caller is in. Ignored with `q` or `spam`. From API minor 16." }),
+      website: z.string().max(64).optional().openapi({ description: "A website's ID, for its conversations on every channel. Ignored with `q` or `spam`. From API minor 42." }),
       q: z.string().trim().min(1).max(254).optional().openapi({ description: "Only conversations whose contact's name or email, or one of whose messages or internal notes, contains this, ignoring case for the letters A to Z. A search looks in every status and for every assignee: `status` and `assignee` are ignored. A row whose message matched carries `searchMatch`." }),
       spam: z.enum(['true', 'false']).optional().transform((v) => v === 'true').openapi({ description: 'Only email conversations marked as spam, in every status and for every assignee: `status` and `assignee` are ignored. Without it, spam is left out of every view, search and sync (ADR-0030).' }),
       updatedAfter: z.string().max(512).optional().openapi({ description: 'A `syncCursor` from an earlier response. Returns everything changed since, in any status, oldest change first. Spam is left out. Other filters are ignored.' }),

@@ -95,6 +95,12 @@ describe('conversations', () => {
     expect(matchesFilter({ ...row, teamId: null }, { status: 'open', team: 'team_a' })).toBe(false);
   });
 
+  it('matches a website', () => {
+    const row = { status: 'open' as const, assignedMemberId: null, websiteId: 'site_a' };
+    expect(matchesFilter(row, { status: 'open', website: 'site_a' })).toBe(true);
+    expect(matchesFilter(row, { status: 'open', website: 'site_b' })).toBe(false);
+  });
+
   it('drops a row that no longer belongs in this view', () => {
     const { data, found } = patchPages(pagesOf([conversation('a'), conversation('b')]), { id: 'a', version: 6, status: 'resolved' }, { status: 'open' });
     expect(found).toBe(true);

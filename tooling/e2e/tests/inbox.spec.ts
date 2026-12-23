@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
-import { AGENT, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
+import { AGENT, LISTED_WEBSITE_KEY, OWNER, SITE_ORIGIN, WEBSITE_KEY } from './fixtures';
 import { nextIp, openFolder, openSettings, signIn } from './helpers';
 
 interface Visitor {
@@ -19,13 +19,13 @@ const visitorHeaders = (token?: string) => ({
 });
 
 /** These tests are about the inbox, so a visitor is played through the API. widget.spec.ts drives the real widget. */
-async function startVisitor(first = 'Hello from a visitor'): Promise<Visitor> {
+async function startVisitor(first = 'Hello from a visitor', websiteKey = WEBSITE_KEY): Promise<Visitor> {
   const post = async (path: string, token: string | undefined, body?: unknown) => {
     const response = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers: visitorHeaders(token), ...(body ? { body: JSON.stringify(body) } : {}) });
     expect(response.status, path).toBeLessThan(300);
     return (await response.json()) as Record<string, string>;
   };
-  const { accessToken } = await post('/api/v1/widget/sessions', undefined, { websiteKey: WEBSITE_KEY });
+  const { accessToken } = await post('/api/v1/widget/sessions', undefined, { websiteKey });
   const token = accessToken!;
   const { id } = await post('/api/v1/widget/conversations', token, { clientMessageId: crypto.randomUUID(), content: first });
   const conversationId = id!;
@@ -217,6 +217,22 @@ test('an agent corrects a contact, and the list shows the name', async ({ page }
   await contact.getByRole('button', { name: 'Save contact' }).click();
   await expect(page.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: new RegExp(name) })).toBeVisible();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+});
+
+test('a conversation says which website it is from, and each website has a folder', async ({ page }) => {
+  const [here, there] = [await startVisitor('From the first website'), await startVisitor('From the other website', LISTED_WEBSITE_KEY)];
+  await signIn(page, OWNER);
+  await expect(row(page, here)).toContainText('Website: Shop');
+  await expect(row(page, there)).toContainText('Website: Listed');
+  await row(page, there).click();
+  await expect(page.getByRole('region', { name: 'Conversation', exact: true }).locator('header')).toContainText('Website: Listed');
+  await openFolder(page, 'Listed');
+  await expect(row(page, there)).toBeVisible();
+  await expect(row(page, here)).toHaveCount(0);
+  // One that starts while the folder is open comes into it, if it is that website's.
+  const [later, elsewhere] = [await startVisitor('Another', LISTED_WEBSITE_KEY), await startVisitor('Not here')];
+  await expect(row(page, later)).toBeVisible();
+  await expect(row(page, elsewhere)).toHaveCount(0);
 });
 
 test('the email is the visitor\'s own, and what the website said about them is shown, neither to be changed', async ({ page }) => {

@@ -8,8 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { intlLocale, t, type MessageKey } from '../i18n';
 
 type Fixed = 'mine' | 'none' | 'overdue' | 'all' | 'myTeams' | 'pending' | 'resolved' | 'archived' | 'spam';
-/** A fixed folder, or a team's ID (ADR-0031). */
-export type Folder = Fixed | `team_${string}`;
+/** A fixed folder, a team's ID (ADR-0031), or a website's. */
+export type Folder = Fixed | `team_${string}` | `site_${string}`;
 /** Everything open, so that a new conversation nobody has is not missed. */
 export const DEFAULT_FOLDER: Folder = 'all';
 
@@ -17,6 +17,10 @@ interface Team {
   id: string;
   name: string;
   memberIds: string[];
+}
+interface Website {
+  id: string;
+  name: string;
 }
 export interface FolderEntry {
   folder: Folder;
@@ -30,9 +34,10 @@ export interface FolderGroup {
 }
 
 const isTeam = (folder: Folder): folder is `team_${string}` => folder.startsWith('team_');
+const isWebsite = (folder: Folder): folder is `site_${string}` => folder.startsWith('site_');
 
-/** The teams once a workspace has any, and Overdue once it has a response-time target (ADR-0041). */
-export function folderGroups(summary: InboxSummary | undefined, teams: Team[], memberId: string): FolderGroup[] {
+/** The teams once a workspace has any, the websites once it has two, and Overdue once it has a response-time target (ADR-0041). */
+export function folderGroups(summary: InboxSummary | undefined, teams: Team[], memberId: string, websites: Website[] = []): FolderGroup[] {
   const inTeam = new Map((summary?.teams ?? []).map((row) => [row.teamId, row.open]));
   const teamCount = (team: Team) => (summary ? (inTeam.get(team.id) ?? 0) : null);
   const mine = teams.filter((team) => team.memberIds.includes(memberId));
@@ -58,6 +63,10 @@ export function folderGroups(summary: InboxSummary | undefined, teams: Team[], m
       ],
     });
   }
+  if (websites.length > 1) {
+    const onWebsite = new Map((summary?.websites ?? []).map((row) => [row.websiteId, row.open]));
+    groups.push({ label: 'sectionWebsites', entries: websites.map(({ id, name }) => ({ folder: id as Folder, name, count: summary ? (onWebsite.get(id) ?? 0) : null })) });
+  }
   groups.push({ label: 'folderGroupOther', entries: [fixed('pending', 'statusPending', summary?.pending), fixed('resolved', 'statusResolved'), fixed('archived', 'statusArchived'), fixed('spam', 'spamView', summary?.spam)] });
   return groups;
 }
@@ -68,7 +77,7 @@ export function folderFilter(folder: Folder, teams: Team[], memberId: string): I
   return {
     status,
     assignee: folder === 'mine' ? memberId : folder === 'none' ? 'none' : undefined,
-    ...(folder === 'myTeams' ? { teams: teams.filter((team) => team.memberIds.includes(memberId)).map((team) => team.id) } : isTeam(folder) ? { team: folder } : {}),
+    ...(folder === 'myTeams' ? { teams: teams.filter((team) => team.memberIds.includes(memberId)).map((team) => team.id) } : isTeam(folder) ? { team: folder } : isWebsite(folder) ? { website: folder } : {}),
   };
 }
 

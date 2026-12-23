@@ -56,6 +56,14 @@ function useTeams(workspaceId: string) {
   return { teams: query.data?.data ?? [], known: query.data !== undefined };
 }
 
+/** The workspace's websites, and the name of a conversation's, which only tells something once there are two. */
+function useWebsites(workspaceId: string) {
+  const query = useQuery({ queryKey: ['websites', workspaceId], queryFn: () => api.listWebsites(workspaceId), staleTime: 60_000 });
+  const websites = query.data?.data ?? [];
+  const nameOf = (websiteId: string) => (websites.length > 1 ? websites.find((site) => site.id === websiteId)?.name : undefined);
+  return { websites, nameOf, known: query.data !== undefined };
+}
+
 const label = (conversation: Pick<Conversation, 'id' | 'contactName' | 'contactEmail'>) => conversation.contactName ?? conversation.contactEmail ?? t('visitorNumber', { id: conversation.id.slice(-6) });
 
 /** "Still need help?" in the widget: the help article the visitor was reading when they wrote (ADR-0023). */
@@ -126,10 +134,11 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
   const now = useNow();
   const { teams, known: teamsKnown } = useTeams(workspaceId);
   const summary = useQuery({ queryKey: summaryKey(workspaceId), queryFn: () => api.getInboxSummary(workspaceId) }).data;
-  const groups = folderGroups(summary, teams, memberId);
+  const { websites, nameOf, known: websitesKnown } = useWebsites(workspaceId);
+  const groups = folderGroups(summary, teams, memberId, websites);
   const entries = groups.flatMap((group) => group.entries);
-  // A team may be deleted, or the last target, while its folder is open. Until both are known, the choice stands.
-  const gone = teamsKnown && summary !== undefined && !entries.some((entry) => entry.folder === chosen);
+  // A team may be deleted, or the last target, while its folder is open. Until all are known, the choice stands.
+  const gone = teamsKnown && websitesKnown && summary !== undefined && !entries.some((entry) => entry.folder === chosen);
   const folder = gone ? DEFAULT_FOLDER : chosen;
   const shown = entries.find((entry) => entry.folder === folder);
   // The Spam folder (ADR-0030) is email whose sender was not proven, in every status.
@@ -155,7 +164,7 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
           ? { status: filter.status, q, cursor: pageParam }
           : spam
             ? { status: 'open', spam: true, cursor: pageParam }
-            : { status: filter.status, assignee: filter.assignee, team: folder === 'myTeams' ? 'mine' : filter.team, cursor: pageParam, ...(order === 'due' ? { sort: 'due' as const } : order === 'overdue' ? { overdue: true } : {}) },
+            : { status: filter.status, assignee: filter.assignee, team: folder === 'myTeams' ? 'mine' : filter.team, website: filter.website, cursor: pageParam, ...(order === 'due' ? { sort: 'due' as const } : order === 'overdue' ? { overdue: true } : {}) },
       ),
     ...(q || spam ? { staleTime: 0 } : {}),
     ...(order !== 'recent' && !q && !spam ? { staleTime: 0, refetchInterval: 60_000 } : {}),
@@ -206,6 +215,7 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
       <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {rows.map((row) => {
           const unread = unreadCount(row);
+          const website = nameOf(row.websiteId);
           return (
             <li key={row.id}>
               <button
@@ -239,6 +249,7 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
                   {row.tags.length > 0 && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.tags.map((tag) => tag.name).join(', ')}</span>}
                   {/* On a line of their own, so that a long one never takes the contact's name. */}
                   <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
+                    {website && <span className="max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"><span className="sr-only">{t('routingWebsite')}: </span>{website}</span>}
                     {row.channel === 'whatsapp' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">WhatsApp</span>}
                     {row.channel === 'messenger' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Messenger</span>}
                     {row.channel === 'instagram' && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">Instagram</span>}
@@ -1215,6 +1226,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const active = new Set(members.filter((m) => m.status === 'active' && m.id !== myId).map((m) => m.id));
   const mentionable = people.filter((who) => (who.kind === 'member' ? active.has(who.id) : teams.some((team) => team.id === who.id && team.memberIds.some((id) => active.has(id)))));
   const live = data?.status === 'open' || data?.status === 'pending';
+  const { nameOf } = useWebsites(workspaceId);
+  const website = data && nameOf(data.websiteId);
   useConversationActions(
     data
       ? [
@@ -1250,6 +1263,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
                   {t(props.visitorOnline ? 'onlineNow' : 'offline')}
                 </span>
               )}
+              {website && <span className="block truncate text-xs font-normal text-slate-600 dark:text-slate-400">{t('routingWebsite')}: {website}</span>}
               {data.visitorPage && (
                 <span className="block truncate text-xs font-normal text-slate-600 dark:text-slate-400">
                   {t(props.visitorOnline ? 'viewingPage' : 'lastViewedPage')}{' '}
