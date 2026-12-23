@@ -180,6 +180,86 @@ test('the agent sees what the page says about its visitor, once they write, and 
   await context.close();
 });
 
+test('a page that knows its visitor names them, is not asked for an email, and gives the next person a chat of their own', async ({ browser }) => {
+  const context = await visitorContext(browser);
+  await context.addInitScript(() => {
+    if (!sessionStorage.getItem('signed-out')) window.OpenChatConfig = { user: { userId: 1042, name: 'Vera Chan', email: 'vera.chan@example.com', phone: '+44 20 7946 0000' } };
+  });
+  const profiles: unknown[] = [];
+  const order: string[] = [];
+  context.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith('/api/v1/widget/me')) {
+      profiles.push(request.postDataJSON());
+      order.push('told');
+    }
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/widget/conversations')) order.push('started');
+  });
+  // This website requires an email before the first message. The page has given one.
+  const page = await shop(context, STYLED_WEBSITE_KEY);
+  watch(page);
+  await page.waitForResponse((r) => r.url().includes('/widget/bootstrap'));
+  expect(profiles).toEqual([]);
+  await startChat(page, 'Where is my order?');
+  expect(order).toEqual(['told', 'started']);
+  expect(profiles).toEqual([{ name: 'Vera Chan', email: 'vera.chan@example.com', phone: '+44 20 7946 0000', attributes: { userId: '1042' } }]);
+
+  // Another page saying the same sends nothing, and the chat goes on, in a second tab too.
+  await page.reload();
+  await launcher(page).click();
+  await expect(log(page).getByText('Where is my order?')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`${SITE_ORIGIN}/`);
+  await launcher(other).click();
+  await expect(log(other).getByText('Where is my order?')).toBeVisible();
+  expect(profiles).toHaveLength(1);
+
+  // Signing out closes the chat and empties it, here and in the other tab. The next person is asked for an email.
+  await page.evaluate(() => {
+    sessionStorage.setItem('signed-out', '1');
+    window.OpenChat!.reset();
+  });
+  for (const tab of [page, other]) {
+    await expect(panel(tab)).toBeHidden();
+    await launcher(tab).click();
+    await expect(panel(tab).getByLabel('Email', { exact: true })).toBeVisible();
+    await expect(tab.getByText('Where is my order?')).toHaveCount(0);
+  }
+  await page.reload();
+  await launcher(page).click();
+  await expect(panel(page).getByLabel('Email', { exact: true })).toBeVisible();
+
+  // Two people, neither of whom signed out: naming the second starts a chat of their own.
+  await page.evaluate(() => window.OpenChat!.identify({ userId: 'A', name: 'Ann', email: 'ann@example.com' }));
+  await say(page, 'This is Ann');
+  await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.OpenChat!.identify({ userId: 'B', name: 'Ben', email: 'ben@example.com' }));
+  await expect(panel(page)).toBeHidden();
+  await launcher(page).click();
+  await expect(compose(page)).toBeVisible();
+  await expect(page.getByText('This is Ann')).toHaveCount(0);
+  await say(page, 'This is Ben');
+  await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
+  expect(profiles.slice(1)).toEqual([
+    { name: 'Ann', email: 'ann@example.com', attributes: { userId: 'A' } },
+    { name: 'Ben', email: 'ben@example.com', attributes: { userId: 'B' } },
+  ]);
+  await context.close();
+});
+
+test('signing out before the chat has loaded still removes it', async ({ browser }) => {
+  const context = await visitorContext(browser);
+  const page = await shop(context);
+  await startChat(page, 'Before the sign-out');
+  await context.route('**/widget/chat*.js', () => undefined);
+  await page.reload();
+  await expect(launcher(page)).toBeVisible();
+  const kept = () => page.evaluate((key) => localStorage.getItem(`openchat:${key}`), WEBSITE_KEY);
+  expect(await kept()).not.toBeNull();
+  await page.evaluate(() => window.OpenChat!.reset());
+  expect(await kept()).toBeNull();
+  await context.close();
+});
+
 test('a visitor and an agent talk in real time, with status, typing, and unread', async ({ browser }) => {
   const agent = await openInbox(browser);
   const context = await visitorContext(browser);
@@ -695,8 +775,8 @@ test('fills a phone screen, and closes back to the button', async ({ browser }) 
 
 declare global {
   interface Window {
-    OpenChatConfig?: { attributes?: Record<string, unknown> };
-    OpenChat?: { open(): void; close(): void; grantConsent(): void; setAttributes(attributes: Record<string, unknown>): void };
+    OpenChatConfig?: { attributes?: Record<string, unknown>; user?: Record<string, unknown> };
+    OpenChat?: { open(): void; close(): void; grantConsent(): void; setAttributes(attributes: Record<string, unknown>): void; identify(user: Record<string, unknown>): void; reset(): void };
   }
 }
 

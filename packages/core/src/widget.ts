@@ -172,9 +172,9 @@ async function aiShare(deps: Pick<AuthDeps, 'limiter' | 'limits'>, ctx: VisitorC
   return { ...(assistant ? { assistant: true } : {}), ...(translation ? { translation: true } : {}) };
 }
 
-export async function updateVisitorProfile(deps: Pick<AuthDeps, 'db' | 'limiter'>, ctx: VisitorContext, input: { name?: string | undefined; email?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }) {
+export async function updateVisitorProfile(deps: Pick<AuthDeps, 'db' | 'limiter'>, ctx: VisitorContext, input: { name?: string | undefined; email?: string | undefined; phone?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }) {
   // Attributes alone is what the widget sends by itself on each page, as it does the page's address, so it shares that bucket.
-  const fromThePage = input.attributes !== undefined && input.name === undefined && input.email === undefined && input.followUpConsent === undefined;
+  const fromThePage = input.attributes !== undefined && input.name === undefined && input.email === undefined && input.phone === undefined && input.followUpConsent === undefined;
   if (fromThePage) await enforce(deps.limiter, await limitKey('website-visitor-pages', ctx.websiteId), LIMITS.websiteVisitorPages);
   else await enforce(deps.limiter, await limitKey('website-visitor-writes', ctx.websiteId), LIMITS.websiteVisitorWrites);
   // A blocked visitor's name and rating are words to the team too (ADR-0045).

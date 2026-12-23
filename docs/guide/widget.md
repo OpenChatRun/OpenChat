@@ -64,9 +64,40 @@ On the script tag, or in `window.OpenChatConfig` before it:
 | `data-website-key` | `websiteKey` | Required |
 | `data-locale` | `locale` | The widget's language, such as `fr` or `zh-Hant`. For a site in several languages, set it on each page |
 | `data-consent="pending"` | `consent: 'pending'` | Stores nothing that outlives the browser tab until the page calls `window.OpenChat.grantConsent()`. For sites that ask for consent first |
+| | `user` | Who the visitor is: `userId`, `name`, `email`, `phone`. See [Signed-in visitors](#signed-in-visitors) |
 | | `attributes` | What your site knows about the visitor, for your team to see. See [Telling your team who the visitor is](#telling-your-team-who-the-visitor-is) |
 
 The page can also call `window.OpenChat.open()` and `window.OpenChat.close()`, for example from a "Chat with us" link.
+
+## Signed-in visitors
+
+If visitors sign in to your site, tell the widget who they are. Your team sees their name and contact details, and the chat does not ask for an email address you already have. Set it before the snippet, on each page:
+
+```html
+<script>
+  window.OpenChatConfig = { user: { userId: 'C-1042', name: 'Vera Chan', email: 'vera@example.com', phone: '+44 20 7946 0000' } };
+</script>
+<script src="https://chat.company.com/widget/widget.js" data-website-key="wk_..." async></script>
+```
+
+Or once they have signed in:
+
+```js
+window.OpenChat.identify({ userId: 'C-1042', name: 'Vera Chan', email: 'vera@example.com' });
+```
+
+When they sign out, end their chat in this browser, so that the next person does not see it:
+
+```js
+window.OpenChat.reset();
+```
+
+- **Every part is optional.** `userId` is your own ID for the person, up to 255 characters. Your team sees it under **From your website**. A name has up to 100 characters and a phone number up to 40. An email address that is not valid is left out, and the chat then asks as usual.
+- **Give `userId` if people share a computer.** When the page names a different `userId`, the widget starts a new chat for them, even if the last person never signed out. Call `identify` before `setAttributes` then, because the new chat starts with none.
+- **`reset()` removes the chat from the browser only.** Your team keeps the conversation. The person gets a new chat if they sign in again: conversations do not follow them between browsers or sign-ins.
+- **It is sent only for a visitor who has written,** and again when it changes. If your team corrects a name, it stays corrected until your site says something new.
+- **It does not agree to anything for them.** Follow-up emails still need the visitor's own tick in the chat, which is not shown when you give the email address.
+- **It is not verified,** as below. It never opens another person's conversations, whatever the page says.
 
 ## Telling your team who the visitor is
 
@@ -152,7 +183,7 @@ val view = WebView(context).apply {
 }
 ```
 
-**Passing what the app knows.** The app usually knows who is signed in. Add it to the chat page's address, such as `https://www.company.com/chat?customerId=C-1042&plan=Pro`, and have the chat page hand it to the widget as [attributes](#telling-your-team-who-the-visitor-is), before the widget's script:
+**Passing what the app knows.** The app usually knows who is signed in. Add it to the chat page's address, such as `https://www.company.com/chat?customerId=C-1042&plan=Pro`, and have the chat page hand it to the widget as a [user](#signed-in-visitors) or [attributes](#telling-your-team-who-the-visitor-is), before the widget's script:
 
 ```html
 <script>
@@ -161,7 +192,7 @@ val view = WebView(context).apply {
 </script>
 ```
 
-The widget never sends the query of the page's address to your installation by itself, so only what the page puts in `attributes` arrives. A web view can instead run `window.OpenChat.setAttributes({...})` in the page once it has loaded, with `evaluateJavaScript` on iOS, `evaluateJavascript` on Android, or `injectedJavaScript` in React Native.
+The widget never sends the query of the page's address to your installation by itself, so only what the page puts in `user` or `attributes` arrives. A web view can instead run `window.OpenChat.identify({...})`, or `reset()` when they sign out, in the page once it has loaded, with `evaluateJavaScript` on iOS, `evaluateJavascript` on Android, or `injectedJavaScript` in React Native.
 
 **What to know:**
 

@@ -564,7 +564,7 @@ export function App({
         }
       }}
     >
-      <header class="oc-head">
+      <div class="oc-head">
         <span class={presence === S.online ? 'oc-face on' : 'oc-face'} aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M12 3C6.9 3 3 6.5 3 10.9c0 2.3 1.1 4.4 2.9 5.9L5 21l4.6-2.3c.8.2 1.6.3 2.4.3 5.1 0 9-3.5 9-8.1S17.1 3 12 3z" /></svg>
         </span>
@@ -583,7 +583,7 @@ export function App({
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 9.3a1 1 0 0 1 1.4 0L12 13.2l3.9-3.9a1 1 0 1 1 1.4 1.4l-4.6 4.6a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4z" /></svg>
         </button>
-      </header>
+      </div>
       {hasHelp && (
         <div class="oc-tabs" role="tablist">
           {(['chat', 'help'] as const).map((tab) => (

@@ -7,7 +7,8 @@ import { createRealtime, type Realtime, type RealtimeDeps, type RealtimeStatus, 
 import { ChallengeFailed } from './turnstile';
 import { ApiError, type Api, type Bootstrap, type VisitorConversation, type VisitorMessage } from './api';
 import { hasOlder, lastSeq, mergeMessages, newClientMessageId, pendingMessage, retryDelayMs, unreadCount, type ChatMessage } from './state';
-import type { Attributes } from './attributes';
+import { ATTRIBUTE_ENTRIES, type Attributes } from './attributes';
+import { fingerprint, type User } from './identity';
 import { greetingKey, pickGreeting, SEEN_GREETINGS_KEPT } from './greetings';
 import type { WidgetStorage } from './storage';
 
@@ -144,12 +145,34 @@ export function createController(deps: ControllerDeps) {
   // view alone never makes a visitor on the installation, and it is sent again only when it changes.
   let attributes: Attributes | null = null;
   let sentAttributes: string | null = null;
-  const attributesMaybeChanged = () => {
-    if (!attributes || !state.conversation) return;
-    const json = JSON.stringify(attributes);
-    if (json === sentAttributes) return;
-    sentAttributes = json;
-    deps.api.updateProfile({ attributes }).catch(() => undefined);
+  // Who the page says they are. Sent only when that is not what it said last, on any page, so that a name the team
+  // has corrected stays corrected. The website's own ID for them goes with the attributes, where the team sees it.
+  let user: User | null = null;
+  let sentDetails: string | null = null;
+  /** `first`: before a conversation starts, when the installation may not know this visitor yet, whatever was said before. */
+  const tell = async (first = false) => {
+    const stored = deps.storage.get();
+    const { userId = stored.userId, ...details } = user ?? {};
+    const said = fingerprint(JSON.stringify(details));
+    const newDetails = Object.keys(details).length > 0 && said !== sentDetails && (first || said !== stored.told);
+    // A page that gives no attributes leaves those of another page alone, unless the team has not been given the ID.
+    const id = userId ? { userId } : {};
+    const say = attributes || (userId && (first || userId !== stored.userId)) ? Object.fromEntries(Object.entries({ ...id, ...attributes, ...id }).slice(0, ATTRIBUTE_ENTRIES)) : null;
+    const json = say && JSON.stringify(say);
+    const newAttributes = say !== null && json !== sentAttributes;
+    if (!newDetails && !newAttributes) return;
+    // Marked before it is known to have arrived: a failure is not tried again until the page says something new, or another page.
+    if (newDetails) sentDetails = said;
+    if (newAttributes) sentAttributes = json;
+    await deps.api.updateProfile({ ...(newDetails ? details : {}), ...(newAttributes ? { attributes: say } : {}) }).then(
+      () => deps.storage.set({ ...(newDetails ? { told: said } : {}), ...(userId ? { userId } : {}) }),
+      () => undefined,
+    );
+  };
+  /** One at a time, so that what the page said last is what stays. */
+  let telling: Promise<void> = Promise.resolve();
+  const pageSaysMaybeChanged = () => {
+    if (state.conversation) telling = telling.then(() => tell());
   };
 
   // A greeting: at most one a page view, and only the first that matches it. Nothing is sent until the visitor answers.
@@ -181,10 +204,12 @@ export function createController(deps: ControllerDeps) {
     for (const listener of listeners) listener();
     if (change.conversation) {
       pageMaybeChanged();
-      attributesMaybeChanged();
+      pageSaysMaybeChanged();
     }
   };
 
+  /** Another person uses this browser now, and has a controller of their own. */
+  let stopped = false;
   let realtime: Realtime | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let typingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -200,7 +225,8 @@ export function createController(deps: ControllerDeps) {
 
   const profileNeed = (settings: Settings | null): ChatState['profile'] => {
     const stored = deps.storage.get();
-    if (stored.profileDone || !settings) return 'none';
+    // The page has said how to reach them, so there is nothing to ask.
+    if (stored.profileDone || user?.email || !settings) return 'none';
     if (settings.collectEmail === 'required') return 'required';
     return settings.collectEmail === 'optional' && !stored.profileDismissed ? 'offered' : 'none';
   };
@@ -308,7 +334,7 @@ export function createController(deps: ControllerDeps) {
 
   const connect = () => {
     const conversationId = state.conversation?.id;
-    if (!conversationId || realtime) return;
+    if (!conversationId || realtime || stopped) return;
     realtime = (deps.realtime ?? createRealtime)(
       { getTicket: () => deps.api.ticket(conversationId), openSocket: deps.openSocket },
       {
@@ -392,6 +418,11 @@ export function createController(deps: ControllerDeps) {
         } else {
           // The same client ID reaches the same conversation, so a retry after a lost response cannot start a second.
           const greeting = state.greeting;
+          // Before their first words, so that whoever is told of the conversation is told who it is.
+          if (user) {
+            await deps.api.ensureSession();
+            await (telling = telling.then(() => tell(true)));
+          }
           const started = await deps.api.createConversation({ ...input, ...(state.fromArticle ? { helpArticleId: state.fromArticle } : {}), ...(greeting ? answering(greeting) : {}) });
           adoptConversation(started);
           if (state.fromArticle) update({ fromArticle: null });
@@ -414,6 +445,8 @@ export function createController(deps: ControllerDeps) {
           realtime?.stop();
           realtime = null;
           update({ conversation: null, connection: null });
+          // Someone new to the installation, who has to be told of again.
+          sentDetails = sentAttributes = null;
           continue;
         }
         if (isTransient(error) && attempt < AUTOMATIC_RETRIES) {
@@ -443,7 +476,14 @@ export function createController(deps: ControllerDeps) {
     setAttributes(next: Attributes | null) {
       if (!next) return;
       attributes = next;
-      attributesMaybeChanged();
+      pageSaysMaybeChanged();
+    },
+    /** Whose chat this is, by the website's own ID: said by this page, or remembered. */
+    userId: () => user?.userId ?? deps.storage.get().userId,
+    identify(next: User) {
+      user = next;
+      if (state.settings) update({ profile: profileNeed(state.settings) });
+      pageSaysMaybeChanged();
     },
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -614,6 +654,7 @@ export function createController(deps: ControllerDeps) {
     },
 
     stop() {
+      stopped = true;
       if (greetingTimer) clearTimeout(greetingTimer);
       greetingTimer = null;
       realtime?.stop();

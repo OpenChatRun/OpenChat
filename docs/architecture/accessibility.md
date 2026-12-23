@@ -11,6 +11,7 @@ The widget and the dashboard aim for **WCAG 2.2 level AA**. This page says how t
   - the inbox with a conversation open, and the websites, members and email sections;
   - the People, Workspaces, Failed jobs and Audit log pages;
   - the widget, plain and styled with a customer colour and a pre-chat email form, with the launcher closed and the panel open. The scan waits for the panel's fade-in to finish, because contrast measured mid-animation is wrong.
+  - the widget open on a page with a header, main part and footer of its own, to which it must add no second banner. This is a best practice rather than a WCAG rule, so it has a test of its own.
 - **Reflow** (WCAG 1.4.10): every dashboard screen fits 320 CSS pixels, which is 1280 at 400% zoom, without scrolling sideways.
 
 Any violation fails the test. Automated rules find roughly a third of real problems, so a passing run is a floor, not a verdict.
