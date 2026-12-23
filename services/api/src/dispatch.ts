@@ -110,8 +110,9 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const shown = toMessage(message);
       // The assistant handed over: a person is needed now (ADR-0031). Before the push, so it reaches the one chosen.
       if (message.assistantKind === 'handover' && !message.spam) await autoAssign(env, db, row.workspaceId, message.conversationId, 'handover');
-      // Spam (ADR-0030) is in the inbox's Spam view only: no push, no assistant, no translation. A member's reply there is still sent.
+      // Spam (ADR-0030) is in the inbox's Spam view only: no push but to a colleague a note mentions (ADR-0044), no assistant, no translation. A member's reply there is still sent.
       if (message.spam) {
+        if (shown.mentions?.notified.length) await pushJobsFor(env, row);
         if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
         return;
       }

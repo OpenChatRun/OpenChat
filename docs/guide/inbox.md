@@ -210,6 +210,6 @@ Photos have their location and other details removed before they are sent. Docum
 
 **About and licences**, under Settings, shows the app's version, the open-source licences it includes, and where to get the source of the app and of your installation.
 
-**Notifications.** Under **Settings**, choose which to receive: **New conversations**, **New messages**, or only those **Assigned to you**, for each workspace. They need your installation to be connected to a notification relay, and iOS to allow notifications for the app. Notifications are end-to-end encrypted to your phone: the relay that carries them cannot read them. If push is not available, the app says why, and messages still arrive while it is open.
+**Notifications.** Under **Settings**, choose which to receive: **New conversations**, **New messages**, only those **Assigned to you**, or **Mentions** of you in a colleague's note, for each workspace. Versions of the app before the Mentions switch announce mentions too, and cannot turn them off. They need your installation to be connected to a notification relay, and iOS to allow notifications for the app. Notifications are end-to-end encrypted to your phone: the relay that carries them cannot read them. If push is not available, the app says why, and messages still arrive while it is open.
 
 Signing out of the app removes that installation's data from the phone.
