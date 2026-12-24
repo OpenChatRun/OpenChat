@@ -30,19 +30,22 @@ async function watchNotifications(page: Page, { focused, permission = 'granted' 
 
 test('a new message is announced on any page, counted on the rail and in the title, and opens from the notification', async ({ page }) => {
   await watchNotifications(page, { focused: false });
+  // Other tests may have left some unread, so the title's first number need not include the new one yet.
+  const counted = page.waitForResponse((response) => response.url().endsWith('/inbox-summary') && response.ok());
   await signIn(page, OWNER);
+  const { unread } = (await (await counted).json()) as { unread: number };
+  const titled = (count: number) => (count > 0 ? `(${count}) OpenChat` : 'OpenChat');
   await openSettings(page, 'Websites');
   await expect(page.getByRole('heading', { level: 1, name: 'Websites' })).toBeVisible();
   const id = await newConversation('Is my order on its way?');
   await expect.poll(() => shown(page)).toEqual([{ title: `Visitor ${id.slice(-6)}`, body: 'Is my order on its way?' }]);
-  await expect(page).toHaveTitle(/^\(\d+\) OpenChat$/);
+  await expect(page).toHaveTitle(titled(unread + 1));
   await expect(page.getByRole('button', { name: 'Inbox', exact: true })).toHaveAccessibleDescription(/\d+ unread/);
-  const before = Number(/\d+/.exec(await page.title())![0]);
   await page.evaluate(() => (window as unknown as { __last: { onclick: () => void } }).__last.onclick());
   await expect(page).toHaveURL(new RegExp(`/inbox/${id}$`));
   await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Is my order on its way?');
   // Opened, so it is read, and no longer counted.
-  await expect.poll(async () => Number(/\d+/.exec(await page.title())?.[0] ?? 0)).toBe(before - 1);
+  await expect(page).toHaveTitle(titled(unread));
 });
 
 test('nothing is shown over the dashboard while it is the window in front', async ({ page }) => {
