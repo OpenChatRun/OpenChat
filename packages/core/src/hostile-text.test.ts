@@ -3,7 +3,7 @@
  * faster. These run in Node: in workerd the clock stands still while code runs, so a test there would time nothing.
  */
 import { describe, expect, it } from 'vitest';
-import { posesAsTeam } from './assistant-learning';
+import { LEARNING_LIMITS, madeOfTeamWords, posesAsTeam } from './assistant-learning';
 import { answerText, htmlToText } from './email-answers';
 import { emailSubject, gmailConfirmationIsFor, headerAddress, referencedMessageIds } from './email-channel';
 
@@ -48,6 +48,14 @@ describe('hostile text is read in linear time', { timeout: 60_000 }, () => {
     for (const unit of ['\n', ' ', '\u2028', '\u0085', '\n ', '- ', '\n-', 'team ', '\nteam ', '< ', '\n\u0085']) {
       const content = fill(unit, 200_000);
       quick(`posesAsTeam ${JSON.stringify(unit)}`, () => posesAsTeam([{ from: 'visitor', content }]));
+    }
+  });
+
+  it('a learned answer, compared with what the team wrote', () => {
+    for (const unit of ['a', 'a.', '.', '@', '-', '1', '退', 'ค', '退a', 'a ', '@a.']) {
+      const team = Array.from({ length: LEARNING_LIMITS.transcriptMessages }, () => fill(unit, LEARNING_LIMITS.messageChars)).join('\n');
+      const learned = { question: fill(unit, LEARNING_LIMITS.questionChars), answer: fill(unit, LEARNING_LIMITS.answerChars) };
+      quick(`madeOfTeamWords ${unit}`, () => madeOfTeamWords(learned, team));
     }
   });
 });
