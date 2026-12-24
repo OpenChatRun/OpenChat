@@ -161,7 +161,7 @@ function start(handoff: Handoff) {
     },
     reset: () => reset(),
     grantConsent: () => {
-      chat.storage.grantConsent();
+      chat.storage.grantConsent(isSomeoneElse);
       consented = true;
       chat.controller.pageMaybeChanged();
       chat.maybeList();

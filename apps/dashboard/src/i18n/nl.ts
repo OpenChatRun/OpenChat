@@ -230,6 +230,7 @@ export const nl: Messages = {
   mergeKept: 'Blijft',
   mergeMovesIn: 'Gaat erin op',
   mergeExplain: 'De gesprekken, browsers en WhatsApp-, Messenger-, Instagram- en Telegram-koppelingen van het andere contact gaan naar het contact dat blijft, en de tags worden toegevoegd. Mist het blijvende contact een naam, e-mail of telefoon, dan wordt die van het andere gebruikt. Hebben beiden op je website gechat, dan ziet elke browser daar de chats van de ander. Dit kan niet ongedaan worden gemaakt.',
+  mergeUnverified: 'Controleer eerst of het dezelfde persoon is. Iedereen kan in de chat elke naam, elk e-mailadres of telefoonnummer invullen, en de verkeerde persoon zou dan de chats van de ander lezen.',
   mergeConfirm: 'Samenvoegen',
   mergeSwap: 'Het andere houden',
   mergeRefusedEmail: 'Deze contacten hebben verschillende e-mailadressen en zijn dus waarschijnlijk twee mensen.',

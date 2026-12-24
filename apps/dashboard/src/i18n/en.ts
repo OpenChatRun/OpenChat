@@ -237,6 +237,7 @@ export const en = {
   mergeKept: 'Kept',
   mergeMovesIn: 'Merged into it',
   mergeExplain: 'The other contact’s conversations, browsers, and WhatsApp, Messenger, Instagram and Telegram links move to the kept contact, and its tags are added. Where the kept contact has no name, email or phone, the other’s is used. If both chatted on your website, each browser will see the other’s chats there. This cannot be undone.',
+  mergeUnverified: 'First make sure they are the same person. Anyone can type any name, email or phone number in the chat, and the wrong person would then read the other’s chats.',
   mergeConfirm: 'Merge',
   mergeSwap: 'Keep the other one',
   mergeRefusedEmail: 'These contacts have different email addresses, so they are probably two people.',

@@ -69,7 +69,12 @@ export function ContactDuplicates({ workspaceId }: { workspaceId: string }) {
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">{t(pair.reason === 'email' ? 'duplicateSameEmail' : 'duplicateSamePhone')}</p>
               {refused && <p className="text-xs text-slate-700 dark:text-slate-300">{refused}</p>}
-              {confirming === key && <p className="text-xs">{t('mergeExplain')}</p>}
+              {confirming === key && (
+                <>
+                  <p className="text-xs font-medium">{t('mergeUnverified')}</p>
+                  <p className="text-xs">{t('mergeExplain')}</p>
+                </>
+              )}
               {failed && <p className="error" role="alert">{failed}</p>}
               <div className="flex flex-wrap gap-2">
                 {!refused && confirming !== key && (

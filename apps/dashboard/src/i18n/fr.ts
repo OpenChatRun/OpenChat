@@ -230,6 +230,7 @@ export const fr: Messages = {
   mergeKept: 'Conservé',
   mergeMovesIn: 'Fusionné dedans',
   mergeExplain: 'Les conversations, navigateurs et liens WhatsApp, Messenger, Instagram et Telegram de l’autre contact passent au contact conservé, et ses tags sont ajoutés. Si le contact conservé n’a pas de nom, d’e-mail ou de téléphone, ceux de l’autre sont repris. Si les deux ont discuté sur votre site, chaque navigateur y verra les discussions de l’autre. Cette action est irréversible.',
+  mergeUnverified: 'Assurez-vous d’abord qu’il s’agit de la même personne. N’importe qui peut saisir n’importe quel nom, e-mail ou numéro de téléphone dans le chat, et la mauvaise personne lirait alors les discussions de l’autre.',
   mergeConfirm: 'Fusionner',
   mergeSwap: 'Conserver l’autre',
   mergeRefusedEmail: 'Ces contacts ont des adresses e-mail différentes : ce sont probablement deux personnes.',

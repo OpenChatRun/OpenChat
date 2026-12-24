@@ -230,6 +230,7 @@ export const zhHant: Messages = {
   mergeKept: '保留',
   mergeMovesIn: '併入',
   mergeExplain: '另一位聯絡人的對話、瀏覽器以及 WhatsApp、Messenger、Instagram 和 Telegram 連結會移到保留的聯絡人，其標籤也會加入。保留的聯絡人缺少姓名、電子郵件或電話時，會使用另一位的。如果兩者都在你的網站上聊過，每個瀏覽器都會在那裡看到對方的對話。此動作無法復原。',
+  mergeUnverified: '請先確認他們是同一個人。任何人都可以在聊天中填寫任意姓名、電子郵件或電話，如果弄錯，對方就能看到另一個人的對話。',
   mergeConfirm: '合併',
   mergeSwap: '保留另一位',
   mergeRefusedEmail: '這些聯絡人的電子郵件地址不同，很可能是兩個人。',

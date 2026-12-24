@@ -230,6 +230,7 @@ export const es: Messages = {
   mergeKept: 'Se conserva',
   mergeMovesIn: 'Se combina en él',
   mergeExplain: 'Las conversaciones, navegadores y vínculos de WhatsApp, Messenger, Instagram y Telegram del otro contacto pasan al contacto que se conserva, y se añaden sus etiquetas. Si al contacto conservado le falta nombre, correo o teléfono, se usa el del otro. Si ambos chatearon en tu sitio web, cada navegador verá allí los chats del otro. No se puede deshacer.',
+  mergeUnverified: 'Asegúrate primero de que son la misma persona. Cualquiera puede escribir cualquier nombre, correo o teléfono en el chat, y la persona equivocada leería entonces los chats de la otra.',
   mergeConfirm: 'Combinar',
   mergeSwap: 'Conservar el otro',
   mergeRefusedEmail: 'Estos contactos tienen direcciones de correo distintas, así que probablemente son dos personas.',

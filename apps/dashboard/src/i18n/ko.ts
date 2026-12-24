@@ -230,6 +230,7 @@ export const ko: Messages = {
   mergeKept: '유지',
   mergeMovesIn: '여기로 병합',
   mergeExplain: '다른 연락처의 대화, 브라우저, WhatsApp·Messenger·Instagram·Telegram 연결이 유지하는 연락처로 옮겨지고, 태그도 추가됩니다. 유지하는 연락처에 이름, 이메일, 전화번호가 없으면 다른 연락처의 값이 쓰입니다. 둘 다 웹사이트에서 채팅했다면 각 브라우저에서 서로의 채팅이 보이게 됩니다. 되돌릴 수 없습니다.',
+  mergeUnverified: '먼저 같은 사람인지 확인하세요. 채팅에서는 누구나 아무 이름, 이메일, 전화번호나 입력할 수 있으며, 다른 사람이라면 상대방의 채팅을 읽게 됩니다.',
   mergeConfirm: '병합',
   mergeSwap: '다른 연락처 유지',
   mergeRefusedEmail: '이 연락처들은 이메일 주소가 달라서 서로 다른 사람일 가능성이 높습니다.',

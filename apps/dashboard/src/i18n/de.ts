@@ -230,6 +230,7 @@ export const de: Messages = {
   mergeKept: 'Bleibt',
   mergeMovesIn: 'Wird übernommen',
   mergeExplain: 'Die Unterhaltungen, Browser und WhatsApp-, Messenger-, Instagram- und Telegram-Verknüpfungen des anderen Kontakts gehen auf den bleibenden Kontakt über, und seine Tags kommen hinzu. Fehlen dem bleibenden Kontakt Name, E-Mail oder Telefon, werden die des anderen übernommen. Haben beide auf Ihrer Website gechattet, sieht jeder Browser dort die Chats des anderen. Das lässt sich nicht rückgängig machen.',
+  mergeUnverified: 'Vergewissern Sie sich zuerst, dass es dieselbe Person ist. Im Chat kann jeder einen beliebigen Namen, eine beliebige E-Mail-Adresse oder Telefonnummer eingeben, und die falsche Person würde dann die Chats der anderen lesen.',
   mergeConfirm: 'Zusammenführen',
   mergeSwap: 'Den anderen behalten',
   mergeRefusedEmail: 'Diese Kontakte haben unterschiedliche E-Mail-Adressen und sind daher wahrscheinlich zwei Personen.',
