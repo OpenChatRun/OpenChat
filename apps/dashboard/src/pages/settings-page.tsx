@@ -48,7 +48,7 @@ export function SettingsPage({ me, membership, onShowSetup, onSignOut }: { me: M
       {membership && <AwaySetting membership={membership} headingClass="font-medium" />}
       <section className="card space-y-3" aria-label={t('settingsPassword')}>
         <h2 className="font-medium">{t('settingsPassword')}</h2>
-        <p className={quiet}>{t('settingsPasswordHelp')}</p>
+        <p className={quiet}>{t('settingsPasswordHelp')} {t('passwordKeysWarning')}</p>
         {link.error ? <p className="error" role="alert">{errorMessage(link.error)}</p> : null}
         {link.isSuccess ? <p className="notice" role="status">{t('settingsLinkSent', { email: me.email })}</p> : <button type="button" className="button-quiet" disabled={link.isPending} onClick={() => link.mutate()}>{t('settingsSendLink')}</button>}
       </section>

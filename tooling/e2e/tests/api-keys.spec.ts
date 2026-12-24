@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../playwright.config';
-import { AGENT, WORKSPACE_ID } from './fixtures';
+import { AGENT, OWNER, WORKSPACE_ID } from './fixtures';
 import { nextIp, openSettings, signIn } from './helpers';
 
 /** ADR-0033 step 1: a member makes a key on the Integrations page, sees it once, uses it, and revokes it. */
@@ -32,4 +32,18 @@ test('a member makes an API key, uses it once shown, and revokes it', async ({ p
   await row.getByRole('button', { name: `Revoke ${name}` }).click();
   await expect(row).toHaveCount(0);
   expect((await use()).status).toBe(401);
+});
+
+test('says that a new password ends API keys, before and after it is chosen', async ({ page }) => {
+  const warning = 'If you have made API keys, they stop working too.';
+  await signIn(page, OWNER);
+  await page.goto('/settings');
+  await expect(page.getByRole('region', { name: 'Password' })).toContainText(warning);
+  // The link itself comes by email, so the answer to it is the test's own.
+  await page.route('**/api/v1/auth/password-reset/confirm', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/reset-password#token=from-the-email');
+  await expect(page.getByText(warning)).toBeVisible();
+  await page.getByLabel('New password').fill('a brand new password');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByRole('status')).toContainText('API keys you had made no longer work.');
 });
