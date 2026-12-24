@@ -25,6 +25,25 @@ describe('help article Markdown', () => {
     expect(renderHelpMarkdown('![x](/help-assets/../api)')).not.toContain('<img');
   });
 
+  it('reads headings with or without closing signs, and a bracket inside a label', () => {
+    expect(renderHelpMarkdown('## Returns ##  ')).toBe('<h3>Returns</h3>');
+    expect(renderHelpMarkdown('# C# and F#')).toBe('<h2>C# and F</h2>');
+    expect(renderHelpMarkdown('# #')).toBe('<h2>#</h2>');
+    expect(renderHelpMarkdown('#Returns')).toBe('<p>#Returns</p>');
+    expect(renderHelpMarkdown('[[a](https://ex.com/)')).toBe('<p>[<a href="https://ex.com/" target="_blank" rel="noopener nofollow ugc">a</a></p>');
+  });
+
+  it('reads any article in time that grows with its length, not faster', { timeout: 60_000 }, () => {
+    for (const unit of [' ', '\n', ' \n', '#', '# ', '[', '![', '[a](', '*', '**a', '_', '`', '-', '- ', '1. ', '> ']) {
+      for (const source of [`# a${unit.repeat(100_000 / unit.length)}x`, `${unit.repeat(100_000 / unit.length)}x`]) {
+        const started = performance.now();
+        renderHelpMarkdown(source);
+        helpMarkdownToText(source);
+        expect(performance.now() - started, JSON.stringify(unit)).toBeLessThan(1500);
+      }
+    }
+  });
+
   it('leaves underscores inside words alone', () => {
     expect(renderHelpMarkdown('use snake_case_names')).toBe('<p>use snake_case_names</p>');
   });

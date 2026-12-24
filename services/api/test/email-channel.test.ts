@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
-import { emailSubject, gmailConfirmLink, inboxCodeFrom, isProvenSender, newInboxCode, parseInboxBase, referencedMessageIds } from '@openchat/core';
+import { emailSubject, gmailConfirmLink, inboxCodeFrom, isProvenSender, messageIdHash, newInboxCode, parseInboxBase, referencedMessageIds } from '@openchat/core';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { handleQueue } from '../src/background';
 import { sweepOutbox } from '../src/dispatch';
@@ -409,6 +409,32 @@ describe('the daily limit', () => {
   });
 });
 
+describe("one sender's limits", () => {
+  it("refuses them before the website's day is touched, and a forged sender does not use up the real one's", async () => {
+    const { address } = await setUp();
+    const { id } = (await env.DB.prepare(`SELECT id FROM website_email_channels`).first<{ id: string }>())!;
+    const guard = (key: string) => (env as unknown as Env).AUTH_GUARD.getByName(key);
+    const sender = await messageIdHash('loud@gmail.com');
+    const keys = [`email-channel:${id}`, `email-channel-unproven:${id}`, `email-sender:${id}:${sender}`, `email-sender-day:${id}:${sender}`, `email-sender-unproven:${id}:${sender}`];
+    try {
+      const loud = () => receive(address, mime({ from: 'loud@gmail.com' }), { run: false });
+      for (let i = 0; i < 30; i++) await receive(address, mime({ from: 'loud@gmail.com', auth: UNPROVEN }), { run: false });
+      for (let i = 0; i < 30; i++) expect((await loud()).rejected).toBeNull();
+      for (let i = 0; i < 5; i++) expect((await loud()).rejected).toBe('Too many messages. Try again later');
+      // 30 of the website's 500 are used, not 35.
+      for (let i = 0; i < 470; i++) await guard(keys[0]!).consume(500, 86_400);
+      expect((await guard(keys[0]!).consume(500, 86_400)).allowed).toBe(false);
+      // A new hour, but not a new day: 100 is the most one address may send in it, however few domains share it.
+      await guard(keys[0]!).reset();
+      await guard(keys[2]!).reset();
+      for (let i = 0; i < 65; i++) await guard(keys[3]!).consume(100, 86_400);
+      expect((await loud()).rejected).toBeNull();
+    } finally {
+      for (const key of keys) await guard(key).reset();
+    }
+  });
+});
+
 describe('spam', () => {
   it('keeps unproven email out of the inbox, in a Spam view of its own', async () => {
     const { address } = await setUp();
@@ -642,13 +668,13 @@ describe('security (2026-12-08 review)', () => {
     expect(sentEmails.at(-1)!.text).not.toContain('Forged');
   });
 
-  it('keeps the assistant from answering an email it cannot be sure the customer wrote', async () => {
-    const { assistantMayAnswerEmail } = await import('../src/dispatch');
-    expect(assistantMayAnswerEmail('web', undefined)).toBe(true);
-    expect(assistantMayAnswerEmail('email', { proven: true })).toBe(true);
-    expect(assistantMayAnswerEmail('email', { proven: false })).toBe(false);
-    expect(assistantMayAnswerEmail('email', {})).toBe(false);
-    expect(assistantMayAnswerEmail('email', { proven: true, from: 'mallory@evil.example' })).toBe(false);
+  it('keeps the assistant, flows and rules from an email nothing proves the customer wrote', async () => {
+    const { isCustomersEmail } = await import('../src/dispatch');
+    expect(isCustomersEmail('web', undefined)).toBe(true);
+    expect(isCustomersEmail('email', { proven: true })).toBe(true);
+    expect(isCustomersEmail('email', { proven: false })).toBe(false);
+    expect(isCustomersEmail('email', {})).toBe(false);
+    expect(isCustomersEmail('email', { proven: true, from: 'mallory@evil.example' })).toBe(false);
   });
 
   it('gives unproven email an allowance of its own, so forged senders cannot shut out real customers', async () => {
@@ -702,6 +728,22 @@ describe('a chatbot flow on email (ADR-0042 step 3)', () => {
       const run = await env.DB.prepare(`SELECT state, due_at AS dueAt FROM flow_runs`).first<{ state: string; dueAt: number }>();
       expect(run!.state).toBe('waiting');
       expect(run!.dueAt).toBeGreaterThan(Date.now() + 23 * 3600_000);
+
+      // A rule for the customer's words, to show that someone else's do not start it.
+      await env.DB.prepare(`INSERT INTO tags (id, workspace_id, name, created_at) VALUES ('tag_said', ?1, 'said', 1) ON CONFLICT DO NOTHING`).bind(W).run();
+      const said = await call('POST', `/api/v1/workspaces/${W}/automation-rules`, { token: admin, body: { name: 'Said', trigger: 'customer_message', conditions: [], actions: [{ type: 'add_tag', tagId: 'tag_said' }] } });
+      expect(said.status, await said.clone().text()).toBe(201);
+      const tagged = () => env.DB.prepare(`SELECT count(*) AS n FROM automation_runs r JOIN automation_rules a ON a.id = r.rule_id WHERE a.name = 'Said'`).first('n');
+
+      // Someone else in the thread, and a forged sender, neither answer for the customer nor start rules.
+      const sent = sentEmails.length;
+      await receive(address, mime({ from: 'mallory@evil.example', inReplyTo: '<sent-1@mail.example.com>', text: '1' }));
+      await receive(address, mime({ auth: UNPROVEN, inReplyTo: '<sent-1@mail.example.com>', text: '1' }));
+      for (let i = 0; i < 4; i++) await runJobs();
+      expect((await messagesOf((await conversations())[0]!.id)).filter((m) => m.senderType === 'visitor')).toHaveLength(3);
+      expect(sentEmails).toHaveLength(sent);
+      expect(await env.DB.prepare(`SELECT state FROM flow_runs`).first('state')).toBe('waiting');
+      expect(await tagged()).toBe(0);
 
       await receive(address, mime({ subject: 'Re: My order has not arrived', inReplyTo: '<sent-1@mail.example.com>', text: '2\n\nSent from my phone' }));
       for (let i = 0; i < 4; i++) await runJobs();

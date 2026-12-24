@@ -23,7 +23,7 @@ export function safeHelpLink(url: string): boolean {
 }
 
 const INLINE =
-  /`([^`\n]+)`|!\[([^\]\n]*)\]\(([^()\s]+)\)|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*(?=\S)([^*\n]+?)\*\*|\*(?=\S)([^*\n]+?)\*|(?<![\p{L}\p{N}])_(?=\S)([^_\n]+?)_(?![\p{L}\p{N}])/gu;
+  /`([^`\n]+)`|!\[([^[\]\n]*)\]\(([^()\s]+)\)|\[([^[\]\n]+)\]\(([^()\s]+)\)|\*\*(?=\S)([^*\n]+?)\*\*|\*(?=\S)([^*\n]+?)\*|(?<![\p{L}\p{N}])_(?=\S)([^_\n]+?)_(?![\p{L}\p{N}])/gu;
 
 function inline(text: string): string {
   let out = '';
@@ -46,7 +46,14 @@ function inline(text: string): string {
 
 type Block = { kind: 'p' | 'quote'; lines: string[] } | { kind: 'ul' | 'ol'; items: string[] };
 
-const HEADING = /^(#{1,3})\s+(.+?)\s*#*\s*$/;
+const HEADING = /^(#{1,3})\s+(\S.*)$/;
+/** A heading's words, without the # signs that may close it. Walked from the end: a pattern for it takes time growing with the cube of the line's length. */
+function headingText(rest: string): string {
+  const line = rest.trimEnd();
+  let end = line.length;
+  while (end > 1 && line[end - 1] === '#') end -= 1;
+  return line.slice(0, end).trimEnd();
+}
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
 const QUOTE = /^>\s?(.*)$/;
@@ -85,7 +92,7 @@ export function renderHelpMarkdown(source: string): string {
     if (heading) {
       close();
       const level = heading[1]!.length + 1;
-      html.push(`<h${level}>${inline(heading[2]!)}</h${level}>`);
+      html.push(`<h${level}>${inline(headingText(heading[2]!))}</h${level}>`);
       continue;
     }
     if (RULE.test(line)) {
@@ -120,11 +127,11 @@ export function renderHelpMarkdown(source: string): string {
 export function helpMarkdownToText(source: string): string {
   return source
     .replace(/\r\n?/g, '\n')
-    .replace(/^\s*```.*$/gm, '')
-    .replace(/!\[([^\]\n]*)\]\([^()\s]+\)/g, '$1')
-    .replace(/\[([^\]\n]+)\]\([^()\s]+\)/g, '$1')
-    .replace(/^(?:#{1,3}\s+|>\s?|\s*[-*+]\s+|\s*\d{1,3}[.)]\s+)/gm, '')
-    .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, '')
+    .replace(/^[^\S\n]*```.*$/gm, '')
+    .replace(/!\[([^[\]\n]*)\]\([^()\s]+\)/g, '$1')
+    .replace(/\[([^[\]\n]+)\]\([^()\s]+\)/g, '$1')
+    .replace(/^(?:#{1,3}\s+|>\s?|[^\S\n]*[-*+]\s+|[^\S\n]*\d{1,3}[.)]\s+)/gm, '')
+    .replace(/^[^\S\n]*(?:-{3,}|\*{3,}|_{3,})[^\S\n]*$/gm, '')
     .replace(/[*`]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{2,}/g, '\n')

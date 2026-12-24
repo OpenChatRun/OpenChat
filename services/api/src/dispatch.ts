@@ -127,9 +127,11 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       const notAQuestion = shown.messenger?.unsupported === 'reaction' || shown.messenger?.unsupported === 'unsent' || shown.telegram?.reaction === true || shown.telegram?.started === true;
       // A widget visitor past their share of the AI today (see abuse-limits.md) is handed over, and not translated by itself.
       const overShare = overShareOf(row.payloadJson);
+      // An email nothing proves the customer wrote is for the team only: no flow, assistant or rule acts on it.
+      const fromCustomer = isCustomersEmail(message.channel, shown.email);
       // A chatbot flow running in the conversation has the customer's message (ADR-0042): no assistant, no rules for it.
-      const toFlow = message.senderType === 'visitor' && shown.visibility === 'public' && (await flowTakesMessage(env, db, row.workspaceId, message.conversationId, message.id));
-      if (!toFlow && !notAQuestion && assistantMayAnswerEmail(message.channel, shown.email)) await queueAssistantReply(env, row, message.senderType, overShare.assistant === true);
+      const toFlow = fromCustomer && message.senderType === 'visitor' && shown.visibility === 'public' && (await flowTakesMessage(env, db, row.workspaceId, message.conversationId, message.id));
+      if (!toFlow && !notAQuestion && fromCustomer) await queueAssistantReply(env, row, message.senderType, overShare.assistant === true);
       // A reply on WhatsApp, Messenger or Instagram goes to the customer by a job (ADR-0026 to 0028). It checks the message, so a repeat sends nothing twice.
       if (message.channel === 'whatsapp' && shown.whatsapp?.delivery === 'sending') await env.JOBS_QUEUE.send(sendJob(row.workspaceId, message.id, 'first'));
       if ((message.channel === 'messenger' || message.channel === 'instagram') && shown.messenger?.delivery === 'sending') await env.JOBS_QUEUE.send(messengerSendJob(row.workspaceId, message.id, 'first'));
@@ -138,7 +140,7 @@ async function dispatchRow(env: Env, db: Database, row: OutboxRow): Promise<void
       if (message.channel === 'email' && shown.email?.delivery === 'sending') await env.EMAIL_QUEUE.send(emailChannelReplyJob(row.workspaceId, message.id, 'first'));
       if (!overShare.translation) await queueTranslation(env, row, message);
       // The customer's own words start automation rules (ADR-0040); a reaction, an unsent message or Start carries none.
-      if (message.senderType === 'visitor' && !notAQuestion && !toFlow) await queueAutomation(env, db, row.workspaceId, { trigger: 'customer_message', conversationId: message.conversationId, messageId: message.id });
+      if (message.senderType === 'visitor' && !notAQuestion && !toFlow && fromCustomer) await queueAutomation(env, db, row.workspaceId, { trigger: 'customer_message', conversationId: message.conversationId, messageId: message.id });
       return;
     }
     case 'conversation.created':
@@ -262,16 +264,17 @@ export function dispatchSoon(c: Context<AppEnv>, workspaceId: string, aggregateI
   );
 }
 
-/** For a job that wrote outbox rows: dispatches them now, rather than at the next sweep. */
 /**
- * Whether the assistant may answer a message, as far as email goes (ADR-0030). It does not answer an email it cannot
- * be sure the customer wrote: one whose sender was not proven, or someone else in the thread. Its answer goes to the
- * customer, steered by whoever wrote it. The team answers those.
+ * Whether a message is surely the customer's, as far as email goes (ADR-0030): not one whose sender was not proven, nor
+ * one from someone else in the thread. Whatever acts by itself on what the customer said, the assistant, flows and
+ * rules, leaves the others to the team. A member's trust in the address does not count: anyone can forge it. The same
+ * rule is in SQL in the flow repository, for a flow that looks for its answer.
  */
-export function assistantMayAnswerEmail(channel: string, email: { proven?: boolean; from?: string } | undefined): boolean {
+export function isCustomersEmail(channel: string, email: { proven?: boolean; from?: string } | undefined): boolean {
   return channel !== 'email' || (email?.proven === true && email.from === undefined);
 }
 
+/** For a job that wrote outbox rows: dispatches them now, rather than at the next sweep. */
 export async function dispatchNow(env: Env, workspaceId: string, aggregateIds: string[]): Promise<void> {
   const db = openDatabase(env.DB);
   await dispatchRows(env, db, await pendingOutboxFor(db, workspaceId, aggregateIds));

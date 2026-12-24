@@ -3,7 +3,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
 import { eraseContactAsInstallationAdmin } from '@openchat/core';
-import { authorizeInstallationAdmin, emailCustomer, expireContacts, openDatabase, purgeHousekeeping, receiveChannelMessage, webhookEndpointsForContact } from '@openchat/database';
+import { authorizeInstallationAdmin, emailCustomer, expireContacts, openDatabase, purgeHousekeeping, receiveChannelMessage, saveFlowDetail, visitorRepositories, webhookEndpointsForContact } from '@openchat/database';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import worker from '../src/index';
@@ -218,6 +218,27 @@ describe('after a merge', () => {
     expect(await count(`messages WHERE client_message_id LIKE 'try-%'`)).toBe(0);
     const own = await call('POST', '/api/v1/widget/conversations/conv_web/messages', session.accessToken, { clientMessageId: 'mine-message', content: 'Hi again' }, SITE);
     expect(own.status).toBe(201);
+  });
+
+  it('keeps the address email threads reply to, whatever the merged browser or a flow says', async () => {
+    const db = openDatabase(env.DB);
+    const contact = () => one(`SELECT name, email, follow_up_consent_at AS consent FROM contacts WHERE id = 'cont_web'`);
+    const visitor = visitorRepositories(db, { workspaceId: 'work_1', websiteId: 'site_1', contactId: 'cont_web', visitorId: 'vis_web' } as Parameters<typeof visitorRepositories>[1]);
+    // A browser alone may say any address, and change it.
+    await visitor.profile.update({ email: 'other@example.com' });
+    await visitor.profile.update({ email: 'ann@example.com' });
+    expect(await contact()).toMatchObject({ email: 'ann@example.com' });
+
+    expect((await merge('cont_web', 'cont_mail')).status).toBe(200);
+    const before = (await contact())!.consent;
+    await visitor.profile.update({ name: 'Mallory', email: 'mallory@evil.example', followUpConsent: true });
+    expect(await contact()).toEqual({ name: 'Mallory', email: 'ann@example.com', consent: before });
+    expect(await saveFlowDetail(db, 'work_1', 'conv_mail', 'email', 'mallory@evil.example')).toBe(false);
+    expect(await contact()).toMatchObject({ email: 'ann@example.com' });
+    // Their own address again, with consent, and everything else a flow asks for, are still kept.
+    await visitor.profile.update({ email: 'ann@example.com', followUpConsent: true });
+    expect((await contact())!.consent).not.toBeNull();
+    expect(await saveFlowDetail(db, 'work_1', 'conv_mail', 'phone', '+441234567890')).toBe(true);
   });
 
   it('puts a new email from a merged address into the merged history', async () => {

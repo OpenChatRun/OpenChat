@@ -11,6 +11,7 @@ import {
   fitMessage,
   gmailConfirmLink,
   gmailConfirmationIsFor,
+  headerAddress,
   htmlToText,
   inboxCodeFrom,
   isAutomaticEmail,
@@ -47,7 +48,8 @@ export const EMAIL_CHANNEL_JOB = 'email.channel';
 export const EMAIL_CHANNEL_LIMIT_JOB = 'email.channel_limit';
 
 /**
- * A website takes this many emails a day, and one sender this many an hour, so that a flood cannot fill the inbox.
+ * A website takes this many emails a day, and one sender this many an hour and a day, so that a flood cannot fill the
+ * inbox, nor one sender use up the website's day.
  * Email whose sender Cloudflare did not prove has an allowance of its own, so that forged senders cannot use up the
  * one real customers need. One proven domain also has a daily limit, since a domain's owner can send from any
  * number of addresses; shared mail services such as Gmail are limited by address only.
@@ -55,6 +57,7 @@ export const EMAIL_CHANNEL_LIMIT_JOB = 'email.channel_limit';
 const WEBSITE_LIMIT = { limit: 500, windowSeconds: 24 * 60 * 60 };
 const UNPROVEN_LIMIT = { limit: 100, windowSeconds: 24 * 60 * 60 };
 const SENDER_LIMIT = { limit: 30, windowSeconds: 60 * 60 };
+const SENDER_DAY_LIMIT = { limit: 100, windowSeconds: 24 * 60 * 60 };
 const DOMAIN_LIMIT = { limit: 100, windowSeconds: 24 * 60 * 60 };
 
 /** Mail services that many people share: their customers are limited by address only, not by domain. */
@@ -79,9 +82,6 @@ interface ChannelPayload {
   key: string;
   channelId: string;
 }
-
-/** The address in a `From` header, lower case, or ''. */
-const headerAddress = (value: string | null) => (/<([^<>\s]+@[^<>\s]+)>/.exec(value ?? '')?.[1] ?? /([^\s<>"]+@[^\s<>"]+)/.exec(value ?? '')?.[1] ?? '').toLowerCase();
 
 /** True when the address is the inbox's, so that the handler took the email. */
 export function isInboxAddress(env: Env, to: string): boolean {
@@ -118,26 +118,30 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
   const raw = await new Response(message.raw).arrayBuffer();
   const proven = isProvenSender(firstAuthenticationResults(new Uint8Array(raw)), from);
   const limiter = limiterFor(env);
+  const sender = await messageIdHash(from);
+  const tooMany = (event: string) => {
+    log.warn(event, { workspaceId: channel.workspaceId });
+    return message.setReject('Too many messages. Try again later');
+  };
   if (!proven) {
-    if (!(await limiter.consume(`email-channel-unproven:${channel.id}`, UNPROVEN_LIMIT.limit, UNPROVEN_LIMIT.windowSeconds)).allowed) {
-      log.warn('email_channel_unproven_limited', { workspaceId: channel.workspaceId });
-      return message.setReject('Too many messages. Try again later');
+    // Anyone can write any address here, so these are counted apart: they must not use up what its real owner may send.
+    if (!(await limiter.consume(`email-channel-unproven:${channel.id}`, UNPROVEN_LIMIT.limit, UNPROVEN_LIMIT.windowSeconds)).allowed) return tooMany('email_channel_unproven_limited');
+    if (!(await limiter.consume(`email-sender-unproven:${channel.id}:${sender}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) return tooMany('email_channel_sender_limited');
+  } else {
+    // The sender's own limits come first, so that what is refused for them does not use up the website's day.
+    if (!(await limiter.consume(`email-sender:${channel.id}:${sender}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) return tooMany('email_channel_sender_limited');
+    if (!(await limiter.consume(`email-sender-day:${channel.id}:${sender}`, SENDER_DAY_LIMIT.limit, SENDER_DAY_LIMIT.windowSeconds)).allowed) return tooMany('email_channel_sender_limited');
+    const domain = senderDomainKey(from);
+    if (domain !== null && !(await limiter.consume(`email-domain:${channel.id}:${await messageIdHash(domain)}`, DOMAIN_LIMIT.limit, DOMAIN_LIMIT.windowSeconds)).allowed) return tooMany('email_channel_sender_limited');
+    if (!(await limiter.consume(`email-channel:${channel.id}`, WEBSITE_LIMIT.limit, WEBSITE_LIMIT.windowSeconds)).allowed) {
+      // The supervisors are told once a day, not for each email refused.
+      if ((await limiter.consume(`email-channel-notice:${channel.id}`, 1, WEBSITE_LIMIT.windowSeconds)).allowed) {
+        const day = new Date().toISOString().slice(0, 10);
+        const notice: JobEnvelope<{ channelId: string; day: string }> = { v: 1, type: EMAIL_CHANNEL_LIMIT_JOB, id: newId('job'), idempotencyKey: `${EMAIL_CHANNEL_LIMIT_JOB}:${channel.id}:${day}`, workspaceId: channel.workspaceId, occurredAt: new Date().toISOString(), payload: { channelId: channel.id, day } };
+        await env.JOBS_QUEUE.send(notice);
+      }
+      return tooMany('email_channel_rate_limited');
     }
-  } else if (!(await limiter.consume(`email-channel:${channel.id}`, WEBSITE_LIMIT.limit, WEBSITE_LIMIT.windowSeconds)).allowed) {
-    log.warn('email_channel_rate_limited', { workspaceId: channel.workspaceId });
-    // The supervisors are told once a day, not for each email refused.
-    if ((await limiter.consume(`email-channel-notice:${channel.id}`, 1, WEBSITE_LIMIT.windowSeconds)).allowed) {
-      const day = new Date().toISOString().slice(0, 10);
-      const notice: JobEnvelope<{ channelId: string; day: string }> = { v: 1, type: EMAIL_CHANNEL_LIMIT_JOB, id: newId('job'), idempotencyKey: `${EMAIL_CHANNEL_LIMIT_JOB}:${channel.id}:${day}`, workspaceId: channel.workspaceId, occurredAt: new Date().toISOString(), payload: { channelId: channel.id, day } };
-      await env.JOBS_QUEUE.send(notice);
-    }
-    return message.setReject('Too many messages. Try again later');
-  }
-  const domain = proven ? senderDomainKey(from) : null;
-  const domainLimited = domain !== null && !(await limiter.consume(`email-domain:${channel.id}:${await messageIdHash(domain)}`, DOMAIN_LIMIT.limit, DOMAIN_LIMIT.windowSeconds)).allowed;
-  if (domainLimited || !(await limiter.consume(`email-sender:${channel.id}:${await messageIdHash(from)}`, SENDER_LIMIT.limit, SENDER_LIMIT.windowSeconds)).allowed) {
-    log.warn('email_channel_sender_limited', { workspaceId: channel.workspaceId });
-    return message.setReject('Too many messages. Try again later');
   }
   const key = `${INBOUND_PREFIX}${newId('job')}`;
   await env.ATTACHMENTS.put(key, raw);

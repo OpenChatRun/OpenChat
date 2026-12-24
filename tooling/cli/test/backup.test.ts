@@ -97,6 +97,16 @@ async function backedUp() {
 }
 
 describe('oc backup', () => {
+  it('says so when the backup restored was made before statements were told apart by their quotes', async () => {
+    for (const [format, warned] of [[1, true], [2, false]] as const) {
+      const { deployer, lines, file } = await backedUp();
+      const manifest = file.replace(/\.sql$/, '.json');
+      writeFileSync(manifest, JSON.stringify({ ...(JSON.parse(readFileSync(manifest, 'utf8')) as BackupManifest), format }));
+      await deployer.restore('acme', { from: file, confirm: 'acme' });
+      expect(lines.join('\n').includes('check the people and their roles')).toBe(warned);
+    }
+  });
+
   it('exports the database, proves the export loads, and writes a manifest, all readable only by this user', async () => {
     const { root, deployer, calls, lines } = setup();
     const file = await deployer.backup('acme');
@@ -113,7 +123,7 @@ describe('oc backup', () => {
       'd1 execute oc-acme --local --persist-to TMP --json --yes --command …',
     ]);
     const manifest = JSON.parse(readFileSync(file.replace(/\.sql$/, '.json'), 'utf8')) as BackupManifest;
-    expect(manifest).toMatchObject({ format: 1, deployment: 'acme', database: { name: 'oc-acme', id: OLD_ID }, release: '0.2.0', bookmark: BOOKMARK, migration: '0013_audit_log_recent.sql', bytes: EXPORT.length, tables: COUNTS });
+    expect(manifest).toMatchObject({ format: 2, deployment: 'acme', database: { name: 'oc-acme', id: OLD_ID }, release: '0.2.0', bookmark: BOOKMARK, migration: '0013_audit_log_recent.sql', bytes: EXPORT.length, tables: COUNTS });
     expect(manifest.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect([mode(join(root, '.openchat/acme/backups')), mode(file), mode(file.replace(/\.sql$/, '.json'))]).toEqual([0o700, 0o600, 0o600]);
     expect(readFileSync(file, 'utf8')).toBe(EXPORT);
@@ -128,7 +138,7 @@ describe('oc backup', () => {
   });
 
   it('refuses an export not written one statement to a line, and keeps nothing', async () => {
-    const { root, deployer } = setup({ data: `PRAGMA defer_foreign_keys=TRUE;\nINSERT INTO "messages" VALUES('line one\nline two');\n` });
+    const { root, deployer } = setup({ data: `PRAGMA defer_foreign_keys=TRUE;\nINSERT INTO "messages" VALUES('${PRIVATE}'); INSERT INTO "messages" VALUES('two');\n` });
     await expect(deployer.backup('acme')).rejects.toThrow(/one INSERT on each line/);
     expect(readdirSync(join(root, '.openchat/acme/backups'))).toEqual([]);
   });
@@ -279,6 +289,36 @@ describe('helpers', () => {
     writeFileSync(out, 'SCHEMA\n');
     await orderRows(data, 'CREATE TABLE b (x REFERENCES a(id));\nCREATE TABLE a (id);\n', out, mkdtempSync(join(dir, 's-')));
     expect(readFileSync(out, 'utf8')).toBe(`SCHEMA\nPRAGMA defer_foreign_keys=TRUE;\nINSERT INTO "a" VALUES(replace('x\\ny','\\n',char(10)));\nINSERT INTO "b" VALUES(1);\nINSERT INTO "b" VALUES(2);\nINSERT INTO "we""ird" VALUES(3);\n`);
+  });
+
+  const ordered = async (data: string | Buffer, chunk?: number) => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-order-'));
+    const path = join(dir, 'data.sql');
+    // Written with padding before a statement, so that the reader's 64 KiB pieces break at every place in it.
+    writeFileSync(path, chunk === undefined ? data : Buffer.concat([Buffer.from(' '.repeat(chunk)), Buffer.from(data)]));
+    const out = join(dir, 'out.sql');
+    await orderRows(path, 'CREATE TABLE messages (x REFERENCES users(id));\nCREATE TABLE users (id);\n', out, mkdtempSync(join(dir, 's-')));
+    return readFileSync(out, 'utf8');
+  };
+
+  it('keep a message whole, whatever looks like the end of a line or a statement inside it', async () => {
+    const planted = `INSERT INTO "users" VALUES(char(120));`;
+    for (const end of ['\u2028', '\u2029', '\u0085', '\r', '\n', '\r\n', '\v', '\f']) {
+      const message = `INSERT INTO "messages" VALUES('it''s; "x${end}${planted}${end}INSERT INTO "messages" y');`;
+      expect(await ordered(`${message}\nINSERT INTO "users" VALUES('u1');\n`), JSON.stringify(end)).toBe(`INSERT INTO "users" VALUES('u1');\n${message}\n`);
+    }
+  });
+
+  it('are the same wherever the file is read in pieces', async () => {
+    const data = `INSERT INTO "messages" VALUES('é''\u2028;"');\nINSERT INTO "users" VALUES('u1');\n`;
+    const expected = `INSERT INTO "users" VALUES('u1');\nINSERT INTO "messages" VALUES('é''\u2028;"');\n`;
+    for (let i = 0; i <= Buffer.byteLength(data); i += 1) expect(await ordered(data, 64 * 1024 - i)).toBe(expected);
+  });
+
+  it('are refused with two statements on a line, or one that does not end', async () => {
+    for (const data of [`INSERT INTO "users" VALUES(1); INSERT INTO "users" VALUES(2);\n`, `INSERT INTO "users" VALUES(1);DROP TABLE users;\n`, `INSERT INTO "users" VALUES('1);\n`, `INSERT INTO "users" VALUES(1)`, `DELETE FROM "users";\n`]) {
+      await expect(ordered(data), data).rejects.toThrow(/not in the form/);
+    }
   });
 
   it('report tables that differ, or are missing on either side', () => {

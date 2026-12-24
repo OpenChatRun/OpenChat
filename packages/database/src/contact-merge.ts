@@ -18,6 +18,13 @@ export const liveContactSql = (workspace: string, contact: string) =>
 /** Whether a member blocked this contact (ADR-0045). `w` and `contact` are SQL. */
 export const contactBlockedSql = (w: string, contact: string) => `EXISTS (SELECT 1 FROM contacts bk WHERE bk.workspace_id = ${w} AND bk.id = ${contact} AND bk.blocked_at IS NOT NULL)`;
 
+/**
+ * Whether a contact has an email conversation (ADR-0030). Replies in it go to the contact's `email`, so nothing a visitor
+ * types may change that address: after a merge (ADR-0037), a browser that only typed it is on the same contact. `w` and
+ * `contact` are SQL.
+ */
+export const writesByEmailSql = (w: string, contact: string) => `EXISTS (SELECT 1 FROM conversations ec WHERE ec.workspace_id = ${w} AND ec.contact_id = ${contact} AND ec.channel_kind = 'email')`;
+
 /** Read after a message was not written, to say why. The insert itself decided. */
 export async function isContactBlocked(d1: D1Database, workspaceId: string, contactId: string): Promise<boolean> {
   return (await d1.prepare(`SELECT ${contactBlockedSql('?1', liveContactSql('?1', '?2'))} AS blocked`).bind(workspaceId, contactId).first<number>('blocked')) === 1;
