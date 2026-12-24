@@ -316,6 +316,7 @@ The operator of a **managed relay** holds device tokens and recipient IDs, which
 | Stolen refresh token | Rotation with reuse detection |
 | Malicious installation harvesting tokens | Tokens never reach installations; relay allowlist fixed at build time |
 | Spoofed push | Ed25519, device-submitted grants, replay protection |
+| Markup that people post on a customer's website, such as an element named `currentScript` or with the ID `OpenChatConfig` | The loader asks the browser itself which script is running, and takes settings only from a plain object, so an element cannot choose where the chat loads from or sends to |
 | Forged widget origin | Accepted limitation; limited by rate limits and quotas |
 | Stored XSS | Plain-text messages; attachment headers |
 | Denial of service through login or uploads | Throttles and quotas; the Cloudflare edge in front |

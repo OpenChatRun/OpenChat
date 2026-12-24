@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { createApi, type Session } from './api';
 import { App } from './app';
 import { createController } from './controller';
-import { addStyles, applyColor, colorKey, type Handoff, type HandoffScript } from './handoff';
+import { addStyles, applyColor, colorKey, type Handoff, type HandoffScript, runningScript } from './handoff';
 import { cleanUser } from './identity';
 import { pageLanguages } from './locale';
 import { createStorage } from './storage';
@@ -12,7 +12,7 @@ import { cleanAttributes } from './attributes';
 import { CHAT_CSS } from './styles';
 import { createSiteVisitors, nextVisit, referrerHost, siteVisitorsUrl, type Visit } from './site-visitors';
 
-const handoff = (document.currentScript as HandoffScript | null)?.openchat;
+const handoff = (runningScript() as HandoffScript | null)?.openchat;
 
 if (handoff) start(handoff);
 
