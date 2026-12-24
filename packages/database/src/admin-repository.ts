@@ -9,7 +9,7 @@ import { newId } from '@openchat/shared';
 import type { Role } from './context';
 import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
-import { removeMembershipStatements } from './internal/member-statements';
+import { removeMembershipStatements, revokeApiKeysStatements } from './internal/member-statements';
 import { effectiveRole } from './internal/roles';
 import { eraseContactRows, toWebsite, WEBSITE_COLUMNS, type RawWebsite, type WebsiteRow, type WorkspaceRow } from './repositories';
 
@@ -330,6 +330,7 @@ export function adminRepository(database: Database, ctx: AdminContext) {
         d1
           .prepare(`DELETE FROM push_subscriptions WHERE ${guard} AND member_id IN (SELECT id FROM workspace_members WHERE user_id = ?2)`)
           .bind(audit, userId),
+        ...revokeApiKeysStatements(d1, audit, 'person_deactivated', (n) => `SELECT id FROM workspace_members WHERE user_id = ?${n}`, [userId]),
         d1.prepare(`DELETE FROM auth_tokens WHERE ${guard} AND user_id = ?2`).bind(audit, userId),
         d1.prepare(`UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS} WHERE ${guard} AND user_id = ?2 AND revoked_at IS NULL`).bind(audit, userId),
         d1.prepare(`UPDATE users SET disabled_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS} WHERE ${guard} AND id = ?2`).bind(audit, userId),
@@ -351,6 +352,8 @@ export function adminRepository(database: Database, ctx: AdminContext) {
                FROM users u WHERE u.id = ?3 AND u.disabled_at IS NOT NULL AND ${actorIsAdmin('?2')}`,
           )
           .bind(audit, actor, userId),
+        // From before leaving revoked them.
+        ...revokeApiKeysStatements(d1, audit, 'member_returned', (n) => `SELECT id FROM workspace_members WHERE user_id = ?${n}`, [userId]),
         d1.prepare(`UPDATE users SET disabled_at = NULL, updated_at = ${DB_NOW_MS} WHERE id = ?1 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?2)`).bind(userId, audit),
       ]);
       if (!(await authorizeInstallationAdmin(database, actor))) return { outcome: 'forbidden' };
@@ -370,6 +373,14 @@ export function adminRepository(database: Database, ctx: AdminContext) {
               WHERE u.id = ?3 AND w.id = ?4 AND u.disabled_at IS NULL AND ${actorIsAdmin('?2')}`,
           )
           .bind(audit, actor, userId, workspaceId, role),
+        // Someone who comes back starts without the keys they had, also those from before leaving revoked them. A change of role keeps them.
+        ...revokeApiKeysStatements(
+          d1,
+          audit,
+          'member_returned',
+          (n) => `SELECT id FROM workspace_members WHERE workspace_id = ?${n} AND user_id = ?${n + 1} AND (status <> 'active' OR removed_at IS NOT NULL)`,
+          [workspaceId, userId],
+        ),
         d1
           .prepare(
             `INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at)

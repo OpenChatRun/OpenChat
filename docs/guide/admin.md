@@ -23,9 +23,9 @@ For each person you can:
 | Action | What it does |
 |---|---|
 | **Add to workspace**, and change the role | Agent or supervisor, for each workspace. See [roles](README.md#how-it-fits-together) |
-| **Remove** from a workspace | Ends their access there. Their messages keep their name. Undo by adding them again |
+| **Remove** from a workspace | Ends their access there. Their messages keep their name, and the API keys they made are revoked. Undo by adding them again; anything that used a key needs a new one |
 | **Make admin**, **Remove admin role** | Gives or takes the admin role. Be sparing: every admin has power over every workspace |
-| **Deactivate account** | Signs them out everywhere and stops them signing in. Their messages stay, with their name. **Reactivate account** undoes it |
+| **Deactivate account** | Signs them out everywhere and stops them signing in. Their messages stay, with their name, and the API keys they made are revoked. **Reactivate account** undoes it, except for the keys |
 
 Nobody can delete an account. That keeps the history of who said what. A former colleague's name cannot be erased yet; see [known issues](../known-issues.md).
 
