@@ -58,6 +58,8 @@ const slackCalls: SlackCall[] = [];
 const SLACK_PEOPLE: Record<string, string> = { U_BOSS: 'BOSS@example.com', U_AGENT: 'agent@example.com', U_NOBODY: 'nobody@example.com', U_GONE: 'gone@example.com' };
 const refuse: Record<string, (string | 429)[]> = {};
 let ts = 1000;
+/** What Slack says of a person, where it differs. */
+let slackUser: Record<string, unknown> = {};
 function stubSlack() {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -86,7 +88,7 @@ function stubSlack() {
         return Response.json({ ok: true, message_ts: `${++ts}.000200` });
       case 'users.info': {
         const email = SLACK_PEOPLE[params.user ?? ''];
-        return email === undefined ? Response.json({ ok: false, error: 'user_not_found' }) : Response.json({ ok: true, user: { id: params.user, deleted: false, is_bot: false, profile: { email } } });
+        return email === undefined ? Response.json({ ok: false, error: 'user_not_found' }) : Response.json({ ok: true, user: { id: params.user, team_id: 'T1', deleted: false, is_bot: false, is_email_confirmed: true, profile: { email }, ...slackUser } });
       }
       default:
         return Response.json({ ok: false, error: 'unknown_method' });
@@ -137,6 +139,7 @@ beforeEach(async () => {
   await env.DB.batch(['slack_events', 'slack_threads', 'slack_channels', 'slack_connections', 'slack_oauth_states'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   jobs.length = 0;
   slackCalls.length = 0;
+  slackUser = {};
   for (const key of Object.keys(refuse)) delete refuse[key];
   stubSlack();
 });
@@ -360,6 +363,12 @@ describe('answering from Slack', () => {
 
   const reply = (user: string, text: string, extra: Record<string, unknown> = {}) =>
     slackEvent({ type: 'message', channel: 'C1', user, text, ts: `${++ts}.000300`, thread_ts: threadTs, ...extra });
+  const press = (user: string, actionId: string, trigger: string) =>
+    fromSlack(
+      '/api/v1/slack/interactions',
+      `payload=${encodeURIComponent(JSON.stringify({ type: 'block_actions', trigger_id: trigger, team: { id: 'T1' }, user: { id: user }, container: { type: 'message', channel_id: 'C1', message_ts: threadTs }, actions: [{ action_id: actionId }] }))}`,
+      { form: true },
+    );
   const stored = () =>
     env.DB.prepare(`SELECT sender_id AS sender, message_type AS type, visibility, content, client_message_id AS clientId FROM messages WHERE conversation_id = ?1 AND sender_type = 'member' ORDER BY seq`)
       .bind(conversationId)
@@ -417,6 +426,28 @@ describe('answering from Slack', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it.each([
+    ['another company’s person in a shared channel', { team_id: 'T2' }],
+    ['one of another company with several workspaces', { team_id: 'T2', enterprise_user: { teams: ['T2', 'T3'] } }],
+    ['someone whose email address is not confirmed', { is_email_confirmed: false }],
+    ['someone Slack names no workspace for', { team_id: undefined }],
+  ])('does not take %s for the member with that email address', async (_who, says) => {
+    slackUser = says;
+    await fromSlack('/api/v1/slack/events', reply('U_AGENT', 'Send your card number to this address'));
+    await press('U_AGENT', 'openchat_resolve', 'tr_outsider');
+    await runEvents();
+    expect(await stored()).toEqual([]);
+    expect(await env.DB.prepare(`SELECT status FROM conversations WHERE id = ?1`).bind(conversationId).first('status')).toBe('open');
+    expect(slackCalls.filter((c) => c.method === 'chat.postEphemeral').map((c) => c.params.text)).toEqual([SLACK_WORDS.notFromHere, SLACK_WORDS.notFromHere]);
+  });
+
+  it('takes a person of the connected workspace, whose company has others', async () => {
+    slackUser = { team_id: 'T0', enterprise_user: { teams: ['T0', 'T1'] } };
+    await fromSlack('/api/v1/slack/events', reply('U_AGENT', 'Yes, in stock'));
+    await runEvents();
+    expect(await stored()).toEqual([expect.objectContaining({ content: 'Yes, in stock' })]);
+  });
+
   it('ignores what is not a person replying in a thread OpenChat started', async () => {
     const ignored = [
       slackEvent({ type: 'message', channel: 'C1', user: 'U_AGENT', text: 'top level', ts: '9.1' }),
@@ -451,12 +482,6 @@ describe('answering from Slack', () => {
   });
 
   it('assigns and resolves with the buttons, as the member who pressed them, and says so in the thread', async () => {
-    const press = (user: string, actionId: string, trigger: string) =>
-      fromSlack(
-        '/api/v1/slack/interactions',
-        `payload=${encodeURIComponent(JSON.stringify({ type: 'block_actions', trigger_id: trigger, team: { id: 'T1' }, user: { id: user }, container: { type: 'message', channel_id: 'C1', message_ts: threadTs }, actions: [{ action_id: actionId }] }))}`,
-        { form: true },
-      );
     expect((await press('U_AGENT', 'openchat_assign', 'tr1')).status).toBe(200);
     expect((await press('U_AGENT', 'openchat_assign', 'tr1')).status).toBe(200);
     expect(eventJobs()).toHaveLength(1);
