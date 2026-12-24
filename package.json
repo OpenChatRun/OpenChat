@@ -1,6 +1,6 @@
 {
   "name": "openchat",
-  "version": "1.19.5",
+  "version": "1.19.6",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "packageManager": "pnpm@12.10.1",
