@@ -51,6 +51,8 @@ const REPLY_MAX = 16_000;
 export const SLACK_WORDS = {
   noAccount:
     'OpenChat did not act on this: no active member of the OpenChat workspace has the email address of your Slack account. Ask an OpenChat supervisor to add you with that address.',
+  notFromHere:
+    'OpenChat did not act on this: only people of the Slack workspace it is connected to, with a confirmed email address there, can answer from Slack.',
   noFiles: 'Files added in Slack are not sent to the customer. To send a file, attach it in OpenChat.',
   alreadyMine: 'This conversation is assigned to you already.',
   alreadyResolved: 'This conversation is resolved already.',
@@ -178,20 +180,32 @@ export async function receiveSlackInteractions(c: Context<AppEnv>): Promise<Resp
 
 // ---------- The job ----------
 
-/** The Slack user's email address, from Slack. Null for a bot, someone deleted, or no address. */
-async function slackEmail(token: string, userId: string): Promise<string | null> {
+type SlackPerson = { email: string } | { refused: 'no_account' | 'not_from_here' };
+
+/**
+ * Who a Slack user is: their email address, from Slack, which decides whose name a reply goes out in. So it counts
+ * only when the connected Slack workspace vouches for it. In a channel shared with another company, that company's
+ * people are found too, with whatever address their own Slack gives them.
+ */
+async function slackPerson(token: string, teamId: string, userId: string): Promise<SlackPerson> {
   let answer: Record<string, unknown>;
   try {
     answer = await callSlack(fetcher, 'users.info', { user: userId }, token);
   } catch (error) {
-    // Someone from another Slack workspace, in a shared channel, is not found by this one's bot.
-    if (error instanceof SlackApiError && error.error === 'user_not_found') return null;
+    if (error instanceof SlackApiError && error.error === 'user_not_found') return { refused: 'no_account' };
     throw error;
   }
-  const user = answer.user as { deleted?: unknown; is_bot?: unknown; profile?: { email?: unknown } } | undefined;
-  if (!user || user.deleted === true || user.is_bot === true) return null;
+  const user = answer.user as
+    | { deleted?: unknown; is_bot?: unknown; team_id?: unknown; is_email_confirmed?: unknown; enterprise_user?: { teams?: unknown }; profile?: { email?: unknown } }
+    | undefined;
+  if (!user || user.deleted === true || user.is_bot === true) return { refused: 'no_account' };
+  // In a company with several Slack workspaces, a person can belong to more than the one named in `team_id`.
+  const teams = user.enterprise_user?.teams;
+  const fromHere = user.team_id === teamId || (Array.isArray(teams) && teams.includes(teamId));
+  // Slack leaves out fields it has nothing to say about, so only a plain "not confirmed" refuses.
+  if (!fromHere || user.is_email_confirmed === false) return { refused: 'not_from_here' };
   const email = user.profile?.email;
-  return typeof email === 'string' && email.includes('@') && email.length <= 320 ? email : null;
+  return typeof email === 'string' && email.includes('@') && email.length <= 320 ? { email } : { refused: 'no_account' };
 }
 
 export async function runSlackEventJob(job: JobEnvelope, env: Env): Promise<void> {
@@ -217,11 +231,12 @@ export async function runSlackEventJob(job: JobEnvelope, env: Env): Promise<void
     const token = await openSlackToken(keys, connection);
     const whisper = (text: string) =>
       callSlack(fetcher, 'chat.postEphemeral', { channel: payload.channelId, user: payload.userId, text, ...(payload.kind === 'reply' ? { thread_ts: threadTs } : {}) }, token);
-    const email = await slackEmail(token, payload.userId);
-    const member = email ? await slackMemberByEmail(db, workspaceId, email) : null;
+    const person = await slackPerson(token, connection.teamId, payload.userId);
+    const member = 'email' in person ? await slackMemberByEmail(db, workspaceId, person.email) : null;
     if (!member) {
-      await whisper(SLACK_WORDS.noAccount);
-      log.info('slack_person_unknown');
+      const outsider = 'refused' in person && person.refused === 'not_from_here';
+      await whisper(outsider ? SLACK_WORDS.notFromHere : SLACK_WORDS.noAccount);
+      log.info(outsider ? 'slack_person_not_from_here' : 'slack_person_unknown');
       return;
     }
 
