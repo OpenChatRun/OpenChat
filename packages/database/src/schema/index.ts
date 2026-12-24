@@ -1396,6 +1396,8 @@ export const pushSubscriptions = sqliteTable(
     previewKey: text('preview_key').notNull().default(''),
     platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
     deviceLabel: text('device_label'),
+    /** The sign-in session that registered the phone, which takes it along when it is revoked. Null for a row older than this column. */
+    sessionId: text('session_id'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },

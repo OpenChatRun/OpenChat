@@ -53,27 +53,50 @@ export function getUserContact(database: Database, userId: string): Promise<{ em
     .first<{ email: string; name: string }>();
 }
 
-/** Replaces a hash only if it is still the one that was checked, so a concurrent reset wins. */
-export async function upgradePasswordHash(database: Database, userId: string, checkedHash: string, newHash: string): Promise<void> {
-  await rawHandle(database)
+/** Replaces a hash only if it is still the one that was checked, so a concurrent reset wins. Whether it did. */
+export async function upgradePasswordHash(database: Database, userId: string, checkedHash: string, newHash: string): Promise<boolean> {
+  const updated = await rawHandle(database)
     .prepare(`UPDATE users SET password_hash = ?1, updated_at = ${DB_NOW_MS} WHERE id = ?2 AND password_hash = ?3`)
     .bind(newHash, userId, checkedHash)
     .run();
+  return updated.meta.changes === 1;
 }
 
+/**
+ * Null if the account was disabled meanwhile or, with `passwordHash`, if that is no longer the account's password: a
+ * sign-in with the old password that a reset overtook must not leave a session behind. Decided in the insert itself.
+ */
 export async function createSession(
   database: Database,
-  input: { userId: string; refreshTokenHash: string; clientType: ClientType; clientLabel: string | null },
-): Promise<string> {
+  input: { userId: string; refreshTokenHash: string; clientType: ClientType; clientLabel: string | null; passwordHash?: string | undefined },
+): Promise<string | null> {
   const id = newId('session');
-  await rawHandle(database)
+  const inserted = await rawHandle(database)
     .prepare(
       `INSERT INTO auth_sessions (id, user_id, refresh_token_hash, client_type, client_label, created_at, last_used_at, expires_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS} + ?6)`,
+       SELECT ?1, u.id, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS} + ?6
+         FROM users u WHERE u.id = ?2 AND u.disabled_at IS NULL AND (?7 IS NULL OR u.password_hash = ?7)`,
     )
-    .bind(id, input.userId, input.refreshTokenHash, input.clientType, input.clientLabel, SESSION_TTL_MS[input.clientType])
+    .bind(id, input.userId, input.refreshTokenHash, input.clientType, input.clientLabel, SESSION_TTL_MS[input.clientType], input.passwordHash ?? null)
     .run();
-  return id;
+  return inserted.meta.changes === 1 ? id : null;
+}
+
+/**
+ * Phones stop getting notifications with the access that registered them. `where` picks the rows of
+ * `push_subscriptions`, with `params` from ?1 on. The outbox rows come first, because the relay still has to hear.
+ */
+function dropSubscriptions(d1: D1Database, where: string, params: string[]): D1PreparedStatement[] {
+  return [
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, workspace_id, topic, aggregate_id, payload_json, created_at)
+         SELECT ?${params.length + 1} || '_' || id, workspace_id, 'push.subscription_removed', id, json_object('relaySubscriptionId', relay_subscription_id), ${DB_NOW_MS}
+           FROM push_subscriptions WHERE ${where}`,
+      )
+      .bind(...params, newId('outbox')),
+    d1.prepare(`DELETE FROM push_subscriptions WHERE ${where}`).bind(...params),
+  ];
 }
 
 export type RotateResult =
@@ -88,7 +111,8 @@ export type RotateResult =
  */
 export async function rotateRefreshToken(database: Database, presentedHash: string, newHash: string): Promise<RotateResult> {
   const d1 = rawHandle(database);
-  const [rotated, , revoked] = await d1.batch([
+  const reused = `previous_token_hash = ?1 AND refresh_token_hash <> ?2 AND revoked_at IS NULL`;
+  const results = await d1.batch([
     d1
       .prepare(
         `UPDATE auth_sessions
@@ -114,13 +138,18 @@ export async function rotateRefreshToken(database: Database, presentedHash: stri
           WHERE m.user_id IN (SELECT user_id FROM auth_sessions WHERE previous_token_hash = ?1 AND refresh_token_hash <> ?2 AND revoked_at IS NULL)`,
       )
       .bind(presentedHash, newHash, crypto.randomUUID()),
-    d1
-      .prepare(
-        `UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS}
-          WHERE previous_token_hash = ?1 AND refresh_token_hash <> ?2 AND revoked_at IS NULL`,
-      )
-      .bind(presentedHash, newHash),
+    // The phones this session registered, which may be the thief's. A row that names no session could be any of the
+    // person's, so it goes too: an app of theirs registers again the next time it starts.
+    ...dropSubscriptions(
+      d1,
+      `session_id IN (SELECT id FROM auth_sessions WHERE ${reused})
+         OR (session_id IS NULL AND member_id IN (SELECT id FROM workspace_members WHERE user_id IN (SELECT user_id FROM auth_sessions WHERE ${reused})))`,
+      [presentedHash, newHash],
+    ),
+    d1.prepare(`UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS} WHERE ${reused}`).bind(presentedHash, newHash),
   ]);
+  const rotated = results[0];
+  const revoked = results.at(-1);
   const row = rotated?.results[0] as { sessionId: string; userId: string; clientType: ClientType } | undefined;
   if (row) return { outcome: 'rotated', ...row };
   return revoked && revoked.meta.changes > 0 ? { outcome: 'reused' } : { outcome: 'invalid' };
@@ -131,7 +160,8 @@ export const SESSION_ENDED_TOPIC = 'session.ended';
 
 /**
  * Signing out. The session's open sockets close too, through the outbox, so that they close even if the isolate dies
- * right after the commit. Only this session's: the person's other devices stay connected. Returns the rows to
+ * right after the commit, and the phones it registered get no more notifications. Only this session's: the person's
+ * other devices stay connected. Returns the rows to
  * dispatch now, none if the session had already ended.
  */
 export async function revokeSession(database: Database, sessionId: string): Promise<{ workspaceId: string; memberId: string }[]> {
@@ -147,6 +177,7 @@ export async function revokeSession(database: Database, sessionId: string): Prom
          RETURNING workspace_id AS workspaceId, aggregate_id AS memberId`,
       )
       .bind(sessionId, newId('outbox')),
+    ...dropSubscriptions(d1, `session_id = ?1`, [sessionId]),
     d1.prepare(`UPDATE auth_sessions SET revoked_at = ${DB_NOW_MS} WHERE id = ?1 AND revoked_at IS NULL`).bind(sessionId),
   ]);
   return (queued?.results ?? []) as { workspaceId: string; memberId: string }[];
@@ -258,6 +289,28 @@ export async function confirmPasswordReset(database: Database, tokenHash: string
            FROM workspace_members WHERE user_id = ${userOfAttempt}`,
       )
       .bind(attempt, tokenHash),
+    // Whoever had the account may have registered a phone or made an API key, and neither needs a session to go on.
+    // Every one goes, since nothing tells the owner's apart. The owner's app registers again on signing in.
+    ...dropSubscriptions(d1, `member_id IN (SELECT id FROM workspace_members WHERE user_id = ${userOfAttempt})`, [attempt, tokenHash]),
+    // The record first, while the same condition finds the keys.
+    d1
+      .prepare(
+        `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+         SELECT ?3 || '_' || k.id, k.workspace_id, 'user', m.user_id, 'api_key.revoked', 'api_key', k.id,
+                json_object('name', k.name, 'memberId', k.member_id, 'reason', 'password_reset'), ${DB_NOW_MS}
+           FROM api_keys k JOIN workspace_members m ON m.workspace_id = k.workspace_id AND m.id = k.member_id
+          WHERE k.revoked_at IS NULL AND m.user_id = ${userOfAttempt}`,
+      )
+      .bind(attempt, tokenHash, newId('audit')),
+    d1
+      .prepare(
+        `UPDATE api_keys SET revoked_at = ${DB_NOW_MS}
+          WHERE revoked_at IS NULL AND member_id IN (SELECT id FROM workspace_members WHERE user_id = ${userOfAttempt})`,
+      )
+      .bind(attempt, tokenHash),
+    // Codes on their way: one emailed, or one Google sign-in gave a phone app.
+    d1.prepare(`DELETE FROM login_codes WHERE user_id = ${userOfAttempt}`).bind(attempt, tokenHash),
+    d1.prepare(`DELETE FROM google_app_codes WHERE user_id = ${userOfAttempt}`).bind(attempt, tokenHash),
     // Other reset links for this user stop working too.
     d1
       .prepare(`UPDATE auth_tokens SET consumed_at = ${DB_NOW_MS} WHERE purpose = 'password_reset' AND consumed_at IS NULL AND user_id = ${userOfAttempt}`)

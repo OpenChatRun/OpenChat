@@ -200,17 +200,20 @@ export async function login(
   // A disabled account gets the same answer as a wrong password, after the same work.
   if (!user || !verified || user.disabledAt !== null) throw invalidCredentials();
 
-  if (needsRehash(user.passwordHash)) {
-    await upgradePasswordHash(deps.db, user.id, user.passwordHash, await hashPassword(input.password));
+  let passwordHash = user.passwordHash;
+  if (needsRehash(passwordHash)) {
+    const upgraded = await hashPassword(input.password);
+    if (await upgradePasswordHash(deps.db, user.id, passwordHash, upgraded)) passwordHash = upgraded;
   }
   await deps.limiter.reset(accountKey);
-  return startSession(deps, user.id, input.clientType, input.clientLabel);
+  return startSession(deps, user.id, input.clientType, input.clientLabel, passwordHash);
 }
 
-/** The session every way of signing in ends with. */
-export async function startSession(deps: AuthDeps, userId: string, clientType: ClientType, clientLabel: string | null): Promise<IssuedTokens> {
+/** The session every way of signing in ends with. `passwordHash` is the one checked, if it was a password: refused if it has changed since. */
+export async function startSession(deps: AuthDeps, userId: string, clientType: ClientType, clientLabel: string | null, passwordHash?: string): Promise<IssuedTokens> {
   const refreshToken = generateOpaqueToken();
-  const sessionId = await createSession(deps.db, { userId, refreshTokenHash: await hashOpaqueToken(refreshToken), clientType, clientLabel });
+  const sessionId = await createSession(deps.db, { userId, refreshTokenHash: await hashOpaqueToken(refreshToken), clientType, clientLabel, passwordHash });
+  if (!sessionId) throw invalidCredentials();
   return { ...(await issueAccess(deps, userId, sessionId)), refreshToken, clientType };
 }
 

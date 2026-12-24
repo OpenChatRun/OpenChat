@@ -49,7 +49,7 @@ export async function listApiKeys(db: Database, ctx: WorkspaceContext, input: { 
 }
 
 /** The key itself is in this response and nowhere else, ever. */
-export async function createApiKey(db: Database, ctx: WorkspaceContext, input: { name: string; scope: 'read' | 'write'; expiresAt?: string | undefined }) {
+export async function createApiKey(db: Database, ctx: WorkspaceContext, input: { sessionId: string; name: string; scope: 'read' | 'write'; expiresAt?: string | undefined }) {
   const name = input.name.trim();
   if (name.length === 0 || name.length > MAX_NAME_CHARS) throw new AppError(400, 'validation_failed', `Name the key in 1 to ${MAX_NAME_CHARS} characters`);
   let expiresAt: number | null = null;
@@ -58,7 +58,7 @@ export async function createApiKey(db: Database, ctx: WorkspaceContext, input: {
     if (Number.isNaN(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + MAX_EXPIRY_MS) throw new AppError(400, 'validation_failed', 'An expiry must be in the next five years');
   }
   const secret = `${API_KEY_PREFIX}${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
-  const created = await apiKeyRepository(db, ctx).create({ name, scope: input.scope, expiresAt, keyHash: await hashOpaqueToken(secret), prefix: secret.slice(0, SHOWN_CHARS) });
+  const created = await apiKeyRepository(db, ctx).create({ sessionId: input.sessionId, name, scope: input.scope, expiresAt, keyHash: await hashOpaqueToken(secret), prefix: secret.slice(0, SHOWN_CHARS) });
   if (created === 'full') throw new AppError(409, 'api_key_limit', 'You have the most API keys allowed in this workspace. Revoke one first');
   return { ...toKey(created), key: secret };
 }

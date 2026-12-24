@@ -34,18 +34,19 @@ export function pushRepository(database: Database, ctx: WorkspaceContext) {
 
     /**
      * The same handle again answers the row it has, and takes the key it brings, so an app can repeat this or replace
-     * a lost key. Null if the handle is someone else's, whose key is left alone.
+     * a lost key. Null if the handle is someone else's, whose key is left alone. Nothing is written if the session has
+     * ended meanwhile, so a request that a password reset overtook cannot put a phone back.
      */
-    async recordSubscription(input: { relayId: string; relaySubscriptionId: string; previewKey: string; platform: 'ios' | 'android'; deviceLabel: string | null }): Promise<PushSubscriptionRow | null> {
+    async recordSubscription(input: { sessionId: string; relayId: string; relaySubscriptionId: string; previewKey: string; platform: 'ios' | 'android'; deviceLabel: string | null }): Promise<PushSubscriptionRow | null> {
       await d1.batch([
         d1
           .prepare(
-            `INSERT INTO push_subscriptions (id, workspace_id, member_id, relay_id, relay_subscription_id, preview_key, platform, device_label, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?7, ?8, ?6, ${DB_NOW_MS}, ${DB_NOW_MS})
-             ON CONFLICT (relay_id, relay_subscription_id) DO UPDATE SET preview_key = excluded.preview_key, updated_at = excluded.updated_at
+            `INSERT INTO push_subscriptions (id, workspace_id, member_id, relay_id, relay_subscription_id, preview_key, platform, device_label, session_id, created_at, updated_at)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?6, s.id, ${DB_NOW_MS}, ${DB_NOW_MS} FROM auth_sessions s WHERE s.id = ?9 AND s.revoked_at IS NULL
+             ON CONFLICT (relay_id, relay_subscription_id) DO UPDATE SET preview_key = excluded.preview_key, session_id = excluded.session_id, updated_at = excluded.updated_at
                WHERE push_subscriptions.workspace_id = excluded.workspace_id AND push_subscriptions.member_id = excluded.member_id`,
           )
-          .bind(newId('pushSubscription'), w, ctx.memberId, input.relayId, input.relaySubscriptionId, input.deviceLabel, input.previewKey, input.platform),
+          .bind(newId('pushSubscription'), w, ctx.memberId, input.relayId, input.relaySubscriptionId, input.deviceLabel, input.previewKey, input.platform, input.sessionId),
         d1
           .prepare(
             `DELETE FROM push_subscriptions WHERE workspace_id = ?1 AND member_id = ?2 AND id NOT IN
