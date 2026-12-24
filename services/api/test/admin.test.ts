@@ -389,6 +389,48 @@ describe('removing from a workspace', () => {
   });
 });
 
+describe('API keys of someone who leaves', () => {
+  const W = '/api/v1/workspaces/work_1';
+  const makeKey = async (token: string | undefined) => (await (await call('POST', `${W}/api-keys`, token, { name: 'Script', scope: 'write' })).json()) as { id: string; key: string };
+  const works = async (key: string) => (await call('GET', W, key)).status === 200;
+  const revoked = async () =>
+    (await env.DB.prepare(`SELECT target_id AS id, workspace_id AS workspace, actor_id AS actor, json_extract(metadata_json, '$.reason') AS reason FROM audit_log WHERE action = 'api_key.revoked'`).all()).results;
+
+  it.each([
+    ['removed', () => call('DELETE', `${PEOPLE}/user_agent/workspaces/work_1`, tokens.boss), () => call('PUT', `${PEOPLE}/user_agent/workspaces/work_1`, tokens.boss, { role: 'agent' }), 'member_removed'],
+    ['deactivated', () => call('POST', `${PEOPLE}/user_agent/deactivate`, tokens.boss), () => call('POST', `${PEOPLE}/user_agent/reactivate`, tokens.boss), 'person_deactivated'],
+  ])('are revoked for good when they are %s, and nobody else’s', async (_how, leave, comeBack, reason) => {
+    const [theirs, other] = [await makeKey(tokens.agent), await makeKey(tokens.owner)];
+    expect(await works(theirs.key)).toBe(true);
+    await person(await leave());
+    expect(await works(theirs.key)).toBe(false);
+    await person(await comeBack());
+    expect(await works(theirs.key)).toBe(false);
+    expect(await works(other.key)).toBe(true);
+    expect(await revoked()).toEqual([{ id: theirs.id, workspace: 'work_1', actor: 'user_boss', reason }]);
+  });
+
+  it.each([
+    ['removed', `UPDATE workspace_members SET status = 'suspended', removed_at = 1 WHERE id = 'mem_agent'`, () => call('PUT', `${PEOPLE}/user_agent/workspaces/work_1`, tokens.boss, { role: 'agent' })],
+    ['deactivated', `UPDATE users SET disabled_at = 1 WHERE id = 'user_agent'`, () => call('POST', `${PEOPLE}/user_agent/reactivate`, tokens.boss)],
+  ])('do not come back with someone %s before leaving revoked them', async (_how, before, comeBack) => {
+    const theirs = await makeKey(tokens.agent);
+    await env.DB.prepare(before).run();
+    await person(await comeBack());
+    expect(await works(theirs.key)).toBe(false);
+    expect(await revoked()).toEqual([expect.objectContaining({ id: theirs.id, reason: 'member_returned' })]);
+  });
+
+  it('stay when only their role changes, or someone without the right tries', async () => {
+    const theirs = await makeKey(tokens.agent);
+    await person(await call('PUT', `${PEOPLE}/user_agent/workspaces/work_1`, tokens.boss, { role: 'supervisor' }));
+    expect((await call('DELETE', `${PEOPLE}/user_agent/workspaces/work_1`, tokens.owner)).status).toBe(404);
+    expect((await call('POST', `${PEOPLE}/user_agent/deactivate`, tokens.owner)).status).toBe(404);
+    expect(await works(theirs.key)).toBe(true);
+    expect(await revoked()).toEqual([]);
+  });
+});
+
 describe('deactivating and reactivating', () => {
   it('ends every way in, keeps the name on messages, and restores everything as it was', async () => {
     const { path } = await conversationWithReply();
