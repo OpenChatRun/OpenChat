@@ -128,7 +128,7 @@ The [abuse limits](abuse-limits.md) have defaults that suit most installations. 
 A migration and a deploy are not atomic. Safety relies on the [expand/contract rule](../architecture/data-model.md#migration-strategy): every migration must work with the Worker before it.
 
 ```bash
-git fetch --tags && git checkout v1.19.7
+git fetch --tags && git checkout v1.19.8
 pnpm install --frozen-lockfile
 pnpm oc upgrade --env production
 ```
