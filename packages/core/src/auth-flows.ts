@@ -379,6 +379,8 @@ export async function requestPasswordReset(deps: AuthDeps, input: { email: strin
 export const escapeHtml = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
+const RESET_ENDS_KEYS = 'If you have made API keys, they stop working too, and anything that uses one, such as Zapier, needs a new key afterwards.';
+
 /**
  * A failed send throws, so the job retries. Each attempt has its own token and so a different body, and
  * providers reject a reused idempotency key with a changed body, so the key follows the token. A crash after
@@ -399,8 +401,8 @@ export async function sendPasswordResetEmail(
     to: contact.email,
     from: { name: deps.installationName, email: deps.fromEmail },
     subject: `Reset your ${deps.installationName} password`,
-    text: `Use this link to choose a new password. It expires in one hour.\n\n${link}\n\nIf you did not ask for this, you can ignore this email.`,
-    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>Use this link to choose a new password. It expires in one hour.</p><p><a href="${escapeHtml(link)}">Reset your password</a></p><p>If you did not ask for this, you can ignore this email.</p>`,
+    text: `Use this link to choose a new password. It expires in one hour.\n\n${link}\n\nA new password signs you out on all your devices. ${RESET_ENDS_KEYS}\n\nIf you did not ask for this, you can ignore this email.`,
+    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>Use this link to choose a new password. It expires in one hour.</p><p><a href="${escapeHtml(link)}">Reset your password</a></p><p>A new password signs you out on all your devices. ${RESET_ENDS_KEYS}</p><p>If you did not ask for this, you can ignore this email.</p>`,
     idempotencyKey: `password-reset:${tokenHash}`,
   });
 }

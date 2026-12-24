@@ -491,6 +491,8 @@ describe('password reset', () => {
     const { emails, token } = await deliver(sent[0]!);
     expect(emails[0]!.to).toBe(email);
     expect(emails[0]!.text).toContain(`${ORIGIN}/reset-password#token=${token}`);
+    // A script that uses one of their keys must not stop as a surprise.
+    for (const body of [emails[0]!.text, emails[0]!.html]) expect(body).toContain('If you have made API keys, they stop working too');
     expect(emails[0]!.html).toContain('Test &lt;b&gt;User&lt;/b&gt;');
     const row = await env.DB.prepare('SELECT token_hash AS h FROM auth_tokens').first<{ h: string }>();
     expect(row!.h).toBe(await hashOpaqueToken(token));

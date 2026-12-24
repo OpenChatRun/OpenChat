@@ -261,7 +261,7 @@ export function ResetPasswordPage({ token }: { token: string | null }) {
     <Frame title={t('chooseNewPassword')}>
       {done ? (
         <>
-          <p className="notice" role="status">{t('passwordChanged')}</p>
+          <p className="notice" role="status">{t('passwordChanged')} {t('passwordKeysGone')}</p>
           <button className="button w-full" onClick={() => go('/')}>{t('signIn')}</button>
         </>
       ) : (
@@ -273,6 +273,7 @@ export function ResetPasswordPage({ token }: { token: string | null }) {
           })}
         >
           <Field label={t('newPassword')} type="password" value={password} onChange={setPassword} autoComplete="new-password" minLength={10} maxLength={1024} />
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t('passwordKeysWarning')}</p>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="button w-full" disabled={busy}>{t('changePassword')}</button>
         </form>
