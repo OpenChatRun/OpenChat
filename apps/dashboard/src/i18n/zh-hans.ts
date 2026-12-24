@@ -230,6 +230,7 @@ export const zhHans: Messages = {
   mergeKept: '保留',
   mergeMovesIn: '并入',
   mergeExplain: '另一个联系人的对话、浏览器以及 WhatsApp、Messenger、Instagram 和 Telegram 关联会移到保留的联系人，其标签也会加入。保留的联系人缺少姓名、邮箱或电话时，使用另一个联系人的。如果两者都在你的网站上聊过天，每个浏览器都会在那里看到对方的聊天。此操作无法撤销。',
+  mergeUnverified: '请先确认他们是同一个人。任何人都可以在聊天中填写任意姓名、邮箱或电话，如果弄错，对方就能看到另一个人的聊天。',
   mergeConfirm: '合并',
   mergeSwap: '保留另一个',
   mergeRefusedEmail: '这些联系人的邮箱地址不同，很可能是两个人。',

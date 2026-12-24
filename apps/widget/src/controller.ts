@@ -149,15 +149,21 @@ export function createController(deps: ControllerDeps) {
   // has corrected stays corrected. The website's own ID for them goes with the attributes, where the team sees it.
   let user: User | null = null;
   let sentDetails: string | null = null;
+  /** Kept before anything is sent, and whether or not it arrives, so that a chat is never without its owner. */
+  const rememberOwner = () => {
+    const userId = user?.userId;
+    if (userId && userId !== deps.storage.get().userId) deps.storage.set({ userId, idUntold: true });
+  };
   /** `first`: before a conversation starts, when the installation may not know this visitor yet, whatever was said before. */
   const tell = async (first = false) => {
+    rememberOwner();
     const stored = deps.storage.get();
     const { userId = stored.userId, ...details } = user ?? {};
     const said = fingerprint(JSON.stringify(details));
     const newDetails = Object.keys(details).length > 0 && said !== sentDetails && (first || said !== stored.told);
     // A page that gives no attributes leaves those of another page alone, unless the team has not been given the ID.
     const id = userId ? { userId } : {};
-    const say = attributes || (userId && (first || userId !== stored.userId)) ? Object.fromEntries(Object.entries({ ...id, ...attributes, ...id }).slice(0, ATTRIBUTE_ENTRIES)) : null;
+    const say = attributes || (userId && (first || stored.idUntold)) ? Object.fromEntries(Object.entries({ ...id, ...attributes, ...id }).slice(0, ATTRIBUTE_ENTRIES)) : null;
     const json = say && JSON.stringify(say);
     const newAttributes = say !== null && json !== sentAttributes;
     if (!newDetails && !newAttributes) return;
@@ -165,7 +171,7 @@ export function createController(deps: ControllerDeps) {
     if (newDetails) sentDetails = said;
     if (newAttributes) sentAttributes = json;
     await deps.api.updateProfile({ ...(newDetails ? details : {}), ...(newAttributes ? { attributes: say } : {}) }).then(
-      () => deps.storage.set({ ...(newDetails ? { told: said } : {}), ...(userId ? { userId } : {}) }),
+      () => deps.storage.set({ ...(newDetails ? { told: said } : {}), ...(newAttributes && userId ? { idUntold: false } : {}) }),
       () => undefined,
     );
   };
@@ -420,6 +426,7 @@ export function createController(deps: ControllerDeps) {
           const greeting = state.greeting;
           // Before their first words, so that whoever is told of the conversation is told who it is.
           if (user) {
+            rememberOwner();
             await deps.api.ensureSession();
             await (telling = telling.then(() => tell(true)));
           }

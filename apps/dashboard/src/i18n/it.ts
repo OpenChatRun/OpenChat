@@ -230,6 +230,7 @@ export const it: Messages = {
   mergeKept: 'Resta',
   mergeMovesIn: 'Unito in esso',
   mergeExplain: 'Le conversazioni, i browser e i collegamenti WhatsApp, Messenger, Instagram e Telegram dell’altro contatto passano al contatto che resta, e i suoi tag vengono aggiunti. Se al contatto che resta mancano nome, e-mail o telefono, si usano quelli dell’altro. Se entrambi hanno chattato sul tuo sito, ogni browser vedrà lì le chat dell’altro. Non si può annullare.',
+  mergeUnverified: 'Prima assicurati che siano la stessa persona. Chiunque può scrivere qualsiasi nome, e-mail o numero di telefono nella chat, e la persona sbagliata leggerebbe poi le chat dell’altra.',
   mergeConfirm: 'Unisci',
   mergeSwap: 'Tieni l’altro',
   mergeRefusedEmail: 'Questi contatti hanno indirizzi e-mail diversi, quindi sono probabilmente due persone.',

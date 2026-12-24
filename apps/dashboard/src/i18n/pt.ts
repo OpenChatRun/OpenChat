@@ -230,6 +230,7 @@ export const pt: Messages = {
   mergeKept: 'Mantido',
   mergeMovesIn: 'Mesclado nele',
   mergeExplain: 'As conversas, navegadores e vínculos de WhatsApp, Messenger, Instagram e Telegram do outro contato passam para o contato mantido, e as tags dele são adicionadas. Se faltar nome, e-mail ou telefone ao contato mantido, usa-se o do outro. Se ambos conversaram no seu site, cada navegador verá ali as conversas do outro. Isso não pode ser desfeito.',
+  mergeUnverified: 'Primeiro, confirme que são a mesma pessoa. Qualquer um pode escrever qualquer nome, e-mail ou telefone no chat, e a pessoa errada leria então as conversas da outra.',
   mergeConfirm: 'Mesclar',
   mergeSwap: 'Manter o outro',
   mergeRefusedEmail: 'Esses contatos têm endereços de e-mail diferentes, então provavelmente são duas pessoas.',

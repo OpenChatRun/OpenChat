@@ -751,6 +751,30 @@ test('holds identity in the session until the page grants consent', async ({ bro
   await context.close();
 });
 
+test('consent does not bring back the chat of someone else who used this browser', async ({ browser }) => {
+  const context = await visitorContext(browser);
+  const page = await shop(context);
+  watch(page);
+  await page.evaluate(() => window.OpenChat!.identify({ userId: 'anna' }));
+  await startChat(page, 'Anna only');
+  const kept = () => page.evaluate(() => JSON.stringify(window.localStorage));
+  await expect.poll(kept).toContain('anna');
+  await page.close();
+
+  const next = await shop(context, WEBSITE_KEY, { consent: true });
+  watch(next);
+  // Loaded, still without consent, so that granting it is what makes the earlier chat readable.
+  await launcher(next).click();
+  await expect(panel(next)).toBeVisible();
+  await next.evaluate(() => {
+    window.OpenChat!.identify({ userId: 'ben' });
+    window.OpenChat!.grantConsent();
+  });
+  expect(await next.evaluate(() => JSON.stringify(window.localStorage))).not.toMatch(/anna|refreshToken/);
+  await expect(panel(next).getByText('Anna only')).toHaveCount(0);
+  await context.close();
+});
+
 test('fills a phone screen, and closes back to the button', async ({ browser }) => {
   const context = await visitorContext(browser, { width: 375, height: 667 });
   const page = await shop(context);

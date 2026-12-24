@@ -99,6 +99,7 @@ export function ContactMerge({ workspaceId, contact, shownAs }: { workspaceId: s
           {side('mergeKept', kept)}
           {side('mergeMovesIn', merged)}
         </div>
+        <p className="text-xs font-medium">{t('mergeUnverified')}</p>
         <p className={muted}>{t('mergeExplain')}</p>
         {merge.error ? <p className="error" role="alert">{refusal ? t(refusal) : errorMessage(merge.error)}</p> : null}
         <div className="flex flex-wrap gap-2">
