@@ -54,7 +54,7 @@ export function QuickSearch({ workspaceId, pages }: { workspaceId: string; pages
 
 function QuickDialog({ workspaceId, pages, onClose }: { workspaceId: string; pages: QuickAction[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const chosen = useRef(false);
+  const closed = useRef(false);
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
   const [picked, setPicked] = useState(0);
@@ -86,13 +86,16 @@ function QuickDialog({ workspaceId, pages, onClose }: { workspaceId: string; pag
   const all = groups.flatMap((group) => group.items);
   const at = Math.min(picked, all.length - 1);
   const loading = words !== '' && (asked !== text.trim() || people.isFetching || conversations.isFetching);
-  const choose = (item: QuickAction | undefined) => {
-    if (!item) return;
-    // Closed first, so that the focus it gives back does not undo where the action puts it. Its close event comes
-    // later, when this may already be open again, so it is not waited for, and then not heard.
-    chosen.current = true;
+  // Its close event comes later, when this may already be open again, so it is not waited for, and then not heard.
+  const shut = () => {
+    closed.current = true;
     dialog.current?.close();
     onClose();
+  };
+  const choose = (item: QuickAction | undefined) => {
+    if (!item) return;
+    // Closed first, so that the focus it gives back does not undo where the action puts it.
+    shut();
     item.run();
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -114,11 +117,16 @@ function QuickDialog({ workspaceId, pages, onClose }: { workspaceId: string; pag
       ref={dialog}
       aria-label={t('quickSearch')}
       className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      // Escape, or a phone's back gesture.
+      onCancel={(event) => {
+        event.preventDefault();
+        shut();
+      }}
       onClose={() => {
-        if (!chosen.current) onClose();
+        if (!closed.current) onClose();
       }}
       onClick={(event) => {
-        if (event.target === dialog.current) dialog.current?.close();
+        if (event.target === dialog.current) shut();
       }}
     >
       <div className="p-3">
