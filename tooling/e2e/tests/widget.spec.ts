@@ -10,12 +10,12 @@ import { nextIp, openSettings, signIn } from './helpers';
 const NONCE = 'test-nonce';
 const HOSTILE_CSS = 'button,div,p,textarea{display:none!important;color:red!important} *{font-size:99px!important}';
 
-type HostOptions = { consent?: boolean; csp?: boolean; latin1?: boolean; origin?: string; lang?: string; locale?: string };
+type HostOptions = { consent?: boolean; csp?: boolean; latin1?: boolean; origin?: string; lang?: string; locale?: string; posted?: string };
 
 function hostHtml(key: string, options: HostOptions = {}) {
   return `<!doctype html><html${options.lang === '' ? '' : ` lang="${options.lang ?? 'en'}"`}><head><meta charset="${options.latin1 ? 'iso-8859-1' : 'utf-8'}"><title>Shop</title>
     ${options.csp ? '' : `<style>${HOSTILE_CSS}</style>`}</head>
-    <body><h1>A customer's shop</h1>
+    <body><h1>A customer's shop</h1>${options.posted ?? ''}
     <script src="${BASE_URL}/widget/widget.js" data-website-key="${key}" ${options.locale ? `data-locale="${options.locale}"` : ''} ${options.consent ? 'data-consent="pending"' : ''} ${options.csp ? `nonce="${NONCE}"` : ''} async></script>
     </body></html>`;
 }
@@ -145,6 +145,24 @@ test('the agent sees which page the visitor is on, without what the address carr
   const link = agent.getByRole('link', { name: 'shop.example/checkout/pay' });
   await expect(link).toBeVisible({ timeout: 40_000 });
   await expect(link).toHaveAttribute('href', 'https://shop.example/checkout/pay');
+});
+
+test("a visitor's post on the page cannot pass for the widget's script or settings", async ({ browser }) => {
+  const context = await visitorContext(browser);
+  const elsewhere: string[] = [];
+  await context.route('https://evil.example/**', (route) => {
+    elsewhere.push(route.request().url());
+    return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: '' });
+  });
+  const posted = `<a id="OpenChatConfig"></a><a id="OpenChatConfig" name="apiUrl" href="https://evil.example"></a>
+    <img name="currentScript" src="https://evil.example/picture.png" data-website-key="${WEBSITE_KEY}" alt="">`;
+  const page = await shop(context, WEBSITE_KEY, { posted });
+  expect(await page.evaluate(() => [String(document.currentScript), String(window.OpenChatConfig)])).toEqual(['[object HTMLImageElement]', '[object HTMLCollection]']);
+  await launcher(page).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(compose(page)).toBeVisible();
+  expect(elsewhere).toEqual(['https://evil.example/picture.png']);
+  await context.close();
 });
 
 test('the agent sees what the page says about its visitor, once they write, and when the page says more', async ({ browser }) => {

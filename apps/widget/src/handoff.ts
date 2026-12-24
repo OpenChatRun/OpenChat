@@ -52,3 +52,12 @@ export function applyColor(host: HTMLElement, color: unknown): void {
 }
 
 export const colorKey = (websiteKey: string) => `openchat:${websiteKey}:color`;
+
+/**
+ * The script now running, from the browser itself: `document.currentScript` is also what an element named
+ * currentScript answers to, and people may post those on the page.
+ */
+export function runningScript(): HTMLScriptElement | null {
+  const script = Object.getOwnPropertyDescriptor(Document.prototype, 'currentScript')?.get?.call(document) as unknown;
+  return script instanceof HTMLScriptElement ? script : null;
+}

@@ -3,7 +3,7 @@
  * then loads the chat bundle when the browser is idle or on the first click. It makes no API call, so a page
  * view costs the installation nothing until then. Contracts may be imported as types only.
  */
-import { addStyles, applyColor, colorKey, type Handoff, type HandoffScript } from './handoff';
+import { addStyles, applyColor, colorKey, runningScript, type Handoff, type HandoffScript } from './handoff';
 import { OPEN_LABEL, pageLanguages, pickLocale } from './locale';
 
 interface OpenChatUser {
@@ -134,8 +134,9 @@ function start(script: HTMLScriptElement | null, websiteKey: string, apiUrl: str
 
 (() => {
   // Read while this script is still the one running.
-  const script = document.currentScript as HTMLScriptElement | null;
-  const config = window.OpenChatConfig ?? {};
+  const script = runningScript();
+  // Elements with this as their id answer to it too, and a visitor's post on the page must not choose where the chat goes.
+  const config = Object.prototype.toString.call(window.OpenChatConfig) === '[object Object]' ? window.OpenChatConfig! : {};
   const websiteKey = script?.dataset.websiteKey ?? config.websiteKey;
   // Published next to its API. A page can also name both, for local development.
   const source = script?.src || undefined;
