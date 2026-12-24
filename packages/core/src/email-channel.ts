@@ -111,9 +111,15 @@ export function normalMessageId(value: string | null | undefined): string | null
   return id.length > 0 && id.length <= 998 && id.includes('@') && !/\s/.test(id) ? id : null;
 }
 
+/** The address in a `From` header, lower case, or ''. The local part stops at its first @, so that a long header is read once. */
+export function headerAddress(value: string | null): string {
+  const header = value ?? '';
+  return (/<([^<>\s@]+@[^<>\s]+)>/.exec(header)?.[1] ?? /(?<![^\s<>"@])[^\s<>"@]+@[^\s<>"]+/.exec(header)?.[0] ?? '').toLowerCase();
+}
+
 /** The Message-IDs an email answers, from In-Reply-To and References, newest first. At most 50. */
 export function referencedMessageIds(inReplyTo: string | null | undefined, references: string | null | undefined): string[] {
-  const ids = [...`${inReplyTo ?? ''} ${references ?? ''}`.matchAll(/<([^<>\s]+@[^<>\s]+)>/g)].map((m) => m[1]!);
+  const ids = [...`${inReplyTo ?? ''} ${references ?? ''}`.matchAll(/<([^<>\s@]+@[^<>\s]+)>/g)].map((m) => m[1]!);
   return [...new Set(ids.reverse())].slice(0, 50);
 }
 
@@ -122,10 +128,13 @@ export async function messageIdHash(id: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** A subject is read this far at most. What is shown of it is shorter still. */
+const MAX_SUBJECT_CHARS = 2000;
+
 /** A subject fit to show: one line, no control characters, and "Re:" and "Fwd:" taken off the front. */
 export function emailSubject(subject: string | null | undefined): string | null {
   // eslint-disable-next-line no-control-regex -- Removing them is the point.
-  let clean = (subject ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  let clean = (subject ?? '').slice(0, MAX_SUBJECT_CHARS).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   while (/^(re|fw|fwd|aw|sv|vs|antw|rif|r)\s*:\s*/i.test(clean)) clean = clean.replace(/^(re|fw|fwd|aw|sv|vs|antw|rif|r)\s*:\s*/i, '');
   return clean ? clean.slice(0, 300) : null;
 }
@@ -145,7 +154,7 @@ export const isGmailConfirmation = (fromAddress: string) => fromAddress.trim().t
 export function gmailConfirmationIsFor(subject: string | null | undefined, supportAddress: string | null): boolean {
   if (!supportAddress) return false;
   const wanted = supportAddress.trim().toLowerCase();
-  return (subject ?? '').match(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi)?.some((address) => address.toLowerCase() === wanted) ?? false;
+  return (subject ?? '').slice(0, MAX_SUBJECT_CHARS).match(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi)?.some((address) => address.toLowerCase() === wanted) ?? false;
 }
 
 /** The link that confirms the forward, from the email's text, or null. Only a link to Gmail itself is taken. */

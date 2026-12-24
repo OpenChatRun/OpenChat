@@ -113,10 +113,13 @@ export function learningTranscript(messages: { from: 'visitor' | 'team'; content
 }
 
 /** Speaker labels and tags a visitor would write to pass their words off as the team's. */
-const POSES_AS_TEAM = [/(^|[\r\n\v\f\u0085\u2028\u2029])\s*\W{0,3}\s*(team|agent|support|staff|operator|admin|assistant|visitor|customer|user)\s*[:：]/i, /<\/?\s*(chat|visitor|team)\b/i];
+const POSES_AS_TEAM = [/(^|\n) ?\W{0,3} ?(team|agent|support|staff|operator|admin|assistant|visitor|customer|user)\s?[:：]/i, /<\/?\s*(chat|visitor|team)\b/i];
+
+/** Each run of white space as one space, or one line break if it has one. Patterns that skip over long runs take time growing with their square or worse. */
+const squeezed = (content: string) => content.replace(/[\s\u0085]+/g, (run) => (/[\r\n\v\f\u0085\u2028\u2029]/.test(run) ? '\n' : ' '));
 
 /** A visitor's message laid out like the transcript's lines. Then what was learned waits for a supervisor, even with approval off. */
-export const posesAsTeam = (messages: { from: 'visitor' | 'team'; content: string }[]) => messages.some((m) => m.from === 'visitor' && POSES_AS_TEAM.some((pattern) => pattern.test(m.content)));
+export const posesAsTeam = (messages: { from: 'visitor' | 'team'; content: string }[]) => messages.some((m) => m.from === 'visitor' && POSES_AS_TEAM.some((pattern) => pattern.test(squeezed(m.content))));
 
 /**
  * The question and answer in what the model wrote, or null for nothing. Web addresses that the team did not write

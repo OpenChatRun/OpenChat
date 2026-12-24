@@ -203,7 +203,8 @@ Built in the change that accepted this ADR. Where it differs from the design abo
   Instagram quick replies (titles up to 20), a one-time Telegram keyboard, or numbered lines, with how to answer in
   the customer's language, when none fits and on email.
 - **Answers** are the customer's words, matched as typed answers are; channels' reply IDs are not read. On email the
-  first line counts too, and a question waits 24 hours instead of 30 minutes.
+  first line counts too, and a question waits 24 hours instead of 30 minutes. From 1.19.3, only an email proven to be
+  the customer's answers, and an email address asked for does not replace the one their emails come from.
 - **Windows.** **Start a flow** is refused when the channel would refuse the flow's message, as **Send a message** is.
 - **Not done:** the phone apps' labels for answers, which need an app build, and a `flow.completed` webhook.
 

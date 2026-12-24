@@ -17,14 +17,17 @@ import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
-import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 import { basename, dirname, join } from 'node:path';
 import type { RunWrangler } from './wrangler';
 import { describeFailure, UUID } from './wrangler';
 
 export interface BackupManifest {
-  format: 1;
+  /**
+   * 1: rows were told apart by lines, so that text a visitor wrote with U+2028 or U+2029 in it could stand as a
+   * statement of its own. 2: by SQL statement, read with its quotes.
+   */
+  format: 1 | 2;
   deployment: string;
   database: { name: string; id: string };
   /** The OpenChat release deployed when the backup was made. */
@@ -143,26 +146,77 @@ export function parentFirst(tables: string[], graph: Map<string, Set<string>>): 
 
 const INSERT = /^INSERT INTO "((?:[^"]|"")+)"/;
 
+const NOT_UNDERSTOOD = 'The export is not in the form this release understands: one INSERT on each line. No backup was kept.';
+const LF = 0x0a;
+const DOUBLE_QUOTE = 0x22;
+const SINGLE_QUOTE = 0x27;
+const SEMICOLON = 0x3b;
+const isSpace = (byte: number) => byte === LF || byte === 0x20 || byte === 0x09 || byte === 0x0d;
+
+/**
+ * The statements of an export, one at a time, without the line break after each. A value's text is whatever a visitor
+ * wrote, so a statement ends only at a semicolon outside quotes, never at anything inside a value that looks like the
+ * end of a line. That rules out reading by lines: `node:readline` also ends one at U+2028 and U+2029. Bytes are
+ * compared, not characters, since no byte of a longer UTF-8 character is one of these. An export with two statements
+ * on a line, or that stops inside one, is refused.
+ */
+async function* statements(chunks: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
+  let parts: Buffer[] = [];
+  let quote = 0;
+  /** Between statements: only white space may come before the next line. */
+  let ended = true;
+  let sawBreak = true;
+  for await (const chunk of chunks) {
+    let from = 0;
+    for (let i = 0; i < chunk.length; i += 1) {
+      const byte = chunk[i]!;
+      if (ended) {
+        if (isSpace(byte)) {
+          sawBreak ||= byte === LF;
+          continue;
+        }
+        if (!sawBreak) throw new Error(NOT_UNDERSTOOD);
+        ended = false;
+        from = i;
+      }
+      // A doubled quote inside a value closes and opens again, which comes to the same.
+      if (quote !== 0) {
+        if (byte === quote) quote = 0;
+      } else if (byte === SINGLE_QUOTE || byte === DOUBLE_QUOTE) quote = byte;
+      else if (byte === SEMICOLON) {
+        yield Buffer.concat([...parts, chunk.subarray(from, i + 1)]);
+        parts = [];
+        ended = true;
+        sawBreak = false;
+      }
+    }
+    if (!ended) parts.push(chunk.subarray(from));
+  }
+  if (!ended) throw new Error(NOT_UNDERSTOOD);
+}
+
+/** Enough of a statement to hold its table's name. */
+const START_BYTES = 1024;
+
 /**
  * Rewrites a data-only export so that each table's rows come after those of the tables it refers to. Rows
  * are streamed through one temporary file per table, so a large database is never held in memory. Wrangler
- * writes one statement per line, with line breaks inside values written as char(10); anything else stops it.
+ * writes one INSERT per line; anything else stops it.
  */
 export async function orderRows(dataFile: string, schema: string, out: string, scratch: string): Promise<void> {
   const groups = new Map<string, string>();
   const head: string[] = [];
-  const lines = createInterface({ input: createReadStream(dataFile), crlfDelay: Infinity });
   const writers = new Map<string, ReturnType<typeof createWriteStream>>();
   try {
-    for await (const line of lines) {
-      if (line === '') continue;
-      const table = INSERT.exec(line)?.[1]?.replaceAll('""', '"');
+    for await (const statement of statements(createReadStream(dataFile) as AsyncIterable<Buffer>)) {
+      const start = statement.toString('utf8', 0, START_BYTES);
+      const table = INSERT.exec(start)?.[1]?.replaceAll('""', '"');
       if (!table) {
-        if (/^PRAGMA defer_foreign_keys\s*=\s*TRUE;$/i.test(line) && writers.size === 0) {
-          head.push(line);
+        if (/^PRAGMA defer_foreign_keys\s*=\s*TRUE;$/i.test(start) && writers.size === 0) {
+          head.push(start);
           continue;
         }
-        throw new Error('The export is not in the form this release understands: one INSERT on each line. No backup was kept.');
+        throw new Error(NOT_UNDERSTOOD);
       }
       let writer = writers.get(table);
       if (!writer) {
@@ -171,7 +225,7 @@ export async function orderRows(dataFile: string, schema: string, out: string, s
         writer = createWriteStream(path, { mode: 0o600 });
         writers.set(table, writer);
       }
-      if (!writer.write(`${line}\n`)) await once(writer, 'drain');
+      if (!writer.write(Buffer.concat([statement, Buffer.from('\n')]))) await once(writer, 'drain');
     }
   } finally {
     await Promise.all([...writers.values()].map((w) => new Promise((resolve) => w.end(resolve))));
@@ -257,7 +311,7 @@ export function createBackups<S extends BackupState>(ctx: BackupContext<S>) {
     const path = manifestPath(file);
     if (!file.endsWith('.sql') || !existsSync(path)) throw new Error(`${basename(file)} has no manifest beside it. Restore from a backup made by oc backup.`);
     const manifest = JSON.parse(readFileSync(path, 'utf8')) as BackupManifest;
-    if (manifest.format !== 1) throw new Error(`${basename(path)} is not a backup manifest this release understands`);
+    if (manifest.format !== 1 && manifest.format !== 2) throw new Error(`${basename(path)} is not a backup manifest this release understands`);
     return manifest;
   };
 
@@ -365,7 +419,7 @@ export function createBackups<S extends BackupState>(ctx: BackupContext<S>) {
       if (!loaded.tables.installation) throw new Error(`${basename(file)} loaded, but holds no installation. It is kept for inspection, but is not a usable backup.`);
 
       const manifest: BackupManifest = {
-        format: 1,
+        format: 2,
         deployment,
         database: { name: databaseName(state), id: state.d1DatabaseId! },
         release: state.version,
@@ -418,6 +472,10 @@ export function createBackups<S extends BackupState>(ctx: BackupContext<S>) {
       const manifest = readManifest(file);
       if (manifest.deployment !== deployment) throw new Error(`${basename(file)} is a backup of ${manifest.deployment}, not ${deployment}. Nothing was changed.`);
       if ((await sha256(file)) !== manifest.sha256) throw new Error(`${basename(file)} has changed since it was made, so it was not restored. Nothing was changed.`);
+
+      if (manifest.format === 1) {
+        log(`Warning: ${basename(file)} was made by a release before 1.19.3. A chat message written for the purpose could have put changes of its own into such a file, such as an added account. After restoring, check the people and their roles. If you can, use Time Travel or a newer backup instead.`);
+      }
 
       const target = `oc-${deployment}-${stamp(now())}`;
       log(`Creating the database ${target}, for the backup made ${manifest.createdAt}`);

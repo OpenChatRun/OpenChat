@@ -8,7 +8,7 @@ import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { ATTACHMENTS_JSON, messageStatements, type OverShare } from './internal/message-statements';
 import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachment } from './repositories';
 import { routeNewConversationStatement } from './internal/routing';
-import { contactBlockedSql, liveContactSql } from './contact-merge';
+import { contactBlockedSql, liveContactSql, writesByEmailSql } from './contact-merge';
 import { flowOpeningStatements, type AnsweredFlowOpening } from './flow-repository';
 
 declare const visitorBrand: unique symbol;
@@ -541,17 +541,22 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
     profile: {
       /**
        * Consent keeps its first timestamp while it stays on, and withdrawing clears it. It was given for one address, so a new address needs it again.
+       * A contact who writes by email keeps the address they write from, since replies to those emails go there and nothing
+       * proves the one typed here. Consent sent with an address that was not kept was for that address, so it changes nothing.
        * `attributes` is what the website's page says about the visitor, and replaces what it said before.
        */
       async update(input: { name?: string | undefined; email?: string | undefined; phone?: string | undefined; followUpConsent?: boolean | undefined; attributes?: Record<string, string | number | boolean> | undefined }): Promise<void> {
         const consent = input.followUpConsent === undefined ? null : input.followUpConsent ? 1 : 0;
+        const notKept = `(?2 IS NOT NULL AND email IS NOT ?2 AND ${writesByEmailSql('contacts.workspace_id', 'contacts.id')})`;
         await d1
           .prepare(
-            `UPDATE contacts SET name = COALESCE(?1, name), email = COALESCE(?2, email), phone = COALESCE(?7, phone),
+            `UPDATE contacts SET name = COALESCE(?1, name), email = CASE WHEN ${notKept} THEN email ELSE COALESCE(?2, email) END, phone = COALESCE(?7, phone),
                     follow_up_consent_at = CASE WHEN ?3 = 0 THEN NULL
+                                                WHEN ${notKept} THEN follow_up_consent_at
                                                 WHEN ?2 IS NOT NULL AND email IS NOT ?2 THEN CASE WHEN ?3 = 1 THEN ${DB_NOW_MS} END
                                                 WHEN ?3 = 1 THEN COALESCE(follow_up_consent_at, ${DB_NOW_MS}) ELSE follow_up_consent_at END,
                     follow_up_consent_source = CASE WHEN ?3 = 0 THEN NULL
+                                                    WHEN ${notKept} THEN follow_up_consent_source
                                                     WHEN ?2 IS NOT NULL AND email IS NOT ?2 THEN CASE WHEN ?3 = 1 THEN 'widget' END
                                                     WHEN ?3 = 1 THEN COALESCE(follow_up_consent_source, 'widget') ELSE follow_up_consent_source END,
                     attributes_json = COALESCE(?6, attributes_json),

@@ -36,7 +36,7 @@ Backed up acme: 2.1 MB, 31 tables, 14210 rows, migration 0013_audit_log_recent.s
 
 1. Records a Time Travel bookmark from just before the export.
 2. Exports the schema, then the data, with `wrangler d1 export`, and the schema once more. **The database answers nothing else while an export runs**, so run it when the inbox is quiet. A small database takes about 20 seconds in all. If the schema changed between the first and last export, an upgrade ran, and the backup is refused.
-3. Writes one file: the schema, then the rows, with each table's rows after those of the tables it refers to. See [why](#why-not-wranglers-export-as-it-is).
+3. Writes one file: the schema, then the rows, with each table's rows after those of the tables it refers to. The export is read statement by statement, with its quotes, so nothing a visitor wrote can stand as a statement of its own. See [why](#why-not-wranglers-export-as-it-is).
 4. Loads the file into a throwaway local database, checks every foreign key, counts every table, then deletes that copy. A file that does not load, has a row that refers to a missing row, or holds no installation, is not called a backup.
 5. Writes a manifest beside it, `acme-20261113-0243.json`, with the bookmark, the release, the newest migration, the row count of each table, and a SHA-256 hash. It holds no content.
 
@@ -73,7 +73,7 @@ To undo it, restore to the bookmark printed in step 1.
 pnpm oc restore --env acme --from .openchat/acme/backups/acme-20261113-0243.sql --confirm acme
 ```
 
-1. Checks the file against its manifest's hash, and that it is a backup of this deployment. Nothing is created if either fails.
+1. Checks the file against its manifest's hash, and that it is a backup of this deployment. Nothing is created if either fails. For a backup made before release 1.19.3 it also prints a warning: a chat message written for the purpose could have put changes of its own into that file, such as an added account, and the checks would not show it. Prefer Time Travel or a newer backup, and check the people and their roles after restoring one. Make a new backup after you upgrade.
 2. Creates a new database, `oc-acme-<date>-<time>`, and loads the file into it.
 3. Counts every table, and compares the counts with the manifest. If any differ, stops: the Worker still uses the old database.
 4. Switches the Worker to the new database, applies any migrations newer than the backup, deploys, and checks health. If the check fails, switches back, and says so.

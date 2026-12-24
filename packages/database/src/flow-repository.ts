@@ -8,6 +8,7 @@
  * stops it at once (see messageStatements).
  */
 import { newId } from '@openchat/shared';
+import { writesByEmailSql } from './contact-merge';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
@@ -291,6 +292,13 @@ export async function lastMessageSeq(database: Database, workspaceId: string, co
   return row?.seq ?? null;
 }
 
+/**
+ * A message in an email conversation that the customer surely wrote: its sender was proven, and is not someone else in
+ * the thread (ADR-0030). Another's must not answer for them. Every other channel's messages are theirs.
+ */
+const customersOwn = (m: string, c: string) =>
+  `(COALESCE(${c}.channel_kind, ${c}.channel) <> 'email' OR (COALESCE(json_extract(${m}.metadata_json, '$.email.proven'), 0) = 1 AND json_extract(${m}.metadata_json, '$.email.from') IS NULL))`;
+
 /** The customer's message that may answer a waiting run: theirs, public, in the conversation. */
 export interface FlowAnswerMessage {
   conversationId: string;
@@ -308,7 +316,7 @@ export function flowAnswerMessage(database: Database, workspaceId: string, messa
       `SELECT m.conversation_id AS conversationId, m.seq, m.content, json_extract(m.metadata_json, '$.flowAnswer') AS flowAnswerJson,
               COALESCE(c.channel_kind, c.channel) AS channel
          FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
-        WHERE m.workspace_id = ?1 AND m.id = ?2 AND m.sender_type = 'visitor' AND m.visibility = 'public'`,
+        WHERE m.workspace_id = ?1 AND m.id = ?2 AND m.sender_type = 'visitor' AND m.visibility = 'public' AND ${customersOwn('m', 'c')}`,
     )
     .bind(workspaceId, messageId)
     .first<FlowAnswerMessage>();
@@ -348,14 +356,19 @@ export async function sendFlowMessage(
 /** The customer's first public message after `seq`, as when they answered before the run was waiting. */
 export function firstCustomerMessageAfter(database: Database, workspaceId: string, conversationId: string, seq: number): Promise<{ id: string } | null> {
   return rawHandle(database)
-    .prepare(`SELECT id FROM messages WHERE workspace_id = ?1 AND conversation_id = ?2 AND seq > ?3 AND sender_type = 'visitor' AND visibility = 'public' ORDER BY seq LIMIT 1`)
+    .prepare(
+      `SELECT m.id FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
+        WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND m.seq > ?3 AND m.sender_type = 'visitor' AND m.visibility = 'public' AND ${customersOwn('m', 'c')}
+        ORDER BY m.seq LIMIT 1`,
+    )
     .bind(workspaceId, conversationId, seq)
     .first<{ id: string }>();
 }
 
 /**
  * An answer to an Ask for details step, kept on the conversation's contact. A new email address needs consent to
- * follow-ups again, as in the widget. An attribute is kept only while the contact has fewer than 20, or already has it.
+ * follow-ups again, as in the widget. A contact who writes by email keeps the address they write from: replies to those
+ * emails go there, and the answer stays in the conversation for the team. An attribute is kept only while the contact has fewer than 20, or already has it.
  */
 export async function saveFlowDetail(database: Database, workspaceId: string, conversationId: string, field: 'email' | 'phone' | 'name' | 'attribute', value: string, attribute?: string): Promise<boolean> {
   const set =
@@ -366,7 +379,7 @@ export async function saveFlowDetail(database: Database, workspaceId: string, co
         : field === 'name'
           ? 'name = ?3'
           : `attributes_json = json_set(COALESCE(attributes_json, '{}'), '$.' || json_quote(?4), ?3)`;
-  const guard = field === 'attribute' ? `AND (json_type(COALESCE(attributes_json, '{}'), '$.' || json_quote(?4)) IS NOT NULL OR (SELECT COUNT(*) FROM json_each(COALESCE(attributes_json, '{}'))) < 20)` : '';
+  const guard = field === 'email' ? `AND (email IS ?3 OR NOT ${writesByEmailSql('contacts.workspace_id', 'contacts.id')})` : field === 'attribute' ? `AND (json_type(COALESCE(attributes_json, '{}'), '$.' || json_quote(?4)) IS NOT NULL OR (SELECT COUNT(*) FROM json_each(COALESCE(attributes_json, '{}'))) < 20)` : '';
   const result = await rawHandle(database)
     .prepare(
       `UPDATE contacts SET ${set}, updated_at = ${DB_NOW_MS}
