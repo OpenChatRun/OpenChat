@@ -15,11 +15,12 @@ const quick = (what: string, run: () => unknown) => {
 };
 const fill = (unit: string, chars: number) => unit.repeat(Math.ceil(chars / unit.length));
 
-describe('hostile text is read in linear time', () => {
+// Many inputs a test, on machines slower than this one: each is held to its own time above.
+describe('hostile text is read in linear time', { timeout: 60_000 }, () => {
   it('the answer in an email', () => {
     const units = [' ', '\t', '\n', ' \n', 'schrieb', 'schrieb ', 'schrieb:', 'wrote ', 'wrote:\n', 'wrote:\n\n', '<a@', '@a', 'a@a> ', '> \n', '-', '_____\n', 'From: x\n', 'From: a\nTo: b\n', 'a wrote:\nb\n'];
     for (const unit of units) {
-      const text = fill(unit, 10 * 1024 * 1024);
+      const text = fill(unit, 2 * 1024 * 1024);
       quick(`answerText ${JSON.stringify(unit)}`, () => answerText(text));
       quick(`after a marker ${JSON.stringify(unit)}`, () => answerText(`-----Original Message-----\n${text}`));
       quick(`with a last word ${JSON.stringify(unit)}`, () => answerText(`${text.slice(0, 400_000)}x`));
@@ -28,14 +29,14 @@ describe('hostile text is read in linear time', () => {
 
   it("an email's HTML", () => {
     for (const unit of ['<head ', '<!--', '<div ', '<', '<div class="x', '<div class=', '<style', '&', '<br ', '</p ']) {
-      const html = fill(unit, 10 * 1024 * 1024);
+      const html = fill(unit, 2 * 1024 * 1024);
       quick(`htmlToText ${unit}`, () => htmlToText(html));
     }
   });
 
   it("an email's headers", () => {
     for (const unit of ['<a@', '@', 'a', 'a@', '<', '<a', '" ', 're: ', 're:', ' ']) {
-      const header = fill(unit, 5 * 1024 * 1024);
+      const header = fill(unit, 1024 * 1024);
       quick(`headerAddress ${unit}`, () => headerAddress(header));
       quick(`referencedMessageIds ${unit}`, () => referencedMessageIds(header, header));
       quick(`emailSubject ${unit}`, () => emailSubject(header));

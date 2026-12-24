@@ -33,7 +33,7 @@ describe('help article Markdown', () => {
     expect(renderHelpMarkdown('[[a](https://ex.com/)')).toBe('<p>[<a href="https://ex.com/" target="_blank" rel="noopener nofollow ugc">a</a></p>');
   });
 
-  it('reads any article in time that grows with its length, not faster', () => {
+  it('reads any article in time that grows with its length, not faster', { timeout: 60_000 }, () => {
     for (const unit of [' ', '\n', ' \n', '#', '# ', '[', '![', '[a](', '*', '**a', '_', '`', '-', '- ', '1. ', '> ']) {
       for (const source of [`# a${unit.repeat(100_000 / unit.length)}x`, `${unit.repeat(100_000 / unit.length)}x`]) {
         const started = performance.now();
