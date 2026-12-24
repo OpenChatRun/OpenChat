@@ -44,6 +44,38 @@ test('search or go to: from the keyboard to a page, a conversation, and an actio
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveValue(/^mem_/);
 });
 
+test('search or go to opens again straight after Escape, before the browser has said that it closed', async ({ page }) => {
+  await signIn(page, OWNER);
+  const keys = (await page.getByRole('button', { name: 'Search or go to' }).getAttribute('aria-keyshortcuts'))!;
+  const box = page.getByRole('combobox', { name: 'Search or go to' });
+  await page.keyboard.press(keys);
+  await expect(box).toBeFocused();
+  for (let round = 0; round < 10; round++) {
+    await Promise.all([page.keyboard.press('Escape'), page.keyboard.press(keys)]);
+    // Long enough for a late close to be heard.
+    await page.waitForTimeout(50);
+    await expect(box).toBeFocused();
+  }
+});
+
+test('what is typed straight after a name is put in a note goes after it', async ({ page }) => {
+  // A slow computer's next frame.
+  await page.addInitScript(() => {
+    const later = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => window.setTimeout(() => later(run), 150);
+  });
+  const id = await newConversation('Do you have small lids?');
+  await signIn(page, OWNER);
+  await page.goto(`/inbox/${id}`);
+  await page.getByRole('button', { name: 'Internal note', exact: true }).click();
+  const note = page.getByRole('textbox', { name: 'Internal note' });
+  await page.getByRole('button', { name: 'Mention' }).click();
+  await page.keyboard.type('and', { delay: 60 });
+  await note.press('Enter');
+  await page.keyboard.type('small lids?', { delay: 20 });
+  await expect(note).toHaveValue('@Andy Agent small lids?');
+});
+
 test('an emoji goes in where the cursor is, and the member hears how the reply will arrive', async ({ page }) => {
   const id = await newConversation('Is anyone there?');
   await signIn(page, OWNER);

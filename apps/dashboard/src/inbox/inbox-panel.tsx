@@ -699,6 +699,16 @@ function Composer(props: { people: readonly Mentionable[]; workspaceId: string; 
     drafts.set(conversationId, value);
     setDraftState(value);
   };
+  // Where text put in leaves the cursor. Set as soon as the text is in the box, which itself puts the cursor at the end,
+  // and before another key can arrive: a frame later, what was typed meanwhile went in the wrong place.
+  const cursor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (cursor.current === null) return;
+    const at = cursor.current;
+    cursor.current = null;
+    box.current?.focus();
+    box.current?.setSelectionRange(at, at);
+  }, [draft]);
   const send = useMutation({
     mutationFn: (input: { id: string; content: string; type: 'text' | 'internal_note'; attachmentIds: string[]; translate: boolean; mentions: ReturnType<typeof mentionsIn> }) =>
       api.sendMessage(workspaceId, conversationId, { clientMessageId: input.id, type: input.type, content: input.content, ...(input.attachmentIds.length > 0 ? { attachmentIds: input.attachmentIds } : {}), ...(input.translate ? { translate: true } : {}), ...(input.mentions ? { mentions: input.mentions } : {}) }),
@@ -731,11 +741,7 @@ function Composer(props: { people: readonly Mentionable[]; workspaceId: string; 
   const insert = (text: string, from = box.current?.selectionStart ?? draft.length) => {
     const next = draft.slice(0, from) + text + draft.slice(box.current?.selectionEnd ?? from);
     setDraft(next);
-    // After the new text is in the box, or the browser puts the cursor at the end.
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(from + text.length, from + text.length);
-    });
+    cursor.current = from + text.length;
   };
   const pickMention = (who: Mentionable) => {
     insert(`@${who.name} `, mention!.at);
