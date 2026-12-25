@@ -20,6 +20,7 @@ export const zhHans: Messages = {
   workspace: '工作区',
   workspaceNamed: '工作区 {name}',
   signOut: '退出登录',
+  signOutFailed: '无法连接服务器，您仍处于登录状态。请检查网络连接后重试。',
 
   signInTitle: '登录团队收件箱',
   password: '密码',

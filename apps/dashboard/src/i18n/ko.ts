@@ -20,6 +20,7 @@ export const ko: Messages = {
   workspace: '워크스페이스',
   workspaceNamed: '워크스페이스 {name}',
   signOut: '로그아웃',
+  signOutFailed: '서버에 연결할 수 없어 아직 로그인된 상태입니다. 연결을 확인하고 다시 시도하세요.',
 
   signInTitle: '팀 받은편지함에 로그인',
   password: '비밀번호',

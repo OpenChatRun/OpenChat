@@ -21,6 +21,7 @@ export const he: Messages = {
   workspace: 'סביבת עבודה',
   workspaceNamed: 'סביבת העבודה {name}',
   signOut: 'התנתקות',
+  signOutFailed: 'החיבור לחשבון עדיין פעיל, כי לא ניתן היה להגיע לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.',
 
   // Signing in
   signInTitle: 'התחברות לתיבת השיחות של הצוות',

@@ -8,7 +8,7 @@
  * stops it at once (see messageStatements).
  */
 import { newId } from '@openchat/shared';
-import { writesByEmailSql } from './contact-merge';
+import { contactBlockedSql, writesByEmailSql } from './contact-merge';
 import type { WorkspaceContext } from './context';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
@@ -199,13 +199,13 @@ export function activeFlowRun(database: Database, workspaceId: string, conversat
 
 /**
  * Starts a flow in a conversation, at its first step, if it is on, no flow runs there, and fewer than
- * FLOW_STARTS_PER_DAY started there in 24 hours. `startKey` names what
+ * FLOW_STARTS_PER_DAY started there in 24 hours, and never with someone a member blocked (ADR-0045). `startKey` names what
  * started it, so that the same start twice makes one run: 'again' then, with the run, for the caller to carry on.
  */
 export async function startFlowRun(
   database: Database,
   input: { workspaceId: string; conversationId: string; flowId: string; startKey: string; firstStepId: string | null },
-): Promise<{ result: 'started' | 'again'; runId: string } | { result: 'flow_running' | 'flow_off' | 'limit_reached' | 'gone' }> {
+): Promise<{ result: 'started' | 'again'; runId: string } | { result: 'flow_running' | 'flow_off' | 'limit_reached' | 'blocked' | 'gone' }> {
   const d1 = rawHandle(database);
   const id = newId('flowRun');
   const inserted = await d1
@@ -213,7 +213,7 @@ export async function startFlowRun(
       `INSERT INTO flow_runs (id, workspace_id, conversation_id, flow_id, version_id, start_key, state, step_id, attempts, due_at, started_at, updated_at)
        SELECT ?1, f.workspace_id, c.id, f.id, f.version_id, ?5, 'running', ?6, 0, ${DB_NOW_MS} + ${FLOW_STALL_MS}, ${DB_NOW_MS}, ${DB_NOW_MS}
          FROM flows f JOIN conversations c ON c.workspace_id = f.workspace_id AND c.id = ?3
-        WHERE f.workspace_id = ?2 AND f.id = ?4 AND f.enabled = 1
+        WHERE f.workspace_id = ?2 AND f.id = ?4 AND f.enabled = 1 AND NOT ${contactBlockedSql('c.workspace_id', 'c.contact_id')}
           AND (SELECT COUNT(*) FROM flow_runs p WHERE p.workspace_id = ?2 AND p.conversation_id = ?3 AND p.started_at > ${DB_NOW_MS} - 86400000) < ${FLOW_STARTS_PER_DAY}
        ON CONFLICT DO NOTHING`,
     )
@@ -225,12 +225,14 @@ export async function startFlowRun(
       `SELECT (SELECT id FROM flow_runs WHERE workspace_id = ?1 AND conversation_id = ?2 AND start_key = ?4) AS mine,
               EXISTS (SELECT 1 FROM flows WHERE workspace_id = ?1 AND id = ?3 AND enabled = 1) AS usable,
               EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?1 AND id = ?2) AS present,
+              EXISTS (SELECT 1 FROM conversations c WHERE c.workspace_id = ?1 AND c.id = ?2 AND ${contactBlockedSql('c.workspace_id', 'c.contact_id')}) AS blocked,
               EXISTS (SELECT 1 FROM flow_runs WHERE workspace_id = ?1 AND conversation_id = ?2 AND state IN ('running', 'waiting')) AS busy`,
     )
     .bind(input.workspaceId, input.conversationId, input.flowId, input.startKey)
-    .first<{ mine: string | null; usable: number; present: number; busy: number }>();
+    .first<{ mine: string | null; usable: number; present: number; blocked: number; busy: number }>();
   if (row?.mine) return { result: 'again', runId: row.mine };
   if (row?.present !== 1) return { result: 'gone' };
+  if (row.blocked === 1) return { result: 'blocked' };
   if (row.usable !== 1) return { result: 'flow_off' };
   return { result: row.busy === 1 ? 'flow_running' : 'limit_reached' };
 }
@@ -481,6 +483,7 @@ export function flowOpeningStatements(
            FROM flows f JOIN conversations c ON c.workspace_id = f.workspace_id AND c.id = ?3
           WHERE f.workspace_id = ?2 AND f.id = ?4 AND f.enabled = 1 AND f.version_id = ?7
             AND (?8 IS NULL OR c.status NOT IN ('open', 'pending'))
+            AND NOT ${contactBlockedSql('c.workspace_id', 'c.contact_id')}
             AND (SELECT COUNT(*) FROM flow_runs p WHERE p.workspace_id = ?2 AND p.conversation_id = ?3 AND p.started_at > ${DB_NOW_MS} - 86400000) < ${FLOW_STARTS_PER_DAY}
          ON CONFLICT DO NOTHING`,
       )

@@ -5,16 +5,20 @@ import { api, preference, queryClient, session } from './app-context';
 import { LANGUAGE_PREFERENCE, startLocale, t } from './i18n';
 import { AcceptInvitationPage, ForgotPasswordPage, ResetPasswordPage, SetupPage, SetupUnconfiguredPage, SignInPage } from './pages/account-pages';
 import { WorkspaceApp } from './pages/workspace-pages';
-import { takeTokenFromUrl } from './session';
+import { secureAddress, takeTokenFromUrl } from './session';
 import { applyTheme } from './theme-picker';
 import './styles.css';
 
 startLocale(preference.get(LANGUAGE_PREFERENCE), navigator.languages ?? [navigator.language]);
 applyTheme();
 
+// A development server on another machine's address has no HTTPS.
+const secure = import.meta.env.PROD ? secureAddress(window.location) : null;
+if (secure) window.location.replace(secure);
+
 const path = window.location.pathname;
 // Taken once at load, before anything renders, so that the token leaves the address bar at once.
-const urlToken = path === '/reset-password' || path === '/invitation' ? takeTokenFromUrl(window.location, window.history) : null;
+const urlToken = secure ? null : path === '/reset-password' || path === '/invitation' ? takeTokenFromUrl(window.location, window.history) : null;
 
 function SignedInOrOut() {
   const signedIn = useSyncExternalStore(session.subscribe, session.isSignedIn);
@@ -39,7 +43,7 @@ function App() {
   return <SignedInOrOut />;
 }
 
-createRoot(document.getElementById('root')!).render(
+if (!secure) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />

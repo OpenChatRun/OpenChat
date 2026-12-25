@@ -574,6 +574,14 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1
             .prepare(`UPDATE contacts SET blocked_at = CASE WHEN ?4 THEN ${DB_NOW_MS} END, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?2 AND id = ?3 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?1)`)
             .bind(audit, w, contactId, blocked ? 1 : 0),
+          // A chatbot flow can say nothing more to them, so it ends here rather than waiting for the sweep.
+          d1
+            .prepare(
+              `UPDATE flow_runs SET state = 'ended', outcome = 'blocked', due_at = NULL, ended_at = ${DB_NOW_MS}, updated_at = ${DB_NOW_MS}
+                WHERE workspace_id = ?2 AND state IN ('running', 'waiting') AND ?4 = 1 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?1)
+                  AND conversation_id IN (SELECT id FROM conversations WHERE workspace_id = ?2 AND contact_id = ?3)`,
+            )
+            .bind(audit, w, contactId, blocked ? 1 : 0),
         ]);
       },
       /** Whether the caller may export or erase contacts: an installation admin who is an active member here. */

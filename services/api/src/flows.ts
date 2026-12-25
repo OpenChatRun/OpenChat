@@ -41,7 +41,7 @@ import {
   type FlowRunFacts,
   type FlowRunPosition,
 } from '@openchat/database';
-import { newId, type JobEnvelope } from '@openchat/shared';
+import { createLogger, newId, type JobEnvelope } from '@openchat/shared';
 import type { Env } from './env';
 import { shareOutWaiting } from './auto-assign';
 import { doAutomationAction } from './automation';
@@ -100,6 +100,8 @@ export async function startFlow(env: Env, db: Database, input: { workspaceId: st
   if (!FLOW_CHANNELS.has(input.channel)) return 'channel_unsupported';
   const steps = await flowSteps(db, input.workspaceId, input.flowId);
   const started = await startFlowRun(db, { workspaceId: input.workspaceId, conversationId: input.conversationId, flowId: input.flowId, startKey: input.startKey, firstStepId: steps ? firstFlowStep(steps) : null });
+  // As a rule's message to someone the team blocked (ADR-0045): nothing happens, and nothing went wrong.
+  if (started.result === 'blocked') return 'done';
   if (started.result !== 'started' && started.result !== 'again') return started.result;
   const run = await flowRun(db, input.workspaceId, started.runId);
   if (run?.state === 'running') await carryOn(env, db, run);
@@ -111,18 +113,30 @@ async function flowSteps(db: Database, workspaceId: string, flowId: string): Pro
   return json === null ? null : parseFlowSteps(json);
 }
 
-/** Every 60 seconds: questions unanswered for too long end, and runs that stopped part way carry on. */
+/**
+ * Every 60 seconds: questions unanswered for too long end, and runs that stopped part way carry on. One look serves
+ * every workspace, oldest first, so a run is put to the back before it is tried: one that never gets anywhere, or
+ * throws, cannot keep the others waiting.
+ */
 export async function sweepFlows(env: Env, db: Database, now = Date.now()): Promise<void> {
   for (const due of await dueFlowRuns(db, now, SWEEP_LIMIT)) {
-    const run = await flowRun(db, due.workspaceId, due.id);
-    if (!run) continue;
-    if (run.state === 'running') {
-      await carryOn(env, db, run);
-    } else if (run.state === 'waiting' && (run.dueAt ?? 0) <= now) {
-      if (await moveFlowRun(db, run.workspaceId, run.id, position(run), { state: 'timed_out', stepId: run.stepId, attempts: run.attempts })) {
-        await flowHandOver(db, run.workspaceId, run.conversationId, 'team');
-        await dispatchNow(env, run.workspaceId, [run.conversationId]);
-      }
+    try {
+      await sweepFlow(env, db, due, now);
+    } catch (error) {
+      createLogger({ workspaceId: due.workspaceId }).error('flow_sweep_failed', { errorName: (error as Error).name });
+    }
+  }
+}
+
+async function sweepFlow(env: Env, db: Database, due: { id: string; workspaceId: string }, now: number): Promise<void> {
+  const run = await flowRun(db, due.workspaceId, due.id);
+  if (!run) return;
+  if (run.state === 'running') {
+    if (await moveFlowRun(db, run.workspaceId, run.id, position(run), position(run))) await carryOn(env, db, run);
+  } else if (run.state === 'waiting' && (run.dueAt ?? 0) <= now) {
+    if (await moveFlowRun(db, run.workspaceId, run.id, position(run), { state: 'timed_out', stepId: run.stepId, attempts: run.attempts })) {
+      await flowHandOver(db, run.workspaceId, run.conversationId, 'team');
+      await dispatchNow(env, run.workspaceId, [run.conversationId]);
     }
   }
 }
@@ -217,7 +231,7 @@ async function carryOn(env: Env, db: Database, start: FlowRunFacts): Promise<voi
           // A saved reply deleted since: the step says nothing, and the flow goes on.
           if (content.trim() !== '') {
             const sent = await sendFlowMessage(db, { workspaceId: run.workspaceId, conversationId: run.conversationId, runId: run.id, id: newId('message'), clientMessageId, content, flow });
-            if (sent.result === 'stopped') return;
+            if (sent.result === 'stopped') return await stop(db, run, at, 'blocked');
             changed.push(sent.id);
           }
           next = stepAfter(steps, step.id);
@@ -234,7 +248,7 @@ async function carryOn(env: Env, db: Database, start: FlowRunFacts): Promise<voi
             content: step.content,
             flow: step.type === 'question' ? { ...flow, choices: step.choices.map((c) => ({ id: c.id, label: c.label })) } : flow,
           });
-          if (sent.result === 'stopped') return;
+          if (sent.result === 'stopped') return await stop(db, run, at, 'blocked');
           changed.push(sent.id);
           const waiting = { state: 'waiting' as const, stepId: step.id, attempts: at.attempts };
           if (!(await moveFlowRun(db, run.workspaceId, run.id, at, { ...waiting, waitingSeq: sent.seq }))) return;
@@ -246,13 +260,13 @@ async function carryOn(env: Env, db: Database, start: FlowRunFacts): Promise<voi
         }
         case 'check': {
           const facts = await automationFacts(db, run.workspaceId, run.conversationId);
-          if (!facts) return;
+          if (!facts) return await stop(db, run, at, 'gone');
           next = enterBranch(steps, step.id, automationConditionsHold(step.conditions, facts, null, Date.now()) ? 'yes' : 'no');
           break;
         }
         case 'do': {
           const facts = await automationFacts(db, run.workspaceId, run.conversationId);
-          if (!facts) return;
+          if (!facts) return await stop(db, run, at, 'gone');
           for (const [index, action] of step.actions.entries()) {
             await doAutomationAction(env, db, actor, action, { clientMessageId: `${clientMessageId}:${index}`, authorMemberId: run.authorMemberId, facts, triggerKey: run.id, changed, freed });
           }
@@ -281,6 +295,14 @@ async function handOver(db: Database, run: FlowRunFacts, at: FlowRunPosition, to
   }
   if (!(await moveFlowRun(db, run.workspaceId, run.id, at, { state: 'handed_over', stepId: at.stepId, attempts: at.attempts, outcome: to }))) return;
   await flowHandOver(db, run.workspaceId, run.conversationId, to === 'assistant' ? 'assistant' : 'team');
+}
+
+/**
+ * A run that can say nothing more: its contact is blocked (ADR-0045), or its conversation is gone. Without an end it
+ * would stay `running`, and be swept, for ever. One a member took over has ended already, and stays as it is.
+ */
+async function stop(db: Database, run: FlowRunFacts, at: FlowRunPosition, why: 'blocked' | 'gone'): Promise<void> {
+  await moveFlowRun(db, run.workspaceId, run.id, at, { state: 'ended', stepId: at.stepId, attempts: at.attempts, outcome: why });
 }
 
 /** A run that cannot go on, as when its version cannot be read by this server: the team takes the conversation. */

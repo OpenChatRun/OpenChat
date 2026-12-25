@@ -152,6 +152,8 @@ describe('Continue with Google (ADR-0025)', () => {
     const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(APP_RETURN_URL)}&app_challenge=${challenge}`, (nonce) => good(nonce));
     const location = new URL(back.headers.get('location')!);
     expect(location.origin + location.pathname).toBe('https://www.openchat.run/app/google-return');
+    // Says which server the code is for, so that the app can refuse one it did not start at.
+    expect(location.searchParams.getAll('iss')).toEqual([ORIGIN]);
     const code = location.searchParams.get('code')!;
     const response = await call('/api/v1/auth/google/exchange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier: VERIFIER }) });
     expect(response.status).toBe(200);
