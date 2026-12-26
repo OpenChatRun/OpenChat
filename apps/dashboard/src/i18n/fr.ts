@@ -20,6 +20,7 @@ export const fr: Messages = {
   workspace: 'Espace de travail',
   workspaceNamed: 'Espace de travail {name}',
   signOut: 'Se déconnecter',
+  signOutFailed: 'Vous êtes toujours connecté, car le serveur est injoignable. Vérifiez votre connexion et réessayez.',
 
   signInTitle: 'Connectez-vous à la boîte de réception de votre équipe',
   password: 'Mot de passe',

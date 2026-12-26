@@ -28,18 +28,14 @@ import { WorkspacesAdminPage } from './workspaces-admin-page';
 import { SoftwareFooter } from '../software-footer';
 import { UpdateNotice } from '../update-notice';
 import { Icon, Initials, type IconName } from '../icons';
+import { endSession } from '../session';
 import { t, type MessageKey } from '../i18n';
 import { useServerLanguage } from '../language-picker';
 import { navigate, useRoute, type AdminPage, type Route, type Section } from '../routes';
 
 type Membership = Me['memberships'][number];
 
-async function signOut() {
-  await api.logout().catch(() => undefined);
-  // Nothing from this account may remain for whoever signs in next.
-  queryClient.clear();
-  session.signedOut();
-}
+const signOut = () => endSession(session, () => api.logout(), () => queryClient.clear());
 
 function Failure({ error }: { error: unknown }) {
   return error ? <p className="error" role="alert">{errorMessage(error)}</p> : null;
@@ -423,7 +419,7 @@ export function WorkspaceApp() {
           {isAdmin && adminPage === 'jobs' && <FailedJobsPage />}
           {isAdmin && adminPage === 'audit' && <AuditLogPage />}
           {me.data && !adminPage && tab === 'notifications' && <AlertsSetting />}
-          {me.data && !adminPage && tab === 'settings' && <SettingsPage me={me.data} membership={current} onShowSetup={unfinished && !showSetup ? () => { setSetupHidden(false); openSection('home'); } : undefined} onSignOut={() => void signOut()} />}
+          {me.data && !adminPage && tab === 'settings' && <SettingsPage me={me.data} membership={current} onShowSetup={unfinished && !showSetup ? () => { setSetupHidden(false); openSection('home'); } : undefined} onSignOut={signOut} />}
           {me.data && !current && !adminPage && !own && (
             <p className="card text-sm">{t(isAdmin ? 'notInWorkspaceAdmin' : 'notInWorkspace')}</p>
           )}

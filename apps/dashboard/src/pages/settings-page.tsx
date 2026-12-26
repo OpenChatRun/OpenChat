@@ -11,7 +11,8 @@ import { AwaySetting } from './away-setting';
 type Membership = Me['memberships'][number];
 const quiet = 'text-xs text-slate-600 dark:text-slate-400';
 
-export function SettingsPage({ me, membership, onShowSetup, onSignOut }: { me: Me; membership: Membership | undefined; onShowSetup: (() => void) | undefined; onSignOut: () => void }) {
+export function SettingsPage({ me, membership, onShowSetup, onSignOut }: { me: Me; membership: Membership | undefined; onShowSetup: (() => void) | undefined; onSignOut: () => Promise<void> }) {
+  const leave = useMutation({ mutationFn: onSignOut });
   const link = useMutation({ mutationFn: () => api.requestPasswordReset(me.email) });
   return (
     <div className="space-y-6">
@@ -52,7 +53,10 @@ export function SettingsPage({ me, membership, onShowSetup, onSignOut }: { me: M
         {link.error ? <p className="error" role="alert">{errorMessage(link.error)}</p> : null}
         {link.isSuccess ? <p className="notice" role="status">{t('settingsLinkSent', { email: me.email })}</p> : <button type="button" className="button-quiet" disabled={link.isPending} onClick={() => link.mutate()}>{t('settingsSendLink')}</button>}
       </section>
-      <button type="button" className="button-quiet" onClick={onSignOut}>{t('signOut')}</button>
+      <div className="space-y-2">
+        {leave.error ? <p className="error" role="alert">{t('signOutFailed')}</p> : null}
+        <button type="button" className="button-quiet" disabled={leave.isPending} onClick={() => leave.mutate()}>{t('signOut')}</button>
+      </div>
     </div>
   );
 }

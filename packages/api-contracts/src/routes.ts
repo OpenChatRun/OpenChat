@@ -1376,10 +1376,10 @@ export const FlowRunSchema = z
     conversationId: z.string(),
     state: z.enum(['running', 'waiting', 'handed_over', 'ended', 'taken_over', 'timed_out', 'failed']).openapi({
       description:
-        '`running` while its steps are done; `waiting` for the customer\'s answer; `handed_over` by a Hand over step, or at the end of its steps; `taken_over` when a member wrote; `timed_out` when a question went unanswered for 30 minutes; `ended` when the flow was turned off or the conversation closed; `failed` when it could not go on, as when its version cannot be read.',
+        '`running` while its steps are done; `waiting` for the customer\'s answer; `handed_over` by a Hand over step, or at the end of its steps; `taken_over` when a member wrote; `timed_out` when a question went unanswered for 30 minutes; `ended` when the flow was turned off, the conversation closed, or a member blocked the contact; `failed` when it could not go on, as when its version cannot be read.',
     }),
     stepId: z.string().nullable().openapi({ description: 'The step it waits at, or is at.' }),
-    outcome: z.string().nullable().openapi({ description: 'How it was handed over (`team`, `assistant`, `resolve`), or why it failed. Others may come.' }),
+    outcome: z.string().nullable().openapi({ description: 'How it was handed over (`team`, `assistant`, `resolve`), or why it failed or ended. Others may come.' }),
     startedAt: z.string(),
     endedAt: z.string().nullable(),
   })

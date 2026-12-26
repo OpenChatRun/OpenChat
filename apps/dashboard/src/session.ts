@@ -68,6 +68,31 @@ export function createSession(deps: SessionDeps) {
 
 export type Session = ReturnType<typeof createSession>;
 
+/**
+ * Ends the session at the server, then here. If the server was not told, the cookie still holds a working session, so
+ * this throws and the person stays signed in: showing the sign-in page would say that they are out when they are not.
+ */
+export async function endSession(session: Pick<Session, 'isSignedIn' | 'signedOut'>, logout: () => Promise<void>, clear: () => void): Promise<void> {
+  try {
+    await logout();
+  } catch (error) {
+    // Signed out meanwhile: the session had ended already.
+    if (session.isSignedIn()) throw error;
+  }
+  // Nothing from this account may remain for whoever signs in next.
+  clear();
+  session.signedOut();
+}
+
+/**
+ * The HTTPS address of a page opened over plain HTTP, or null. Cloudflare serves the dashboard's files before the
+ * Worker can redirect, unless the operator turned on Always Use HTTPS, and a password must not go out in the clear.
+ */
+export function secureAddress(location: Pick<Location, 'protocol' | 'hostname' | 'href'>): string | null {
+  const local = location.hostname === 'localhost' || location.hostname.endsWith('.localhost') || location.hostname === '127.0.0.1' || location.hostname === '[::1]';
+  return location.protocol === 'http:' && !local ? location.href.replace(/^http:/, 'https:') : null;
+}
+
 /** Reads a token from the URL fragment, then removes it so it stays out of history and screenshots. */
 export function takeTokenFromUrl(location: Pick<Location, 'hash' | 'pathname'>, history: Pick<History, 'replaceState'>): string | null {
   const token = new URLSearchParams(location.hash.replace(/^#/, '')).get('token');

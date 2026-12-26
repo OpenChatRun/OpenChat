@@ -20,6 +20,7 @@ export const es: Messages = {
   workspace: 'Espacio de trabajo',
   workspaceNamed: 'Espacio de trabajo {name}',
   signOut: 'Cerrar sesión',
+  signOutFailed: 'Tu sesión sigue abierta porque no se pudo contactar con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
 
   signInTitle: 'Inicia sesión en la bandeja de tu equipo',
   password: 'Contraseña',

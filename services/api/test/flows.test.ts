@@ -329,6 +329,33 @@ describe('a flow in a conversation', () => {
     expect(await runOf(stalled)).toMatchObject({ state: 'handed_over' });
   });
 
+  it('ends when its contact is blocked, starts nothing for them, and holds up no other run', async () => {
+    const flow = await createFlow(SALES_OR_SUPPORT);
+    await startedBy(flow);
+    const block = async (id: string, blocked: boolean) => expect((await call('PUT', `${W}/contacts/${(await conversation(id))!.contactId}/block`, { token: agent, body: { blocked } })).status).toBe(200);
+    const id = await startConversation();
+    await block(id, true);
+    expect(await runOf(id)).toMatchObject({ state: 'ended', outcome: 'blocked' });
+    expect(await startFlow(testEnv, openDatabase(env.DB), { workspaceId: 'work_1', conversationId: id, flowId: flow.id, channel: 'web', startKey: 'test:blocked' })).toBe('done');
+    expect(await env.DB.prepare(`SELECT count(*) AS n FROM flow_runs WHERE conversation_id = ?1`).bind(id).first('n')).toBe(1);
+
+    // One left running by an older version, or caught by a block part way, ends at its next look.
+    await env.DB.prepare(`UPDATE flow_runs SET state = 'running', outcome = NULL, step_id = 'support-words', due_at = 1 WHERE conversation_id = ?1`).bind(id).run();
+    await sweepOutbox(testEnv, Date.now());
+    expect(await runOf(id)).toMatchObject({ state: 'ended', outcome: 'blocked' });
+
+    // One that throws each time goes to the back, and the run after it is still served.
+    const broken = await startConversation();
+    const next = await startConversation();
+    await env.DB.prepare(`UPDATE flow_runs SET state = 'running', step_id = 'support-words', due_at = 1 WHERE conversation_id = ?1`).bind(broken).run();
+    await env.DB.prepare(`UPDATE flow_runs SET due_at = 2 WHERE conversation_id = ?1`).bind(next).run();
+    await env.DB.prepare(`CREATE TRIGGER broken_flow BEFORE INSERT ON messages WHEN NEW.conversation_id = '${broken}' BEGIN SELECT RAISE(ABORT, 'broken'); END`).run();
+    await sweepOutbox(testEnv, Date.now());
+    await env.DB.prepare(`DROP TRIGGER broken_flow`).run();
+    expect(await runOf(next)).toMatchObject({ state: 'timed_out' });
+    expect(await env.DB.prepare(`SELECT due_at > ?2 AS later FROM flow_runs WHERE conversation_id = ?1`).bind(broken, Date.now()).first('later')).toBe(1);
+  });
+
   it('runs one flow at a time, not when off, and finishes on the version it started with', async () => {
     const flow = await createFlow(SALES_OR_SUPPORT);
     const first = await startedBy(flow);

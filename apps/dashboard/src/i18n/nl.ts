@@ -20,6 +20,7 @@ export const nl: Messages = {
   workspace: 'Werkruimte',
   workspaceNamed: 'Werkruimte {name}',
   signOut: 'Afmelden',
+  signOutFailed: 'U bent nog aangemeld, omdat de server niet bereikbaar was. Controleer uw verbinding en probeer het opnieuw.',
 
   signInTitle: 'Meld je aan bij de inbox van je team',
   password: 'Wachtwoord',

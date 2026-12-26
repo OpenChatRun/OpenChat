@@ -20,6 +20,7 @@ export const ja: Messages = {
   workspace: 'ワークスペース',
   workspaceNamed: 'ワークスペース {name}',
   signOut: 'サインアウト',
+  signOutFailed: 'サーバーに接続できなかったため、まだサインインしたままです。接続を確認して、もう一度お試しください。',
 
   signInTitle: 'チームの受信箱にサインイン',
   password: 'パスワード',

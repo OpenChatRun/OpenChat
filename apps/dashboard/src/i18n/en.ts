@@ -23,6 +23,7 @@ export const en = {
   workspace: 'Workspace',
   workspaceNamed: 'Workspace {name}',
   signOut: 'Sign out',
+  signOutFailed: 'You are still signed in, because the server could not be reached. Check your connection and try again.',
 
   // Signing in
   signInTitle: 'Sign in to your team inbox',

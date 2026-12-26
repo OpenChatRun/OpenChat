@@ -20,6 +20,7 @@ export const it: Messages = {
   workspace: 'Spazio di lavoro',
   workspaceNamed: 'Spazio di lavoro {name}',
   signOut: 'Esci',
+  signOutFailed: 'La sessione è ancora aperta perché il server non è raggiungibile. Controlla la connessione e riprova.',
 
   signInTitle: 'Accedi alla posta del tuo team',
   password: 'Password',

@@ -20,6 +20,7 @@ next message opens again. Spam ([ADR-0030](0030-email-channel.md)) is a mark on 
 - **They are not told.** The widget is answered as if the message arrived. It shows there until the page is loaded again.
   Meta and Telegram are told that their webhook was received, and an email is accepted.
 - **Nothing automatic writes to them.** The assistant, a rule and a flow are refused by the same statement. A member can.
+  A flow that was running or waiting ends (`ended`, outcome `blocked`), and none starts.
 - **Other words are dropped too:** a name, an email address and attributes given in the widget, a rating with its
   comment, and the page they are on.
 - **Any member may,** as any may resolve a conversation, since it can be undone. `contact.blocked` and

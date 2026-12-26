@@ -20,6 +20,7 @@ export const pt: Messages = {
   workspace: 'Espaço de trabalho',
   workspaceNamed: 'Espaço de trabalho {name}',
   signOut: 'Sair',
+  signOutFailed: 'Você ainda está conectado, porque não foi possível acessar o servidor. Verifique sua conexão e tente de novo.',
 
   signInTitle: 'Entre na caixa de entrada da sua equipe',
   password: 'Senha',

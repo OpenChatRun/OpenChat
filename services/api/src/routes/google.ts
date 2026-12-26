@@ -49,6 +49,9 @@ function finish(c: Context<AppEnv>, pending: GooglePending | null, outcome: { er
     const url = new URL(pending.appRedirect);
     if ('code' in outcome) url.searchParams.set('code', outcome.code);
     else url.searchParams.set('error', outcome.error);
+    // Which server this is, as RFC 9207 does: an app that started at another refuses the code, so that a hostile
+    // server cannot send someone here to sign in and be handed a code for this one.
+    url.searchParams.set('iss', new URL(c.req.url).origin);
     return c.redirect(url.toString(), 302);
   }
   return c.redirect('error' in outcome && outcome.error !== 'cancelled' ? `/?signin=${outcome.error}` : '/', 302);

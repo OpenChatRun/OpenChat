@@ -21,6 +21,7 @@ export const ar: Messages = {
   workspace: 'مساحة العمل',
   workspaceNamed: 'مساحة العمل {name}',
   signOut: 'تسجيل الخروج',
+  signOutFailed: 'ما زلت مسجّل الدخول لأنه تعذّر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.',
 
   // Signing in
   signInTitle: 'سجّل الدخول إلى صندوق الوارد لفريقك',

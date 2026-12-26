@@ -55,6 +55,8 @@ Without an email provider, new colleagues cannot receive the link that lets them
 
 Add a custom domain to the Worker in Cloudflare's dashboard. The installation remembers the address you set it up at, and puts that address in the links it emails. Changing it afterwards is not built for a one-click deployment, so add the domain **before** step 5 if you want one, and do step 5 at that address.
 
+Then turn on **SSL/TLS**, **Edge Certificates**, **Always Use HTTPS** for the domain in Cloudflare's dashboard. Without it, someone who types the address without `https://` gets the sign-in page over an unencrypted connection. The page sends itself to HTTPS, but someone on the same network could change it first. A `workers.dev` address needs nothing.
+
 ## Push notifications
 
 Your installation is already pointed at the OpenChat project's notification relay, so the official iPhone app can receive notifications. The relay carries only notifications encrypted for each phone ([ADR-0017](../architecture/decisions/0017-encrypted-notifications.md)). To do without it, remove the three `RELAY_` values from `wrangler.jsonc` in your copy, and push.

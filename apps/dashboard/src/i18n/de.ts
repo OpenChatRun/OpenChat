@@ -20,6 +20,7 @@ export const de: Messages = {
   workspace: 'Arbeitsbereich',
   workspaceNamed: 'Arbeitsbereich {name}',
   signOut: 'Abmelden',
+  signOutFailed: 'Sie sind noch angemeldet, weil der Server nicht erreichbar war. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
 
   signInTitle: 'Bei Ihrem Team-Posteingang anmelden',
   password: 'Passwort',

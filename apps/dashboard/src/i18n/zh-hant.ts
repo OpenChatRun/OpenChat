@@ -20,6 +20,7 @@ export const zhHant: Messages = {
   workspace: '工作區',
   workspaceNamed: '工作區 {name}',
   signOut: '登出',
+  signOutFailed: '無法連線至伺服器，您仍處於登入狀態。請檢查網路連線後再試一次。',
 
   signInTitle: '登入團隊收件匣',
   password: '密碼',

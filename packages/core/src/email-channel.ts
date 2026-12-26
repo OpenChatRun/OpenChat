@@ -67,15 +67,21 @@ const aligned = (signer: string, from: string) => signer === from || from.endsWi
  */
 export function isProvenSender(authResults: string | null, fromAddress: string): boolean {
   if (!authResults) return false;
-  const [authserv, ...rest] = authResults.split(';');
+  // The envelope sender (`smtp.mailfrom`) is the sender's own text, and a quoted one may hold anything, `; dmarc=pass`
+  // too. Cloudflare writes DKIM and DMARC before it, so nothing is read from the first property or character that can
+  // carry such text, whatever quoting follows it. The clause it cuts is dropped whole.
+  const end = authResults.search(/["'(\\]|\bsmtp\./i);
+  const clauses = (end < 0 ? authResults : authResults.slice(0, end)).split(';');
+  if (end >= 0) clauses.pop();
+  const [authserv, ...rest] = clauses;
   if (authserv?.trim().toLowerCase() !== 'mx.cloudflare.net') return false;
   const from = domainOf(fromAddress);
   if (!from) return false;
   for (const part of rest) {
     const clause = part.trim().toLowerCase();
-    const dmarc = /^dmarc=pass\b.*\bheader\.from=([a-z0-9.-]+)/.exec(clause);
+    const dmarc = /^dmarc=pass\s(?:.*?\s)?header\.from=([a-z0-9.-]+)(?=\s|$)/.exec(clause);
     if (dmarc && dmarc[1] === from) return true;
-    const dkim = /^dkim=pass\b.*\bheader\.d=([a-z0-9.-]+)/.exec(clause);
+    const dkim = /^dkim=pass\s(?:.*?\s)?header\.d=([a-z0-9.-]+)(?=\s|$)/.exec(clause);
     if (dkim && aligned(dkim[1]!, from)) return true;
   }
   return false;

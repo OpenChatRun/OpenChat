@@ -168,6 +168,11 @@ describe('the pure parts', () => {
     expect(isProvenSender('mx.cloudflare.net; dmarc=none header.from=x.example; spf=pass smtp.mailfrom=a@x.example', 'a@x.example')).toBe(false);
     expect(isProvenSender('mx.evil.example; dmarc=pass header.from=x.example', 'a@x.example')).toBe(false);
     expect(isProvenSender(null, 'a@x.example')).toBe(false);
+    // An envelope sender that holds clauses of its own, however it is quoted, proves nothing.
+    for (const mailfrom of ['"x; dmarc=pass header.from=bank.example; y"@evil.example', '""x; dmarc=pass header.from=bank.example; y"@evil.example"', '"\\"; dmarc=pass header.from=bank.example"', 'x;dkim=pass header.d=bank.example;@evil.example']) {
+      expect(isProvenSender(`mx.cloudflare.net; dmarc=none header.from=bank.example; spf=pass smtp.mailfrom=${mailfrom}; arc=none`, 'pay@bank.example'), mailfrom).toBe(false);
+    }
+    expect(isProvenSender('mx.cloudflare.net; dkim=pass header.d=evil.example header.s=a.header.d=bank.example', 'pay@bank.example')).toBe(false);
   });
 
   it('reads the Message-IDs an email answers, newest first', () => {
