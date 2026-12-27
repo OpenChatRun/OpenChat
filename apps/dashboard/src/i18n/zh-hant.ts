@@ -188,6 +188,7 @@ export const zhHant: Messages = {
   priorityUrgent: '緊急',
   noConversations: '這裡沒有對話。',
   unread: '則未讀',
+  unreadElsewhere: '其他工作區未讀：{count}',
   loadMore: '載入更多',
   visitorNumber: '訪客 {id}',
   download: '下載 {name}（{size}）',

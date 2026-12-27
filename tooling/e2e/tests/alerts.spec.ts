@@ -225,3 +225,23 @@ test('a colleague named in an internal note is told, though the conversation is 
     await context.close();
   }
 });
+
+test('what waits in another workspace is counted on the workspace switcher, and is gone once that one is opened', async ({ page }) => {
+  // A second workspace only in the answers, because a real one would stay for the tests that follow.
+  await page.route('**/api/v1/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const me = (await response.json()) as { memberships: { memberId: string; workspace: { id: string; name: string } }[] };
+    const [first] = me.memberships;
+    await route.fulfill({ response, json: { ...me, memberships: [first, { ...first, memberId: 'mem_other', workspace: { ...first!.workspace, id: 'wsp_other', name: 'Other' } }] } });
+  });
+  await page.route('**/api/v1/workspaces/wsp_other/inbox-summary', (route) => route.fulfill({ json: { open: 4, unassigned: 0, mine: 0, pending: 0, unread: 3, overdue: null, spam: 0, teams: [], websites: [] } }));
+  await signIn(page, OWNER);
+  const switcher = page.getByRole('combobox', { name: 'Workspace', exact: true });
+  await expect(switcher).toHaveAccessibleDescription('Unread in your other workspaces: 3');
+  await expect(switcher.getByRole('option')).toHaveText(['E2E', 'Other (3 unread)']);
+  await switcher.selectOption('wsp_other');
+  // It is the one on screen now, so its count is the inbox's.
+  await expect(page.getByRole('button', { name: 'Inbox', exact: true })).toHaveAccessibleDescription('3 unread');
+  await expect(switcher.getByRole('option').nth(1)).toHaveText('Other');
+});

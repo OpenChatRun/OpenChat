@@ -188,6 +188,7 @@ export const nl: Messages = {
   priorityUrgent: 'Dringend',
   noConversations: 'Hier zijn geen gesprekken.',
   unread: 'ongelezen',
+  unreadElsewhere: 'Ongelezen in je andere werkruimtes: {count}',
   loadMore: 'Meer laden',
   visitorNumber: 'Bezoeker {id}',
   download: '{name} downloaden ({size})',

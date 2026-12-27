@@ -4,7 +4,7 @@ The team inbox and its settings pages, in `apps/dashboard`: a React single-page 
 
 ## Live connection and notifications
 
-`LiveProvider` (`src/inbox/live.tsx`) holds the workspace's one agent socket ([realtime](realtime.md)) for as long as the dashboard is open, on every page. So a member counts as online with any page open, and new messages are heard of outside the inbox. It keeps the cached lists and conversations fresh and asks again for the unread count behind the rail's badge and the tab's title.
+`LiveProvider` (`src/inbox/live.tsx`) holds the workspace's one agent socket ([realtime](realtime.md)) for as long as the dashboard is open, on every page. So a member counts as online with any page open, and new messages are heard of outside the inbox. It keeps the cached lists and conversations fresh and asks again for the unread count behind the rail's badge and the tab's title. The person's other workspaces have no socket: their counts, on the workspace switcher, are asked for every minute with the same `inbox-summary` request.
 
 `src/inbox/alerts.ts` announces a message with a sound and a browser notification, by the same rules as push to the phone (`services/api/src/push/fanout.ts`), except that being assigned a conversation is not announced. Notifications come from the open page: there is no web push and no service worker, so nothing arrives once the dashboard is closed. Of several open tabs, the first to claim a message in local storage announces it. The choices are local preferences (`openchat.alerts.*`).
 

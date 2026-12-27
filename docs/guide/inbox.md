@@ -69,7 +69,7 @@ To find a conversation, type in the box above the list: part of the contact's na
 
 New messages appear as they arrive. If live updates are blocked, for example by a company network, the dashboard says so and checks every 30 seconds instead. Sending still works.
 
-If you belong to more than one workspace, choose it at the top right of the page. Each workspace's conversations stay in that workspace.
+If you belong to more than one workspace, choose it at the top right of the page. Each workspace's conversations stay in that workspace. A number on the chooser counts the conversations with messages you have not read in your other workspaces, and the list shows how many are in each. It is counted again every minute. Sounds and browser notifications are only for the workspace on screen.
 
 ## Answering
 
@@ -208,6 +208,8 @@ Get it from the [App Store](https://apps.apple.com/app/id6833420293). There is a
 2. Sign in as you do on the dashboard: with a code sent to your email, with **Continue with Google**, or under **Use a password instead**. The app offers only the ways your installation has set up. Versions before 1.2.0 sign in with a password only. If Continue with Google does not work, update the app.
 
 Photos have their location and other details removed before they are sent. Documents are sent as they are.
+
+**Several workspaces.** Choose the workspace under **Settings**. A number on the Settings tab counts the conversations with messages you have not read in your other workspaces, and the list shows how many are in each. Versions of the app up to 1.12.3 do not show it.
 
 **About and licences**, under Settings, shows the app's version, the open-source licences it includes, and where to get the source of the app and of your installation.
 

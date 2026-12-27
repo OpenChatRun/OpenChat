@@ -209,7 +209,7 @@ function RailButton({ label, icon, current, badge = 0, badgeText = '', onClick }
       <span className="rail-label">{label}</span>
       {badge > 0 && (
         <span className="absolute start-[calc(50%+0.25rem)] top-1 min-w-4.5 rounded-full bg-brand-600 px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-white" aria-hidden="true">
-          {badge > 99 ? '99+' : badge}
+          {capped(badge)}
           <span id={id} className="hidden">{badgeText}</span>
         </span>
       )}
@@ -294,6 +294,46 @@ function useUnanswered(workspaceId: string | undefined, websiteIds: string[]): n
     queries: websiteIds.map((id) => ({ queryKey: ['assistant', workspaceId, id], queryFn: () => api.getAssistant(workspaceId!, id), retry: false, staleTime: 300_000 })),
     combine: (results) => results.reduce((total, result) => total + (result.data?.unanswered ?? 0), 0),
   });
+}
+
+const OTHERS_POLL_MS = 60_000;
+const NO_UNREAD: ReadonlyMap<string, number> = new Map();
+
+/**
+ * Unread conversations in the person's other workspaces, by workspace, for those that have any. The socket is only
+ * for the workspace on screen, so these are asked for again every minute.
+ */
+function useUnreadElsewhere(workspaceIds: string[]): ReadonlyMap<string, number> {
+  const counts = useQueries({
+    queries: workspaceIds.map((id) => ({ queryKey: summaryKey(id), queryFn: () => api.getInboxSummary(id), refetchInterval: OTHERS_POLL_MS })),
+    combine: (results) => results.map((result) => result.data?.unread ?? 0),
+  });
+  return counts.some((count) => count > 0) ? new Map(workspaceIds.map((id, index) => [id, counts[index] ?? 0] as const).filter(([, count]) => count > 0)) : NO_UNREAD;
+}
+
+const capped = (count: number) => (count > 99 ? '99+' : String(count));
+
+/** Which workspace is on screen. The badge is what waits in the others, and each of them says its own share. */
+function WorkspaceSwitcher({ memberships, currentId, onSelect }: { memberships: Membership[]; currentId: string; onSelect: (id: string) => void }) {
+  const elsewhere = useUnreadElsewhere(memberships.map((m) => m.workspace.id).filter((id) => id !== currentId));
+  const total = [...elsewhere.values()].reduce((sum, count) => sum + count, 0);
+  const summary = t('unreadElsewhere', { count: String(total) });
+  return (
+    <div className="relative" title={total > 0 ? summary : undefined}>
+      <select className="field w-auto max-w-56" aria-label={t('workspace')} aria-describedby={total > 0 ? 'unread-elsewhere' : undefined} value={currentId} onChange={(e) => onSelect(e.target.value)}>
+        {memberships.map(({ workspace }) => {
+          const unread = elsewhere.get(workspace.id);
+          return <option key={workspace.id} value={workspace.id}>{unread ? `${workspace.name} (${capped(unread)} ${t('unread')})` : workspace.name}</option>;
+        })}
+      </select>
+      {total > 0 && (
+        <span className="pointer-events-none absolute -end-1.5 -top-1.5 min-w-4.5 rounded-full bg-brand-600 px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-white" aria-hidden="true">
+          {capped(total)}
+          <span id="unread-elsewhere" className="hidden">{summary}</span>
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function WorkspaceApp() {
@@ -402,11 +442,7 @@ export function WorkspaceApp() {
         <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 md:px-6 dark:border-slate-800 dark:bg-slate-900">
           <h1 className="flex-1 text-lg font-semibold tracking-tight">{title}</h1>
           {current && <QuickSearch key={current.workspace.id} workspaceId={current.workspace.id} pages={quickPages} />}
-          {memberships.length > 0 && current && (
-            <select className="field w-auto max-w-56" aria-label={t('workspace')} value={current.workspace.id} onChange={(e) => select(e.target.value)}>
-              {memberships.map((m) => <option key={m.workspace.id} value={m.workspace.id}>{m.workspace.name}</option>)}
-            </select>
-          )}
+          {current && <WorkspaceSwitcher memberships={memberships} currentId={current.workspace.id} onSelect={select} />}
         </header>
         <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         {inSettings && me.data && <SettingsMenu route={adminPage ? route : { section: tab, adminPage: null, conversationId: null }} isAdmin={isAdmin} role={current?.role} />}

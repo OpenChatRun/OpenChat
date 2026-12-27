@@ -188,6 +188,7 @@ export const pt: Messages = {
   priorityUrgent: 'Urgente',
   noConversations: 'Nenhuma conversa aqui.',
   unread: 'não lidas',
+  unreadElsewhere: 'Não lidas nos seus outros espaços de trabalho: {count}',
   loadMore: 'Carregar mais',
   visitorNumber: 'Visitante {id}',
   download: 'Baixar {name} ({size})',
