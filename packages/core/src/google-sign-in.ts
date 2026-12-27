@@ -41,20 +41,10 @@ export async function s256(verifier: string): Promise<string> {
 export const APP_RETURN_URL = 'https://www.openchat.run/app/google-return';
 
 /**
- * Only the app's verified address, or an address with one of the installation's app schemes, such as `openchat://`,
- * so that this cannot send a browser anywhere else. A code it carries is useless without the verifier, which only the
- * app that started has. Schemes are refused once the app returns to the verified address everywhere (ADR-0038, step 3).
+ * Only the app's verified address. The apps once returned to `openchat://`, which any app on the phone can claim, so a
+ * start link someone else wrote could hand their app a member's code (ADR-0038, step 3).
  */
-export function appRedirectAllowed(redirect: string, schemes: readonly string[]): boolean {
-  let url: URL;
-  try {
-    url = new URL(redirect);
-  } catch {
-    return false;
-  }
-  if (redirect === APP_RETURN_URL) return true;
-  return schemes.some((scheme) => url.protocol === `${scheme}:`);
-}
+export const appRedirectAllowed = (redirect: string): boolean => redirect === APP_RETURN_URL;
 
 export async function startGoogleSignIn(
   client: GoogleClient,
