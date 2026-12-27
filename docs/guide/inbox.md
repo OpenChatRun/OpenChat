@@ -32,6 +32,8 @@ An administrator of a new installation or workspace sees **Get OpenChat ready** 
 
 **Webhooks**, also on **Integrations**, for supervisors, send the workspace's conversations and messages to another system as they happen. See [webhooks and API keys](webhooks.md).
 
+**AI tools**, also on **Integrations**, lets Claude, ChatGPT and other AI tools read, and if you allow it answer, conversations as you. See [AI tools](ai-tools.md).
+
 ### Notifications in the browser
 
 While the dashboard is open, on any of its pages, it tells you of a new message you are not looking at: with a sound, and, when you are in another tab or window, with a notification from your browser showing who wrote and the start of the message. Choose the notification to open the conversation. You hear of a visitor's message when the conversation is yours or nobody's, though not while the AI assistant is answering, until it hands over; of a colleague's reply or note in a conversation that is yours; and of any note that mentions you or your team. Being assigned a conversation is not announced here, only on the phone.

@@ -1,0 +1,11 @@
+{
+  "name": "openchat",
+  "owner": { "name": "Orango Labs Ltd" },
+  "plugins": [
+    {
+      "name": "openchat",
+      "source": "./",
+      "description": "Work with OpenChat conversations, add the chat widget to a website, use the API, or install OpenChat on Cloudflare."
+    }
+  ]
+}

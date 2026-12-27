@@ -96,6 +96,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditHelpAddress', { target, to: typeof m.to === 'string' ? `/help/${m.to}` : t('helpAddressNone') }];
     case 'api_key.created':
       return [m.scope === 'read' ? 'auditApiKeyCreatedRead' : 'auditApiKeyCreated', { name: String(m.name ?? '') }];
+    case 'mcp.connected':
+      return [m.scope === 'read' ? 'auditMcpConnectedRead' : 'auditMcpConnected', { name: String(m.name ?? '') }];
     case 'webhook.created':
       return ['auditWebhookCreated', { url: String(m.url ?? '') }];
     case 'webhook.updated':

@@ -12,6 +12,7 @@ export * from './saved-reply-repository';
 export * from './team-repository';
 export * from './auto-assign';
 export * from './api-key-repository';
+export * from './mcp-repository';
 export * from './webhook-repository';
 export * from './slack-repository';
 export * from './analytics-repository';

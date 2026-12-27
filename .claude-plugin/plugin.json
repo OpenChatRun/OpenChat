@@ -1,0 +1,10 @@
+{
+  "name": "openchat",
+  "description": "Work with OpenChat conversations, add the chat widget to a website, use the API, or install OpenChat on Cloudflare.",
+  "author": { "name": "Orango Labs Ltd" },
+  "homepage": "https://www.openchat.run",
+  "repository": "https://github.com/OpenChatRun/OpenChat",
+  "mcpServers": {
+    "openchat": { "type": "http", "url": "https://app.openchat.run/mcp" }
+  }
+}

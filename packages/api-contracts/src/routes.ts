@@ -165,8 +165,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 41: a note's `mentions` are also sent to phones, as the `mention` event of the notification preferences.
  * - 42: `website` in listConversations, and `websites` in getInboxSummary.
  * - 43: `phone` in updateVisitorProfile.
+ * - 44: AI assistants (ADR-0047): the MCP server at /mcp, with its OAuth routes; and `connection` on an API key.
  */
-export const API_MINOR_VERSION = 43;
+export const API_MINOR_VERSION = 44;
 
 // ---------- Authentication ----------
 
@@ -2912,6 +2913,10 @@ export const ApiKeySchema = z
     createdAt: z.string(),
     expiresAt: z.string().nullable(),
     lastUsedAt: z.string().nullable().openapi({ description: 'To the hour.' }),
+    connection: z
+      .object({ host: z.string() })
+      .nullable()
+      .openapi({ description: 'Set for an AI assistant the member connected (ADR-0047), with the host it returns to; `name` is what the assistant calls itself. It works at /mcp only. Null for a key a person made. From API minor 44.' }),
   })
   .openapi('ApiKey');
 
@@ -2920,14 +2925,14 @@ export const listApiKeysRoute = createRoute({
   path: '/api/v1/workspaces/{workspaceId}/api-keys',
   tags: ['workspaces'],
   operationId: 'listApiKeys',
-  summary: "The caller's API keys in this workspace, or with everyone=true, every member's, for a supervisor",
+  summary: "The caller's API keys and connected AI assistants in this workspace, or with everyone=true, every member's, for a supervisor",
   description: 'Refused to an API key: keys are managed only by a signed-in person.',
   security: bearer,
   request: { params: workspaceParams, query: z.object({ everyone: z.enum(['true', 'false']).optional().transform((v) => v === 'true') }) },
   responses: {
     200: {
       description: 'Live keys, newest first',
-      ...json(z.object({ available: z.boolean().openapi({ description: 'False when the installation turned API keys off (API_KEYS=off).' }), data: z.array(ApiKeySchema) })),
+      ...json(z.object({ available: z.boolean().openapi({ description: 'False when the installation turned API keys off (API_KEYS=off).' }), mcp: z.boolean().openapi({ description: 'False when the installation turned the MCP server for AI assistants off (MCP=off). From API minor 44.' }), data: z.array(ApiKeySchema) })),
     },
     default: problemResponse,
   },
@@ -4806,4 +4811,149 @@ export const disconnectSlackRoute = createRoute({
   security: bearer,
   request: { params: workspaceParams },
   responses: { 204: { description: 'Disconnected' }, default: problemResponse },
+});
+
+// ---------- AI assistants: the MCP server and its OAuth (ADR-0047) ----------
+
+const OAuthErrorSchema = z.object({ error: z.string(), error_description: z.string().optional() }).openapi('OAuthError', { description: 'RFC 6749, section 5.2.' });
+const oauthError = { description: 'An OAuth error', ...json(OAuthErrorSchema) };
+
+export const getProtectedResourceRoute = createRoute({
+  method: 'get',
+  path: '/.well-known/oauth-protected-resource/mcp',
+  tags: ['mcp'],
+  operationId: 'getProtectedResource',
+  summary: 'Which authorization server the MCP server uses: this one (RFC 9728). 404 where MCP is off',
+  security: [],
+  responses: {
+    200: { description: 'The metadata', ...json(z.object({ resource: z.string(), authorization_servers: z.array(z.string()), scopes_supported: z.array(z.string()), bearer_methods_supported: z.array(z.string()), resource_name: z.string() })) },
+    default: problemResponse,
+  },
+});
+
+/** The same, where a client looks that does not try the path first. */
+export const getProtectedResourceRootRoute = createRoute({ ...getProtectedResourceRoute, path: '/.well-known/oauth-protected-resource', operationId: 'getProtectedResourceRoot' });
+
+export const getAuthorizationServerRoute = createRoute({
+  method: 'get',
+  path: '/.well-known/oauth-authorization-server',
+  tags: ['mcp'],
+  operationId: 'getAuthorizationServer',
+  summary: 'The addresses an AI assistant signs in with (RFC 8414). 404 where MCP is off',
+  security: [],
+  responses: {
+    200: {
+      description: 'The metadata',
+      ...json(
+        z.object({
+          issuer: z.string(),
+          authorization_endpoint: z.string(),
+          token_endpoint: z.string(),
+          registration_endpoint: z.string(),
+          scopes_supported: z.array(z.string()),
+          response_types_supported: z.array(z.string()),
+          grant_types_supported: z.array(z.string()),
+          code_challenge_methods_supported: z.array(z.string()),
+          token_endpoint_auth_methods_supported: z.array(z.string()),
+          authorization_response_iss_parameter_supported: z.boolean(),
+        }),
+      ),
+    },
+    default: problemResponse,
+  },
+});
+
+export const registerOAuthClientRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/oauth/register',
+  tags: ['mcp'],
+  operationId: 'registerOAuthClient',
+  summary: 'An AI assistant registers itself (RFC 7591). Nothing is stored: the client_id is what it registered, signed',
+  security: [],
+  request: { body: { required: true, ...json(z.object({ client_name: z.string().optional(), redirect_uris: z.array(z.string()) })) } },
+  responses: {
+    201: { description: 'Registered, as a public client', ...json(z.object({ client_id: z.string(), client_id_issued_at: z.number(), client_name: z.string(), redirect_uris: z.array(z.string()), grant_types: z.array(z.string()), response_types: z.array(z.string()), token_endpoint_auth_method: z.string() })) },
+    400: oauthError,
+    default: problemResponse,
+  },
+});
+
+export const issueOAuthTokenRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/oauth/token',
+  tags: ['mcp'],
+  operationId: 'issueOAuthToken',
+  summary: 'Exchange a code, with its PKCE verifier, or a refresh token. The access token works at /mcp only, for an hour',
+  security: [],
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({ grant_type: z.string(), client_id: z.string(), code: z.string().optional(), code_verifier: z.string().optional(), redirect_uri: z.string().optional(), refresh_token: z.string().optional(), resource: z.string().optional() }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: 'New tokens. The refresh token replaces the one used', ...json(z.object({ access_token: z.string(), token_type: z.literal('Bearer'), expires_in: z.number(), refresh_token: z.string(), scope: z.string() })) },
+    400: oauthError,
+    default: problemResponse,
+  },
+});
+
+/** As the client sent it to /oauth/authorize, and named as OAuth names it. */
+const AuthorizationRequestSchema = z.object({
+  client_id: z.string().min(1).max(4096),
+  redirect_uri: z.string().min(1).max(300),
+  response_type: z.string().max(32),
+  code_challenge: z.string().max(128),
+  code_challenge_method: z.string().max(16),
+  scope: z.string().max(500).optional(),
+  state: z.string().max(4096).optional(),
+  resource: z.string().max(500).optional(),
+});
+
+export const describeAuthorizationRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/oauth/authorization',
+  tags: ['mcp'],
+  operationId: 'describeAuthorization',
+  summary: 'For the consent page at /oauth/authorize: which app is asking, and where Cancel returns. 400 if the request is not valid',
+  security: [],
+  request: { query: AuthorizationRequestSchema },
+  responses: {
+    200: {
+      description: 'The app, as it named itself, and the host it returns to, which is all that is known about it',
+      ...json(z.object({ client: z.object({ name: z.string(), host: z.string() }), cancelTo: z.string() }).openapi('AuthorizationDetails')),
+    },
+    default: problemResponse,
+  },
+});
+
+export const approveAuthorizationRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/workspaces/{workspaceId}/oauth-approvals',
+  tags: ['mcp'],
+  operationId: 'approveAuthorization',
+  summary: 'Allow an AI assistant to use this workspace as the caller. The answer is where to send the browser, with a code that lasts a minute. Signed in only',
+  security: bearer,
+  request: { params: workspaceParams, body: { required: true, ...json(z.strictObject({ access: z.enum(['read', 'write']), request: AuthorizationRequestSchema })) } },
+  responses: { 200: { description: 'Where to go', ...json(z.object({ redirectTo: z.string() })) }, default: problemResponse },
+});
+
+export const mcpRoute = createRoute({
+  method: 'post',
+  path: '/mcp',
+  tags: ['mcp'],
+  operationId: 'mcp',
+  summary: 'The MCP server (Streamable HTTP, without sessions): JSON-RPC, one message a request, answered in JSON',
+  description: 'Takes the access token of a connected AI assistant, or an API key. Without one, 401 says where to sign in. See docs/guide/ai-tools.md for the tools.',
+  security: bearer,
+  request: { body: { required: true, ...json(z.object({ jsonrpc: z.literal('2.0'), method: z.string() }).passthrough()) } },
+  responses: {
+    200: { description: 'The answer', ...json(z.object({ jsonrpc: z.literal('2.0') }).passthrough()) },
+    202: { description: 'A notification, taken' },
+    default: problemResponse,
+  },
 });

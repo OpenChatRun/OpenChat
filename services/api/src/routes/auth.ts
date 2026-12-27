@@ -14,7 +14,7 @@ import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, 
 import { sendsEmail } from '../background';
 import { dispatchSoon } from '../dispatch';
 import { AppError } from '@openchat/shared';
-import type { Context, MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler, Next } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authDeps, type App, type AppEnv } from '../context';
 
@@ -55,12 +55,22 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+type KeyHolder = Awaited<ReturnType<typeof authenticateApiKey>>;
+/**
+ * Requests the MCP server makes to this app itself (ADR-0047), with who they act as. Known by the object, which only
+ * code in this Worker can hold, so nothing sent from outside can be one.
+ */
+const internalRequests = new WeakMap<Request, KeyHolder>();
+export const actAs = (request: Request, who: KeyHolder) => void internalRequests.set(request, who);
+
 /**
  * For /api/v1/workspaces: a person's access token, or an API key (ADR-0033). A key works only under its own
  * workspace, never on the API keys routes, and a read key only with GET. Another workspace's path is a 404, as
  * for a person who is not a member.
  */
 export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const internal = internalRequests.get(c.req.raw);
+  if (internal) return withKey(c, next, internal);
   const header = c.req.header('authorization');
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
   if (!token) throw new AppError(401, 'unauthorized', 'Sign in again');
@@ -69,7 +79,11 @@ export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) =
     return next();
   }
   if (c.env.API_KEYS === 'off') throw new AppError(401, 'unauthorized', 'API keys are turned off on this installation');
-  const { principal, key } = await authenticateApiKey(await authDeps(c.env), token, (work) => c.executionCtx.waitUntil(work));
+  return withKey(c, next, await authenticateApiKey(await authDeps(c.env), token, (work) => c.executionCtx.waitUntil(work)));
+};
+
+/** What a key may reach, whether it came with the request or an AI assistant's connection stands behind it. */
+async function withKey(c: Context<AppEnv>, next: Next, { principal, key }: KeyHolder) {
   // The path as the router matched it: decoded, so `api%2Dkeys` is `api-keys` here too.
   const [, workspaceId, ...rest] = c.req.path.slice('/api/v1/workspaces'.length).split('/');
   if (!workspaceId) throw new AppError(403, 'api_key_not_allowed', 'An API key works only on its own workspace');
@@ -79,7 +93,7 @@ export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) =
   c.set('principal', principal);
   c.set('apiKeyId', key.keyId);
   await next();
-};
+}
 
 /** The API keys routes check this themselves as well, so no spelling of the path lets a key make or revoke keys. */
 export function refuseApiKey(c: Context<AppEnv>, title = 'API keys are managed by a signed-in person') {

@@ -206,6 +206,14 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **Changes of assignment and status come after the messages around them** when a burst of both arrives within the same millisecond.
 - **Copies in Slack are Slack's.** Deleting or erasing in OpenChat does not remove them.
 
+## AI tools (MCP)
+
+- **The directories of Claude and ChatGPT do not list OpenChat.** People add the server by its address ([guide](guide/ai-tools.md)).
+- **An AI tool must register itself or be given an API key.** Client ID metadata documents, the newer way for a tool to say who it is, are not read yet ([ADR-0047](architecture/decisions/0047-mcp-server.md)).
+- **What an AI tool does is recorded in the audit log as the member**, like an API key. Connecting one is recorded.
+- **Attachments are named, not read.** A tool sees a file's name and not its contents.
+- **The phone apps do not show AI tools.** They are in the dashboard's Settings.
+
 ## Webhooks and API keys
 
 - **There is no ready-made Zapier or Make app.** They can take OpenChat's webhooks with their own webhook step, and use an API key in their HTTP step, but this has not been tried ([guide](guide/webhooks.md)).

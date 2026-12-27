@@ -20,6 +20,8 @@ export interface ApiKeyRow {
   createdAt: number;
   expiresAt: number | null;
   lastUsedAt: number | null;
+  /** For an AI assistant's connection (ADR-0047), the host it returns to. Null for a key a person made. */
+  clientHost: string | null;
 }
 
 /** What a request with a key is: the member behind it, still active, and the key's limits. */
@@ -35,7 +37,7 @@ export interface ApiKeyPrincipal {
 }
 
 const COLUMNS = `k.id, k.member_id AS memberId, u.name AS memberName, k.name, k.prefix, k.scope, k.created_at AS createdAt,
-  k.expires_at AS expiresAt, k.last_used_at AS lastUsedAt`;
+  k.expires_at AS expiresAt, k.last_used_at AS lastUsedAt, k.client_host AS clientHost`;
 const LIVE = `k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ${DB_NOW_MS})`;
 
 /**
@@ -49,7 +51,7 @@ export async function findApiKey(database: Database, keyHash: string): Promise<A
          FROM api_keys k
          JOIN workspace_members m ON m.workspace_id = k.workspace_id AND m.id = k.member_id AND m.status = 'active'
          JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
-        WHERE k.key_hash = ?1 AND ${LIVE}`,
+        WHERE k.key_hash = ?1 AND k.client_hash IS NULL AND ${LIVE}`,
     )
     .bind(keyHash)
     .first<ApiKeyPrincipal>();
@@ -88,7 +90,7 @@ export function apiKeyRepository(database: Database, ctx: WorkspaceContext) {
           .prepare(
             `INSERT INTO api_keys (id, workspace_id, member_id, name, prefix, key_hash, scope, created_at, expires_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ${DB_NOW_MS}, ?8
-              WHERE (SELECT COUNT(*) FROM api_keys k WHERE k.workspace_id = ?2 AND k.member_id = ?3 AND ${LIVE}) < ?9
+              WHERE (SELECT COUNT(*) FROM api_keys k WHERE k.workspace_id = ?2 AND k.member_id = ?3 AND k.client_hash IS NULL AND ${LIVE}) < ?9
                 AND EXISTS (SELECT 1 FROM auth_sessions s WHERE s.id = ?10 AND s.revoked_at IS NULL)`,
           )
           .bind(id, w, ctx.memberId, input.name, input.prefix, input.keyHash, input.scope, input.expiresAt, MAX_API_KEYS_PER_MEMBER, input.sessionId),

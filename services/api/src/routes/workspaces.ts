@@ -22,7 +22,7 @@ export function registerWorkspaceRoutes(app: App) {
   app.openapi(listApiKeysRoute, async (c) => {
     refuseApiKey(c);
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
-    return c.json({ available: c.env.API_KEYS !== 'off', ...(await listApiKeys(deps.db, ctx, { everyone: c.req.valid('query').everyone })) }, 200);
+    return c.json({ available: c.env.API_KEYS !== 'off', mcp: c.env.MCP !== 'off', ...(await listApiKeys(deps.db, ctx, { everyone: c.req.valid('query').everyone })) }, 200);
   });
 
   app.openapi(createApiKeyRoute, async (c) => {

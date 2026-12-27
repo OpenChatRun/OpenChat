@@ -4,8 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { api, preference, queryClient, session } from './app-context';
 import { LANGUAGE_PREFERENCE, startLocale, t } from './i18n';
 import { AcceptInvitationPage, ForgotPasswordPage, ResetPasswordPage, SetupPage, SetupUnconfiguredPage, SignInPage } from './pages/account-pages';
+import { AuthorizePage } from './pages/authorize-page';
 import { WorkspaceApp } from './pages/workspace-pages';
-import { secureAddress, takeTokenFromUrl } from './session';
+import { AUTHORIZE_PATH, keepAuthorizeAddress, secureAddress, takeAuthorizeAddress, takeTokenFromUrl } from './session';
 import { applyTheme } from './theme-picker';
 import './styles.css';
 
@@ -20,6 +21,10 @@ const path = window.location.pathname;
 // Taken once at load, before anything renders, so that the token leaves the address bar at once.
 const urlToken = secure ? null : path === '/reset-password' || path === '/invitation' ? takeTokenFromUrl(window.location, window.history) : null;
 
+// Continue with Google always comes back to `/`, so an AI tool's request (ADR-0047) waits in this tab meanwhile.
+if (path === AUTHORIZE_PATH) keepAuthorizeAddress(window.location);
+const waiting = path === '/' ? takeAuthorizeAddress() : null;
+
 function SignedInOrOut() {
   const signedIn = useSyncExternalStore(session.subscribe, session.isSignedIn);
   const [checking, setChecking] = useState(true);
@@ -30,8 +35,12 @@ function SignedInOrOut() {
     const setupStatus = api.getSetup().then((answer) => setSetup(answer.status), () => undefined);
     void Promise.all([session.refresh(), setupStatus]).finally(() => setChecking(false));
   }, []);
-  if (signedIn) return <WorkspaceApp />;
-  if (checking) return <p className="p-6 text-sm" role="status">{t('loading')}</p>;
+  useEffect(() => {
+    if (signedIn && waiting) window.location.replace(waiting);
+  }, [signedIn]);
+  if (signedIn && path === AUTHORIZE_PATH) return <AuthorizePage />;
+  if (signedIn && !waiting) return <WorkspaceApp />;
+  if (checking || signedIn) return <p className="p-6 text-sm" role="status">{t('loading')}</p>;
   if (setup === 'needed') return <SetupPage />;
   if (setup === 'unconfigured') return <SetupUnconfiguredPage />;
   return path === '/forgot-password' ? <ForgotPasswordPage /> : <SignInPage />;

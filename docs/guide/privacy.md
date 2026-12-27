@@ -75,6 +75,13 @@ A message an [automation rule](admin.md#sending-the-customer-a-message) sends is
 
 Sent only to visitors who gave an address and ticked the box to allow it, which is never ticked for them, whether the rule is an automation rule or an older one from the Reply emails page. Each email has an unsubscribe link, which works at once and for that workspace. Cloudflare Email Sending also refuses addresses that bounced or complained; OpenChat does not yet receive those reports itself.
 
+## AI tools
+
+A member can connect an AI tool, such as Claude or ChatGPT, to a workspace ([AI tools](ai-tools.md)). What it reads as that
+member, including internal notes and contacts' names and addresses, goes to the company behind the tool, under the member's
+or your company's agreement with it. OpenChat stores the tool's name, the address it returns to and when it was last used,
+and hashes of its tokens. Erasing a contact in OpenChat does not erase what a tool already read. `MCP=off` turns this off.
+
 ## Webhooks
 
 A webhook sends conversations, contacts' names and addresses, and messages to an address a supervisor chose, as they
