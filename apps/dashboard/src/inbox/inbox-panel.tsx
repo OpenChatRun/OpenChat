@@ -712,13 +712,15 @@ function Composer(props: { people: readonly Mentionable[]; workspaceId: string; 
   const send = useMutation({
     mutationFn: (input: { id: string; content: string; type: 'text' | 'internal_note'; attachmentIds: string[]; translate: boolean; mentions: ReturnType<typeof mentionsIn> }) =>
       api.sendMessage(workspaceId, conversationId, { clientMessageId: input.id, type: input.type, content: input.content, ...(input.attachmentIds.length > 0 ? { attachmentIds: input.attachmentIds } : {}), ...(input.translate ? { translate: true } : {}), ...(input.mentions ? { mentions: input.mentions } : {}) }),
-    onSuccess: (message) => {
+    onSuccess: (message, input) => {
       attempt.current = null;
       client.setQueryData<Message[]>(threadKey(workspaceId, conversationId), (known) => mergeMessages(known ?? [], [message]));
       // This send moved the conversation's version, and the socket may be down.
       void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
-      setDraft('');
-      setFiles([]);
+      // Only what was sent goes: the message can show in the thread before this answer, and the next one be begun.
+      const typed = (drafts.get(conversationId) ?? '').trimStart();
+      if (typed.startsWith(input.content)) setDraft(typed.slice(input.content.length).trimStart());
+      setFiles((known) => known.filter((file) => !input.attachmentIds.includes(file.id)));
       setImproving(false);
     },
     // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
