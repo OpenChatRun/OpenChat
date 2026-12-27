@@ -24,7 +24,9 @@ export function SuppressionsPanel({ workspaceId }: { workspaceId: string }) {
       {failure ? <p className="error" role="alert">{errorMessage(failure)}</p> : null}
       <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); add.mutate(email.trim()); }}>
         <input className="field min-w-48 flex-1" type="email" required maxLength={254} aria-label={t('emailAddress')} value={email} onChange={(event) => setEmail(event.target.value)} />
-        <button className="button" disabled={add.isPending}>{t('add')}</button>
+        {/* Off while the list first loads: React Query skips the refresh after an add if that load is still under way,
+            and the address, though saved, would seem not to be. */}
+        <button className="button" disabled={list.isPending || add.isPending}>{t('add')}</button>
       </form>
       {list.data?.data.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">{t('noneYet')}</p>}
       <ul className="divide-y divide-slate-200 dark:divide-slate-800">
