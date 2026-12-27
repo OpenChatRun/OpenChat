@@ -712,13 +712,15 @@ function Composer(props: { people: readonly Mentionable[]; workspaceId: string; 
   const send = useMutation({
     mutationFn: (input: { id: string; content: string; type: 'text' | 'internal_note'; attachmentIds: string[]; translate: boolean; mentions: ReturnType<typeof mentionsIn> }) =>
       api.sendMessage(workspaceId, conversationId, { clientMessageId: input.id, type: input.type, content: input.content, ...(input.attachmentIds.length > 0 ? { attachmentIds: input.attachmentIds } : {}), ...(input.translate ? { translate: true } : {}), ...(input.mentions ? { mentions: input.mentions } : {}) }),
-    onSuccess: (message) => {
+    onSuccess: (message, input) => {
       attempt.current = null;
       client.setQueryData<Message[]>(threadKey(workspaceId, conversationId), (known) => mergeMessages(known ?? [], [message]));
       // This send moved the conversation's version, and the socket may be down.
       void client.invalidateQueries({ queryKey: detailKey(workspaceId, conversationId) });
-      setDraft('');
-      setFiles([]);
+      // Only what was sent goes: the message can show in the thread before this answer, and the next one be begun.
+      const typed = (drafts.get(conversationId) ?? '').trimStart();
+      if (typed.startsWith(input.content)) setDraft(typed.slice(input.content.length).trimStart());
+      setFiles((known) => known.filter((file) => !input.attachmentIds.includes(file.id)));
       setImproving(false);
     },
     // Meta's window closed while the member wrote: the conversation says so, and the composer follows.
@@ -1161,8 +1163,12 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const conversation = useQuery({ queryKey: detailKey(workspaceId, conversationId), queryFn: () => api.getConversation(workspaceId, conversationId), refetchInterval: props.visitorOnline ? 20_000 : false });
   const messages = useQuery({
     queryKey: key,
-    // Merged, so that reading the newest page again keeps earlier pages already loaded.
-    queryFn: async () => mergeMessages(client.getQueryData<Message[]>(key) ?? [], (await api.listMessages(workspaceId, conversationId, { beforeSeq: NEWEST })).data),
+    // Merged, so that reading the newest page again keeps earlier pages already loaded, and what came live meanwhile:
+    // hence what is known is looked up after the read, not before.
+    queryFn: async () => {
+      const { data } = await api.listMessages(workspaceId, conversationId, { beforeSeq: NEWEST });
+      return mergeMessages(client.getQueryData<Message[]>(key) ?? [], data);
+    },
   });
   const rows = messages.data ?? [];
   const [noMoreHistory, setNoMoreHistory] = useState(false);

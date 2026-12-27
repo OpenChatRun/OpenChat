@@ -117,6 +117,9 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
           if (known) {
             client.setQueryData<Message[]>(key, mergeMessages(known, [message]));
             if (hasGap(known, message)) void catchUp(client, workspaceId, message.conversationId).catch(() => undefined);
+          } else if (client.getQueryState(key)?.fetchStatus === 'fetching') {
+            // The thread is being read for the first time, perhaps from before this message. The read merges with it.
+            client.setQueryData<Message[]>(key, [message]);
           }
           break;
         }
