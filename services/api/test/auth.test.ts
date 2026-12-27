@@ -148,6 +148,19 @@ describe('login', () => {
   });
 });
 
+describe('a body that cannot be read', () => {
+  it.each(['/api/v1/auth/login', '/api/v1/widget/sessions'])('is the sender\'s mistake, not a fault: %s', async (path) => {
+    const response = await self.fetch(`${ORIGIN}${path}`, {
+      method: 'POST',
+      headers: { 'cf-connecting-ip': ip, 'content-type': 'application/json' },
+      body: '{"email":',
+    });
+    expect(response.status).toBe(400);
+    expect(response.headers.get('content-type')).toBe('application/problem+json');
+    expect(await response.json()).toMatchObject({ code: 'validation_failed', title: 'The request is invalid' });
+  });
+});
+
 describe('throttling', () => {
   it('limits attempts per account, identically for an account that does not exist', async () => {
     await createUser();

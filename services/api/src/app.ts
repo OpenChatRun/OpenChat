@@ -1,6 +1,7 @@
 import { sendsEmail } from './background';
 import { googleClient, registerGoogleRoutes } from './routes/google';
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 import { getDiscoveryRoute, getHealthRoute, getSecurityTxtRoute, API_MINOR_VERSION, REALTIME_PROTOCOL_VERSION } from '@openchat/api-contracts';
 import openapi from '@openchat/api-contracts/openapi.json';
 import { getInstallation, openDatabase } from '@openchat/database';
@@ -40,6 +41,9 @@ function isDatabaseOverload(error: Error): boolean {
 }
 
 export { HSTS };
+
+/** Hono throws this, before our own checks, for a body that cannot be read at all, such as broken JSON. The sender's mistake, not a fault. */
+const malformed = (error: Error) => error instanceof HTTPException && error.status === 400;
 
 export function createApp() {
   const app = new OpenAPIHono<AppEnv>({
@@ -83,11 +87,11 @@ export function createApp() {
     // D1 rolled the batch back, or a later read failed after it committed. Either way a retry with the same
     // clientMessageId gets the right answer, so tell clients to retry rather than report a fault.
     const overloaded = isDatabaseOverload(error);
-    const known = overloaded ? new AppError(503, 'overloaded', 'Too busy just now. Please try again', { retryAfterSeconds: OVERLOAD_RETRY_SECONDS }) : error;
+    const known = overloaded ? new AppError(503, 'overloaded', 'Too busy just now. Please try again', { retryAfterSeconds: OVERLOAD_RETRY_SECONDS }) : malformed(error) ? new AppError(400, 'validation_failed', 'The request is invalid') : error;
     const problem = toProblem(known, requestId);
     // An AppError is a decision the code made. Only surprises are logged as errors.
     if (overloaded) createLogger({ requestId }).warn('database_overloaded', { status: problem.status });
-    else if (!(error instanceof AppError)) {
+    else if (!(known instanceof AppError)) {
       createLogger({ requestId }).error('unhandled_error', { errorName: error.name, status: problem.status });
     }
     const retryAfter = known instanceof AppError ? known.details?.retryAfterSeconds : undefined;
