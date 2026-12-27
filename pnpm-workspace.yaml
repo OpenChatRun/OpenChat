@@ -24,3 +24,5 @@ allowBuilds:
 # Nothing here runs on a phone.
 overrides:
   expo-sqlite: '-'
+  # drizzle-kit's old loader asks for an esbuild whose development server any website can read. Only its transform is used.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12
