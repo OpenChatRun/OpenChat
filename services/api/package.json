@@ -15,7 +15,7 @@
     "migrate:local": "wrangler d1 migrations apply DB --local -c wrangler.template.jsonc"
   },
   "dependencies": {
-    "@hono/zod-openapi": "^1.6.3",
+    "@hono/zod-openapi": "^1.7.0",
     "@openchat/api-contracts": "workspace:*",
     "@openchat/auth": "workspace:*",
     "@openchat/core": "workspace:*",
@@ -24,7 +24,7 @@
     "@openchat/notification-protocol": "workspace:*",
     "@openchat/realtime": "workspace:*",
     "@openchat/shared": "workspace:*",
-    "hono": "^4.13.26",
+    "hono": "^5.0.5",
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {
