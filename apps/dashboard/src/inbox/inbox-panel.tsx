@@ -1163,8 +1163,12 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const conversation = useQuery({ queryKey: detailKey(workspaceId, conversationId), queryFn: () => api.getConversation(workspaceId, conversationId), refetchInterval: props.visitorOnline ? 20_000 : false });
   const messages = useQuery({
     queryKey: key,
-    // Merged, so that reading the newest page again keeps earlier pages already loaded.
-    queryFn: async () => mergeMessages(client.getQueryData<Message[]>(key) ?? [], (await api.listMessages(workspaceId, conversationId, { beforeSeq: NEWEST })).data),
+    // Merged, so that reading the newest page again keeps earlier pages already loaded, and what came live meanwhile:
+    // hence what is known is looked up after the read, not before.
+    queryFn: async () => {
+      const { data } = await api.listMessages(workspaceId, conversationId, { beforeSeq: NEWEST });
+      return mergeMessages(client.getQueryData<Message[]>(key) ?? [], data);
+    },
   });
   const rows = messages.data ?? [];
   const [noMoreHistory, setNoMoreHistory] = useState(false);

@@ -168,6 +168,29 @@ test('what is typed while a message is still being sent is kept', async ({ page 
   await expect(box).toHaveValue('');
 });
 
+test('a message that arrives while its conversation is opening is shown', async ({ page }) => {
+  await signIn(page, OWNER);
+  const visitor = await startVisitor('Before it opened');
+  // The thread is read before the second message is written, and the answer held back until that one has come live.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  let read = () => {};
+  const wasRead = new Promise<void>((resolve) => (read = resolve));
+  await page.route(`**/conversations/${visitor.conversationId}/messages?*`, async (route) => {
+    const response = await route.fetch();
+    read();
+    await held;
+    await route.fulfill({ response });
+  });
+  await row(page, visitor).click();
+  await wasRead;
+  await visitor.send('While it opened');
+  await expect(row(page, visitor)).toContainText('While it opened');
+  answer();
+  await expect(messages(page)).toContainText('Before it opened');
+  await expect(messages(page)).toContainText('While it opened');
+});
+
 test('message content is only ever text', async ({ page }) => {
   await signIn(page, OWNER);
   const attack = '<img src=x onerror="window.__attacked=1"><script>window.__attacked=1</script>';
