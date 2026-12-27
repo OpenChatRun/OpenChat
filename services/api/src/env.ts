@@ -82,8 +82,6 @@ export interface Env {
   SLACK_CLIENT_SECRET?: string;
   /** Worker secret. Checks requests from Slack, which come with step 3 of ADR-0039. */
   SLACK_SIGNING_SECRET?: string;
-  /** Comma-separated URL schemes the phone apps return to after Google. Default `openchat`. */
-  APP_URL_SCHEMES?: string;
   TURNSTILE_SITE_KEY?: string;
   /**
    * Optional. Sent once a day to a WhatsApp customer whose new conversation the installation refused, as OpenChat

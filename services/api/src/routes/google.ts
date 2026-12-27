@@ -20,12 +20,6 @@ export function googleClient(env: Env): GoogleClient | null {
   return env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null;
 }
 
-const appSchemes = (env: Env) =>
-  (env.APP_URL_SCHEMES ?? 'openchat')
-    .split(',')
-    .map((scheme) => scheme.trim().toLowerCase())
-    .filter(Boolean);
-
 const redirectUri = (c: Context<AppEnv>) => `${new URL(c.req.url).origin}/api/v1/auth/google/callback`;
 
 function readPending(c: Context<AppEnv>): GooglePending | null {
@@ -45,7 +39,7 @@ function readPending(c: Context<AppEnv>): GooglePending | null {
 function finish(c: Context<AppEnv>, pending: GooglePending | null, outcome: { error: string } | { code: string }) {
   deleteCookie(c, PENDING_COOKIE, { path: PENDING_PATH, secure: true });
   // Checked again here, not only at the start: a code must never be sent to an address that is not the app's.
-  if (pending?.client === 'mobile' && pending.appRedirect && appRedirectAllowed(pending.appRedirect, appSchemes(c.env))) {
+  if (pending?.client === 'mobile' && pending.appRedirect && appRedirectAllowed(pending.appRedirect)) {
     const url = new URL(pending.appRedirect);
     if ('code' in outcome) url.searchParams.set('code', outcome.code);
     else url.searchParams.set('error', outcome.error);
@@ -62,8 +56,9 @@ export function registerGoogleRoutes(app: App) {
     const client = googleClient(c.env);
     if (!client) throw new AppError(404, 'google_unavailable', 'This server does not offer Google sign-in');
     const query = c.req.valid('query');
-    if (query.client === 'mobile' && !(query.app_redirect && query.app_challenge && appRedirectAllowed(query.app_redirect, appSchemes(c.env)))) {
-      throw new AppError(400, 'validation_failed', 'The app must send its return address and its code challenge');
+    if (query.client === 'mobile' && !(query.app_redirect && query.app_challenge && appRedirectAllowed(query.app_redirect))) {
+      // Seen in the browser by someone whose app is older than 1.10.0, which returned to `openchat://`.
+      throw new AppError(400, 'validation_failed', 'Update the OpenChat app to continue with Google, or sign in with a code or your password');
     }
     const { url, pending } = await startGoogleSignIn(client, {
       redirectUri: redirectUri(c),

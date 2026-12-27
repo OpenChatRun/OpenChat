@@ -136,9 +136,8 @@ describe('Continue with Google (ADR-0025)', () => {
   it('gives the phone app a one-time code that only its verifier can use', async () => {
     await createUser();
     const challenge = await s256(VERIFIER);
-    const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent('openchat://auth/google')}&app_challenge=${challenge}`, (nonce) => good(nonce));
+    const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(APP_RETURN_URL)}&app_challenge=${challenge}`, (nonce) => good(nonce));
     const location = new URL(back.headers.get('location')!);
-    expect(location.protocol).toBe('openchat:');
     const code = location.searchParams.get('code')!;
     const exchange = (verifier: string) => call('/api/v1/auth/google/exchange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier }) });
     expect((await exchange('w'.repeat(50))).status).toBe(401);
@@ -165,17 +164,20 @@ describe('Continue with Google (ADR-0025)', () => {
   it('exchanges the phone app’s code for tokens', async () => {
     await createUser();
     const challenge = await s256(VERIFIER);
-    const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent('openchat://auth/google')}&app_challenge=${challenge}`, (nonce) => good(nonce));
+    const { back } = await signInWithGoogle(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(APP_RETURN_URL)}&app_challenge=${challenge}`, (nonce) => good(nonce));
     const code = new URL(back.headers.get('location')!).searchParams.get('code')!;
     const response = await call('/api/v1/auth/google/exchange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier: VERIFIER, clientLabel: 'iPhone' }) });
     expect(response.status).toBe(200);
     expect(((await response.json()) as { refreshToken?: string }).refreshToken).toBeTruthy();
   });
 
-  it('sends the phone app only to its own scheme', async () => {
+  it('refuses a scheme, which any app on the phone can claim (ADR-0038)', async () => {
     const challenge = await s256(VERIFIER);
-    for (const redirect of ['https://evil.example/', 'javascript:alert(1)', 'evilapp://x']) {
-      expect((await call(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(redirect)}&app_challenge=${challenge}`)).status).toBe(400);
+    for (const redirect of ['openchat://auth/google', 'evilapp://x', 'javascript:alert(1)', 'https://evil.example/']) {
+      const response = await call(`/api/v1/auth/google/start?client=mobile&app_redirect=${encodeURIComponent(redirect)}&app_challenge=${challenge}`);
+      expect(response.status, redirect).toBe(400);
+      expect(response.headers.get('set-cookie'), redirect).toBeNull();
+      expect(((await response.json()) as { title: string }).title).toContain('Update the OpenChat app');
     }
   });
 
@@ -190,10 +192,12 @@ describe('Continue with Google (ADR-0025)', () => {
     // A cookie someone planted, with their own state and a return address on the web.
     const google = fakeGoogle((nonce) => good(nonce));
     google.setNonce('n'.repeat(43));
-    const planted = { state: 's'.repeat(43), verifier: 'v'.repeat(43), nonce: 'n'.repeat(43), client: 'mobile', appRedirect: 'https://evil.example/collect', appChallenge: await s256(VERIFIER) };
-    const back = await call(`/api/v1/auth/google/callback?code=google-code&state=${planted.state}`, { headers: { cookie: `__Host-oc_google=${JSON.stringify(planted)}` } });
-    expect(back.status).toBe(302);
-    expect(back.headers.get('location')).not.toContain('evil.example');
-    expect(back.headers.get('location')).not.toContain('code=');
+    for (const appRedirect of ['https://evil.example/collect', 'openchat://auth/google']) {
+      const planted = { state: 's'.repeat(43), verifier: 'v'.repeat(43), nonce: 'n'.repeat(43), client: 'mobile', appRedirect, appChallenge: await s256(VERIFIER) };
+      const back = await call(`/api/v1/auth/google/callback?code=google-code&state=${planted.state}`, { headers: { cookie: `__Host-oc_google=${JSON.stringify(planted)}` } });
+      expect(back.status).toBe(302);
+      expect(back.headers.get('location')).not.toContain(appRedirect);
+      expect(back.headers.get('location')).not.toContain('code=');
+    }
   });
 });

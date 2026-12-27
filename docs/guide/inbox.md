@@ -205,7 +205,7 @@ The official OpenChat iPhone app does the same work: the inbox, replies and note
 Get it from the [App Store](https://apps.apple.com/app/id6833420293). There is an [Android app](https://play.google.com/store/apps/details?id=com.orangolabs.openchat) too, which works the same way.
 
 1. Open the app, and under **Connect to your team** enter your installation's address. Your administrator can give it to you. It must be `https://`.
-2. Sign in as you do on the dashboard: with a code sent to your email, with **Continue with Google**, or under **Use a password instead**. The app offers only the ways your installation has set up. Versions before 1.2.0 sign in with a password only.
+2. Sign in as you do on the dashboard: with a code sent to your email, with **Continue with Google**, or under **Use a password instead**. The app offers only the ways your installation has set up. Versions before 1.2.0 sign in with a password only. If Continue with Google does not work, update the app.
 
 Photos have their location and other details removed before they are sent. Documents are sent as they are.
 

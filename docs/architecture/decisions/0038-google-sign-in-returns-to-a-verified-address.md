@@ -15,6 +15,11 @@ explains `google_unproven_address`. Sent to Apple and Google for review the same
 owner's request; a real Android phone and iPhone are still to confirm the return. Step 3's 30 days count from the day
 1.10.0 is live on both stores.
 
+**Step 3 note, 27 December 2026.** The server refuses `openchat://` from 1.19.12, and `APP_URL_SCHEMES` is gone. The
+owner chose not to wait the 30 days: on iPhone the return did not work from 1.10.0 to 1.12.2, for want of
+`webcredentials` in the associated domains, and 1.12.3, tried on a real iPhone, went on sale the same day. Someone with
+an app older than 1.10.0 is told to update it, or to sign in with a code or a password.
+
 ## Context
 
 [ADR-0025](0025-email-codes-and-google-sign-in.md) lets the phone app sign in with Google. The app makes a PKCE
