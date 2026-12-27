@@ -188,6 +188,7 @@ export const ko: Messages = {
   priorityUrgent: '긴급',
   noConversations: '대화가 없습니다.',
   unread: '개 읽지 않음',
+  unreadElsewhere: '다른 워크스페이스의 읽지 않음: {count}',
   loadMore: '더 불러오기',
   visitorNumber: '방문자 {id}',
   download: '{name} 다운로드 ({size})',

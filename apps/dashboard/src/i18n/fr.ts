@@ -188,6 +188,7 @@ export const fr: Messages = {
   priorityUrgent: 'Urgente',
   noConversations: 'Aucune conversation ici.',
   unread: 'non lus',
+  unreadElsewhere: 'Non lus dans vos autres espaces de travail : {count}',
   loadMore: 'Charger plus',
   visitorNumber: 'Visiteur {id}',
   download: 'Télécharger {name} ({size})',

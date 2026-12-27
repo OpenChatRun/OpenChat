@@ -193,6 +193,7 @@ export const he: Messages = {
   priorityUrgent: 'דחופה',
   noConversations: 'אין כאן שיחות.',
   unread: 'לא נקראו',
+  unreadElsewhere: 'לא נקראו בסביבות העבודה האחרות שלך: {count}',
   loadMore: 'טעינת עוד',
   visitorNumber: 'מבקר {id}',
   download: 'הורדת {name} ({size})',

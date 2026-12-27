@@ -193,6 +193,7 @@ export const ar: Messages = {
   priorityUrgent: 'عاجلة',
   noConversations: 'لا توجد محادثات هنا.',
   unread: 'غير مقروءة',
+  unreadElsewhere: 'غير مقروءة في مساحات عملك الأخرى: {count}',
   loadMore: 'تحميل المزيد',
   visitorNumber: 'الزائر {id}',
   download: 'تنزيل {name} ({size})',

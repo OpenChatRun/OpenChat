@@ -188,6 +188,7 @@ export const ja: Messages = {
   priorityUrgent: '緊急',
   noConversations: '会話はありません。',
   unread: '件の未読',
+  unreadElsewhere: 'ほかのワークスペースの未読: {count}',
   loadMore: 'さらに読み込む',
   visitorNumber: '訪問者 {id}',
   download: '{name} をダウンロード（{size}）',

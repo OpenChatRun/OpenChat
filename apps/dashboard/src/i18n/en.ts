@@ -195,6 +195,7 @@ export const en = {
   priorityUrgent: 'Urgent',
   noConversations: 'No conversations here.',
   unread: 'unread',
+  unreadElsewhere: 'Unread in your other workspaces: {count}',
   loadMore: 'Load more',
   visitorNumber: 'Visitor {id}',
   download: 'Download {name} ({size})',
