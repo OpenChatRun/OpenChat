@@ -137,6 +137,6 @@ describe('fitting content', () => {
   });
 
   it('turns line and control characters into spaces, and removes bidi overrides', () => {
-    expect(fitNotificationContent({ title: 'A‮cme', sender: 'Jane\nDoe', text: 'one\r\n\ttwo three' })).toEqual({ v: 1, title: 'Acme', sender: 'Jane Doe', text: 'one two three' });
+    expect(fitNotificationContent({ title: 'A\u202Ecme', sender: 'Jane\nDoe', text: 'one\r\n\ttwo\u2028three' })).toEqual({ v: 1, title: 'Acme', sender: 'Jane Doe', text: 'one two three' });
   });
 });
