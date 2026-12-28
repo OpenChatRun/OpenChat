@@ -23,7 +23,11 @@ export function ApiKeysSetting({ membership }: { membership: Membership }) {
   const [scope, setScope] = useState<'read' | 'write'>('read');
   const [made, setMade] = useState<NewApiKey | null>(null);
   const [copied, setCopied] = useState(false);
-  const refresh = () => client.invalidateQueries({ queryKey: ['api-keys', workspaceId] });
+  // A first read still on its way was made before the change, and invalidating alone would wait for it and keep it.
+  const refresh = async () => {
+    await client.cancelQueries({ queryKey: ['api-keys', workspaceId] });
+    await client.invalidateQueries({ queryKey: ['api-keys', workspaceId] });
+  };
   const create = useMutation({
     mutationFn: () => api.createApiKey(workspaceId, { name: name.trim(), scope }),
     onSuccess: (result) => { setMade(result); setCopied(false); setName(''); void refresh(); },
