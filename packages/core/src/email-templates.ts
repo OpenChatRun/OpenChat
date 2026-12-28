@@ -23,3 +23,20 @@ export function followUpEmail(input: { workspaceName: string; websiteUrl: string
     ].join(''),
   };
 }
+
+/** To a workspace's supervisors, when a website's visitors have sent as many messages as one day allows. */
+export function websiteLimitEmail(input: { workspaceName: string; websiteName: string; limit: number; until: Date; dashboardUrl: string }) {
+  const website = oneLine(input.websiteName);
+  const until = `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(input.until)} UTC`;
+  const lines = [
+    `The chat on ${website}, in ${oneLine(input.workspaceName)}, has received ${input.limit.toLocaleString('en-GB')} messages from visitors in a day, which is the most it takes. It takes no more until ${until}.`,
+    'Until then, visitors who write in the chat are asked to try again later. Your team can still reply, nothing sent before is lost, and your other websites and channels are not affected.',
+    'If your inbox is full of messages that mean nothing, someone is probably flooding the chat. In the website\'s settings, under Chat, "Check that new visitors are people" makes that harder, if your installation offers it.',
+    'If these are real customers, ask whoever runs this OpenChat installation to raise the limit. The chat then works again at once.',
+  ];
+  return {
+    subject: `The chat on ${website} has stopped until ${until}`,
+    text: [...lines, input.dashboardUrl].join('\n\n'),
+    html: [...lines.map((line) => `<p>${escapeHtml(line)}</p>`), `<p><a href="${escapeHtml(input.dashboardUrl)}">Open the inbox</a></p>`].join(''),
+  };
+}

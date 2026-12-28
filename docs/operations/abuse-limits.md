@@ -86,7 +86,9 @@ The daily limit protects the database by stopping that website's chat, which mea
 
 The chat then refuses visitors for the rest of the 24 hours. Raising the limit is the way to bring it back.
 
-**Noticing it:** the Worker writes a `website_daily_limit_reached` warning to its logs, with the workspace and website IDs, each time it refuses a message. Nothing alerts you or the workspace owner yet, and the dashboard does not show it. Alerts are planned for M5, and until then you need to watch the logs:
+**Noticing it:** the first message refused in a website's day emails each active supervisor of its workspace, once. The email says when visitors can write again, and what to do. It goes out from the system address, so an installation that sends no email tells nobody. The dashboard does not show that the limit was reached.
+
+The Worker also writes a `website_daily_limit_reached` warning to its logs, with the workspace and website IDs, each time it refuses a message. That is how whoever runs the installation sees it:
 
 ```sh
 pnpm oc render --env acme --service api

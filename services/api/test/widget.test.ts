@@ -2,8 +2,10 @@ import { createVisitorConversation, markVisitorConversationRead, updateVisitorPr
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { hashPassword } from '@openchat/auth';
-import { DEFAULT_ABUSE_LIMITS, readAbuseLimits } from '@openchat/shared';
+import type { EmailMessage } from '@openchat/email';
+import { DEFAULT_ABUSE_LIMITS, readAbuseLimits, type JobEnvelope } from '@openchat/shared';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { handleQueue } from '../src/background';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 
@@ -711,6 +713,105 @@ describe('the settings an operator can change', () => {
     expect((await send('/api/v1/widget/conversations', 'message-other', elsewhere)).status).toBe(201);
   });
 
+  describe('telling the team that a website stopped', () => {
+    /** A new website with a limit of one message, already reached. `refused` sends another. */
+    async function stoppedWebsite(sendJob: (job: JobEnvelope) => Promise<void>) {
+      const id = `key_${crypto.randomUUID()}`;
+      await env.DB.prepare(`INSERT INTO websites (id, workspace_id, name, website_key, allowed_origins_json, created_at, updated_at) VALUES (?1, 'work_1', 'Shop <b>', ?1, ?2, 1, 1)`).bind(id, JSON.stringify([SITE])).run();
+      const vars = settings({ LIMIT_MESSAGES_PER_WEBSITE_PER_DAY: '1', EMAIL_QUEUE: { send: sendJob } as never });
+      const { accessToken: token } = await session(id);
+      let n = 0;
+      const send = () => call('POST', '/api/v1/widget/conversations', { token, vars, body: { clientMessageId: `message-${++n}`, content: 'Hello' } });
+      expect((await send()).status).toBe(201);
+      const refused = async () => {
+        const response = await send();
+        expect(response.status).toBe(429);
+        expect(await json(response)).toMatchObject({ code: 'daily_limit_reached' });
+      };
+      return { id, refused };
+    }
+    const run = async (job: JobEnvelope, send: (message: EmailMessage) => Promise<{ messageId: string }>, vars: Partial<Env> = { EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'test' }) => {
+      const outcome = { acked: 0, retried: 0 };
+      const message = { id: '1', body: job, attempts: 1, ack: () => void outcome.acked++, retry: () => void outcome.retried++ };
+      await handleQueue({ queue: 'oc-local-email', messages: [message] } as unknown as MessageBatch, settings(vars), { email: { send } });
+      return outcome;
+    };
+    const addMember = async (name: string, role: string, status = 'active', disabledAt: number | null = null) => {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO users (id, email, name, password_hash, disabled_at, created_at, updated_at) VALUES (?1, ?1 || '@example.com', ?1, 'x', ?2, 1, 1)`).bind(name, disabledAt),
+        env.DB.prepare(`INSERT INTO workspace_members (id, workspace_id, user_id, role, status, created_at, updated_at) VALUES ('mem_' || ?1, 'work_1', ?1, ?2, ?3, 1, 1)`).bind(name, role, status),
+      ]);
+    };
+
+    it('queues one job however many messages are refused, and emails each active supervisor once', async () => {
+      await addMember('second', 'supervisor');
+      await addMember('plain', 'agent');
+      await addMember('removed', 'supervisor', 'suspended');
+      await addMember('disabled', 'supervisor', 'active', 1);
+      const jobs: JobEnvelope[] = [];
+      const { id, refused } = await stoppedWebsite(async (job) => void jobs.push(job));
+      expect(jobs).toEqual([]);
+      for (let i = 0; i < 3; i++) await refused();
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]).toMatchObject({ type: 'email.website_limit', workspaceId: 'work_1', payload: { websiteId: id, limit: 1 } });
+      const hoursLeft = (Date.parse(jobs[0]!.notAfter!) - Date.now()) / 3_600_000;
+      expect(hoursLeft).toBeGreaterThan(23);
+      expect(hoursLeft).toBeLessThanOrEqual(24.01);
+
+      const sent: EmailMessage[] = [];
+      const provider = async (message: EmailMessage) => (sent.push(message), { messageId: 'm' });
+      // The queue may deliver twice.
+      expect(await run(jobs[0]!, provider)).toEqual({ acked: 1, retried: 0 });
+      expect(await run(jobs[0]!, provider)).toEqual({ acked: 1, retried: 0 });
+      expect(sent.map((m) => m.to).sort()).toEqual(['agent@example.com', 'second@example.com']);
+      expect(sent[0]!.subject).toMatch(/^The chat on Shop <b> has stopped until \d+ \w+.* \d\d:\d\d UTC$/);
+      expect(sent[0]!.text).toContain('in One, has received 1 messages');
+      expect(sent[0]!.html).toContain('Shop &lt;b&gt;');
+      expect(sent[0]!.html).not.toContain('<b>');
+    });
+
+    it('tells the others when one address fails, and the retry sends only what is missing', async () => {
+      await addMember('second', 'supervisor');
+      const jobs: JobEnvelope[] = [];
+      const { refused } = await stoppedWebsite(async (job) => void jobs.push(job));
+      await refused();
+      const sent: string[] = [];
+      let failing = true;
+      const provider = async (message: EmailMessage) => {
+        if (failing && message.to === 'second@example.com') throw new Error('down');
+        sent.push(message.to);
+        return { messageId: 'm' };
+      };
+      expect(await run(jobs[0]!, provider)).toEqual({ acked: 0, retried: 1 });
+      expect(sent).toEqual(['agent@example.com']);
+      failing = false;
+      expect(await run(jobs[0]!, provider)).toEqual({ acked: 1, retried: 0 });
+      expect(sent).toEqual(['agent@example.com', 'second@example.com']);
+    });
+
+    it('refuses the visitor in the same way when the job cannot be queued, and tries again on the next message', async () => {
+      let tries = 0;
+      const { refused } = await stoppedWebsite(async () => {
+        if (++tries === 1) throw new Error('queue down');
+      });
+      for (let i = 0; i < 3; i++) await refused();
+      expect(tries).toBe(2);
+    });
+
+    it('sends nothing for an installation without email, a website since removed, or a day that has ended', async () => {
+      const jobs: JobEnvelope[] = [];
+      const { id, refused } = await stoppedWebsite(async (job) => void jobs.push(job));
+      await refused();
+      const never = async () => Promise.reject(new Error('sent'));
+      expect(await run(jobs[0]!, never, { EMAIL_PROVIDER: '' })).toEqual({ acked: 1, retried: 0 });
+      expect(await run({ ...jobs[0]!, notAfter: new Date(Date.now() - 1000).toISOString() }, never)).toEqual({ acked: 1, retried: 0 });
+      await env.DB.prepare(`DELETE FROM messages`).run();
+      await env.DB.batch(['outbox', 'conversation_events', 'conversations', 'visitors'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+      await env.DB.prepare(`DELETE FROM websites WHERE id = ?1`).bind(id).run();
+      expect(await run(jobs[0]!, never)).toEqual({ acked: 1, retried: 0 });
+    });
+  });
+
   it('defaults to 20,000 messages a day, and does not use up the day on a message a speed limit refused', async () => {
     const seen: { limit: number; windowSeconds: number }[] = [];
     const limiter = (refused: number) => ({
@@ -721,7 +822,7 @@ describe('the settings an operator can change', () => {
     await expect(createVisitorConversation({ limiter: limiter(60), limits: DEFAULT_ABUSE_LIMITS } as never, visitor as never, input, '198.51.100.1')).rejects.toMatchObject({ code: 'rate_limited' });
     expect(seen.some((c) => c.windowSeconds === 24 * 60 * 60)).toBe(false);
     await expect(createVisitorConversation({ limiter: limiter(20000), limits: DEFAULT_ABUSE_LIMITS } as never, visitor as never, input, '198.51.100.1')).rejects.toMatchObject({ code: 'daily_limit_reached' });
-    expect(seen.at(-1)).toEqual({ limit: 20000, windowSeconds: 24 * 60 * 60 });
+    expect(seen).toContainEqual({ limit: 20000, windowSeconds: 24 * 60 * 60 });
   });
 
   it('changes the limit per address', async () => {

@@ -21,7 +21,7 @@ import {
   type AnsweredInvite,
   type OverShare,
 } from '@openchat/database';
-import { AppError, canonicalLanguage, createLogger, newId, notFound, toIso } from '@openchat/shared';
+import { AppError, canonicalLanguage, createLogger, newId, notFound, toIso, type JobEnvelope } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
 import { issueTicket, parseFlowJson, visitorSocketUntil } from './messaging';
 import { answeredFlowOpening } from './flows';
@@ -132,12 +132,52 @@ export async function authenticateVisitor(deps: Pick<AuthDeps, 'db' | 'limiter' 
 
 const DAY_SECONDS = 24 * 60 * 60;
 
+export const WEBSITE_LIMIT_JOB = 'email.website_limit';
+export interface WebsiteLimitPayload {
+  websiteId: string;
+  /** When the website's day ends and visitors can write again. */
+  until: string;
+  limit: number;
+}
+
+/**
+ * One email job for each day that reaches the limit, not for each message refused: the count that allows it ends when
+ * the website's day does. The visitor is refused in the same way whether or not this works.
+ */
+async function tellSupervisors(deps: Pick<AuthDeps, 'limiter' | 'limits' | 'emailJobs'>, ctx: VisitorContext, secondsLeft: number): Promise<void> {
+  const key = await limitKey('website-limit-notice', ctx.websiteId);
+  try {
+    if (!(await deps.limiter.consume(key, 1, secondsLeft)).allowed) return;
+    const until = new Date(Date.now() + secondsLeft * 1000).toISOString();
+    const job: JobEnvelope<WebsiteLimitPayload> = {
+      v: 1,
+      type: WEBSITE_LIMIT_JOB,
+      id: newId('job'),
+      idempotencyKey: `${WEBSITE_LIMIT_JOB}:${ctx.websiteId}:${until}`,
+      workspaceId: ctx.workspaceId,
+      occurredAt: new Date().toISOString(),
+      // Later than this, the chat works again and the news would be wrong.
+      notAfter: until,
+      payload: { websiteId: ctx.websiteId, until, limit: deps.limits.messagesPerWebsitePerDay },
+    };
+    try {
+      await deps.emailJobs.send(job);
+    } catch (error) {
+      // Not queued, so the next refused message tries again.
+      await deps.limiter.reset(key);
+      throw error;
+    }
+  } catch (error) {
+    createLogger({ workspaceId: ctx.workspaceId, websiteId: ctx.websiteId }).error('website_limit_notice_failed', { errorName: (error as Error).name });
+  }
+}
+
 /**
  * The speed limits come first, per visitor, per address because a visitor is free to replace, and per website.
  * The daily limit is what stops messages piling up, because a full database stops every tenant on it. It comes
  * last, so that a message another limit refused does not use up the day. See docs/operations/abuse-limits.md.
  */
-async function limitMessage(deps: Pick<AuthDeps, 'limiter' | 'limits'>, ctx: VisitorContext, ip: string, content: string) {
+async function limitMessage(deps: Pick<AuthDeps, 'limiter' | 'limits' | 'emailJobs'>, ctx: VisitorContext, ip: string, content: string) {
   if (content.length > deps.limits.messageMaxChars) throw new AppError(400, 'message_too_long', `A message can have up to ${deps.limits.messageMaxChars} characters`);
   await enforce(deps.limiter, await limitKey('visitor-message', ctx.visitorId), LIMITS.visitorMessage);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'visitor-message-ip', ip), { limit: deps.limits.messagesPerIpPerMinute, windowSeconds: 60 });
@@ -145,6 +185,7 @@ async function limitMessage(deps: Pick<AuthDeps, 'limiter' | 'limits'>, ctx: Vis
   const today = await deps.limiter.consume(await limitKey('website-messages-day', ctx.websiteId), deps.limits.messagesPerWebsitePerDay, DAY_SECONDS);
   if (!today.allowed) {
     createLogger({ workspaceId: ctx.workspaceId, websiteId: ctx.websiteId }).warn('website_daily_limit_reached');
+    await tellSupervisors(deps, ctx, today.retryAfterSeconds);
     throw new AppError(429, 'daily_limit_reached', 'This chat cannot take more messages today', { retryAfterSeconds: today.retryAfterSeconds });
   }
 }
@@ -229,7 +270,7 @@ const droppedMessage = (ctx: VisitorContext, input: { clientMessageId: string; c
     ctx,
   );
 
-export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; welcomeFlow?: true | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }, ip: string) {
+export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'emailJobs' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, input: { clientMessageId: string; content: string; helpArticleId?: string | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; welcomeFlow?: true | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
   if (ctx.blocked) {
     const id = newId('conversation');
@@ -253,7 +294,7 @@ export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: Visit
   return { data: (await repos.messages.list(conversationId, input)).map((row) => toMessage(row, ctx)) };
 }
 
-export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined; welcomeFlow?: true | undefined }, ip: string) {
+export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'emailJobs' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined; welcomeFlow?: true | undefined }, ip: string) {
   await limitMessage(deps, ctx, ip, input.content);
   if (ctx.blocked) {
     const repos = visitorRepositories(deps.db, ctx);

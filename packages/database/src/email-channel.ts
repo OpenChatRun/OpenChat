@@ -13,6 +13,7 @@ import { actorIsAdmin } from './internal/admin-sql';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { messageStatements } from './internal/message-statements';
 import { routeNewConversationStatement } from './internal/routing';
+import { supervisorsToTell, type NoticeRecipient } from './internal/supervisors';
 import { contactBlockedSql, isContactBlocked, liveContactSql } from './contact-merge';
 
 export interface EmailChannelRow {
@@ -349,7 +350,7 @@ export interface EmailChannelLimitNotice {
   workspaceName: string;
   websiteName: string;
   /** The workspace's active supervisors whose accounts are not disabled. */
-  recipients: { userId: string; email: string; name: string }[];
+  recipients: NoticeRecipient[];
 }
 
 /** Who to tell that a website's address reached its daily limit, or null if the address is gone. */
@@ -364,13 +365,5 @@ export async function emailChannelLimitNotice(database: Database, channelId: str
     .bind(channelId)
     .first<{ workspaceId: string; workspaceName: string; websiteName: string }>();
   if (!site) return null;
-  const { results } = await db
-    .prepare(
-      `SELECT u.id AS userId, u.email, u.name FROM workspace_members m JOIN users u ON u.id = m.user_id
-        WHERE m.workspace_id = ?1 AND m.role = 'supervisor' AND m.status = 'active' AND u.disabled_at IS NULL
-        ORDER BY u.id LIMIT 50`,
-    )
-    .bind(site.workspaceId)
-    .all<{ userId: string; email: string; name: string }>();
-  return { ...site, recipients: results };
+  return { ...site, recipients: await supervisorsToTell(database, site.workspaceId) };
 }

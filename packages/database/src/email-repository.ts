@@ -4,6 +4,7 @@
  */
 import { newId } from '@openchat/shared';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
+import { supervisorsToTell, type NoticeRecipient } from './internal/supervisors';
 import type { WorkspaceContext } from './context';
 
 /**
@@ -27,6 +28,15 @@ export async function finishEmailDelivery(database: Database, input: { workspace
     .prepare(`UPDATE email_deliveries SET status = ?3, provider_message_id = ?4, updated_at = ${DB_NOW_MS} WHERE workspace_id = ?1 AND dedupe_key = ?2`)
     .bind(input.workspaceId, input.dedupeKey, input.status, input.providerMessageId ?? null)
     .run();
+}
+
+/** Who to tell that a website's chat stopped for the day, or null if the website is gone. */
+export async function websiteLimitNotice(database: Database, workspaceId: string, websiteId: string): Promise<{ workspaceName: string; websiteName: string; recipients: NoticeRecipient[] } | null> {
+  const site = await rawHandle(database)
+    .prepare(`SELECT w.name AS workspaceName, s.name AS websiteName FROM websites s JOIN workspaces w ON w.id = s.workspace_id WHERE s.workspace_id = ?1 AND s.id = ?2`)
+    .bind(workspaceId, websiteId)
+    .first<{ workspaceName: string; websiteName: string }>();
+  return site ? { ...site, recipients: await supervisorsToTell(database, workspaceId) } : null;
 }
 
 /** Kept so that a link in an old email goes on working. Only a hash of its token is stored. */

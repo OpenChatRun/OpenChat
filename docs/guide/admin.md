@@ -53,6 +53,8 @@ Choose **Settings** beside a website to open it. **Install** has the code to pas
 
 The widget picks up a change within a minute.
 
+**If a chat stops for the day.** A website takes a limited number of visitor messages in a day, 20,000 unless whoever runs the installation changed it, so that a flood cannot fill the database. At the limit, visitors are asked to try again later, and the workspace's supervisors get one email saying until when. Your team can still reply, and other websites and channels are not affected. See [abuse limits](../operations/abuse-limits.md).
+
 **Opening hours.** Without them, the widget says "We are online" whenever a member who is not away has the dashboard or the app open. With them, it does so only inside the hours. Outside them it says the team is away, whoever is connected, and when it is back: "We are back at 9:00 AM" today, or "We are back Monday at 9:00 AM", on the visitor's own clock and in the widget's language. Visitors can still write, messages and notifications arrive as always, and the AI assistant still answers if it is on. To stay open until midnight, set the closing time to 00:00. Each day has one period, and a period cannot run past midnight.
 
 ### Greetings
