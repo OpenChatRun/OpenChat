@@ -94,6 +94,8 @@ export interface Env {
   VISITOR_LIST?: string;
   /** 'off' refuses every API key and stops new ones being made (ADR-0033). Anything else, or nothing: on. */
   API_KEYS?: string;
+  /** 'off' stops AI assistants connecting at /mcp, and refuses those already connected (ADR-0047). Anything else, or nothing: on. */
+  MCP?: string;
   /** 'off' turns webhooks off for the installation (ADR-0033): none are sent, and none can be added. Anything else, or nothing: on, given DATA_ENCRYPTION_KEY. */
   WEBHOOKS?: string;
   /** Optional. See ABUSE_LIMITS in @openchat/shared for what each means and its default. */

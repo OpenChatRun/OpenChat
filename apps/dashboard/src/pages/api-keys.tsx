@@ -39,6 +39,8 @@ export function ApiKeysSetting({ membership }: { membership: Membership }) {
     await navigator.clipboard.writeText(secret);
     setCopied(true);
   };
+  // AI tools' connections have their own section.
+  const ownKeys = keys.data?.data.filter((k) => k.connection === null);
   const row = (k: ApiKey) => (
     <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <div className="min-w-40 flex-1">
@@ -95,7 +97,7 @@ export function ApiKeysSetting({ membership }: { membership: Membership }) {
         </label>
       )}
       {keys.error ? <p className="error" role="alert">{errorMessage(keys.error)}</p> : null}
-      {keys.data && (keys.data.data.length === 0 ? <p className={quiet}>{t('apiKeysNone')}</p> : <ul className="divide-y divide-slate-200 dark:divide-neutral-800">{keys.data.data.map(row)}</ul>)}
+      {ownKeys && (ownKeys.length === 0 ? <p className={quiet}>{t('apiKeysNone')}</p> : <ul className="divide-y divide-slate-200 dark:divide-neutral-800">{ownKeys.map(row)}</ul>)}
     </section>
   );
 }

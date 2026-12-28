@@ -7,7 +7,7 @@ import { ThemePicker } from '../theme-picker';
 
 const go = (path: string) => window.location.assign(path);
 
-function Frame({ title, children }: { title: string; children: ReactNode }) {
+export function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
     // The footer is outside main, so that it is the page's contentinfo landmark.
     <div className="min-h-dvh bg-linear-to-b from-brand-50 via-slate-50 to-slate-50 px-4 pt-16 pb-6 dark:from-slate-900 dark:via-slate-950 dark:to-slate-950">

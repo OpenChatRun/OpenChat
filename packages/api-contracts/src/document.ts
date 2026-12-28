@@ -224,6 +224,14 @@ import {
   widgetHelpArticleRoute,
   widgetHelpFeedbackRoute,
   deleteHelpAssetRoute,
+  getProtectedResourceRoute,
+  getProtectedResourceRootRoute,
+  getAuthorizationServerRoute,
+  registerOAuthClientRoute,
+  issueOAuthTokenRoute,
+  describeAuthorizationRoute,
+  approveAuthorizationRoute,
+  mcpRoute,
 } from './routes';
 
 /** Every route must be listed here so that it reaches the published document. */
@@ -450,6 +458,14 @@ export const ALL_ROUTES = [
   widgetHelpArticleRoute,
   widgetHelpFeedbackRoute,
   deleteHelpAssetRoute,
+  getProtectedResourceRoute,
+  getProtectedResourceRootRoute,
+  getAuthorizationServerRoute,
+  registerOAuthClientRoute,
+  issueOAuthTokenRoute,
+  describeAuthorizationRoute,
+  approveAuthorizationRoute,
+  mcpRoute,
 ] as const;
 
 export function buildOpenApiDocument() {
@@ -488,6 +504,7 @@ export function buildOpenApiDocument() {
       { name: 'messenger', description: "Meta's webhook for a website's Facebook Page on Messenger (ADR-0027). Connecting one is under admin." },
       { name: 'telegram', description: "Telegram's webhook for a website's bot (ADR-0036). Connecting one is under admin." },
       { name: 'slack', description: "A workspace's Slack connection (ADR-0039): Add to Slack, the channel each website's conversations are posted to, and what Slack sends back: replies, notes and buttons from threads, and the app's removal." },
+      { name: 'mcp', description: 'The MCP server for AI assistants such as Claude and ChatGPT, and how they sign in (ADR-0047).' },
     ],
     servers: [{ url: '/' }],
   });

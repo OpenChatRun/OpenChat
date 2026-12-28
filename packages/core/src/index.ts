@@ -46,6 +46,7 @@ export * from './messaging';
 export * from './widget';
 export * from './site-visitors';
 export * from './api-keys';
+export * from './mcp-oauth';
 export * from './webhooks';
 export * from './slack';
 export * from './attachments';

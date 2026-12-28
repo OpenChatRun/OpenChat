@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react';
 /**
  * The dashboard's addresses, so that a refresh, a bookmark or the back button keeps the page.
  * The worker serves the dashboard for any path it does not handle itself (`not_found_handling`), so none of these may
- * start with a path the worker owns: `/api/`, `/health`, `/.well-known/`, `/help/` (the public help centre) or
- * `/help-assets/`. That is why the Help page is `/help-centre`.
+ * start with a path the worker owns: `/api/`, `/health`, `/.well-known/`, `/help/` (the public help centre),
+ * `/help-assets/` or `/mcp`. That is why the Help page is `/help-centre`.
  * The workspace is not in the address: it stays the one this browser remembers.
  */
 export const SECTION_PATHS = {

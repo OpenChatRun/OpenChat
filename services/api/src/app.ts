@@ -27,6 +27,7 @@ import { registerAssistantRoutes } from './routes/assistant';
 import { registerHelpRoutes } from './routes/help';
 import { registerHelpPublicRoutes } from './routes/help-public';
 import { registerEmailChannelRoutes } from './routes/email-channel';
+import { registerMcpRoutes } from './routes/mcp';
 import { registerMessengerRoutes } from './routes/messenger';
 import { registerTelegramRoutes } from './routes/telegram';
 import { registerWhatsAppRoutes } from './routes/whatsapp';
@@ -161,6 +162,7 @@ export function createApp() {
   registerWidgetRoutes(app);
   registerRealtimeRoutes(app);
   registerHelpPublicRoutes(app);
+  registerMcpRoutes(app);
 
   app.get('/api/v1/openapi.json', (c) => c.json(openapi));
 

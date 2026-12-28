@@ -49,6 +49,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **Automation rules and chatbot flows.** Rules read as sentences (when, if, then) to route, tag, answer outside opening hours or nudge a quiet conversation, with response-time targets. A flow chats with the customer first, with buttons and questions, in the website chat, WhatsApp, Messenger, Instagram, Telegram or email, from a rule, a greeting or the moment the chat opens, then hands over to your team or the AI assistant ([guide](docs/guide/admin.md#flows)).
 - **Saved replies, opening hours, chat ratings, contacts, search and analytics.**
 - **One customer, one contact.** Merge the contacts a customer made on your website, WhatsApp, Messenger, Instagram, Telegram and email, by hand or from a list of possible duplicates that share an email or phone number. Nothing is merged automatically.
+- **AI tools.** Ask Claude, ChatGPT, Cursor and others about your conversations, or have them draft and send replies, through a built-in MCP server you sign in to ([guide](docs/guide/ai-tools.md)).
 - **Webhooks and API keys.** Send new conversations and messages to your CRM, Slack or a spreadsheet as they happen, signed so the receiver can check them, and let scripts and services such as Zapier use the API with a key ([guide](docs/guide/webhooks.md)).
 - **Sign in** with a code sent by email, with Google, or with a password.
 - **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, data export and erasure, and an audit log.

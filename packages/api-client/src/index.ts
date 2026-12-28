@@ -26,6 +26,8 @@ import type {
   writeToSiteVisitorRoute,
   listApiKeysRoute,
   createApiKeyRoute,
+  describeAuthorizationRoute,
+  approveAuthorizationRoute,
   listWebhooksRoute,
   getSlackRoute,
   startSlackConnectRoute,
@@ -209,6 +211,7 @@ export type ApiKeyList = Json200<typeof listApiKeysRoute>;
 export type ApiKey = ApiKeyList['data'][number];
 export type NewApiKey = Json201<typeof createApiKeyRoute>;
 export type ApiKeyInput = BodyOf<typeof createApiKeyRoute>;
+export type AuthorizationInput = BodyOf<typeof approveAuthorizationRoute>;
 export type SlackState = Json200<typeof getSlackRoute>;
 export type SlackChannel = Json200<typeof listSlackChannelsRoute>['data'][number];
 export type WebhookList = Json200<typeof listWebhooksRoute>;
@@ -406,6 +409,9 @@ export function createClient(options: ClientOptions) {
     /** The response holds the key, once. */
     createApiKey: (workspaceId: string, input: ApiKeyInput) => request<NewApiKey>('POST', `${workspace(workspaceId)}/api-keys`, input),
     revokeApiKey: (workspaceId: string, apiKeyId: string) => request<void>('DELETE', `${workspace(workspaceId)}/api-keys/${encodeURIComponent(apiKeyId)}`),
+    /** For the consent page an AI tool opens (ADR-0047): who asks, then allowing it. */
+    describeAuthorization: (request: AuthorizationInput['request']) => get<Json200<typeof describeAuthorizationRoute>>(`/api/v1/oauth/authorization?${new URLSearchParams(Object.entries(request).filter((entry): entry is [string, string] => entry[1] !== undefined))}`),
+    approveAuthorization: (workspaceId: string, input: AuthorizationInput) => request<Json200<typeof approveAuthorizationRoute>>('POST', `${workspace(workspaceId)}/oauth-approvals`, input),
     /** Webhook endpoints (ADR-0033), for supervisors. */
     getSlack: (workspaceId: string) => get<SlackState>(`${workspace(workspaceId)}/slack`),
     startSlackConnect: (workspaceId: string) => request<Json200<typeof startSlackConnectRoute>>('POST', `${workspace(workspaceId)}/slack/connect`),

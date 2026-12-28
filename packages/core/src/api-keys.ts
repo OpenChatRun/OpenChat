@@ -27,6 +27,7 @@ const toKey = (row: ApiKeyRow) => ({
   createdAt: toIso(row.createdAt),
   expiresAt: row.expiresAt === null ? null : toIso(row.expiresAt),
   lastUsedAt: row.lastUsedAt === null ? null : toIso(row.lastUsedAt),
+  connection: row.clientHost === null ? null : { host: row.clientHost },
 });
 
 /**

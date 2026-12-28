@@ -279,3 +279,71 @@ export async function verifyInvite(
   if (c.exp + CLOCK_SKEW_SECONDS <= now) return { ok: false, reason: 'expired' };
   return { ok: true, claims: { aud: 'invite', sub: c.sub, wid: c.wid, site: c.site, msg: c.msg, jti: c.jti, iss: c.iss, iat: c.iat, exp: c.exp } };
 }
+
+/** Long enough for the redirect and the exchange that follows it, and used once. */
+export const OAUTH_CODE_TTL_SECONDS = 60;
+
+/**
+ * What a `client_id` is (ADR-0047): the client's own name and return addresses, signed. Anyone may register a client,
+ * so nothing is stored for one.
+ */
+export interface OAuthClientClaims {
+  aud: 'oauth-client';
+  name: string;
+  uris: string[];
+  /** So that two that register the same thing in the same second are still two clients. */
+  jti: string;
+  iss: string;
+  iat: number;
+}
+
+/** An authorization code: what the person approved, for one client, return address and PKCE challenge. */
+export interface OAuthCodeClaims {
+  aud: 'oauth-code';
+  /** The member who approved it, in the workspace they chose. */
+  sub: string;
+  wid: string;
+  /** The session that approved it. */
+  sid: string;
+  scope: 'read' | 'write';
+  /** The hash of the client_id. */
+  client: string;
+  uri: string;
+  challenge: string;
+  /** Names the code, so that it can be used up. */
+  jti: string;
+  iss: string;
+  exp: number;
+}
+
+async function signClaims(key: SigningKey, claims: OAuthClientClaims | OAuthCodeClaims): Promise<string> {
+  const body = `${encodeJson({ alg: 'EdDSA', typ: 'JWT', kid: key.kid })}.${encodeJson(claims)}`;
+  const signature = await crypto.subtle.sign(ED25519, key.privateKey, encoder.encode(body));
+  return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+export const signOAuthClient = (key: SigningKey, input: { name: string; uris: string[]; installationId: string }, now: number = Math.floor(Date.now() / 1000)) =>
+  signClaims(key, { aud: 'oauth-client', name: input.name, uris: input.uris, jti: crypto.randomUUID(), iss: input.installationId, iat: now });
+
+export const signOAuthCode = (key: SigningKey, input: Omit<OAuthCodeClaims, 'aud' | 'exp' | 'jti'>, now: number = Math.floor(Date.now() / 1000)) =>
+  signClaims(key, { ...input, aud: 'oauth-code', jti: crypto.randomUUID(), exp: now + OAUTH_CODE_TTL_SECONDS });
+
+export async function verifyOAuthClient(token: string, keys: VerificationKeys, issuer: string): Promise<OAuthClientClaims | null> {
+  const signed = await verifySigned(token, keys);
+  if (!signed.ok) return null;
+  const c = signed.claims;
+  if (c.aud !== 'oauth-client' || c.iss !== issuer || typeof c.name !== 'string' || typeof c.jti !== 'string' || typeof c.iat !== 'number') return null;
+  if (!Array.isArray(c.uris) || !c.uris.every((uri) => typeof uri === 'string')) return null;
+  return { aud: 'oauth-client', name: c.name, uris: c.uris as string[], jti: c.jti, iss: issuer, iat: c.iat };
+}
+
+/** No clock skew allowance: the issuer is this installation, and the lifetime is short. */
+export async function verifyOAuthCode(token: string, keys: VerificationKeys, issuer: string, now: number = Math.floor(Date.now() / 1000)): Promise<OAuthCodeClaims | null> {
+  const signed = await verifySigned(token, keys);
+  if (!signed.ok) return null;
+  const c = signed.claims;
+  if (c.aud !== 'oauth-code' || c.iss !== issuer || typeof c.exp !== 'number' || c.exp <= now) return null;
+  for (const field of ['sub', 'wid', 'sid', 'client', 'uri', 'challenge', 'jti']) if (typeof c[field] !== 'string') return null;
+  if (c.scope !== 'read' && c.scope !== 'write') return null;
+  return c as unknown as OAuthCodeClaims;
+}

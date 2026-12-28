@@ -147,6 +147,14 @@ const CASES: Record<string, Case> = {
   listTags: { kind: 'workspace', ownerStatus: 200 },
   createTag: { kind: 'workspace', body: { name: 'taken-over' }, ownerStatus: 201 },
   deleteTag: { kind: 'workspace', ownerStatus: 204 },
+  getProtectedResource: { kind: 'public', reason: 'Says where to sign in. No workspace data' },
+  getProtectedResourceRoot: { kind: 'public', reason: 'Says where to sign in. No workspace data' },
+  getAuthorizationServer: { kind: 'public', reason: 'Says where to sign in. No workspace data' },
+  registerOAuthClient: { kind: 'public', reason: 'Signs what it is given, and stores nothing' },
+  issueOAuthToken: { kind: 'public', reason: 'Acts only on the presented code or refresh token. Covered in mcp.test.ts' },
+  describeAuthorization: { kind: 'public', reason: 'Repeats what the presented client registered. No workspace data' },
+  approveAuthorization: { kind: 'workspace', body: { access: 'read', request: { client_id: 'x', redirect_uri: 'https://x.example.com', response_type: 'code', code_challenge: 'x', code_challenge_method: 'S256' } }, ownerStatus: 400 },
+  mcp: { kind: 'self', reason: 'Reaches only the workspace of the presented connection or key. Covered in mcp.test.ts' },
   listApiKeys: { kind: 'workspace', ownerStatus: 200 },
   createApiKey: { kind: 'workspace', body: { name: 'Script', scope: 'read' }, ownerStatus: 201 },
   revokeApiKey: { kind: 'workspace', ownerStatus: 204 },
@@ -283,6 +291,12 @@ const APP_ROUTES_OUTSIDE_THE_CONTRACT = [
   'POST /help/{slug}/{lang}/{article}/feedback',
   'GET /help/{slug}/{lang}/{article}/thanks',
   'GET /help-assets/{id}',
+  // The MCP server takes POST only, and says so (ADR-0047).
+  'GET /mcp',
+  'DELETE /mcp',
+  'GET /mcp/',
+  'DELETE /mcp/',
+  'POST /mcp/',
 ];
 
 /** The first test applies this to the real routes, and the second proves that it can fail. */

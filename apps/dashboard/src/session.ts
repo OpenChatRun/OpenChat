@@ -99,3 +99,28 @@ export function takeTokenFromUrl(location: Pick<Location, 'hash' | 'pathname'>, 
   if (token) history.replaceState(null, '', location.pathname);
   return token;
 }
+
+/** Where an AI tool sends the browser to be allowed (ADR-0047). */
+export const AUTHORIZE_PATH = '/oauth/authorize';
+const WAITING_KEY = 'openchat-authorize';
+const WAITING_MS = 10 * 60 * 1000;
+
+/** Kept for this tab only, and not for long, so that an old request does not come up at a later sign-in. */
+export function keepAuthorizeAddress(location: Pick<Location, 'pathname' | 'search'>, storage: Pick<Storage, 'setItem'> = sessionStorage, now = Date.now()) {
+  try {
+    storage.setItem(WAITING_KEY, JSON.stringify({ to: location.pathname + location.search, until: now + WAITING_MS }));
+  } catch {
+    // Without storage, the person starts again from the tool after signing in with Google.
+  }
+}
+
+/** Read once. Only ever the consent page's own address. */
+export function takeAuthorizeAddress(storage: Pick<Storage, 'getItem' | 'removeItem'> = sessionStorage, now = Date.now()): string | null {
+  try {
+    const { to, until } = JSON.parse(storage.getItem(WAITING_KEY) ?? '{}') as { to?: unknown; until?: unknown };
+    storage.removeItem(WAITING_KEY);
+    return typeof to === 'string' && to.startsWith(`${AUTHORIZE_PATH}?`) && typeof until === 'number' && until > now ? to : null;
+  } catch {
+    return null;
+  }
+}

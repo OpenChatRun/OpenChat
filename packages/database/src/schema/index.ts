@@ -1242,9 +1242,25 @@ export const apiKeys = sqliteTable(
     /** To the hour, so that a busy key does not write on every request. */
     lastUsedAt: integer('last_used_at'),
     revokedAt: integer('revoked_at'),
+    /**
+     * For an AI assistant's connection (ADR-0047), all null for a key a person made. `key_hash` is then its access
+     * token's, which works only at /mcp until `access_expires_at`; `expires_at` is when the connection itself ends.
+     */
+    clientHash: text('client_hash'),
+    /** Where the client returns to, such as claude.ai: the one thing about it that is known. */
+    clientHost: text('client_host'),
+    accessExpiresAt: integer('access_expires_at'),
+    refreshHash: text('refresh_hash'),
+    /** Every refresh token of one connection carries the same secret, so that an old one is recognised. */
+    refreshFamilyHash: text('refresh_family_hash'),
+    previousRefreshHash: text('previous_refresh_hash'),
+    previousKeyHash: text('previous_key_hash'),
+    refreshedAt: integer('refreshed_at'),
   },
   (t) => [
     uniqueIndex('api_keys_hash_idx').on(t.keyHash),
+    uniqueIndex('api_keys_refresh_family_idx').on(t.refreshFamilyHash),
+    index('api_keys_previous_hash_idx').on(t.previousKeyHash),
     index('api_keys_member_idx').on(t.workspaceId, t.memberId),
     foreignKey({
       name: 'api_keys_member_fk',
