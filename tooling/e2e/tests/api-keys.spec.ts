@@ -34,6 +34,31 @@ test('a member makes an API key, uses it once shown, and revokes it', async ({ p
   expect((await use()).status).toBe(401);
 });
 
+test('lists a key made before the list had loaded', async ({ page }) => {
+  // The first answer was read before the key was made, and arrives after it.
+  let first = true;
+  await page.route(/\/api-keys(\?|$)/, async (route) => {
+    if (!first || route.request().method() !== 'GET') return route.fallback();
+    first = false;
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fulfill({ response }).catch(() => undefined);
+  });
+  await signIn(page, AGENT);
+  await openSettings(page, 'Integrations');
+  const keys = page.getByRole('region', { name: 'API keys' });
+  const name = `Early key ${Date.now()}`;
+  await keys.getByLabel('Name').fill(name);
+  await keys.getByRole('button', { name: 'Make a key' }).click();
+  await keys.getByRole('button', { name: 'Done' }).click();
+  expect(first).toBe(false);
+  const row = keys.getByRole('listitem').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: `Revoke ${name}` }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test('says that a new password ends API keys, before and after it is chosen', async ({ page }) => {
   const warning = 'If you have made API keys, they stop working too.';
   await signIn(page, OWNER);
