@@ -33,6 +33,8 @@ import { registerTelegramRoutes } from './routes/telegram';
 import { registerWhatsAppRoutes } from './routes/whatsapp';
 import { discoveryRelay } from './push/relay-client';
 import { HSTS, isLocalHost } from './app-headers';
+import { capBody, limitOpenRequests } from './request-limits';
+import { isInternal } from './routes/auth';
 
 const OVERLOAD_RETRY_SECONDS = 2;
 
@@ -83,6 +85,8 @@ export function createApp() {
     log.info('request', { status: c.res.status });
   });
 
+  app.use('*', capBody(isInternal));
+
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? 'unknown';
     // D1 rolled the batch back, or a later read failed after it committed. Either way a retry with the same
@@ -111,6 +115,7 @@ export function createApp() {
   app.openapi(getHealthRoute, (c) => c.json({ status: 'ok' as const }, 200));
 
   app.openapi(getDiscoveryRoute, async (c) => {
+    await limitOpenRequests(c);
     const installation = await getInstallation(openDatabase(c.env.DB));
     if (!installation) throw new AppError(503, 'not_initialized', 'This installation has not been initialised');
     return c.json(

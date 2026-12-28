@@ -17,6 +17,7 @@ import { AppError } from '@openchat/shared';
 import type { Context, MiddlewareHandler, Next } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authDeps, type App, type AppEnv } from '../context';
+import { limitKeyLookups, limitOpenRequests, limitPerson } from '../request-limits';
 
 /**
  * `__Host-` makes the browser refuse the cookie unless it is Secure, has Path=/ and names no Domain, so a sibling
@@ -51,7 +52,7 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const header = c.req.header('authorization');
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
   if (!token) throw new AppError(401, 'unauthorized', 'Sign in again');
-  c.set('principal', await authenticate(await authDeps(c.env), token));
+  c.set('principal', await authenticate(await authDeps(c.env), token, (userId) => limitPerson(c.env, userId)));
   await next();
 };
 
@@ -62,6 +63,7 @@ type KeyHolder = Awaited<ReturnType<typeof authenticateApiKey>>;
  */
 const internalRequests = new WeakMap<Request, KeyHolder>();
 export const actAs = (request: Request, who: KeyHolder) => void internalRequests.set(request, who);
+export const isInternal = (request: Request) => internalRequests.has(request);
 
 /**
  * For /api/v1/workspaces: a person's access token, or an API key (ADR-0033). A key works only under its own
@@ -75,10 +77,11 @@ export const requireWorkspaceAuth: MiddlewareHandler<AppEnv> = async (c, next) =
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
   if (!token) throw new AppError(401, 'unauthorized', 'Sign in again');
   if (!isApiKey(token)) {
-    c.set('principal', await authenticate(await authDeps(c.env), token));
+    c.set('principal', await authenticate(await authDeps(c.env), token, (userId) => limitPerson(c.env, userId)));
     return next();
   }
   if (c.env.API_KEYS === 'off') throw new AppError(401, 'unauthorized', 'API keys are turned off on this installation');
+  await limitKeyLookups(c);
   return withKey(c, next, await authenticateApiKey(await authDeps(c.env), token, (work) => c.executionCtx.waitUntil(work)));
 };
 
@@ -144,6 +147,8 @@ export function registerAuthRoutes(app: App) {
     const presented = bodyToken ?? cookieToken;
     if (!presented) throw new AppError(401, 'unauthorized', 'Sign in again');
     if (!bodyToken) assertSameOrigin(c);
+    // Outside the try: being asked to wait must not clear the cookie.
+    await limitOpenRequests(c);
     try {
       return c.json(tokenResponse(c, await refresh(await authDeps(c.env), presented)), 200);
     } catch (error) {

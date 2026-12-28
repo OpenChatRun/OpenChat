@@ -315,10 +315,14 @@ export async function refresh(deps: AuthDeps, presentedToken: string): Promise<I
 /** Returns the outbox rows that close the session's sockets, to dispatch now. */
 export const logout = (deps: Pick<AuthDeps, 'db'>, sessionId: string) => revokeSession(deps.db, sessionId);
 
-/** Signature first, then a read, so that a revoked session or disabled user stops working at once. */
-export async function authenticate(deps: Pick<AuthDeps, 'db' | 'installationId' | 'verificationKeys'>, bearerToken: string): Promise<Principal> {
+/**
+ * Signature first, then a read, so that a revoked session or disabled user stops working at once. `admit` runs between
+ * the two and may refuse, so that a flood of requests with one good token does not reach the database.
+ */
+export async function authenticate(deps: Pick<AuthDeps, 'db' | 'installationId' | 'verificationKeys'>, bearerToken: string, admit?: (userId: string) => Promise<void>): Promise<Principal> {
   const verified = await verifyAccessToken(bearerToken, deps.verificationKeys, deps.installationId);
   if (!verified.ok) throw unauthorized();
+  await admit?.(verified.claims.sub);
   const principal = await loadPrincipal(deps.db, verified.claims.sub, verified.claims.sid);
   if (!principal) throw unauthorized();
   return principal;

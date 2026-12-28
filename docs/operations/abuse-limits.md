@@ -93,7 +93,25 @@ pnpm oc render --env acme --service api
 pnpm --filter @openchat/api exec wrangler tail oc-acme --format json -c ../../.openchat/acme/api.wrangler.jsonc
 ```
 
+## Requests before the database
+
+A flood does not need to store anything to do harm: each request can cost a read on the database that every tenant shares. These limits, in `services/api/src/request-limits.ts`, are checked before that read. Past one, the answer is 429 `rate_limited`, with `Retry-After` in seconds, and the Worker logs `request_limit_reached` with the limit's name. They count over 10 seconds, so a burst is cut short and a refused client is soon let back in.
+
+| Limit | Value | Applies to |
+|---|---|---|
+| `open` | 100 every 10 seconds per address | What anyone can ask without signing in, and no other limit covers: discovery, renewing a session, finishing Google sign-in in the app, and the widget's settings when they are not in the cache |
+| `key` | 500 every 10 seconds per address | Requests with an API key or an AI tool's token, counted before it is looked up. High, because services such as Zapier call for many customers from few addresses. Each real key also has its own 120 a minute |
+| `person` | 300 every 10 seconds per person | Everything a signed-in person asks for, on all their devices. An API key's requests are not in it. High, because opening a dashboard page takes 20 to 30 requests, a busy inbox refreshes as messages arrive, and people keep several tabs open |
+| Heavy reads | 60 a minute per person, for each kind | Conversation search, contact search, analytics, and contact export, each counted by itself. A person's API keys count with them |
+
+The `AuthGuard` Durable Object keeps the counts, as for login. To keep that cheap, each running copy of the Worker takes 2 to 5 requests' worth at a time and hands them out from memory, and remembers a refusal until it ends. So a burst spread over many copies can be refused somewhat early. If a count cannot be made, the request goes through, unless the key's own flood is the reason.
+
+**Request bodies** can be 1 MB at most: past it, 413 `too_large`. Files have their own limits.
+
 ## What these limits do not cover
+
+- **A very large attack from many addresses.** Cloudflare's own protection stands in front of the Worker. An operator can add [rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) or turn on Under Attack mode, which refuse requests before the Worker runs and is billed.
+- **Webhooks from Meta, Telegram and Slack.** They arrive from few shared addresses, so a limit per address would refuse real ones. Each costs at most one indexed read before its signature or secret is checked, and nothing is stored if that fails.
 
 - **Files.** They go to R2, not the database, and have their own limits of 20 uploads an hour per visitor and 500 per website. At those limits a website could store about 12 GB an hour. That is a cost to the operator, not an outage for other tenants, and there is no daily limit on it yet.
 - **Other visitor writes**, such as profile changes and read positions. These have a speed limit of 1,200 a minute per website, but no daily limit.

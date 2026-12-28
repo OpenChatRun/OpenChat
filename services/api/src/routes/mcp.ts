@@ -6,6 +6,7 @@ import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { answer } from '../mcp/protocol';
 import { ToolError, type CallApi } from '../mcp/tools';
+import { limitKeyLookups } from '../request-limits';
 import { actAs, refuseApiKey } from './auth';
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -117,6 +118,7 @@ export function registerMcpRoutes(app: App) {
     const keyAllowed = isApiKey(token) && c.env.API_KEYS !== 'off';
     if (!keyAllowed && !token.startsWith(MCP_ACCESS_PREFIX)) return unauthorized(true);
 
+    await limitKeyLookups(c);
     const deps = await authDeps(c.env);
     const waitUntil = (work: Promise<unknown>) => c.executionCtx.waitUntil(work);
     let who: Awaited<ReturnType<typeof authenticateMcp>>;

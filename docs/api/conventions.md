@@ -68,7 +68,8 @@ one or rolls its secret, so that no webhook it set up outlives it; it may list, 
 A password reset revokes every key of the account. A realtime ticket
 asked for with a key authorises its socket for 2 minutes, not 15, and the client renews it as usual, so a revoked
 key's sockets end within 2 minutes. A key that is unknown, revoked, expired or whose member has left
-gets 401. Past 120 requests a minute it gets 429.
+gets 401. Past 120 requests a minute it gets 429. A signed-in person gets it past 300 in 10 seconds, and either past 60 a minute of one
+kind of heavy read: conversation search, contact search, analytics, or contact export.
 
 ## Requests and responses
 
@@ -98,7 +99,7 @@ RFC 9457 problem details with a stable machine-readable `code`:
 | 403 | Authenticated workspace member lacking permission |
 | 404 | Not found, **including resources in another workspace** |
 | 409 | Version conflict, or state conflict |
-| 411, 413, 415 | Attachment with no declared length, too large, or a disallowed type |
+| 411, 413, 415 | Attachment with no declared length, too large, or a disallowed type. 413 also for any other body over 1 MB |
 | 429 | Rate limited, with `Retry-After` |
 | 503 | D1 overloaded or dependency unavailable, with `Retry-After` |
 
