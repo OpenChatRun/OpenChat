@@ -1,6 +1,6 @@
 # ADR-0047: An MCP server, so AI assistants can use OpenChat
 
-**Status:** Proposed, 2026-12-27.
+**Status:** Accepted, 2026-12-28, by the owner. Proposed 2026-12-27.
 
 ## Context
 
