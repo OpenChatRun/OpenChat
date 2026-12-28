@@ -57,6 +57,7 @@ import { hubName, SITE_CLAIMS_HEADER, siteVisitorsName, type SiteTabClaims } fro
 import { sendsEmail } from '../background';
 import { authDeps, limiterFor, publicDatabase, type App, type AppEnv } from '../context';
 import { HELP_PAGE_LIMIT } from './help-public';
+import { limitOpenRequests } from '../request-limits';
 import { receiveUpload, sendFile } from '../attachments';
 import { dispatchSoon, publishRead, socketUrl } from '../dispatch';
 
@@ -147,12 +148,14 @@ async function availabilityOf(c: Context<AppEnv>, workspaceId: string, settings:
   return { availability: agents > 0 ? 'online' : 'offline' };
 }
 
-/** Keeps busy pages off D1. A key that does not exist is cached too, so that guessing cannot reach D1 either. */
+/** Keeps busy pages off D1. A key that does not exist is cached too, and guessing new ones is limited per address. */
 export async function loadBootstrap(c: Context<AppEnv>, websiteKey: string): Promise<CachedBootstrap> {
   const cache = caches.default;
   const key = new Request(`https://widget-bootstrap.invalid/${encodeURIComponent(websiteKey)}`);
   const hit = await cache.match(key);
   if (hit) return (await hit.json()) as CachedBootstrap;
+  // Only what the cache cannot answer counts, so a busy website, or many visitors on one address, never meet this.
+  await limitOpenRequests(c);
   const website = await websiteForWidget(await authDeps(c.env), websiteKey);
   const value: CachedBootstrap = website
     ? {

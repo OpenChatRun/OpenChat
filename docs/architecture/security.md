@@ -321,3 +321,4 @@ The operator of a **managed relay** holds device tokens and recipient IDs, which
 | Forged widget origin | Accepted limitation; limited by rate limits and quotas |
 | Stored XSS | Plain-text messages; attachment headers |
 | Denial of service through login or uploads | Throttles and quotas; the Cloudflare edge in front |
+| Denial of service through cheap requests | [Limits checked before the database](../operations/abuse-limits.md#requests-before-the-database), per address and per person, and a 1 MB cap on bodies |

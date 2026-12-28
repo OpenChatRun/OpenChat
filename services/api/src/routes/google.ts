@@ -6,6 +6,7 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authDeps, type App, type AppEnv } from '../context';
 import type { Env } from '../env';
+import { limitOpenRequests } from '../request-limits';
 import { clientIp, tokenResponse } from './auth';
 
 /**
@@ -93,6 +94,7 @@ export function registerGoogleRoutes(app: App) {
   });
 
   app.openapi(googleExchangeRoute, async (c) => {
+    await limitOpenRequests(c);
     const body = c.req.valid('json');
     const tokens = await exchangeGoogleAppCode(await authDeps(c.env), { code: body.code, verifier: body.verifier, clientLabel: body.clientLabel ?? null });
     return c.json(tokenResponse(c, tokens), 200);

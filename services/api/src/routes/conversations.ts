@@ -5,6 +5,7 @@ import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
 import { dispatchOutboxRows, dispatchSoon, publishRead, socketUrl } from '../dispatch';
 import { shareOutWaiting } from '../auto-assign';
+import { limitHeavyRead } from '../request-limits';
 import { emailConfigured } from '../email/delivery';
 import { rewriteDeps, translationDeps } from '../translation';
 import { siteVisitorsName } from '@openchat/realtime';
@@ -34,11 +35,13 @@ export function registerConversationRoutes(app: App) {
   });
 
   app.openapi(listConversationsRoute, async (c) => {
+    if (c.req.valid('query').q) await limitHeavyRead(c, 'conversation-search');
     const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     return c.json(await listConversations(db, ctx, c.req.valid('query')), 200);
   });
 
   app.openapi(getAnalyticsRoute, async (c) => {
+    await limitHeavyRead(c, 'analytics');
     const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     return c.json(await getAnalytics(db, ctx, c.req.valid('query')), 200);
   });
@@ -61,6 +64,7 @@ export function registerConversationRoutes(app: App) {
   });
 
   app.openapi(listContactsRoute, async (c) => {
+    if (c.req.valid('query').q) await limitHeavyRead(c, 'contact-search');
     const { db, ctx } = await scoped(c, c.req.valid('param').workspaceId);
     return c.json(await listContacts(db, ctx, c.req.valid('query')), 200);
   });
@@ -95,6 +99,7 @@ export function registerConversationRoutes(app: App) {
   });
 
   app.openapi(exportContactRoute, async (c) => {
+    await limitHeavyRead(c, 'contact-export');
     const { workspaceId, contactId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
     const data = await exportContact(db, ctx, contactId, c.req.valid('query').include === 'notes');
