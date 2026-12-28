@@ -32,7 +32,7 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 | Queue | Job types | `max_batch_size` | `max_batch_timeout` | `max_retries` | `max_concurrency` |
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
-| `oc-email` | `email.follow_up`, `email.reply_check`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
+| `oc-email` | `email.follow_up`, `email.reply_check`, `email.website_limit`, `auth.password_reset_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
 | `oc-jobs` | `flow.run`, `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
@@ -93,6 +93,7 @@ Exactly-once is impossible for external effects, so each consumer aims for the n
 | `notification.unregister` | Removing nothing still succeeds at the relay | None |
 | `email.follow_up` | Unique `email_deliveries (workspace_id, dedupe_key)`: claim, send, mark sent. A row marked `failed` can be claimed again by a retry | Two. A crash between send and mark leaves the row `claimed`, and nothing sends again, because a missed email is better than a duplicate. An answer lost after Cloudflare accepted the send marks it `failed`, and the retry sends twice, because Cloudflare documents no idempotency key |
 | `email.reply_check` | The same claim in `email_deliveries`, keyed by the conversation and the last reply the email carries. `conversations.reply_emailed_seq` then moves forward and never back | As `email.follow_up` |
+| `email.website_limit` | The same claim, keyed by the website, the end of its day and the person. A limiter key that ends with the website's day keeps it to one job a day | As `email.follow_up` |
 | `email.inbound` | Unique `messages (workspace_id, conversation_id, client_message_id)`, from the reply token and the email's `Message-ID`. Attachment IDs are made from the same, so a repeat overwrites the same objects | None |
 | `email.channel` | The same, from the website's address and the email's `Message-ID`. A new conversation's ID comes from the same, so a repeat finds it | None |
 | `automation.evaluate` | Unique `automation_runs (workspace_id, rule_id, conversation_id, trigger_key)`. A repeat queues `email.follow_up` again, in case a crash came before it, and the claim there keeps it to one | None for the decision |
@@ -238,7 +239,7 @@ An installation can refuse a new WhatsApp conversation: OpenChat Cloud's free al
 
 ## What email is for
 
-By the owner's decision ([amendment A15](spec-review.md#amendments-to-the-specification)), email has two uses: follow-ups to visitors who have gone quiet, and account email such as password resets. Members hear about conversations through push, not email. Job types from before, `email.alert` and `email.send`, are acknowledged and dropped, in case a Worker from before a deploy queues one.
+By the owner's decision ([amendment A15](spec-review.md#amendments-to-the-specification)), email has two uses: follow-ups to visitors who have gone quiet, and account email such as password resets. Members hear about conversations through push, not email. Supervisors also get a rare notice that something stopped: a webhook turned off, or a website's email address or [chat](../operations/abuse-limits.md#what-a-reached-limit-costs) at its daily limit. Job types from before, `email.alert` and `email.send`, are acknowledged and dropped, in case a Worker from before a deploy queues one.
 
 ## Consent and unsubscribe
 

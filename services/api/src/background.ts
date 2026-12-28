@@ -2,7 +2,7 @@
  * Queue consumers and cron. Phase 0 proves the pipeline end to end with one job. Rules are in
  * docs/architecture/background-jobs.md: acknowledge per message, classify errors, check notAfter.
  */
-import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail, TelegramBusy } from '@openchat/core';
+import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail, TelegramBusy, WEBSITE_LIMIT_JOB } from '@openchat/core';
 import { claimJob, getInstallation, openDatabase, recordFailedJob } from '@openchat/database';
 import { CloudflareEmailProvider, ConsoleEmailProvider, EmailSendError, ResendEmailProvider, type EmailProvider } from '@openchat/email';
 import { AppError, createLogger, newId, retryDelaySeconds, type JobEnvelope } from '@openchat/shared';
@@ -13,6 +13,7 @@ import { REPLY_EMAIL_HANDLERS } from './email/replies';
 import { EMAIL_CHANNEL_REPLY_HANDLERS, EMAIL_CHANNEL_REPLY_JOB, giveUpEmailChannelReply } from './email/channel-replies';
 import { EMAIL_CHANNEL_JOB, EMAIL_CHANNEL_LIMIT_JOB, runChannelEmailJob, sendChannelLimitNotice } from './email/channel';
 import { EMAIL_INBOUND_JOB, runEmailInboundJob } from './email/inbound';
+import { sendWebsiteLimitNotice } from './email/website-limit';
 import { DISPATCH_JOB, NOTIFICATION_HANDLERS } from './push/fanout';
 import { ASSISTANT_INDEX_JOB, runIndexJob } from './assistant/jobs';
 import { HELP_INDEX_ARTICLE_JOB, runIndexHelpArticleJob } from './assistant/help-articles';
@@ -114,6 +115,10 @@ const HANDLERS: Record<string, Handler> = {
   },
   [EMAIL_CHANNEL_LIMIT_JOB]: async (job, env, deps) => {
     await sendChannelLimitNotice(await systemEmailDeps(env, deps), job.payload as { channelId: string; day: string });
+  },
+  [WEBSITE_LIMIT_JOB]: async (job, env, deps) => {
+    // An installation with no email has nothing to retry. Its log still says that the limit was reached.
+    if (sendsEmail(env)) await sendWebsiteLimitNotice(await systemEmailDeps(env, deps), job);
   },
   [NEW_ACCOUNT_EMAIL_JOB]: async (job, env, deps) => {
     await sendNewAccountEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
