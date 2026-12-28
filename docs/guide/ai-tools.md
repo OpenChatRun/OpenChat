@@ -6,7 +6,7 @@ This is not OpenChat's own [AI assistant](admin.md#the-ai-assistant), which answ
 
 ## Connect
 
-Your server address is your OpenChat address followed by `/mcp`, such as `https://chat.company.com/mcp`. Copy it from **Settings**, **Integrations**, **AI tools**. Add it to the tool as below. The tool opens OpenChat in your browser, where you sign in, choose the workspace and what the tool may do, and choose **Allow**. There is no key to copy.
+On OpenChat Cloud, your server address is `https://app.openchat.run/mcp`. If you host OpenChat yourself, it is your own OpenChat address followed by `/mcp`, such as `https://chat.company.com/mcp`. Copy it from **Settings**, **Integrations**, **AI tools**. Add it to the tool as below. The tool opens OpenChat in your browser, where you sign in, choose the workspace and what the tool may do, and choose **Allow**. There is no key to copy.
 
 | Tool | How to add it |
 |---|---|
