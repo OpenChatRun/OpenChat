@@ -32,6 +32,7 @@ import { AUTOMATION_RUN_JOB, runAutomationJob } from './automation';
 import { FLOW_RUN_JOB, runFlowJob } from './flows';
 import { runTargetsJob, TARGETS_UPDATE_JOB } from './targets';
 import type { Env } from './env';
+import type { FaultReporter } from './faults';
 
 /**
  * What `failed_jobs` keeps of a job: everything but a notification's text, which is message content. A replayed
@@ -171,8 +172,11 @@ function isEnvelope(body: unknown): body is JobEnvelope {
   return job?.v === 1 && typeof job.type === 'string' && typeof job.idempotencyKey === 'string';
 }
 
-/** `extra` adds job types of a deployment built on this one, such as OpenChat Cloud's. */
-export async function handleQueue(batch: MessageBatch, env: Env, deps: BackgroundDeps = { email: emailProviderFor(env) }, extra: Record<string, Handler> = {}): Promise<void> {
+/** An error that has lasted this many attempts is not passing. Once per job, so that a long outage is not told of again and again. */
+const FAULT_AT_ATTEMPT = 3;
+
+/** `extra` adds job types of a deployment built on this one, such as OpenChat Cloud's, and `onFault` hears of its lasting errors. */
+export async function handleQueue(batch: MessageBatch, env: Env, deps: BackgroundDeps = { email: emailProviderFor(env) }, extra: Record<string, Handler> = {}, onFault?: FaultReporter): Promise<void> {
   const log = createLogger({ queue: batch.queue });
   const database = openDatabase(env.DB);
 
@@ -247,6 +251,7 @@ export async function handleQueue(batch: MessageBatch, env: Env, deps: Backgroun
           ...(error instanceof EmailSendError && error.status !== null ? { status: error.status } : {}),
           ...(error instanceof EmailSendError && error.code !== null ? { errorCode: error.code } : {}),
         });
+        if (message.attempts === FAULT_AT_ATTEMPT) onFault?.(error as Error, { area: 'job', name: job.type });
         // A relay, Telegram or Slack, that says when to come back knows better than the backoff.
         message.retry({ delaySeconds: retryAfter(error) ?? retryDelaySeconds(message.attempts) });
       }

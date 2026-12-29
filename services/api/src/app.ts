@@ -2,6 +2,7 @@ import { sendsEmail } from './background';
 import { googleClient, registerGoogleRoutes } from './routes/google';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
+import { matchedRoutes } from 'hono/route';
 import { getDiscoveryRoute, getHealthRoute, getSecurityTxtRoute, API_MINOR_VERSION, REALTIME_PROTOCOL_VERSION } from '@openchat/api-contracts';
 import openapi from '@openchat/api-contracts/openapi.json';
 import { getInstallation, openDatabase } from '@openchat/database';
@@ -35,6 +36,7 @@ import { discoveryRelay } from './push/relay-client';
 import { HSTS, isLocalHost } from './app-headers';
 import { capBody, limitOpenRequests } from './request-limits';
 import { isInternal } from './routes/auth';
+import type { FaultReporter } from './faults';
 
 const OVERLOAD_RETRY_SECONDS = 2;
 
@@ -48,7 +50,8 @@ export { HSTS };
 /** Hono throws this, before our own checks, for a body that cannot be read at all, such as broken JSON. The sender's mistake, not a fault. */
 const malformed = (error: Error) => error instanceof HTTPException && error.status === 400;
 
-export function createApp() {
+/** `onFault` hears of each error nothing expected, for a deployment built on this one. Nothing here sends them anywhere. */
+export function createApp({ onFault }: { onFault?: FaultReporter } = {}) {
   const app = new OpenAPIHono<AppEnv>({
     // A contract violation in a request is a client error with a stable shape.
     defaultHook: (result) => {
@@ -98,6 +101,8 @@ export function createApp() {
     if (overloaded) createLogger({ requestId }).warn('database_overloaded', { status: problem.status });
     else if (!(known instanceof AppError)) {
       createLogger({ requestId }).error('unhandled_error', { errorName: error.name, status: problem.status });
+      // The route as it is written, such as /conversations/{id}: an address can name a person or hold a token.
+      onFault?.(error, { area: 'request', name: `${c.req.method} ${matchedRoutes(c).findLast((route) => !route.path.endsWith('*'))?.path ?? 'unknown'}` });
     }
     const retryAfter = known instanceof AppError ? known.details?.retryAfterSeconds : undefined;
     return c.newResponse(JSON.stringify(problem), problem.status as 500, {
