@@ -1,6 +1,6 @@
 # Records of processing: Orango Labs Ltd
 
-> Version 2, published on 19 November 2026 and in force from 20 November 2026, when the Android app was released. Adopted by Orango Labs Ltd. Version 2 adds the Android app, and Google LLC, which delivers its notifications. Before that, [version 1](https://github.com/OpenChatRun/OpenChat/blob/53ad7d6/docs/legal/records-of-processing.md) applied.
+> Version 3, 29 December 2026, with version 3 of the privacy policy: usage and crash reports from the app on OpenChat Cloud. Version 2, published on 19 November 2026 and in force from 20 November 2026, when the Android app was released. Adopted by Orango Labs Ltd. Version 2 adds the Android app, and Google LLC, which delivers its notifications. Before that, [version 1](https://github.com/OpenChatRun/OpenChat/blob/53ad7d6/docs/legal/records-of-processing.md) applied.
 
 Organisation: Orango Labs Ltd, 111 New Union Street, Coventry, England, CV1 2NT. Contact: privacy@openchat.run. We have not appointed a representative in the EU under Article 27 of the EU GDPR, relying on the exemption in Article 27(2) for occasional processing that is unlikely to result in a risk to people's rights.. ICO data protection fee: not yet paid, to be paid before launch, and its registration number added here. No data protection officer appointed.
 
@@ -22,12 +22,14 @@ Last reviewed: 17 November 2026
 |---|---|---|---|---|---|
 | Relay security and operations logs | Keeping the relay secure and working. Legitimate interests | Team members using the app; installation operators | Request metadata, which may include IP addresses; installation IDs; error codes. No content or tokens | Cloudflare | 7 days |
 | Privacy, security and support correspondence | Answering requests sent to privacy@, security@ and support@openchat.run, and keeping a record of them. Legitimate interests | People who write to us | Name, email address, anything they write | Cloudflare (Email Routing), Google (the Gmail inbox they are forwarded to) | 2 years after the last message |
+| App usage statistics | Seeing what is used. Consent in the UK, the EEA and Switzerland; legitimate interests elsewhere | Team members using the app on OpenChat Cloud, never on a self-hosted installation | Screens opened, sign-in method, a random app ID, phone model, system, language and app version, country or region | Google (Analytics) | 2 months |
+| App crash reports | Finding and fixing faults. The same basis, and the same switch | The same | Kind of error and place in the code, phone model, system and app version. No messages, names or addresses | Functional Software, Inc. (Sentry), stored in Germany | At most 90 days |
 | Privacy and erasure requests | Meeting legal obligations | People making requests | Contact details, request content | Cloudflare (Email Routing), Google (Gmail) | 2 years after the request is closed |
 
 ## Not processed by Orango Labs Ltd
 
 - The contents of any OpenChat installation: conversations, contacts, visitors, accounts. Each installation's operator runs it on their own infrastructure, and is its controller.
-- Any analytics or crash reports from the app. It contains neither.
+- Any analytics or crash reports from the app while it is connected to a self-hosted installation. It sends none.
 
 ## Erasure procedures
 

@@ -1,8 +1,8 @@
 # Privacy policy: OpenChat app and managed relay
 
-> Version 2, published on 19 November 2026 and in force from 20 November 2026, when the Android app was released. Adopted by Orango Labs Ltd. Version 2 adds the Android app, and Google LLC, which delivers its notifications. Before that, [version 1](https://github.com/OpenChatRun/OpenChat/blob/53ad7d6/docs/legal/privacy-policy.md) applied.
+> Version 3, published and in force from 29 December 2026. Adopted by Orango Labs Ltd. Version 3 adds usage and crash reports from the app, only while it is signed in to OpenChat Cloud: nothing changes for an organisation that runs its own OpenChat. Version 2, in force from 20 November 2026, when the Android app was released, added the Android app, and Google LLC, which delivers its notifications. Before that, [version 1](https://github.com/OpenChatRun/OpenChat/blob/53ad7d6/docs/legal/privacy-policy.md) applied.
 
-Effective: 20 November 2026
+Effective: 29 December 2026
 
 ## Who we are
 
@@ -14,7 +14,7 @@ We publish the OpenChat app for iPhone and Android ("the app"), and run a notifi
 
 OpenChat is open-source software that organisations run for themselves. **Your conversations, your account, and everything your organisation's OpenChat holds are run by that organisation, not by us.** It is the controller of that data, and its own privacy notice applies. We cannot see it.
 
-The app connects directly to the OpenChat address you enter. Your messages, your email address and your password go only there, never to us.
+The app connects directly to the OpenChat address you enter. Your messages, your email address and your password go only there, never to us. While the app is connected to an OpenChat your organisation runs, it sends us no usage or crash reports either.
 
 ## What reaches us, and why
 
@@ -31,6 +31,17 @@ Only what is needed to deliver a push notification to your phone reaches the rel
 | Request metadata, which may include an IP address | Our hosting provider's logs | To keep the relay secure and running |
 
 Your phone decrypts the notification and shows the workspace name, the sender, and the start of the message. If it cannot, it shows a fixed phrase such as "New message". To hide message text on your lock screen, use **Show Previews** in iOS Settings > Notifications. On Android, turn off sensitive notifications on the lock screen in Settings > Notifications.
+
+## Usage and crash reports, on OpenChat Cloud only
+
+This applies from version 1.14 of the app, and only while it is signed in to OpenChat Cloud, the hosted version we run at `app.openchat.run`. Then the app can send:
+
+- **usage statistics to Google Analytics**: which of the app's screens were opened, how you signed in (password, code or Google), a random ID for this installation of the app, the phone's model, system version and language, the app's version, and your country or region, which Google works out from your IP address and does not keep the address;
+- **crash reports to Sentry**: the kind of error, where in the app's code it happened, and the phone's model, system version and app version.
+
+They never hold messages, names, email addresses, passwords, or anything about the people your team talks to, and they do not use your phone's advertising ID.
+
+In the UK, the EEA and Switzerland, or if the app cannot tell where you are, it asks first and sends nothing unless you allow it. That is consent. Elsewhere they are on, under our legitimate interest in seeing what is used and what breaks. Anywhere, you can turn them on or off in the app, under **Settings**, **About and licences**, **Share usage and crash reports**. Turning them off also resets the random ID.
 
 ## Our role, and the legal basis
 
@@ -49,6 +60,8 @@ We are the controller for:
 | Your organisation's installation and workspace records | Until it disconnects from the relay or asks us to erase them |
 | Hosting provider logs | 7 days |
 | Short-lived counters against abuse | 10 minutes |
+| Usage statistics in Google Analytics | 2 months, then only totals that name nobody |
+| Crash reports in Sentry | At most 90 days |
 
 When your organisation disconnects from the relay, we erase its records, and every phone record left without a subscription, straight away. Our database host keeps point-in-time recovery history for 30 days, so erased records are fully gone 30 days after erasure.
 
@@ -56,11 +69,12 @@ When your organisation disconnects from the relay, we erase its records, and eve
 
 - **Cloudflare, Inc.** hosts the relay, its database and its logs.
 - **Apple Inc.** delivers the notifications to iPhones.
-- **Google LLC** delivers the notifications to Android phones, through Firebase Cloud Messaging.
+- **Google LLC** delivers the notifications to Android phones, through Firebase Cloud Messaging. For the app on OpenChat Cloud, it also provides Google Analytics.
+- **Functional Software, Inc.**, which trades as **Sentry**, receives crash reports from the app on OpenChat Cloud, and stores them in Germany.
 
-The current list is in [Subprocessors](subprocessors.md). They operate outside the UK and EU, including in the United States. Transfers rely on the EU–US Data Privacy Framework and its UK Extension, under which Cloudflare, Inc., Apple Inc. and Google LLC are certified, with their standard contractual clauses and the UK International Data Transfer Addendum as the fallback.
+The relay's current list is in [Subprocessors](subprocessors.md). They operate outside the UK and EU, including in the United States. Transfers rely on the EU–US Data Privacy Framework and its UK Extension, under which Cloudflare, Inc., Apple Inc. and Google LLC are certified, with their standard contractual clauses and the UK International Data Transfer Addendum as the fallback.
 
-We do not sell data, show advertising, or use analytics or crash reporting in the app.
+We do not sell data or show advertising, and we have turned off Google's use of the app's statistics for advertising.
 
 ## Security
 
