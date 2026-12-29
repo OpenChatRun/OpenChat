@@ -36,7 +36,7 @@ Your phone decrypts the notification and shows the workspace name, the sender, a
 
 This applies from version 1.14 of the app, and only while it is signed in to OpenChat Cloud, the hosted version we run at `app.openchat.run`. Then the app can send:
 
-- **usage statistics to Google Analytics**: which of the app's screens were opened, how you signed in (password, code or Google), a random ID for this installation of the app, the phone's model, system version and language, the app's version, and your country or region, which Google works out from your IP address and does not keep the address;
+- **usage statistics to Google Analytics**: which of the app's screens were opened, how you signed in (password, code or Google), a random ID for this installation of the app, the phone's model, system version and language, the app's version, and your country or region, which Google works out from your IP address, without keeping the address;
 - **crash reports to Sentry**: the kind of error, where in the app's code it happened, and the phone's model, system version and app version.
 
 They never hold messages, names, email addresses, passwords, or anything about the people your team talks to, and they do not use your phone's advertising ID.
