@@ -98,6 +98,13 @@ export interface Env {
   MCP?: string;
   /** 'off' turns webhooks off for the installation (ADR-0033): none are sent, and none can be added. Anything else, or nothing: on, given DATA_ENCRYPTION_KEY. */
   WEBHOOKS?: string;
+  /**
+   * Both together, set by `oc deploy --access-team --access-aud` (ADR-0048): the Zero Trust team name and the Access
+   * application's audience tag. With them, the staff API and /mcp answer only requests Cloudflare Access let through.
+   * With neither, nothing is checked. With one, or a malformed one, staff routes answer 503.
+   */
+  ACCESS_TEAM?: string;
+  ACCESS_AUD?: string;
   /** Optional. See ABUSE_LIMITS in @openchat/shared for what each means and its default. */
   LIMIT_MESSAGES_PER_WEBSITE_PER_DAY?: string;
   LIMIT_MESSAGES_PER_IP_PER_MINUTE?: string;

@@ -35,6 +35,7 @@ import { registerWhatsAppRoutes } from './routes/whatsapp';
 import { discoveryRelay } from './push/relay-client';
 import { HSTS, isLocalHost } from './app-headers';
 import { capBody, limitOpenRequests } from './request-limits';
+import { requireAccess } from './access';
 import { isInternal } from './routes/auth';
 import type { FaultReporter } from './faults';
 
@@ -87,6 +88,9 @@ export function createApp({ onFault }: { onFault?: FaultReporter } = {}) {
     c.header('x-request-id', requestId);
     log.info('request', { status: c.res.status });
   });
+
+  // Before anything reads the request: with the lock on, a staff route answers only what Cloudflare Access let through (ADR-0048).
+  app.use('*', requireAccess(isInternal));
 
   app.use('*', capBody(isInternal));
 

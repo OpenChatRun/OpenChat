@@ -222,6 +222,18 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **What a member does with an API key is recorded in the audit log as that member**, without saying a key was used. A key works in one workspace, cannot make or revoke keys, and stops when its member leaves.
 - **The phone apps do not show webhooks or API keys.** They are in the dashboard's Settings.
 
+## Cloudflare Access (only from your team's devices)
+
+- **The phone apps do not work with an installation locked behind Cloudflare Access.** Use the dashboard in the
+  phone's browser, with the Cloudflare One Agent connected. An app step is planned
+  ([ADR-0048](architecture/decisions/0048-staff-side-behind-cloudflare-access.md)).
+- **The whole of it has not been tried on a real Zero Trust organisation yet.** OpenChat's own check is tested, also
+  [on real Cloudflare](architecture/cloudflare-validation.md#the-staff-side-behind-cloudflare-access-on-real-cloudflare-2026-12-29), and the [guide](operations/cloudflare-access.md)'s steps in Zero Trust come from Cloudflare's documentation.
+- **Assistants on the web cannot connect to a locked installation**, and a script with an API key also needs an
+  Access service token.
+- **When Access's session ends under an open dashboard, requests fail until the page is reloaded.**
+- **`oc deploy` does not create the Access application.** It is made by hand in Zero Trust.
+
 ## Signing in
 
 - **"Continue with Google" signs in only to an account that already exists** with the same verified email. It creates no account, so a new member is still invited first ([ADR-0025](architecture/decisions/0025-email-codes-and-google-sign-in.md)).

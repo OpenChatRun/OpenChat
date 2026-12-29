@@ -16,6 +16,8 @@ interface Options {
   failMigration?: boolean;
   /** The new Worker answers 500 to everything. */
   unhealthyAfterDeploy?: boolean;
+  /** What sign-in answers the deploy's check. A 401 unless given. */
+  login?: () => Response;
   defaultLog?: boolean;
   /** Whether the checkout is the tagged release, unchanged. */
   releaseCheckout?: boolean;
@@ -46,7 +48,7 @@ function setup(options: Options = {}) {
   };
   const fakeFetch = (async (url: string) => {
     if (deployed && !rolledBack && options.unhealthyAfterDeploy) return new Response('', { status: 500 });
-    if (url.endsWith('/auth/login')) return new Response('', { status: 401 });
+    if (url.endsWith('/auth/login')) return options.login?.() ?? new Response('', { status: 401 });
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
   const lines: string[] = [];
@@ -169,6 +171,49 @@ describe('oc deploy --no-relay', () => {
   it('cannot go with a new relay', async () => {
     const { deployer, calls } = setup({ state: { version: '0.2.0', relay } });
     await expect(deployer.deploy({ name: 'acme', noRelay: true, relayUrl: relay.url, relayId: 'x', relayBundleIds: 'y' })).rejects.toThrow(/--no-relay cannot go with/);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('oc deploy --access-team --access-aud', () => {
+  const ready = { version: '0.2.0', r2Created: true, queuesCreated: ['notifications', 'email', 'jobs'].flatMap((q) => [`oc-acme-${q}-dlq`, `oc-acme-${q}`]) };
+  const aud = 'a'.repeat(64);
+  const problem = (status: number, code: string) => new Response(JSON.stringify({ code }), { status, headers: { 'content-type': 'application/problem+json' } });
+
+  it('remembers both, renders them, and takes being turned away as healthy', async () => {
+    const { deployer, state, root, lines } = setup({ state: ready, login: () => new Response('', { status: 302, headers: { location: 'https://acme.cloudflareaccess.com/cdn-cgi/access/login' } }) });
+    await deployer.deploy({ name: 'acme', accessTeam: 'Acme.cloudflareaccess.com', accessAud: aud });
+    expect(state().access).toEqual({ team: 'acme', audience: aud });
+    expect(readFileSync(join(root, '.openchat/acme/api.wrangler.jsonc'), 'utf8')).toContain('"ACCESS_TEAM": "acme"');
+    expect(lines.join('\n')).toContain('behind Cloudflare Access');
+    // A later deploy keeps it without being told again.
+    await deployer.deploy({ name: 'acme' });
+    expect(state().access).toEqual({ team: 'acme', audience: aud });
+  });
+
+  it("takes the Worker's own refusal as healthy too, at an address Access does not cover", async () => {
+    const { deployer } = setup({ state: { ...ready, access: { team: 'acme', audience: aud } }, login: () => problem(403, 'access_required') });
+    await expect(deployer.deploy({ name: 'acme' })).resolves.toBeUndefined();
+  });
+
+  it('fails when sign-in answers a stranger although the lock is set', async () => {
+    const { deployer } = setup({ state: { ...ready, access: { team: 'acme', audience: aud } }, login: () => problem(401, 'invalid_credentials') });
+    await expect(deployer.deploy({ name: 'acme' })).rejects.toThrow(/should have turned away/);
+  });
+
+  it('comes off with --no-access, and says what that opens', async () => {
+    const { deployer, state, lines } = setup({ state: { ...ready, access: { team: 'acme', audience: aud } } });
+    await deployer.deploy({ name: 'acme', noAccess: true });
+    expect(state().access).toBeUndefined();
+    expect(lines.join('\n')).toContain('answer the whole internet again');
+  });
+
+  it('needs both, well formed, and not with --no-access', async () => {
+    const { deployer, calls } = setup({ state: ready });
+    await expect(deployer.deploy({ name: 'acme', accessTeam: 'acme' })).rejects.toThrow(/together/);
+    await expect(deployer.deploy({ name: 'acme', accessTeam: 'acme', accessAud: 'tag' })).rejects.toThrow(/audience tag/);
+    await expect(deployer.deploy({ name: 'acme', accessTeam: 'not a team', accessAud: aud })).rejects.toThrow(/team name/);
+    await expect(deployer.deploy({ name: 'acme', noAccess: true, accessTeam: 'acme' })).rejects.toThrow(/--no-access cannot go with/);
     expect(calls).toEqual([]);
   });
 });
