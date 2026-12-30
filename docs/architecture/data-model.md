@@ -334,7 +334,7 @@ Whatever the setting, every installation also deletes, hourly:
 
 [ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. All three steps are built: reading, the sweep that moves them, and the setting and note in the dashboard.
 
-**The setting.** `workspaces.storage_days`, 30 days to ten years, NULL for never. An installation admin sets it as `storageDays` through `PUT /api/v1/admin/workspaces/{id}/retention`; left out of the request, it stays as it is. A change is audited as `workspace.storage_changed`, with the old and new values.
+**The setting.** `workspaces.storage_days`, 30 days to ten years, NULL for never. An installation admin sets it as `storageDays` through `PUT /api/v1/admin/workspaces/{id}/retention`; left out of the request, it stays as it is. A change is audited as `workspace.storage_changed`, with the old and new values. A server that does not offer it, such as one with its own route for this setting that has not taken up storage, leaves `storageDays` out of its answer, and the dashboard then shows no setting.
 
 **What is kept in D1.** `conversation_storage` has one row per conversation with stored messages, going with its conversation by cascade.
 

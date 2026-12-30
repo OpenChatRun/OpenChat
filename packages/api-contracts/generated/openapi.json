@@ -7751,12 +7751,11 @@
             ],
             "minimum": 30,
             "maximum": 3650,
-            "description": "The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched."
+            "description": "From API minor 47, absent when this installation does not offer file storage for messages: the dashboard then shows no setting for it. Otherwise: The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched."
           }
         },
         "required": [
-          "retentionDays",
-          "storageDays"
+          "retentionDays"
         ]
       },
       "AuditEntry": {

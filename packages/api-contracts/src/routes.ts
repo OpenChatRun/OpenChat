@@ -168,8 +168,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 44: AI assistants (ADR-0047): the MCP server at /mcp, with its OAuth routes; and `connection` on an API key.
  * - 45: `storageDays` in getRetention and setRetention (ADR-0049): old conversations' messages move to file storage.
  * - 46: `inStorage` on a message in listMessages (ADR-0049).
+ * - 47: `storageDays` may be absent from getRetention and setRetention, when the installation does not offer it.
  */
-export const API_MINOR_VERSION = 46;
+export const API_MINOR_VERSION = 47;
 
 // ---------- Authentication ----------
 
@@ -3899,9 +3900,9 @@ export const RetentionSchema = z
     retentionDays: z.number().int().min(30).max(3650).nullable().openapi({
       description: 'Resolved and archived conversations whose last message is older than this many days are deleted, with their messages and files, by an hourly sweep. Contacts left with no conversations, and not seen for as long, go too. Null keeps everything.',
     }),
-    storageDays: z.number().int().min(30).max(3650).nullable().openapi({
+    storageDays: z.number().int().min(30).max(3650).nullable().optional().openapi({
       description:
-        'The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched.',
+        'From API minor 47, absent when this installation does not offer file storage for messages: the dashboard then shows no setting for it. Otherwise: The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched.',
     }),
   })
   .openapi('Retention');

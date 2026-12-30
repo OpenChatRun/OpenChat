@@ -126,6 +126,8 @@ function StoragePanel({ workspaceId }: { workspaceId: string }) {
   });
   if (!current.data) return <Failure error={current.error} />;
   const { retentionDays, storageDays: saved } = current.data;
+  // An installation that does not offer it leaves it out, and there is then nothing to set.
+  if (saved === undefined) return null;
   const value = choice ?? String(saved ?? '');
   const days = value === '' ? null : Number(value);
   const choices = saved === null || RETENTION_CHOICES.includes(saved) ? RETENTION_CHOICES : [...RETENTION_CHOICES, saved].sort((a, b) => a - b);

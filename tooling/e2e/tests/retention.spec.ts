@@ -96,3 +96,16 @@ test('messages moved to storage are still read, with a note, and cannot be trans
   await openSettings(page, 'Audit log');
   await expect(page.getByText('moved 2 messages of 1 closed conversations to storage, after 30 days').first()).toBeVisible();
 });
+
+test('an installation that does not offer storage shows no setting for it', async ({ page }) => {
+  // As a server with its own route for this setting answers, when it has not taken up storage.
+  await page.route('**/api/v1/admin/workspaces/*/retention', async (route) => {
+    const response = await route.fetch();
+    const { retentionDays } = (await response.json()) as { retentionDays: number | null };
+    await route.fulfill({ response, json: { retentionDays } });
+  });
+  await signIn(page, OWNER);
+  await openSettings(page, 'Workspaces');
+  await expect(page.getByRole('region', { name: 'Retention' }).getByLabel('Keep closed conversations')).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Storage' })).toHaveCount(0);
+});
