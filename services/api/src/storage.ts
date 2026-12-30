@@ -37,6 +37,8 @@ export const STORAGE_SWEEP_JOB = 'storage.sweep';
 const WORKSPACES_PER_RUN = 200;
 /** Conversations a job works through. Each is two reads, a file and a batch. */
 export const CONVERSATIONS_PER_JOB = 50;
+/** Conversations a job works on at the same time. */
+const AT_ONCE = 5;
 /** Jobs per workspace an hour: 2,000 conversations an hour, 48,000 a day. */
 export const ROUNDS_PER_HOUR = 40;
 
@@ -109,7 +111,7 @@ export async function runStorageSweepJob(job: JobEnvelope, env: Env): Promise<vo
   let conversations = 0;
   let messages = 0;
   let stuck = 0;
-  for (const conversationId of candidates) {
+  const one = async (conversationId: string) => {
     try {
       const outcome = await storeConversation(env, db, workspace, conversationId);
       if (typeof outcome === 'object') {
@@ -121,7 +123,9 @@ export async function runStorageSweepJob(job: JobEnvelope, env: Env): Promise<vo
       stuck += 1;
       log.error('storage_conversation_failed', { workspaceId, errorName: (error as Error).name });
     }
-  }
+  };
+  // A few at a time: each is mostly waiting on D1 and R2. On real Cloudflare one at a time took two minutes a job.
+  for (let i = 0; i < candidates.length; i += AT_ONCE) await Promise.all(candidates.slice(i, i + AT_ONCE).map(one));
   if (conversations > 0) {
     await auditStored(db, workspace, { conversations, messages });
     log.info('storage_conversations_stored', { workspaceId, count: conversations });

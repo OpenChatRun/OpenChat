@@ -351,7 +351,7 @@ Whatever the setting, every installation also deletes, hourly:
 
 **A file** is `w/<workspace>/c/<conversation>/messages.<first seq>-<last seq>.json.gz`, under the prefix that erasure and retention already delete. It is gzipped JSON, written and read in `packages/database/src/message-storage.ts`: a format version, the workspace and conversation, and the message rows as they were, each with its `message_translations` rows. Names are not in it. A file holds at most 1,000 messages and about a million characters, so a long conversation has several.
 
-**The sweep** is `services/api/src/storage.ts`. The hour's cron queues one `storage.sweep` job for each workspace with the setting, after retention. A job takes 50 conversations that are resolved or archived, not spam, and quiet for the workspace's days, the longest quiet first, and for each:
+**The sweep** is `services/api/src/storage.ts`. The hour's cron queues one `storage.sweep` job for each workspace with the setting, after retention. A job takes 50 conversations that are resolved or archived, not spam, and quiet for the workspace's days, the longest quiet first, works on five at a time, and for each:
 
 1. Reads the next messages past `stored_seq`, up to one file's worth, with the conversation's place and its storage row.
 2. Leaves behind messages with files and WhatsApp template messages. A file's row points at its message, and Analytics counts templates by the day sent.
@@ -360,7 +360,7 @@ Whatever the setting, every installation also deletes, hourly:
 
 Every statement of the batch holds only if the conversation is still closed, still quiet for long enough, not spam, and has the `stored_seq` and `last_message_seq` that were read, and the workspace's setting is the one read. The conversation's mark is moved last, since the other statements test it. A batch that does nothing leaves the messages in D1, and the job then deletes the file it wrote, unless the storage row names it. A failure at any point leaves a message in D1, in both, or in its file. Never in neither.
 
-While a job gets somewhere and a full list remains, it queues the next round, up to 40 an hour: 2,000 conversations an hour for a workspace. A run is audited as `conversations.stored`, with counts.
+While a job gets somewhere and a full list remains, it queues the next round, up to 40 an hour: 2,000 conversations an hour for a workspace. A run is audited as `conversations.stored`, with counts. [Measured on real Cloudflare](cloudflare-validation.md#moving-messages-to-file-storage-on-real-cloudflare-2026-12-30): a job takes about 20 seconds, a 20-message conversation gives back about 94% of its messages' space, and a two-message one about 60%.
 
 What goes with a deleted message by cascade, and is not kept: what was sent to WhatsApp, Messenger, Instagram and Telegram for it, and a dismissal of a question the assistant could not answer.
 

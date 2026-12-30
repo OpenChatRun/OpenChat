@@ -1184,6 +1184,27 @@ transaction`, and `PRAGMA freelist_count` and `PRAGMA page_count` answer `not au
 Not shown: the real table with its foreign keys and partial indexes, a database of several gigabytes, and how the
 size moves when deletes and inserts are mixed.
 
+## Moving messages to file storage on real Cloudflare (2026-12-30)
+
+[ADR-0049](decisions/0049-old-messages-in-file-storage.md) step 2, on a throwaway installation that was removed afterwards. It held 1,000 conversations of 20 messages, 1,000 of two messages and one of 1,000 messages, all closed and 100 days old, with 100 characters of random text a message. Storage was set to 90 days through the API, and the hour's cron did the rest.
+
+- **Everything moved, and nothing failed.** 23,000 messages in 2,001 conversations went to 2,001 files, in 41 runs that moved something. No job reached `failed_jobs`.
+- **What the team reads did not change.** A page of messages from the 1,000-message conversation and from a 20-message one, the contact's conversations, and the first 50 rows of the inbox with their preview lines were saved before and compared after: the same, byte for byte. Translating a stored message answered 409 `message_in_storage`.
+
+| | D1 size |
+|---|---|
+| Empty installation | 1.43 MB |
+| With the conversations and messages | 16.39 MB |
+| After the sweep | 3.75 MB |
+
+- **A 20-message conversation gave back about 94% of what its messages took.** They took about 12.2 KB a conversation, and its `conversation_storage` row takes about 0.8 KB.
+- **A two-message conversation gave back about 60%.** Its messages took about 0.95 KB, and its row takes about 0.4 KB. The row holds the preview, the opening line and what Analytics reads, so it does not shrink with the conversation.
+- **The conversation rows themselves stay**, at about 0.5 to 0.7 KB each with their indexes. An installation with very many short conversations gains least.
+- **Files are small.** 491 bytes for two messages, 2.3 KB for 20 and 97 KB for 1,000, gzipped. Real text compresses better than random text.
+- **Opening a stored conversation was no slower from outside.** A page of 50 from the 1,000-message conversation took 0.20 to 0.78 seconds over HTTPS from one desk after the move, and 0.46 to 0.93 before. Reading one 97 KB file is lost in the round trip.
+- **One conversation at a time was too slow.** The first jobs took two minutes for 50 conversations of 20 messages, which is 1,500 an hour at best. Working on five at a time brought a job to about 20 seconds. The code was changed and deployed during the run.
+- **`wrangler r2 object get` hands back the JSON already unzipped**, because the file is stored with `Content-Encoding: gzip`. The Worker's binding gives the bytes as stored.
+
 ## Sources
 
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/), [migrations](https://developers.cloudflare.com/d1/reference/migrations/), [foreign keys](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), [read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/), [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
