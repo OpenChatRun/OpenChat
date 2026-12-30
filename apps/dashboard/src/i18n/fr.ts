@@ -382,6 +382,7 @@ export const fr: Messages = {
   jobFollowUp: 'E-mail de relance',
   jobAutomation: 'Vérifier les règles de relance',
   jobPasswordReset: 'E-mail de réinitialisation du mot de passe',
+  jobPasswordChanged: 'E-mail de mot de passe modifié',
   jobNewAccount: 'E-mail de nouveau compte',
   failedJobsHelp: 'Tâches de fond qui ont échoué après toutes les tentatives, comme un e-mail ou une notification push. Corrigez d’abord la cause, puis relancez. Le travail déjà terminé par une tâche n’est pas refait. Le contenu des tâches n’est pas affiché.',
   noFailedJobs: 'Aucune tâche en échec.',

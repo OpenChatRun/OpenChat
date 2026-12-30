@@ -13,6 +13,7 @@ const JOB_NAMES: Record<string, MessageKey> = {
   'email.follow_up': 'jobFollowUp',
   'automation.evaluate': 'jobAutomation',
   'auth.password_reset_email': 'jobPasswordReset',
+  'auth.password_changed_email': 'jobPasswordChanged',
   'auth.new_account_email': 'jobNewAccount',
   'assistant.index_source': 'jobAssistantIndex',
   'assistant.reply': 'jobAssistantReply',

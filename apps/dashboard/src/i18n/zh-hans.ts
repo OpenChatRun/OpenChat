@@ -382,6 +382,7 @@ export const zhHans: Messages = {
   jobFollowUp: '跟进邮件',
   jobAutomation: '检查跟进规则',
   jobPasswordReset: '重置密码邮件',
+  jobPasswordChanged: '密码已更改邮件',
   jobNewAccount: '新账户邮件',
   failedJobsHelp: '在所有重试后仍失败的后台任务，例如邮件或推送通知。请先修复原因，再重新运行。任务已完成的部分不会重复。不显示任务内容。',
   noFailedJobs: '没有失败的任务。',

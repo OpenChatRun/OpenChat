@@ -382,6 +382,7 @@ export const ja: Messages = {
   jobFollowUp: 'フォローアップメール',
   jobAutomation: 'フォローアップルールの確認',
   jobPasswordReset: 'パスワードリセットのメール',
+  jobPasswordChanged: 'パスワード変更のメール',
   jobNewAccount: '新規アカウントのメール',
   failedJobsHelp: 'メールやプッシュ通知など、すべての再試行の後も失敗したバックグラウンド処理です。まず原因を直してから再実行してください。完了済みの処理は繰り返されません。ジョブの内容は表示されません。',
   noFailedJobs: '失敗したジョブはありません。',
