@@ -31,6 +31,7 @@ import { runSlackEventJob, SLACK_EVENT_JOB } from './slack-events';
 import { AUTOMATION_RUN_JOB, runAutomationJob } from './automation';
 import { FLOW_RUN_JOB, runFlowJob } from './flows';
 import { runTargetsJob, TARGETS_UPDATE_JOB } from './targets';
+import { runStorageSweepJob, STORAGE_SWEEP_JOB } from './storage';
 import type { Env } from './env';
 import type { FaultReporter } from './faults';
 
@@ -151,6 +152,7 @@ const HANDLERS: Record<string, Handler> = {
   [AUTOMATION_RUN_JOB]: (job, env) => runAutomationJob(job, env),
   [FLOW_RUN_JOB]: (job, env) => runFlowJob(job, env),
   [TARGETS_UPDATE_JOB]: (job, env) => runTargetsJob(job, env),
+  [STORAGE_SWEEP_JOB]: (job, env) => runStorageSweepJob(job, env),
   [SLACK_EVENT_JOB]: (job, env) => runSlackEventJob(job, env),
   [WEBHOOK_DISABLED_EMAIL_JOB]: async (job, env, deps) => sendWebhookDisabledEmail(await systemEmailDeps(env, deps), job),
   // Queued by a Worker from before ADR-0016. Its link would lead nowhere, so it is acknowledged and dropped. Remove after one release.

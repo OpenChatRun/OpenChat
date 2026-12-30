@@ -215,9 +215,10 @@ export function targetFacts(database: Database, workspaceId: string, conversatio
               c.target_resolve_paused_at AS targetResolvePausedAt, c.target_resolve_paused_minutes AS targetResolvePausedMinutes,
               c.target_resolve_due_at AS targetResolveDueAt, c.target_resolved_at AS targetResolvedAt, c.target_due_at AS targetDueAt,
               c.next_target_at AS nextTargetAt,
-              r.seq AS lastReplySeq,
+              -- A member's reply may be in file storage (ADR-0049): then the newest is no later than what was stored.
+              COALESCE(r.seq, (SELECT cs.through_seq FROM conversation_storage cs WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id AND cs.first_reply_at IS NOT NULL)) AS lastReplySeq,
               (SELECT MIN(v.created_at) FROM messages v WHERE v.workspace_id = c.workspace_id AND v.conversation_id = c.id
-                  AND v.sender_type = 'visitor' AND v.visibility = 'public' AND v.seq > COALESCE(r.seq, 0)) AS waitingSince,
+                  AND v.sender_type = 'visitor' AND v.visibility = 'public' AND v.seq > COALESCE(r.seq, (SELECT cs.through_seq FROM conversation_storage cs WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id AND cs.first_reply_at IS NOT NULL), 0)) AS waitingSince,
               -- The assistant's last hand-over, or a chatbot flow's end (ADR-0042): a reply clock starts no sooner.
               MAX(COALESCE((SELECT MAX(h.created_at) FROM messages h WHERE h.workspace_id = c.workspace_id AND h.conversation_id = c.id
                   AND h.assistant_id IS NOT NULL AND json_extract(h.metadata_json, '$.assistant') = 'handover'), 0),

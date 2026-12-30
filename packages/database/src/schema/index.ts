@@ -161,6 +161,8 @@ export const workspaces = sqliteTable(
       .default('unregistered'),
     /** Closed conversations older than this, by their last message, are deleted. NULL keeps them. */
     retentionDays: integer('retention_days'),
+    /** Days after which a closed conversation's messages move to file storage (ADR-0049). NULL, the default, never moves any. */
+    storageDays: integer('storage_days'),
     /** The AI assistant uses what it learns without waiting for a supervisor's approval (ADR-0022). Off by default. */
     assistantAutoApprove: integer('assistant_auto_approve', { mode: 'boolean' }).notNull().default(false),
     /** Visitors' messages are translated for members (ADR-0024). Off by default; supervisors turn it on. */
@@ -562,6 +564,11 @@ export const conversations = sqliteTable(
     lastMessageSeq: integer('last_message_seq').notNull().default(0),
     /** The gapless sequence shown to visitors. */
     lastPublicSeq: integer('last_public_seq').notNull().default(0),
+    /**
+     * The highest `seq` the storage sweep has looked at (ADR-0049): every message up to it is in a file, or stays in D1
+     * for good. Written only by the sweep, never with `version`.
+     */
+    storedSeq: integer('stored_seq').notNull().default(0),
     lastMessageAt: integer('last_message_at'),
     lastVisitorMessageAt: integer('last_visitor_message_at'),
     lastAgentMessageAt: integer('last_agent_message_at'),
@@ -672,6 +679,9 @@ export const conversations = sqliteTable(
     index('conversations_website_idx').on(t.workspaceId, t.websiteId),
     // For the Analytics page, which reads the conversations started in a period.
     index('conversations_created_idx').on(t.workspaceId, t.createdAt),
+    // The storage sweep's work-list (ADR-0049): closed conversations with messages it has not looked at. An open
+    // conversation, and one that is all in storage, cost nothing here.
+    index('conversations_storage_idx').on(t.workspaceId, t.lastMessageAt).where(sql`${t.lastMessageSeq} > ${t.storedSeq} AND ${t.status} IN ('resolved', 'archived')`),
     // The Spam view, and the retention job's 30 days.
     index('conversations_spam_idx').on(t.workspaceId, sql`${t.spamAt} DESC`).where(sql`${t.spamAt} IS NOT NULL`),
     check('conversations_status_ck', sql`${t.status} IN ('open','pending','resolved','archived')`),

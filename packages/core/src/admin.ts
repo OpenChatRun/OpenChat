@@ -252,15 +252,17 @@ export async function dismissFailedJob(db: Database, ctx: AdminContext, id: stri
   if (!(await adminRepository(db, ctx).dismissFailedJob(id))) throw notFound();
 }
 
-export async function getRetention(db: Database, ctx: AdminContext, workspaceId: string): Promise<{ retentionDays: number | null }> {
-  const days = await adminRepository(db, ctx).retention(workspaceId);
-  if (days === undefined) throw notFound();
-  return { retentionDays: days };
+export async function getRetention(db: Database, ctx: AdminContext, workspaceId: string): Promise<{ retentionDays: number | null; storageDays: number | null }> {
+  const settings = await adminRepository(db, ctx).retention(workspaceId);
+  if (settings === undefined) throw notFound();
+  return settings;
 }
 
-export async function setRetention(db: Database, ctx: AdminContext, workspaceId: string, retentionDays: number | null): Promise<{ retentionDays: number | null }> {
-  if (!(await adminRepository(db, ctx).setRetention(workspaceId, retentionDays))) throw notFound();
-  return { retentionDays };
+/** `storageDays` left out keeps the workspace's file storage setting (ADR-0049) as it is. */
+export async function setRetention(db: Database, ctx: AdminContext, workspaceId: string, input: { retentionDays: number | null; storageDays?: number | null | undefined }): Promise<{ retentionDays: number | null; storageDays: number | null }> {
+  const repo = adminRepository(db, ctx);
+  if (!(await repo.setRetention(workspaceId, input.retentionDays, input.storageDays))) throw notFound();
+  return getRetention(db, ctx, workspaceId);
 }
 
 /** Metadata is small, flat and IDs-only by how it is written. Anything else is dropped rather than shown. */

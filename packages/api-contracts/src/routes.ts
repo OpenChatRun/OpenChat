@@ -166,8 +166,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 42: `website` in listConversations, and `websites` in getInboxSummary.
  * - 43: `phone` in updateVisitorProfile.
  * - 44: AI assistants (ADR-0047): the MCP server at /mcp, with its OAuth routes; and `connection` on an API key.
+ * - 45: `storageDays` in getRetention and setRetention (ADR-0049): old conversations' messages move to file storage.
  */
-export const API_MINOR_VERSION = 44;
+export const API_MINOR_VERSION = 45;
 
 // ---------- Authentication ----------
 
@@ -3896,8 +3897,24 @@ export const RetentionSchema = z
     retentionDays: z.number().int().min(30).max(3650).nullable().openapi({
       description: 'Resolved and archived conversations whose last message is older than this many days are deleted, with their messages and files, by an hourly sweep. Contacts left with no conversations, and not seen for as long, go too. Null keeps everything.',
     }),
+    storageDays: z.number().int().min(30).max(3650).nullable().openapi({
+      description:
+        'The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched.',
+    }),
   })
   .openapi('Retention');
+
+export const SetRetentionSchema = z
+  .object({
+    retentionDays: z.number().int().min(30).max(3650).nullable().openapi({
+      description: 'Resolved and archived conversations whose last message is older than this many days are deleted, with their messages and files, by an hourly sweep. Contacts left with no conversations, and not seen for as long, go too. Null keeps everything.',
+    }),
+    storageDays: z.number().int().min(30).max(3650).nullable().optional().openapi({
+      description:
+        'The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Left out, the setting stays as it is. Open and pending conversations are never touched.',
+    }),
+  })
+  .openapi('SetRetention');
 
 export const getRetentionRoute = createRoute({
   ...adminRoute,
@@ -3915,7 +3932,7 @@ export const setRetentionRoute = createRoute({
   path: '/api/v1/admin/workspaces/{workspaceId}/retention',
   operationId: 'setRetention',
   summary: 'Set how long a workspace keeps closed conversations. Deletion starts within the hour and cannot be undone.',
-  request: { params: workspaceParams, body: { required: true, ...json(RetentionSchema.strict()) } },
+  request: { params: workspaceParams, body: { required: true, ...json(SetRetentionSchema.strict()) } },
   responses: { 200: { description: 'Set', ...json(RetentionSchema) }, default: problemResponse },
 });
 

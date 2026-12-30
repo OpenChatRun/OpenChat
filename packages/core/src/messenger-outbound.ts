@@ -23,7 +23,7 @@ import {
 } from '@openchat/database';
 import { AppError, createLogger, notFound } from '@openchat/shared';
 import { requireCapability } from './workspaces';
-import { instagramWindowClosed, messengerWindowClosed, messengerWindowOpen, toMessage } from './messaging';
+import { instagramWindowClosed, messengerWindowClosed, messengerWindowOpen, messageNotFound, toMessage } from './messaging';
 import { GRAPH_BASE_URL, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
 import { openMessengerSecret } from './messenger';
 import { replyParts, withExtraOnLastText, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
@@ -176,7 +176,7 @@ export async function retryMessengerMessage(db: Database, ctx: WorkspaceContext,
   if (conversation.channel !== 'messenger' && conversation.channel !== 'instagram') throw new AppError(409, 'not_failed', 'This message is not a failed Messenger reply');
   if (!messengerWindowOpen(conversation.messengerLastCustomerMessageAt)) throw conversation.channel === 'instagram' ? instagramWindowClosed() : messengerWindowClosed();
   if (!(await retryMessengerSend(db, ctx.workspaceId, conversationId, messageId))) {
-    if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
+    if (!(await repos.messages.byId(conversationId, messageId))) throw await messageNotFound(db, ctx, conversationId);
     throw new AppError(409, 'not_failed', 'This message is not a failed Messenger reply');
   }
   const message = await repos.messages.byId(conversationId, messageId);

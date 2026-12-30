@@ -7736,10 +7736,20 @@
             "minimum": 30,
             "maximum": 3650,
             "description": "Resolved and archived conversations whose last message is older than this many days are deleted, with their messages and files, by an hourly sweep. Contacts left with no conversations, and not seen for as long, go too. Null keeps everything."
+          },
+          "storageDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 30,
+            "maximum": 3650,
+            "description": "The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Open and pending conversations are never touched."
           }
         },
         "required": [
-          "retentionDays"
+          "retentionDays",
+          "storageDays"
         ]
       },
       "AuditEntry": {
@@ -21733,6 +21743,15 @@
                     "minimum": 30,
                     "maximum": 3650,
                     "description": "Resolved and archived conversations whose last message is older than this many days are deleted, with their messages and files, by an hourly sweep. Contacts left with no conversations, and not seen for as long, go too. Null keeps everything."
+                  },
+                  "storageDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 30,
+                    "maximum": 3650,
+                    "description": "The messages of resolved and archived conversations whose last message is older than this many days move from the database to file storage, by an hourly sweep. The conversation stays and shows them as before; search by words in a message no longer finds them. Null, the default, moves none. Left out, the setting stays as it is. Open and pending conversations are never touched."
                   }
                 },
                 "required": [

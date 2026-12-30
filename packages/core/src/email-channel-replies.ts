@@ -6,7 +6,7 @@
  */
 import { repositories, retryEmailChannelSend, type Database, type WorkspaceContext } from '@openchat/database';
 import { AppError, notFound } from '@openchat/shared';
-import { toMessage } from './messaging';
+import { messageNotFound, toMessage } from './messaging';
 import { requireCapability } from './workspaces';
 import { escapeHtml } from './auth-flows';
 import { assistantLabel, intlLanguage, rightToLeft } from './reply-emails';
@@ -97,7 +97,7 @@ export async function retryEmailMessage(db: Database, ctx: WorkspaceContext, con
   const notFailed = () => new AppError(409, 'not_failed', 'This message is not a reply whose email failed');
   if (conversation.channel !== 'email') throw notFailed();
   if (!(await retryEmailChannelSend(db, ctx.workspaceId, conversationId, messageId))) {
-    if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
+    if (!(await repos.messages.byId(conversationId, messageId))) throw await messageNotFound(db, ctx, conversationId);
     throw notFailed();
   }
   const message = await repos.messages.byId(conversationId, messageId);

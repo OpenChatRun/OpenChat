@@ -356,7 +356,9 @@ export function automationMessage(database: Database, workspaceId: string, messa
   return rawHandle(database)
     .prepare(
       `SELECT m.conversation_id AS conversationId, m.seq, m.content,
-              NOT EXISTS (SELECT 1 FROM messages p WHERE p.workspace_id = m.workspace_id AND p.conversation_id = m.conversation_id AND p.seq < m.seq) AS first
+              (NOT EXISTS (SELECT 1 FROM messages p WHERE p.workspace_id = m.workspace_id AND p.conversation_id = m.conversation_id AND p.seq < m.seq)
+                -- Earlier messages may be in file storage (ADR-0049).
+                AND NOT EXISTS (SELECT 1 FROM conversation_storage cs WHERE cs.workspace_id = m.workspace_id AND cs.conversation_id = m.conversation_id AND cs.messages > 0)) AS first
          FROM messages m WHERE m.workspace_id = ?1 AND m.id = ?2 AND m.sender_type = 'visitor'`,
     )
     .bind(workspaceId, messageId)

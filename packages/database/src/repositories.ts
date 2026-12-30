@@ -466,10 +466,12 @@ const conversationSelect = (extra = '') => `SELECT ${extra} c.id, c.website_id A
     c.target_id AS targetId, c.target_due_at AS targetDueAt, (SELECT rt.name FROM response_targets rt WHERE rt.workspace_id = c.workspace_id AND rt.id = c.target_id) AS targetName,
     c.target_reply_kind AS targetReplyKind, c.target_reply_started_at AS targetReplyStartedAt, c.target_reply_due_at AS targetReplyDueAt,
     c.target_resolve_started_at AS targetResolveStartedAt, c.target_resolve_paused_at AS targetResolvePausedAt, c.target_resolve_due_at AS targetResolveDueAt,
-    (SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
+    COALESCE((SELECT json_object('text', substr(lm.content, 1, ${PREVIEW_CHARS}),
               'senderType', CASE WHEN lm.assistant_id IS NOT NULL THEN 'assistant' ELSE lm.sender_type END,
               'senderId', CASE WHEN lm.sender_type = 'member' AND lm.assistant_id IS NULL THEN lm.sender_id END, 'type', lm.message_type)
-       FROM messages lm WHERE lm.workspace_id = c.workspace_id AND lm.conversation_id = c.id AND lm.seq = c.last_message_seq) AS lastMessageJson,
+       FROM messages lm WHERE lm.workspace_id = c.workspace_id AND lm.conversation_id = c.id AND lm.seq = c.last_message_seq),
+      -- When the last message is in file storage (ADR-0049), its line was kept. Read only if the conversation has stored messages.
+      CASE WHEN c.stored_seq > 0 THEN (SELECT cs.last_message_json FROM conversation_storage cs WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id) END) AS lastMessageJson,
     COALESCE((SELECT MAX(vr.read_seq) FROM conversation_read_cursors vr
        WHERE vr.workspace_id = c.workspace_id AND vr.conversation_id = c.id AND vr.reader_type = 'visitor'), 0) AS visitorReadSeq
   FROM conversations c
@@ -507,7 +509,9 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1
             .prepare(
               `SELECT c.id, c.status, COALESCE(c.channel_kind, c.channel) AS channel, c.subject, c.created_at AS createdAt, c.last_message_at AS lastMessageAt,
-                      (SELECT substr(m.content, 1, 100) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.sender_type = 'visitor' AND m.content <> '' ORDER BY m.seq LIMIT 1) AS opening
+                      -- The first words may be in file storage (ADR-0049), and then they are older than any in D1.
+                      COALESCE(CASE WHEN c.stored_seq > 0 THEN (SELECT cs.opening FROM conversation_storage cs WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id) END,
+                        (SELECT substr(m.content, 1, 100) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.sender_type = 'visitor' AND m.content <> '' ORDER BY m.seq LIMIT 1)) AS opening
                  FROM conversations c WHERE c.workspace_id = ?1 AND c.contact_id = ?2 AND c.spam_at IS NULL
                 ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?3`,
             )
@@ -1144,6 +1148,11 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           backward,
           limit,
         );
+      },
+
+      /** Whether some of the conversation's messages are in file storage (ADR-0049), where a single one cannot be looked up by ID. */
+      async someInStorage(conversationId: string): Promise<boolean> {
+        return (await d1.prepare(`SELECT 1 AS found FROM conversation_storage WHERE workspace_id = ?1 AND conversation_id = ?2 AND messages > 0`).bind(w, conversationId).first()) !== null;
       },
 
       listAfter(conversationId: string, afterSeq: number, limit = 50, files?: StoredMessageFiles): Promise<StoredMessage[]> {

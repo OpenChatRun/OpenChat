@@ -270,11 +270,16 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
   const CONVERSATION_COLUMNS = `c.id, c.status, c.last_public_seq AS lastSeq, c.created_at AS createdAt, c.visitor_rating AS rating,
     COALESCE((SELECT r.read_seq FROM conversation_read_cursors r
                WHERE r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'visitor' AND r.reader_id = ?3), 0) AS readSeq,
-    COALESCE((SELECT m.public_seq FROM messages m
+    MAX(COALESCE((SELECT m.public_seq FROM messages m
                WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.public_seq IS NOT NULL
                  AND m.seq <= (SELECT MAX(r.read_seq) FROM conversation_read_cursors r
                                 WHERE r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'member')
-               ORDER BY m.seq DESC LIMIT 1), 0) AS agentReadSeq`;
+               ORDER BY m.seq DESC LIMIT 1), 0),
+        -- Messages in file storage (ADR-0049) that the team read: by whole files, which is exact once all of one was read.
+        COALESCE(CASE WHEN c.stored_seq > 0 THEN (SELECT MAX(p.value ->> 'lastPublicSeq') FROM conversation_storage cs, json_each(cs.parts_json) p
+               WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id
+                 AND p.value ->> 'lastSeq' <= (SELECT MAX(r.read_seq) FROM conversation_read_cursors r
+                                WHERE r.workspace_id = c.workspace_id AND r.conversation_id = c.id AND r.reader_type = 'member')) END, 0)) AS agentReadSeq`;
 
   const findOwn = (conversationId: string) =>
     d1

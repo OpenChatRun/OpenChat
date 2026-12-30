@@ -332,20 +332,48 @@ Whatever the setting, every installation also deletes, hourly:
 
 ## Messages in file storage
 
-[ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. **Step 1 is built: reading.** Nothing moves a message yet, so no installation has such a file.
+[ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. Steps 1 and 2 are built: reading, and the sweep that moves them. The dashboard has no control for it yet, so it is set through the API.
 
-`conversation_storage` has one row per conversation with stored messages, going with its conversation by cascade. `through_seq` is the highest sequence number moved, and `parts_json` lists the files in order, each with its key, its first and last `seq` and `public_seq`, and how many messages it holds. The other columns keep what queries read from messages (the inbox's preview, the contact page's first words, what Analytics counts), and are filled by step 2. Migration 0071 adds the table.
+**The setting.** `workspaces.storage_days`, 30 days to ten years, NULL for never. An installation admin sets it as `storageDays` through `PUT /api/v1/admin/workspaces/{id}/retention`; left out of the request, it stays as it is. A change is audited as `workspace.storage_changed`, with the old and new values.
 
-A file is `w/<workspace>/c/<conversation>/messages.<first seq>-<last seq>.json.gz`, under the prefix that erasure and retention already delete. It is gzipped JSON, written and read in `packages/database/src/message-storage.ts`: a format version, the workspace and conversation, and the message rows as they were, each with its `message_translations` rows. Names are not in it.
+**What is kept in D1.** `conversation_storage` has one row per conversation with stored messages, going with its conversation by cascade.
 
-**Reading.** `repositories().messages.list` and `visitorRepositories().messages.list` read the page from `messages` and the storage row in one batch. If the page reaches into what is stored, they fetch the files that cover it, look the authors' names up in one query, turn each stored message into the row the SQL would have given, and merge by sequence number. A page that D1 fills with newer messages, or that starts after `through_seq`, reads no file. A test compares every kind of message before and after it is moved.
+| Column | Holds |
+|---|---|
+| `through_seq` | The highest sequence number the sweep had looked at when it last moved something |
+| `parts_json` | The files in order, each with its key, its first and last `seq` and `public_seq`, and how many messages it holds |
+| `messages`, `public_messages` | How many moved, and how many of those a visitor could see |
+| `last_message_json` | The inbox's preview line, when the conversation's last message is in a file. NULL when that message is in D1 |
+| `opening` | The visitor's first words, for the contact page |
+| `first_reply_at`, `assistant`, `greeting_id`, `member_replies_json` | What Analytics reads from messages, for the ones that moved |
+
+`conversations.stored_seq` is how far the sweep has looked in a conversation: every message up to it is in a file, or stays in D1 for good. `conversations_storage_idx` is a partial index over closed conversations whose `last_message_seq` is past it, so the sweep's question costs nothing for conversations that are open, or all in storage. Migration 0071 adds the table, and 0072 the setting, the column and the index.
+
+**A file** is `w/<workspace>/c/<conversation>/messages.<first seq>-<last seq>.json.gz`, under the prefix that erasure and retention already delete. It is gzipped JSON, written and read in `packages/database/src/message-storage.ts`: a format version, the workspace and conversation, and the message rows as they were, each with its `message_translations` rows. Names are not in it. A file holds at most 1,000 messages and about a million characters, so a long conversation has several.
+
+**The sweep** is `services/api/src/storage.ts`. The hour's cron queues one `storage.sweep` job for each workspace with the setting, after retention. A job takes 50 conversations that are resolved or archived, not spam, and quiet for the workspace's days, the longest quiet first, works on five at a time, and for each:
+
+1. Reads the next messages past `stored_seq`, up to one file's worth, with the conversation's place and its storage row.
+2. Leaves behind messages with files and WhatsApp template messages. A file's row points at its message, and Analytics counts templates by the day sent.
+3. Writes the others to their file, and reads its size back from R2.
+4. Commits one batch: the storage row as it is to be, the moved messages deleted by ID, and `stored_seq` moved on.
+
+Every statement of the batch holds only if the conversation is still closed, still quiet for long enough, not spam, and has the `stored_seq` and `last_message_seq` that were read, and the workspace's setting is the one read. The conversation's mark is moved last, since the other statements test it. A batch that does nothing leaves the messages in D1, and the job then deletes the file it wrote, unless the storage row names it. A failure at any point leaves a message in D1, in both, or in its file. Never in neither.
+
+While a job gets somewhere and a full list remains, it queues the next round, up to 40 an hour: 2,000 conversations an hour for a workspace. A run is audited as `conversations.stored`, with counts. [Measured on real Cloudflare](cloudflare-validation.md#moving-messages-to-file-storage-on-real-cloudflare-2026-12-30): a job takes about 20 seconds, a 20-message conversation gives back about 94% of its messages' space, and a two-message one about 60%.
+
+What goes with a deleted message by cascade, and is not kept: what was sent to WhatsApp, Messenger, Instagram and Telegram for it, and a dismissal of a question the assistant could not answer.
+
+**Reading.** `repositories().messages.list` and `visitorRepositories().messages.list` read the page from `messages` and the storage row in one batch. If the page reaches into what is stored, they fetch the files that cover it, look the authors' names up in one query, turn each stored message into the row the SQL would have given, and merge by sequence number. A page that D1 fills with newer messages, or that starts after `through_seq`, reads no file. Tests compare every kind of message, the inbox line, the contact page and Analytics before and after a move.
 
 - **A file is checked against the conversation asked for.** The key names the workspace and conversation, and so does the file. One that names another is refused.
 - **A missing or unreadable file fails the request.** It is not shown as a conversation with fewer messages.
 - **Visitors get public messages only.** The file holds internal notes. The visitor's reader takes public messages by `public_seq`, and its storage row is read only for a conversation that is the visitor's own, on their website.
 - **Contact export** reads every file of the contact's conversations.
+- **A new message needs nothing restored.** Sequence numbers come from the conversation row. When the conversation is closed and old again, the sweep writes a second file.
+- **A stored message cannot be translated or sent again.** It is not in D1 to be found by ID, and the answer is 409 `message_in_storage` in a conversation that has stored messages. Search by words in a message does not find it.
 
-**The rule for new queries:** one that asks something of all of a conversation's messages must also read `conversation_storage`. The two never hold the same message, so counts add, and an earliest time is the smaller of the two.
+**The rule for new queries:** one that asks something of all of a conversation's messages must also read `conversation_storage`. The two never hold the same message, so counts add, and an earliest time is the smaller of the two. Those that do so today: the inbox's preview, the contact page's opening line, Analytics, whether a customer's message is the conversation's first (automation rules), a response-time target's last reply, and the visitor's "Seen".
 
 ## Concurrency and capacity rules
 
@@ -368,7 +396,7 @@ Off for the MVP. Queries go through a `DatabaseProvider` so that `withSession()`
 ### Reaching the 10 GB limit
 
 1. `/health/database` reports the size to operators, and warns at 70% ([monitoring](../operations/monitoring.md)).
-2. A workspace can set [retention](#retention), which deletes closed conversations once they are old enough. To keep them, the messages of old closed conversations move to files in R2 and the conversations stay ([ADR-0049](decisions/0049-old-messages-in-file-storage.md), accepted and not yet built).
+2. A workspace can set [retention](#retention), which deletes closed conversations once they are old enough. To keep them, the messages of old closed conversations [move to files in R2](#messages-in-file-storage) and the conversations stay ([ADR-0049](decisions/0049-old-messages-in-file-storage.md)).
 3. Move message bodies to a second D1 database if necessary. The repository layer hides this, though `batch()` cannot span two databases, so that move needs a redesign of Pattern 1. Treat it as a major change, not a tuning step.
 
 ## Migration strategy

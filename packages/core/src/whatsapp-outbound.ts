@@ -25,7 +25,7 @@ import {
 } from '@openchat/database';
 import { AppError, createLogger, notFound } from '@openchat/shared';
 import { requireCapability } from './workspaces';
-import { toMessage, whatsappWindowClosed, whatsappWindowOpen } from './messaging';
+import { messageNotFound, toMessage, whatsappWindowClosed, whatsappWindowOpen } from './messaging';
 import { GRAPH_API_VERSION, GRAPH_TIMEOUT_MS, type Fetcher } from './meta';
 import { openWhatsAppSecret } from './whatsapp';
 import { numberedChoices, parseFlowChoices, whatsappChoiceForm, whatsappInteractive } from './flow-channels';
@@ -260,7 +260,7 @@ export async function retryWhatsAppMessage(db: Database, ctx: WorkspaceContext, 
   const isTemplate = stored ? (JSON.parse(stored) as { template?: unknown }).template != null : false;
   if (!isTemplate && !whatsappWindowOpen(conversation.whatsappLastCustomerMessageAt)) throw whatsappWindowClosed();
   if (!(await retryWhatsAppSend(db, ctx.workspaceId, conversationId, messageId))) {
-    if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
+    if (!(await repos.messages.byId(conversationId, messageId))) throw await messageNotFound(db, ctx, conversationId);
     throw new AppError(409, 'not_failed', 'This message is not a failed WhatsApp reply');
   }
   const message = await repos.messages.byId(conversationId, messageId);

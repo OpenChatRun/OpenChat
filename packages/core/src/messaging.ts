@@ -373,6 +373,15 @@ export function freesAPlace(before: { assignedMemberId: string | null; status: s
   return after.assignedMemberId !== null && after.assignedMemberId !== before.assignedMemberId;
 }
 
+/**
+ * The error for a message that was asked for by ID and is not in D1. In a conversation with messages in file storage
+ * (ADR-0049) it may be one of those, which can be read but no longer acted on.
+ */
+export async function messageNotFound(db: Database, ctx: WorkspaceContext, conversationId: string): Promise<AppError> {
+  if (await repositories(db, ctx).messages.someInStorage(conversationId)) return new AppError(409, 'message_in_storage', 'This message is in storage. It can be read, but no longer translated or sent again');
+  return notFound();
+}
+
 /** `files` is where messages in file storage are read from (ADR-0049): a page that reaches into them includes them. */
 export async function listMessages(db: Database, ctx: WorkspaceContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }, files: StoredMessageFiles) {
   if (input.afterSeq !== undefined && input.beforeSeq !== undefined) throw new AppError(400, 'validation_failed', 'Use afterSeq or beforeSeq, not both');
