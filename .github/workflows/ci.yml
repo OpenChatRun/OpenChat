@@ -23,8 +23,20 @@ jobs:
       - run: pnpm verify
       - name: Install a browser
         run: pnpm --filter @openchat/e2e exec playwright install --with-deps chromium
+      # wrangler dev waits for the disk as it writes, and holds other requests meanwhile. A runner's disk can be
+      # busy for longer than a test waits, so the test server keeps its data in memory.
+      - name: Keep the test server's data in memory
+        run: mkdir -p services/api/.wrangler && sudo mount -t tmpfs tmpfs services/api/.wrangler
       - name: Browser tests
         run: pnpm test:e2e
+      - name: Keep the traces of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-test-traces
+          path: tooling/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Fail if generated files changed
         run: git diff --exit-code
       - name: Audit production dependencies
