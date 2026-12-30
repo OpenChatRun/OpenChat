@@ -14,7 +14,8 @@ const ISSUER = 'https://login.acme.example/realm';
 const CLIENT_ID = 'openchat';
 const SECRET = 'a secret:with+signs';
 const HOUR = 60 * 60 * 1000;
-const base = { ...env, SSO_ISSUER: ISSUER, SSO_CLIENT_ID: CLIENT_ID, SSO_CLIENT_SECRET: SECRET, SSO_NAME: 'Acme', DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }) } as unknown as Env;
+// No email provider, whatever a developer's own .dev.vars says.
+const base = { ...env, EMAIL_PROVIDER: undefined, SSO_ISSUER: ISSUER, SSO_CLIENT_ID: CLIENT_ID, SSO_CLIENT_SECRET: SECRET, SSO_NAME: 'Acme', DATA_ENCRYPTION_KEY: JSON.stringify({ active: generateDataKey(1) }) } as unknown as Env;
 const only = { ...base, SSO_ONLY: 'on' } as Env;
 
 let run = 0;
