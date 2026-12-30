@@ -212,8 +212,6 @@ A stored message can no longer be:
 
 Messages with files, and WhatsApp template messages, stay in the database. When someone writes in a stored conversation again, the new messages are in the database as usual, and nothing is moved back. Setting it to **Never** stops further moves; what has moved stays in storage. Each run is in the audit log.
 
-**OpenChat Cloud does not offer this setting yet.** It appears on an installation you host yourself.
-
 It suits an installation with a long history that is nearing the database's size limit. Conversations with many messages give back most of their space, and those with one or two give back a little over half. To delete old conversations instead, use [retention](#retention): a conversation deleted by retention, or with its contact, loses its stored messages too.
 
 ### Push notifications
