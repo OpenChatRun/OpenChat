@@ -3,7 +3,7 @@
  * repository, which cannot read internal notes. Write rules: docs/architecture/data-model.md.
  */
 import { canAssignConversation, canChangeConversationTeam, signTicket, TICKET_TTL_SECONDS, verifyTicket, type TicketClaims } from '@openchat/auth';
-import { adminRepository, memberIsActive, sessionIsLive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactDetailRow, type ContactRow, type ConversationChange, type ConversationChannel, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
+import { type StoredMessageFiles, adminRepository, memberIsActive, sessionIsLive, mergeContacts, markNotDuplicates, possibleDuplicates, repositories, type PossibleDuplicateSide, type ContactMergeRefusal, type AdminContext, type AssistantHandoverReason, type AttachmentJson, type ContactDetailRow, type ContactRow, type ConversationChange, type ConversationChannel, type ConversationRow, type ConversationStatus, type LastMessageRow, type Database, type StoredMessage, type WorkspaceContext, MESSENGER_WINDOW_MS, WHATSAPP_WINDOW_MS } from '@openchat/database';
 import { AGENT_SOCKET_MS, API_KEY_SOCKET_MS, AppError, canonicalLanguage, notFound, toIso } from '@openchat/shared';
 import { toAttachment } from './attachments';
 import type { AuthDeps } from './auth-flows';
@@ -373,11 +373,12 @@ export function freesAPlace(before: { assignedMemberId: string | null; status: s
   return after.assignedMemberId !== null && after.assignedMemberId !== before.assignedMemberId;
 }
 
-export async function listMessages(db: Database, ctx: WorkspaceContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }) {
+/** `files` is where messages in file storage are read from (ADR-0049): a page that reaches into them includes them. */
+export async function listMessages(db: Database, ctx: WorkspaceContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }, files: StoredMessageFiles) {
   if (input.afterSeq !== undefined && input.beforeSeq !== undefined) throw new AppError(400, 'validation_failed', 'Use afterSeq or beforeSeq, not both');
   const repos = repositories(db, ctx);
   if (!(await repos.conversations.get(conversationId))) throw notFound();
-  return { data: (await repos.messages.list(conversationId, input)).map(toMessage) };
+  return { data: (await repos.messages.list(conversationId, input, files)).map(toMessage) };
 }
 
 /**
@@ -653,10 +654,10 @@ export async function markContactsNotDuplicate(db: Database, ctx: WorkspaceConte
   if (!(await markNotDuplicates(db, ctx, contactId, otherId))) throw notFound();
 }
 
-export async function exportContact(db: Database, ctx: WorkspaceContext, contactId: string, includeNotes: boolean) {
+export async function exportContact(db: Database, ctx: WorkspaceContext, contactId: string, includeNotes: boolean, storedFiles: StoredMessageFiles) {
   const contacts = repositories(db, ctx).contacts;
   await requireContactAdmin(contacts, contactId);
-  const rows = await contacts.exportData(contactId, includeNotes);
+  const rows = await contacts.exportData(contactId, includeNotes, storedFiles);
   if (!rows) throw notFound();
   const files = groupBy(rows.files, (file) => file.messageId);
   const messages = groupBy(rows.messages, (message) => message.conversationId);

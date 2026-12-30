@@ -498,6 +498,13 @@
       "when": 1798414891201,
       "tag": "0070_mcp_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1798628347814,
+      "tag": "0071_conversation_storage",
+      "breakpoints": true
     }
   ]
 }

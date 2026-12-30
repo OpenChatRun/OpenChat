@@ -3,6 +3,7 @@ import { agentAttachment, blockContact, beginAgentUpload, createAgentTicket, cre
 import type { Context } from 'hono';
 import { authDeps, limiterFor, type App, type AppEnv } from '../context';
 import { receiveUpload, sendFile } from '../attachments';
+import { storedFiles } from '../stored-files';
 import { dispatchOutboxRows, dispatchSoon, publishRead, socketUrl } from '../dispatch';
 import { shareOutWaiting } from '../auto-assign';
 import { limitHeavyRead } from '../request-limits';
@@ -102,7 +103,7 @@ export function registerConversationRoutes(app: App) {
     await limitHeavyRead(c, 'contact-export');
     const { workspaceId, contactId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    const data = await exportContact(db, ctx, contactId, c.req.valid('query').include === 'notes');
+    const data = await exportContact(db, ctx, contactId, c.req.valid('query').include === 'notes', storedFiles(c.env));
     return c.json(data, 200, { 'content-disposition': `attachment; filename="contact-${contactId}.json"`, 'cache-control': 'no-store' });
   });
 
@@ -182,7 +183,7 @@ export function registerConversationRoutes(app: App) {
   app.openapi(listMessagesRoute, async (c) => {
     const { workspaceId, conversationId } = c.req.valid('param');
     const { db, ctx } = await scoped(c, workspaceId);
-    return c.json(await listMessages(db, ctx, conversationId, c.req.valid('query')), 200);
+    return c.json(await listMessages(db, ctx, conversationId, c.req.valid('query'), storedFiles(c.env)), 200);
   });
 
   app.openapi(sendMessageRoute, async (c) => {

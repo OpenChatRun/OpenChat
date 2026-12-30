@@ -20,6 +20,7 @@ import {
   type AnsweredGreeting,
   type AnsweredInvite,
   type OverShare,
+  type StoredMessageFiles,
 } from '@openchat/database';
 import { AppError, canonicalLanguage, createLogger, newId, notFound, toIso, type JobEnvelope } from '@openchat/shared';
 import { enforce, limitKey, limitKeyForIp, LIMITS, type AuthDeps } from './auth-flows';
@@ -287,11 +288,12 @@ export async function createVisitorConversation(deps: Pick<AuthDeps, 'db' | 'lim
   return { created, messageId: message.id, conversation: { ...toConversation(conversation), message: toMessage(message, ctx) } };
 }
 
-export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: VisitorContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }) {
+/** `files` is where messages in file storage are read from (ADR-0049). The visitor gets the public ones only. */
+export async function listVisitorMessages(deps: Pick<AuthDeps, 'db'>, ctx: VisitorContext, conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }, files: StoredMessageFiles) {
   if (input.afterSeq !== undefined && input.beforeSeq !== undefined) throw new AppError(400, 'validation_failed', 'Use afterSeq or beforeSeq, not both');
   const repos = visitorRepositories(deps.db, ctx);
   if (!(await repos.conversations.get(conversationId))) throw notFound();
-  return { data: (await repos.messages.list(conversationId, input)).map((row) => toMessage(row, ctx)) };
+  return { data: (await repos.messages.list(conversationId, input, files)).map((row) => toMessage(row, ctx)) };
 }
 
 export async function sendVisitorMessage(deps: Pick<AuthDeps, 'db' | 'limiter' | 'limits' | 'emailJobs' | 'verificationKeys' | 'installationId'>, ctx: VisitorContext, conversationId: string, input: { clientMessageId: string; content: string; attachmentIds?: string[] | undefined; language?: string | undefined; greetingId?: string | undefined; invite?: string | undefined; flowChoice?: { stepId: string; choiceId: string } | undefined; welcomeFlow?: true | undefined }, ip: string) {

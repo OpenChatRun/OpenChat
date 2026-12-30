@@ -889,6 +889,45 @@ export const conversationEvents = sqliteTable(
   ],
 );
 
+/**
+ * What of a conversation's messages has moved to files in R2 (ADR-0049): one row per conversation with stored
+ * messages, going with its conversation. A query that asks something of all of a conversation's messages reads the
+ * rows still in `messages` and this row together. The two never hold the same message.
+ */
+export const conversationStorage = sqliteTable(
+  'conversation_storage',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    /** The highest `seq` moved. Messages with files, and WhatsApp template messages, stay behind below it. */
+    throughSeq: integer('through_seq').notNull(),
+    /** The files, in order: `[{ key, firstSeq, lastSeq, firstPublicSeq, lastPublicSeq, messages }]`. */
+    partsJson: text('parts_json').notNull().default('[]'),
+    messages: integer('messages').notNull().default(0),
+    /** Of those, how many a visitor could see. */
+    publicMessages: integer('public_messages').notNull().default(0),
+    /** The inbox's preview line, when the conversation's last message moved: as `lastMessageJson` is built. */
+    lastMessageJson: text('last_message_json'),
+    /** The visitor's first words, for the contact page. */
+    opening: text('opening'),
+    /** What Analytics reads from messages, for the ones that moved. */
+    firstReplyAt: integer('first_reply_at'),
+    assistant: integer('assistant').notNull().default(0),
+    greetingId: text('greeting_id'),
+    /** `{ "<member id>": replies }`. */
+    memberRepliesJson: text('member_replies_json').notNull().default('{}'),
+    storedAt: ts('stored_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'conversation_storage_pk', columns: [t.workspaceId, t.conversationId] }),
+    foreignKey({
+      name: 'conversation_storage_conversation_fk',
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 export const attachments = sqliteTable(
   'attachments',
   {

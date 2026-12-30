@@ -10,6 +10,7 @@ import { ATTACHMENT_SELECT, attachmentKey, type AttachmentRow, type NewAttachmen
 import { routeNewConversationStatement } from './internal/routing';
 import { contactBlockedSql, liveContactSql, writesByEmailSql } from './contact-merge';
 import { flowOpeningStatements, type AnsweredFlowOpening } from './flow-repository';
+import { mergePage, partsOf, senderKey, storedPage, storedSenders, storedVisitorRow, type StoredMessageFiles } from './message-storage';
 
 declare const visitorBrand: unique symbol;
 
@@ -460,17 +461,43 @@ export function visitorRepositories(database: Database, ctx: VisitorContext) {
         return taken || !input.attachmentIds?.length ? { outcome: 'conflict' } : { outcome: 'invalid_attachments' };
       },
 
-      /** Oldest first. An unknown or foreign conversation simply has no rows. */
-      async list(conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }): Promise<VisitorMessageRow[]> {
+      /**
+       * Oldest first. An unknown or foreign conversation simply has no rows. With `files`, public messages that moved
+       * to file storage (ADR-0049) are part of the page.
+       */
+      async list(conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }, files?: StoredMessageFiles): Promise<VisitorMessageRow[]> {
         const backward = input.beforeSeq !== undefined;
-        const { results } = await d1
-          .prepare(
-            `${MESSAGE_SELECT} WHERE m.workspace_id = ?2 AND m.conversation_id = ?3 AND m.visibility = 'public'
-               AND ${backward ? 'm.public_seq < ?4 ORDER BY m.public_seq DESC' : 'm.public_seq > ?4 ORDER BY m.public_seq'} LIMIT ?5`,
-          )
-          .bind(ctx.contactId, w, conversationId, backward ? input.beforeSeq : (input.afterSeq ?? 0), Math.min(input.limit, 100), ctx.websiteId)
-          .all<VisitorMessageRow>();
-        return backward ? results.reverse() : results;
+        const bound = backward ? (input.beforeSeq as number) : (input.afterSeq ?? 0);
+        const limit = Math.min(input.limit, 100);
+        const [page, storage] = await d1.batch([
+          d1
+            .prepare(
+              `${MESSAGE_SELECT} WHERE m.workspace_id = ?2 AND m.conversation_id = ?3 AND m.visibility = 'public'
+                 AND ${backward ? 'm.public_seq < ?4 ORDER BY m.public_seq DESC' : 'm.public_seq > ?4 ORDER BY m.public_seq'} LIMIT ?5`,
+            )
+            .bind(ctx.contactId, w, conversationId, bound, limit, ctx.websiteId),
+          // Only of a conversation that is this visitor's, as the rows above are.
+          d1
+            .prepare(
+              `SELECT s.parts_json AS partsJson FROM conversation_storage s
+                 JOIN conversations c ON c.workspace_id = s.workspace_id AND c.id = s.conversation_id AND ${own('c.', '?1', '?4')}
+                WHERE s.workspace_id = ?2 AND s.conversation_id = ?3 AND s.public_messages > 0`,
+            )
+            .bind(ctx.contactId, w, conversationId, ctx.websiteId),
+        ]);
+        const results = page?.results as VisitorMessageRow[];
+        const rows = backward ? results.reverse() : results;
+        const stored = storage?.results[0] as { partsJson: string } | undefined;
+        if (!stored || !files) return rows;
+        const parts = partsOf(stored.partsJson);
+        const through = Math.max(0, ...parts.map((part) => part.lastPublicSeq ?? 0));
+        const first = rows[0];
+        if (backward ? rows.length >= limit && first !== undefined && first.seq > through : bound >= through) return rows;
+        const fromFiles = await storedPage({ files, workspaceId: w, conversationId, parts, by: 'publicSeq', backward, bound, limit });
+        if (fromFiles.length === 0) return rows;
+        const senders = await storedSenders(d1, w, fromFiles);
+        const visible = fromFiles.map((m) => storedVisitorRow(m, conversationId, senders.get(senderKey(m)))).filter((row): row is VisitorMessageRow => row !== null);
+        return mergePage(rows, visible, backward, limit);
       },
 
       /** In the visitor's own sequence. Positions only move forward, and stop at the last public message. */
