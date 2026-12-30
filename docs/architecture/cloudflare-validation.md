@@ -1153,6 +1153,7 @@ The same throwaway installation on a hostname of its own, behind a self-hosted A
 |---|---|
 | The first staff request from an enrolled, connected device | Access let it through, and the Worker answered 503 `access_unavailable`. `fetch` with `redirect: 'error'` throws in Workers unless the `fetch_redirect_error` compatibility flag is on, so the keys were never read. The tests had replaced `fetch` and did not meet it. Fixed with `redirect: 'manual'`, and the tests' stand-in now throws the same way |
 | After the fix, from the same device | The owner set a password from a recovery link, signed in, and the inbox loaded |
+| The same device and browser, signed in, with the client then disconnected | Refused on reload, by the owner's report |
 | After the fix, a made-up token for the right team and tag, at `workers.dev` | 403 `access_required`, where it was 503 before: the keys are read |
 | The dashboard, sign-in, `/api/v1/me` and `/mcp` from a connection with no client | Access's own 403 page. No redirect to a sign-in |
 | `/health`, discovery, `/widget/widget.js`, `/brand/*`, `/help/*`, the widget API, unsubscribe, a Slack and a Telegram webhook address, and the socket's connect address, with no client | All reached the Worker, which gave each its usual answer |
@@ -1160,7 +1161,7 @@ The same throwaway installation on a hostname of its own, behind a self-hosted A
 | Turning on "Authenticate with Cloudflare One Client" for the application | Refused by Cloudflare until a session duration for the client is set for the organisation |
 | A new organisation's device enrolment | No rule, so nobody could enrol until one was added |
 
-Not shown: the same device refused once its client is disconnected while it still holds Access's cookie, a service token with an API key, a channel's real message arriving through a webhook, and what a phone app can send.
+Not shown: a service token with an API key, a channel's real message arriving through a webhook, and what a phone app can send.
 
 ## Sources
 
