@@ -65,6 +65,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === `${ISSUER}/cdn-cgi/access/certs`) {
       asked++;
+      // As the Workers runtime answers without the fetch_redirect_error flag. The first real test met exactly this.
+      if (init?.redirect === 'error') throw new TypeError('Invalid redirect value. Use "follow" or "manual".');
       return certs();
     }
     return real(input, init);

@@ -16,7 +16,7 @@ The decision and its limits are in [ADR-0048](../architecture/decisions/0048-sta
 > - **AI tools on the web cannot connect** (Claude, ChatGPT). API keys and other machines need an
 >   [Access service token](#machines-api-keys-and-ai-tools).
 > - This is for an installation from `oc deploy` on your own domain. It is not offered on OpenChat Cloud.
-> - The steps below were written from Cloudflare's documentation as of 2026-12-29. Cloudflare renames things in Zero
+> - The steps below were followed on a real Zero Trust organisation on 2026-12-30. Cloudflare renames things in Zero
 >   Trust often. Where a name differs, the idea is the same.
 
 ## How it works
@@ -41,7 +41,8 @@ address, opens nothing: the lock does not depend on getting every Access setting
 ## 1. Let your team enrol their devices
 
 In Zero Trust, under the device enrolment permissions of the Cloudflare One Client's settings, add a rule that allows
-your people, for example everyone whose email ends in `@example.com`. Then enrol your own device.
+your people, for example everyone whose email ends in `@example.com`. Then enrol your own device. A new organisation
+has no such rule, and until it has one nobody can enrol.
 
 The client must send the device's traffic through Cloudflare, which is its usual mode (**Traffic and DNS**). In
 **DNS only** mode Access does not see the device as yours, and OpenChat stays shut.
@@ -54,8 +55,10 @@ In Zero Trust, under **Access controls**, **Applications**, add a **self-hosted*
 2. **Policy:** action **Allow**. Under **Include**, your people, for example emails ending in `@example.com`. Under
    **Require**, the selector **Gateway**. That is what limits it to devices connected to *your* organisation. The
    selector **WARP** is weaker: it also passes anyone running Cloudflare's free consumer app.
-3. Turn on **Authenticate with Cloudflare One Client** for the application, so that a connected device is not asked
-   to sign in to Access again in the browser.
+3. Optional: turn on **Authenticate with Cloudflare One Client** for the application, so that a connected device is
+   not asked to sign in to Access again in the browser. Cloudflare refuses to save this until a session duration for
+   the Cloudflare One Client is set for the whole organisation, in its device settings. Without the switch the lock
+   works the same, and Access asks each person to sign in once in the browser.
 4. Under **Destinations**, **Public path overrides**, add every line of this list. These are what visitors and the
    channels call:
 
@@ -80,6 +83,8 @@ In Zero Trust, under **Access controls**, **Applications**, add a **self-hosted*
    paths as its destinations, and one policy with the action **Bypass** and **Everyone**.
 
 5. Save, then copy the application's **Application Audience (AUD) Tag**: 64 letters and digits.
+
+A new public path took about half a minute to take effect when this was tried.
 
 Leave a path out and that part stops for visitors: without `/api/v1/widget/*` the widget cannot load, and without a
 channel's webhook its messages stop arriving. Add a path that is not on the list and nothing opens, because OpenChat
@@ -106,7 +111,7 @@ fork's `wrangler.jsonc` instead.
 | From | Open | You should see |
 |---|---|---|
 | An enrolled device, client connected | `https://chat.example.com` | The dashboard's sign-in, then the inbox |
-| The same device, client disconnected | `https://chat.example.com` | Cloudflare Access refusing, or asking you to sign in and then refusing |
+| The same device, client disconnected | `https://chat.example.com` | Cloudflare Access's own page refusing you (403), not OpenChat's sign-in |
 | Any device | `https://oc-<name>.<subdomain>.workers.dev` and sign in | "This installation's team side is reached through Cloudflare Access" |
 | Any device, no client | A page of your website with the widget | The widget, working as before |
 | Any device, no client | `https://chat.example.com/health` | `{"status":"ok"}` |

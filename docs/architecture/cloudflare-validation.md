@@ -1140,10 +1140,27 @@ Two throwaway installations on this release's code. All of it was deleted afterw
 | `oc deploy`'s check at the end | Sign-in answered 403 `access_required`, which the deploy took as healthy |
 | `/health`, discovery, and the widget's bootstrap with no website key | 200, 200, and the widget's own 400 |
 | `/api/v1/me`, `/api/v1/openapi.json`, `/mcp`, and sign-in, with no token | 403 `access_required` |
-| A staff route with a made-up token for the right team and tag, unsigned | 403. The Worker read the certs address first |
+| A staff route with a made-up token for the right team and tag, unsigned | 403. This did not show that the Worker could read the certs address: the next day's test found it could not |
 | A team's certs address, read from outside | `keys` with `kid`, `kty: RSA`, `alg: RS256`, `n` and `e`, as the check expects. A team name that does not exist is answered with keys as well, not a 404 |
 
 Still to be shown on a real organisation: a browser on an enrolled device passing Access to the dashboard, the public path overrides for the widget and the webhooks, a service token with an API key, and what a phone app can send.
+
+## The staff side behind a real Zero Trust organisation (2026-12-30)
+
+The same throwaway installation on a hostname of its own, behind a self-hosted Access application of a real Zero Trust organisation on the Free plan: policy Allow, Include two email addresses, Require Gateway, and the fourteen public path overrides of the [guide](../operations/cloudflare-access.md). "Authenticate with Cloudflare One Client" was off.
+
+| What | Result |
+|---|---|
+| The first staff request from an enrolled, connected device | Access let it through, and the Worker answered 503 `access_unavailable`. `fetch` with `redirect: 'error'` throws in Workers unless the `fetch_redirect_error` compatibility flag is on, so the keys were never read. The tests had replaced `fetch` and did not meet it. Fixed with `redirect: 'manual'`, and the tests' stand-in now throws the same way |
+| After the fix, from the same device | The owner set a password from a recovery link, signed in, and the inbox loaded |
+| After the fix, a made-up token for the right team and tag, at `workers.dev` | 403 `access_required`, where it was 503 before: the keys are read |
+| The dashboard, sign-in, `/api/v1/me` and `/mcp` from a connection with no client | Access's own 403 page. No redirect to a sign-in |
+| `/health`, discovery, `/widget/widget.js`, `/brand/*`, `/help/*`, the widget API, unsubscribe, a Slack and a Telegram webhook address, and the socket's connect address, with no client | All reached the Worker, which gave each its usual answer |
+| A public path override just added | Refused for about thirty seconds, then open |
+| Turning on "Authenticate with Cloudflare One Client" for the application | Refused by Cloudflare until a session duration for the client is set for the organisation |
+| A new organisation's device enrolment | No rule, so nobody could enrol until one was added |
+
+Not shown: the same device refused once its client is disconnected while it still holds Access's cookie, a service token with an API key, a channel's real message arriving through a webhook, and what a phone app can send.
 
 ## Sources
 

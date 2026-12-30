@@ -227,8 +227,9 @@ To report a new problem, [open an issue](https://github.com/OpenChatRun/OpenChat
 - **The phone apps do not work with an installation locked behind Cloudflare Access.** Use the dashboard in the
   phone's browser, with the Cloudflare One Agent connected. An app step is planned
   ([ADR-0048](architecture/decisions/0048-staff-side-behind-cloudflare-access.md)).
-- **The whole of it has not been tried on a real Zero Trust organisation yet.** OpenChat's own check is tested, also
-  [on real Cloudflare](architecture/cloudflare-validation.md#the-staff-side-behind-cloudflare-access-on-real-cloudflare-2026-12-29), and the [guide](operations/cloudflare-access.md)'s steps in Zero Trust come from Cloudflare's documentation.
+- **Parts have not been tried on a real Zero Trust organisation.** An enrolled device reaching the dashboard, and the
+  public paths, [were](architecture/cloudflare-validation.md#the-staff-side-behind-a-real-zero-trust-organisation-2026-12-30). A service token with an API key, the channels' webhooks with real messages, and
+  "Authenticate with Cloudflare One Client" were not.
 - **Assistants on the web cannot connect to a locked installation**, and a script with an API key also needs an
   Access service token.
 - **When Access's session ends under an open dashboard, requests fail until the page is reloaded.**

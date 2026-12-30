@@ -69,7 +69,8 @@ export function forgetAccessKeys() {
 
 async function fetchKeys(team: string, now: number): Promise<LoadedKeys> {
   lastFetchAt = now;
-  const response = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: 'error' });
+  // 'manual', not 'error': Workers refuses 'error' without a compatibility flag, and a redirect is not `ok`, so it is refused below.
+  const response = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: 'manual' });
   if (!response.ok) throw new Error(`certs answered ${response.status}`);
   const body = (await response.json()) as { keys?: Jwk[] };
   const keys = new Map<string, CryptoKey>();
