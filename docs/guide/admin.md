@@ -26,6 +26,7 @@ For each person you can:
 | **Remove** from a workspace | Ends their access there. Their messages keep their name, and the API keys they made are revoked. Undo by adding them again; anything that used a key needs a new one |
 | **Make admin**, **Remove admin role** | Gives or takes the admin role. Be sparing: every admin has power over every workspace |
 | **Deactivate account** | Signs them out everywhere and stops them signing in. Their messages stay, with their name, and the API keys they made are revoked. **Reactivate account** undoes it, except for the keys |
+| **Remove single sign-on link** | Shown for someone who signed in through your company's own provider. Ends those sessions, and lets whoever has their address there next sign in to this account. Use it when a person's account at the provider was made again. See [single sign-on](../operations/single-sign-on.md) |
 
 Nobody can delete an account. That keeps the history of who said what. A former colleague's name cannot be erased yet; see [known issues](../known-issues.md).
 

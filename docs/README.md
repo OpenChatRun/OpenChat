@@ -62,6 +62,7 @@ Files named `*.draft.*` are design artifacts. Phase 0 moves them into `packages/
 | [operations/one-click-deploy.md](operations/one-click-deploy.md) | The Deploy to Cloudflare button, and first-time setup in the browser |
 | [operations/self-hosting.md](operations/self-hosting.md) | **Step by step:** your own backend, with the official app |
 | [operations/deployment.md](operations/deployment.md) | Production deployment and upgrades, and push through the managed relay |
+| [operations/single-sign-on.md](operations/single-sign-on.md) | Sign-in with your own identity provider: Okta, Microsoft Entra, Keycloak |
 | [operations/cloudflare-access.md](operations/cloudflare-access.md) | The dashboard and staff API only from your team's devices, with Cloudflare Access and Cloudflare's client (WARP) |
 | [operations/monitoring.md](operations/monitoring.md) | Health checks, what to alert on, and what to do when one fails |
 | [operations/backup-and-restore.md](operations/backup-and-restore.md) | Backups, Time Travel, restoring, and what a restore does not put back |

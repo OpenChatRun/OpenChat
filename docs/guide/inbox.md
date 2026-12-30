@@ -16,6 +16,8 @@ Open your installation's address, such as `https://chat.company.com`, type your 
 
 Where your administrator has turned it on, **Continue with Google** signs you in if your account's email is your Google address, and that address is a Gmail or Google Workspace one. It does not create an account. Google cannot vouch for other addresses, so for those, sign in with a code or a password.
 
+If your company signs people in through its own provider, there is a button such as **Continue with Acme**. It opens your company's sign-in, and brings you back signed in. It may be the only way in. When your company removes your access there, OpenChat signs you out within about an hour.
+
 If you have a password, choose **Use a password instead**. An installation that cannot send email shows only the password form; there, your first password comes from the link in your account email, which lasts seven days. Forgot your password? Choose **Forgot your password?** and enter your address. If the account exists, a link arrives by email. Using it signs you out everywhere else.
 
 You stay signed in while you keep using OpenChat, for up to 90 days on the dashboard and a year in the app. Then you are asked to sign in again.
@@ -207,7 +209,7 @@ The official OpenChat iPhone app does the same work: the inbox, replies and note
 Get it from the [App Store](https://apps.apple.com/app/id6833420293). There is an [Android app](https://play.google.com/store/apps/details?id=com.orangolabs.openchat) too, which works the same way.
 
 1. Open the app, and under **Connect to your team** enter your installation's address. Your administrator can give it to you. It must be `https://`.
-2. Sign in as you do on the dashboard: with a code sent to your email, with **Continue with Google**, or under **Use a password instead**. The app offers only the ways your installation has set up. Versions before 1.2.0 sign in with a password only. If Continue with Google does not work, update the app.
+2. Sign in as you do on the dashboard: with a code sent to your email, with **Continue with Google**, or under **Use a password instead**. The app offers only the ways your installation has set up. Versions before 1.2.0 sign in with a password only. If Continue with Google does not work, update the app. The app cannot sign in through your company's own provider yet: where that is the only way in, use the dashboard in your phone's browser.
 
 Photos have their location and other details removed before they are sent. Documents are sent as they are.
 

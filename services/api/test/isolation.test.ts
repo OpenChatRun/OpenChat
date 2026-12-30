@@ -54,6 +54,8 @@ const CASES: Record<string, Case> = {
   startGoogleSignIn: { kind: 'public', reason: 'Is how a session begins' },
   googleSignInCallback: { kind: 'public', reason: 'Acts only for the browser whose state cookie matches' },
   exchangeGoogleCode: { kind: 'public', reason: 'Needs the code and the verifier of the app that started' },
+  startSso: { kind: 'public', reason: "Only sends the browser to the operator's identity provider" },
+  ssoCallback: { kind: 'public', reason: "Acts only on the provider's code, with this browser's own state cookie" },
   confirmPasswordReset: { kind: 'public', reason: 'Acts only on the user of the presented token' },
   acceptInvitation: { kind: 'public', reason: 'Acts only on the invitation of the presented token; 404 on a self-hosted installation' },
   confirmEmailVerification: { kind: 'public', reason: 'Acts only on the user of the presented token' },

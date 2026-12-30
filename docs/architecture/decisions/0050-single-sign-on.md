@@ -106,6 +106,18 @@ Both only add, so the previous Worker keeps working.
 OpenChat Cloud does not get this. Its customers share one installation, so it needs a provider for each organisation,
 and a way to prove that an organisation owns its email domain. That is a decision of its own.
 
+## Settled while building step 1
+
+- **One mechanism ends access.** A person whose provider gave no refresh token also gets a check, 12 hours after sign-in.
+  It finds nothing to ask with and ends their sessions, sockets and phones, and with `SSO_ONLY` their API keys, as a
+  refusal does. So no session needs an end date of its own.
+- **The email can come from the provider's userinfo address,** when the ID token has none, and only for the same `sub`.
+- **Any `SSO_ONLY` value but `off` counts as on,** so that a slip such as `true` does not quietly leave passwords working.
+- **Moving to another provider replaces the links.** Links to the old one no longer sign anyone in, and each person is
+  found by email once more.
+- **Tried on Keycloak 26,** as it comes and with refresh token rotation: disabling a person made the next check end their
+  sessions, and enabling them let them sign in again. Entra and Okta are still to be tried.
+
 ## Alternatives
 
 - **SAML.** Older, and needs XML signature checking, a common source of holes. The providers above all speak OpenID
