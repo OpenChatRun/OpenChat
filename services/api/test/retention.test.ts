@@ -178,10 +178,10 @@ describe('the retention setting', () => {
 
   it('is read and set by an installation admin, and audited', async () => {
     const admin = await signIn('admin@example.com');
-    expect(await (await call('GET', RETENTION, admin)).json()).toEqual({ retentionDays: 30 });
+    expect(await (await call('GET', RETENTION, admin)).json()).toEqual({ retentionDays: 30, storageDays: null });
     const set = await call('PUT', RETENTION, admin, { retentionDays: 365 });
-    expect([set.status, await set.json()]).toEqual([200, { retentionDays: 365 }]);
-    expect(await (await call('PUT', RETENTION, admin, { retentionDays: null })).json()).toEqual({ retentionDays: null });
+    expect([set.status, await set.json()]).toEqual([200, { retentionDays: 365, storageDays: null }]);
+    expect(await (await call('PUT', RETENTION, admin, { retentionDays: null })).json()).toEqual({ retentionDays: null, storageDays: null });
     expect(await env.DB.prepare(`SELECT retention_days AS d FROM workspaces WHERE id = 'work_1'`).first('d')).toBeNull();
     const audit = await env.DB.prepare(`SELECT actor_id AS actor, metadata_json AS metadata FROM audit_log WHERE action = 'workspace.retention_changed' ORDER BY created_at, id`).all();
     expect(audit.results).toEqual([

@@ -37,11 +37,15 @@ export const ANALYTICS_MAX_CONVERSATIONS = 10_000;
 const COHORT = `SELECT id, workspace_id, created_at, status, visitor_rating, team_id FROM conversations WHERE workspace_id = ?1 AND spam_at IS NULL AND created_at >= ?2 AND created_at < ?3 AND (?5 IS NULL OR team_id = ?5) ORDER BY created_at LIMIT`;
 const BY_A_PERSON = `m.sender_type = 'member' AND m.visibility = 'public' AND m.assistant_id IS NULL`;
 
+/** A conversation's row of what moved to file storage (ADR-0049), for a query with conversations as c. Its messages are not in D1, so each number is put together from both. */
+const STORED = (column: string) => `(SELECT cs.${column} FROM conversation_storage cs WHERE cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id)`;
+
 const CONVERSATIONS = `SELECT c.created_at AS createdAt, c.status, c.visitor_rating AS rating,
-  (SELECT MIN(m.created_at) FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND ${BY_A_PERSON}) AS firstReplyAt,
-  EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) AS assistant,
-  (SELECT json_extract(m.metadata_json, '$.greeting.id') FROM messages m
-  WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.seq = 1 AND m.sender_type = 'system') AS greetingId
+  (SELECT MIN(at) FROM (SELECT MIN(m.created_at) AS at FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND ${BY_A_PERSON}
+                        UNION ALL SELECT ${STORED('first_reply_at')})) AS firstReplyAt,
+  (EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.assistant_id IS NOT NULL) OR COALESCE(${STORED('assistant')}, 0) = 1) AS assistant,
+  COALESCE((SELECT json_extract(m.metadata_json, '$.greeting.id') FROM messages m
+  WHERE m.workspace_id = c.workspace_id AND m.conversation_id = c.id AND m.seq = 1 AND m.sender_type = 'system'), ${STORED('greeting_id')}) AS greetingId
   FROM`;
 
 export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
@@ -67,11 +71,17 @@ export function analyticsRepository(database: Database, ctx: WorkspaceContext) {
           .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS + 1, team),
         d1
           .prepare(
-            `SELECT m.sender_id AS memberId, COUNT(*) AS replies, COUNT(DISTINCT m.conversation_id) AS conversations
-               FROM (${COHORT} ?4) c
-               JOIN messages m ON m.workspace_id = c.workspace_id AND m.conversation_id = c.id
-              WHERE ${BY_A_PERSON} AND m.sender_id IS NOT NULL
-              GROUP BY m.sender_id ORDER BY replies DESC, m.sender_id`,
+            // Replies still in D1, and those counted when their messages moved to file storage (ADR-0049).
+            `SELECT memberId, SUM(replies) AS replies, COUNT(DISTINCT conversationId) AS conversations FROM (
+               SELECT m.sender_id AS memberId, 1 AS replies, m.conversation_id AS conversationId
+                 FROM (${COHORT} ?4) c
+                 JOIN messages m ON m.workspace_id = c.workspace_id AND m.conversation_id = c.id
+                WHERE ${BY_A_PERSON} AND m.sender_id IS NOT NULL
+               UNION ALL
+               SELECT r.key, r.value, cs.conversation_id
+                 FROM (${COHORT} ?4) c
+                 JOIN conversation_storage cs ON cs.workspace_id = c.workspace_id AND cs.conversation_id = c.id, json_each(cs.member_replies_json) r)
+              GROUP BY memberId ORDER BY replies DESC, memberId`,
           )
           .bind(ctx.workspaceId, from, to, ANALYTICS_MAX_CONVERSATIONS, team),
         // WhatsApp templates sent in the period (ADR-0034), whichever conversation: what Meta bills for. Failed ones are not.

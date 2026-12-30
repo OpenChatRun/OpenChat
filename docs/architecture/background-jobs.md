@@ -145,6 +145,7 @@ One schedule, `* * * * *`, with a dispatcher inside. Each sweep is bounded and m
 | Attachment orphans | Hourly | Unattached and older than 24 h, `LIMIT 200` | Delete from R2, then the row |
 | Outbox purge | Hourly | Dispatched more than 14 days ago, in chunks | Delete |
 | Retention | Hourly | Expired sessions and tokens, old receipts and failed jobs, and anonymous visitors, then each workspace's setting, in chunks | Delete. See [retention](data-model.md#retention) |
+| Storage | Hourly, after retention | One `storage.sweep` job per workspace with the setting. Each moves the messages of 50 old, closed conversations to files in R2, and queues the next round while there is more, up to 40 an hour | Write the file, then one guarded batch. See [messages in file storage](data-model.md#messages-in-file-storage) |
 | Draft with AI runs | Hourly | Runs not finished and not moved for an hour, 200 at a time | Mark failed with `timed_out`, delete `help-draft/<runId>/` in R2 |
 | Assistant pages | Hourly | Page sources read more than a week ago, 20 at a time | Bump the generation and queue `assistant.index_source`, guarded by the generation read |
 | Heartbeat | Every minute | | Record the time for `/health/queues` |

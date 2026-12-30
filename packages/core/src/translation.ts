@@ -3,6 +3,7 @@
  * message from a visitor into the languages the workspace's members read; a member can ask for their own language
  * when it was not covered. Translations are shown only to members, labelled, with the original one tap away.
  */
+import { messageNotFound } from './messaging';
 import {
   memberLanguages,
   messageForTranslation,
@@ -16,7 +17,7 @@ import {
   type MessageForTranslation,
   type WorkspaceContext,
 } from '@openchat/database';
-import { AppError, notFound, sameLanguage, type AbuseLimits } from '@openchat/shared';
+import { AppError, sameLanguage, type AbuseLimits } from '@openchat/shared';
 import { ASSISTANT_MODELS, defaultModelOf, today } from './assistant';
 import { requireCapability } from './workspaces';
 
@@ -167,7 +168,7 @@ export async function translateMessageOnRequest(deps: TranslationDeps, ctx: Work
   requireCapability(ctx, 'conversation.view');
   const repo = translationRepository(deps.db, ctx);
   const [settings, message] = await Promise.all([repo.settings(), repo.message(request.conversationId, request.messageId)]);
-  if (!message) throw notFound();
+  if (!message) throw await messageNotFound(deps.db, ctx, request.conversationId);
   if (!deps.runtime) throw unavailable();
   const language = request.language ?? (await userLanguage(deps.db, userId));
   if (!language) throw new AppError(400, 'validation_failed', 'Say which language to translate into');

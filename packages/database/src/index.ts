@@ -18,6 +18,7 @@ export * from './slack-repository';
 export * from './analytics-repository';
 export * from './retention-repository';
 export * from './message-storage';
+export * from './storage-sweep';
 export * from './health-repository';
 export * from './setup-repository';
 export * from './assistant-repository';

@@ -459,15 +459,19 @@ export function adminRepository(database: Database, ctx: AdminContext) {
       return allowed?.meta.changes === 1 ? d1.prepare(`SELECT ${WORKSPACE_COLUMNS} FROM workspaces WHERE id = ?1`).bind(workspaceId).first<WorkspaceRow>() : null;
     },
 
-    /** Undefined if the workspace does not exist. Null keeps conversations. */
-    async retention(workspaceId: string): Promise<number | null | undefined> {
-      const row = await d1.prepare(`SELECT retention_days AS days FROM workspaces WHERE id = ?1`).bind(workspaceId).first<{ days: number | null }>();
-      return row ? row.days : undefined;
+    /** Undefined if the workspace does not exist. Null keeps conversations; null storage moves no messages to files (ADR-0049). */
+    async retention(workspaceId: string): Promise<{ retentionDays: number | null; storageDays: number | null } | undefined> {
+      const row = await d1.prepare(`SELECT retention_days AS retentionDays, storage_days AS storageDays FROM workspaces WHERE id = ?1`).bind(workspaceId).first<{ retentionDays: number | null; storageDays: number | null }>();
+      return row ?? undefined;
     },
 
-    /** False if the workspace does not exist, or the caller is no longer an admin at commit. */
-    async setRetention(workspaceId: string, days: number | null): Promise<boolean> {
+    /**
+     * False if the workspace does not exist, or the caller is no longer an admin at commit. `storageDays` undefined
+     * leaves that setting as it is; a change to it has its own audit row, which is what lets it through.
+     */
+    async setRetention(workspaceId: string, days: number | null, storageDays?: number | null): Promise<boolean> {
       const audit = newId('audit');
+      const storageAudit = newId('audit');
       const [allowed] = await d1.batch([
         d1
           .prepare(
@@ -477,6 +481,18 @@ export function adminRepository(database: Database, ctx: AdminContext) {
           )
           .bind(audit, actor, workspaceId, days),
         d1.prepare(`UPDATE workspaces SET retention_days = ?1, updated_at = ${DB_NOW_MS} WHERE id = ?2 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?3)`).bind(days, workspaceId, audit),
+        ...(storageDays === undefined
+          ? []
+          : [
+              d1
+                .prepare(
+                  `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
+                   SELECT ?1, w.id, 'user', ?2, 'workspace.storage_changed', 'workspace', w.id, json_object('from', w.storage_days, 'to', CAST(?4 AS INTEGER)), ${DB_NOW_MS}
+                     FROM workspaces w WHERE w.id = ?3 AND ${actorIsAdmin('?2')} AND w.storage_days IS NOT CAST(?4 AS INTEGER)`,
+                )
+                .bind(storageAudit, actor, workspaceId, storageDays),
+              d1.prepare(`UPDATE workspaces SET storage_days = CAST(?1 AS INTEGER), updated_at = ${DB_NOW_MS} WHERE id = ?2 AND EXISTS (SELECT 1 FROM audit_log WHERE id = ?3)`).bind(storageDays, workspaceId, storageAudit),
+            ]),
       ]);
       return allowed?.meta.changes === 1;
     },

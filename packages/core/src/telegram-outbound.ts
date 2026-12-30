@@ -22,7 +22,7 @@ import {
 } from '@openchat/database';
 import { AppError, createLogger, notFound } from '@openchat/shared';
 import { requireCapability } from './workspaces';
-import { toMessage } from './messaging';
+import { messageNotFound, toMessage } from './messaging';
 import type { Fetcher } from './meta';
 import { callTelegram, openTelegramSecret, TelegramApiError } from './telegram';
 import { replyParts, withExtraOnLastText, type ReplyFileStore, type ReplyPart } from './whatsapp-outbound';
@@ -149,7 +149,7 @@ export async function retryTelegramMessage(db: Database, ctx: WorkspaceContext, 
   if (conversation.channel !== 'telegram') throw new AppError(409, 'not_failed', 'This message is not a failed Telegram reply');
   if (conversation.telegramBlocked === 1) throw telegramBlockedError();
   if (!(await retryTelegramSend(db, ctx.workspaceId, conversationId, messageId))) {
-    if (!(await repos.messages.byId(conversationId, messageId))) throw notFound();
+    if (!(await repos.messages.byId(conversationId, messageId))) throw await messageNotFound(db, ctx, conversationId);
     throw new AppError(409, 'not_failed', 'This message is not a failed Telegram reply');
   }
   const message = await repos.messages.byId(conversationId, messageId);

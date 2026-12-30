@@ -260,7 +260,7 @@ export function registerAdminRoutes(app: App) {
 
   app.openapi(setRetentionRoute, async (c) => {
     const { deps, ctx } = await admin(c);
-    return c.json(await setRetention(deps.db, ctx, c.req.valid('param').workspaceId, c.req.valid('json').retentionDays), 200);
+    return c.json(await setRetention(deps.db, ctx, c.req.valid('param').workspaceId, c.req.valid('json')), 200);
   });
 
   app.openapi(listAuditLogRoute, async (c) => {

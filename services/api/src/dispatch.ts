@@ -45,6 +45,7 @@ import { flowTakesMessage, sweepFlows } from './flows';
 import { sweepFollowUps } from './email/follow-ups';
 import { sweepReplyEmails } from './email/replies';
 import { sweepRetention } from './retention';
+import { sweepStorage } from './storage';
 import { pushJobsFor } from './push/fanout';
 import { indexJob, refreshAssistantPages, removeVectors } from './assistant/jobs';
 import { learnedIndexJob, queueAssistantLearning } from './assistant/learning';
@@ -324,6 +325,8 @@ export async function sweepOutbox(env: Env, scheduledTime: number): Promise<void
     await purgeDispatchedOutbox(db, PURGE_AGE_MS, PURGE_LIMIT);
     await sweepAttachments(env, db);
     await sweepRetention(db);
+    // After retention, so that nothing is moved to a file in the hour it is deleted (ADR-0049).
+    await sweepStorage(env, db, scheduledTime);
     // Draft with AI runs that stopped moving: failed, and their files removed (ADR-0023).
     for (const run of await stopStaleHelpDraftRuns(db, HELP_DRAFT_LIMITS.openMs, ORPHAN_LIMIT)) await deleteHelpDraftFiles(env, run.id);
     const refreshed = await refreshAssistantPages(env, db);

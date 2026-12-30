@@ -389,7 +389,8 @@ export function createClient(options: ClientOptions) {
     replayFailedJob: (id: string) => request<FailedJob>('POST', `/api/v1/admin/failed-jobs/${encodeURIComponent(id)}/replay`),
     listAuditLog: (input: { cursor?: string | undefined; limit?: number; workspaceId?: string | undefined } = {}) => get<AuditLogPage>(`/api/v1/admin/audit-log${query(input)}`),
     getRetention: (workspaceId: string) => get<Retention>(`/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/retention`),
-    setRetention: (workspaceId: string, retentionDays: number | null) => request<Retention>('PUT', `/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/retention`, { retentionDays }),
+    setRetention: (workspaceId: string, retentionDays: number | null, storageDays?: number | null) =>
+      request<Retention>('PUT', `/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/retention`, { retentionDays, ...(storageDays === undefined ? {} : { storageDays }) }),
     dismissFailedJob: (id: string) => request<void>('DELETE', `/api/v1/admin/failed-jobs/${encodeURIComponent(id)}`),
     listWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${workspace(workspaceId)}/websites`),
 
