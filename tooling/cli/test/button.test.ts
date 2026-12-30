@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buttonConfig, createButtonDeployer, MANAGED_RELAY, PLACEHOLDER_DATABASE_ID } from '../src/button';
+import { buttonConfig, copyAdvice, createButtonDeployer, MANAGED_RELAY, PLACEHOLDER_DATABASE_ID } from '../src/button';
 import { parseTemplate } from '../src/render-config';
 import { releaseVersion } from '../src/releases';
 
@@ -144,5 +144,22 @@ describe('button-deploy', () => {
     const t = setup({ built: false });
     await t.deployer.deploy();
     expect(t.builds()).toBe(1);
+  });
+});
+
+describe('copyAdvice', () => {
+  const origin = 'https://x-access-token:secret@github.com/acme/chat.git';
+
+  it('links a new copy to adding the update workflow and removing the Dependabot settings', () => {
+    const [update, dependabot] = copyAdvice(repo, origin, 'main') as [string, string];
+    const link = new URL(update.split('\n')[1]!);
+    expect(link.origin + link.pathname).toBe('https://github.com/acme/chat/new/main');
+    expect(link.searchParams.get('value')).toBe(readFileSync(join(repo, 'tooling/scripts/update-openchat.yml'), 'utf8'));
+    expect(dependabot).toContain('https://github.com/acme/chat/delete/main/.github/dependabot.yml');
+    expect(update + dependabot).not.toContain('secret');
+  });
+
+  it('says nothing outside a copy on GitHub', () => {
+    for (const other of ['', 'https://gitlab.com/acme/chat.git', 'git@github.com:OpenChatRun/OpenChat.git']) expect(copyAdvice(repo, other, 'main')).toEqual([]);
   });
 });
