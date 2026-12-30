@@ -88,6 +88,7 @@ export const toMessage = (row: StoredMessage) => ({
   ...messengerState(row.messengerJson),
   ...telegramState(row.telegramJson ?? null),
   ...(row.emailJson ? { email: emailState(row.emailJson) } : {}),
+  ...(row.inStorage ? { inStorage: true as const } : {}),
   ...(row.greetingId ? { greeting: { id: row.greetingId } } : {}),
   ...(row.automationRuleId ? { automation: { ruleId: row.automationRuleId, ruleName: row.automationRuleName ?? '' } } : {}),
   ...flowOfMessage(row.flowJson ?? null),

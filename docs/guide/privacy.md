@@ -36,7 +36,7 @@ A website with **Show visitors on the site** ([admin guide](admin.md#visitors-on
 
 ## How long data is kept
 
-By default, until someone deletes it. Each workspace can set **Keep closed conversations**; see [administration](admin.md#retention). Every installation also deletes, by itself:
+By default, until someone deletes it. Each workspace can set **Keep closed conversations**; see [administration](admin.md#retention). A workspace can also [move the messages of old closed conversations to file storage](admin.md#storage): that deletes nothing, and the stored messages are deleted with their conversation, by retention or when the contact is erased, and are in a contact's export. Every installation also deletes, by itself:
 
 | What | After |
 |---|---|

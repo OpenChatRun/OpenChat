@@ -147,6 +147,8 @@ export interface StoredMessage {
   flowJson?: string | null;
   /** Whom an internal note mentions (ADR-0044), as JSON. */
   mentionsJson?: string | null;
+  /** 1 when it was read from file storage (ADR-0049), in the members' list only. */
+  inStorage?: number;
 }
 
 export type AssistantMessageKind = 'answer' | 'handover';
@@ -1144,7 +1146,8 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         const senders = await storedSenders(d1, w, fromFiles);
         return mergePage(
           rows,
-          fromFiles.map((m) => storedMessageRow(m, { workspaceId: w, conversationId }, senders.get(senderKey(m)))),
+          // Marked, so that the dashboard can say so and not offer what a stored message cannot do.
+          fromFiles.map((m) => ({ ...storedMessageRow(m, { workspaceId: w, conversationId }, senders.get(senderKey(m))), inStorage: 1 })),
           backward,
           limit,
         );

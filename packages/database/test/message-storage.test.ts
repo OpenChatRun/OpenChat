@@ -132,7 +132,8 @@ const visitor = (overrides: Partial<VisitorContext> = {}): VisitorContext => ({ 
 
 /** JSON columns compared as values: SQLite and JavaScript may order or space them differently. */
 function comparable<T extends object>(rows: T[]) {
-  return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, key.endsWith('Json') && typeof value === 'string' ? JSON.parse(value) : value])));
+  // `inStorage` is the one thing a stored message says that it did not say in D1.
+  return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'inStorage').map(([key, value]) => [key, key.endsWith('Json') && typeof value === 'string' ? JSON.parse(value) : value])));
 }
 
 const EVERY_KIND: Seeded[] = [

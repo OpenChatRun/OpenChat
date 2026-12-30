@@ -200,6 +200,20 @@ The deploy adds one Email Routing rule for that address, and **Subaddressing** m
 
 Shortening it asks you to confirm, because older conversations start going within the hour. See [privacy and data](privacy.md#how-long-data-is-kept).
 
+### Storage
+
+**Move the messages of closed conversations to storage** keeps the database small without deleting anything: **Never**, the default, or 30 days to two years after a conversation's last message. Once a resolved or archived conversation is older, its messages move out of the database into file storage, within a few hours. The conversation stays in the inbox, and opens and reads as before, with a line under the stored messages saying that they are in storage.
+
+A stored message can no longer be:
+
+- **translated**, or **sent again** after a failed delivery;
+- **found by search** on its words. Search by the contact's name or email still finds the conversation;
+- **learned from** by the assistant, or quoted in an email reply.
+
+Messages with files, and WhatsApp template messages, stay in the database. When someone writes in a stored conversation again, the new messages are in the database as usual, and nothing is moved back. Setting it to **Never** stops further moves; what has moved stays in storage. Each run is in the audit log.
+
+It suits an installation with a long history that is nearing the database's size limit. Conversations with many messages give back most of their space, and those with one or two give back a little over half. To delete old conversations instead, use [retention](#retention): a conversation deleted by retention, or with its contact, loses its stored messages too.
+
 ### Push notifications
 
 Shows whether the installation is connected to a notification relay, and how many phones have registered. **Disconnect and erase** turns push off for everyone, and asks the relay to erase what it holds about the installation: its address, its workspace names, and an ID for each phone. **Reconnect** turns it back on.

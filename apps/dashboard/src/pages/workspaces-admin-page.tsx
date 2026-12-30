@@ -111,6 +111,44 @@ function RetentionPanel({ workspaceId }: { workspaceId: string }) {
   );
 }
 
+/** When the messages of closed conversations move to file storage (ADR-0049). See docs/architecture/data-model.md#messages-in-file-storage. */
+function StoragePanel({ workspaceId }: { workspaceId: string }) {
+  const client = useQueryClient();
+  const current = useQuery({ queryKey: ['retention', workspaceId], queryFn: () => api.getRetention(workspaceId) });
+  const [choice, setChoice] = useState<string | null>(null);
+  const save = useMutation({
+    // Retention goes as it was read: the route sets both.
+    mutationFn: (input: { retentionDays: number | null; storageDays: number | null }) => api.setRetention(workspaceId, input.retentionDays, input.storageDays),
+    onSuccess: (data) => {
+      client.setQueryData(['retention', workspaceId], data);
+      setChoice(null);
+    },
+  });
+  if (!current.data) return <Failure error={current.error} />;
+  const { retentionDays, storageDays: saved } = current.data;
+  const value = choice ?? String(saved ?? '');
+  const days = value === '' ? null : Number(value);
+  const choices = saved === null || RETENTION_CHOICES.includes(saved) ? RETENTION_CHOICES : [...RETENTION_CHOICES, saved].sort((a, b) => a - b);
+  return (
+    <section className="card space-y-2" aria-label={t('storage')}>
+      <label className="block text-sm font-medium">
+        {t('moveToStorage')}
+        <select className="field mt-1 font-normal" value={value} onChange={(e) => setChoice(e.target.value)}>
+          <option value="">{t('storageNever')}</option>
+          {choices.map((d) => <option key={d} value={String(d)}>{t('afterLastMessage', { period: d % 365 === 0 ? tn('years', d / 365) : t('days', { count: d }) })}</option>)}
+        </select>
+      </label>
+      <p className="text-xs text-slate-600 dark:text-slate-400">
+        {t('storageHelp')}
+      </p>
+      <button className="button-quiet" disabled={days === saved || save.isPending} onClick={() => save.mutate({ retentionDays, storageDays: days })}>
+        {t('saveStorage')}
+      </button>
+      <Failure error={save.error} />
+    </section>
+  );
+}
+
 type Tab = 'general' | 'websites';
 const TABS: { tab: Tab; label: MessageKey }[] = [
   { tab: 'general', label: 'workspaceTabGeneral' },
@@ -139,6 +177,7 @@ function ManagedWorkspace({ workspace }: { workspace: { id: string; name: string
         <>
           <section className="card"><RenameWorkspace workspace={workspace} /></section>
           <RetentionPanel workspaceId={workspace.id} />
+          <StoragePanel workspaceId={workspace.id} />
         </>
       )}
       {tab === 'websites' && <WebsitesManager workspaceId={workspace.id} canEdit />}

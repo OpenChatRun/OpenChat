@@ -332,7 +332,7 @@ Whatever the setting, every installation also deletes, hourly:
 
 ## Messages in file storage
 
-[ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. Steps 1 and 2 are built: reading, and the sweep that moves them. The dashboard has no control for it yet, so it is set through the API.
+[ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. All three steps are built: reading, the sweep that moves them, and the setting and note in the dashboard.
 
 **The setting.** `workspaces.storage_days`, 30 days to ten years, NULL for never. An installation admin sets it as `storageDays` through `PUT /api/v1/admin/workspaces/{id}/retention`; left out of the request, it stays as it is. A change is audited as `workspace.storage_changed`, with the old and new values.
 
@@ -371,6 +371,7 @@ What goes with a deleted message by cascade, and is not kept: what was sent to W
 - **Visitors get public messages only.** The file holds internal notes. The visitor's reader takes public messages by `public_seq`, and its storage row is read only for a conversation that is the visitor's own, on their website.
 - **Contact export** reads every file of the contact's conversations.
 - **A new message needs nothing restored.** Sequence numbers come from the conversation row. When the conversation is closed and old again, the sweep writes a second file.
+- **A stored message says so.** In the members' list it carries `inStorage: true`. The dashboard puts a line under the newest one and offers neither Translate nor Try again on it. Visitors are not told.
 - **A stored message cannot be translated or sent again.** It is not in D1 to be found by ID, and the answer is 409 `message_in_storage` in a conversation that has stored messages. Search by words in a message does not find it.
 
 **The rule for new queries:** one that asks something of all of a conversation's messages must also read `conversation_storage`. The two never hold the same message, so counts add, and an earliest time is the smaller of the two. Those that do so today: the inbox's preview, the contact page's opening line, Analytics, whether a customer's message is the conversation's first (automation rules), a response-time target's last reply, and the visitor's "Seen".

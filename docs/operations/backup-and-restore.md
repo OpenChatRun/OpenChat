@@ -111,6 +111,15 @@ Attachments are in R2, which has no Time Travel and is not in a backup. A restor
 - an attachment deleted after the restore point, for example by retention, is gone, and its link answers 404;
 - an attachment uploaded after the restore point stays in R2, with nothing pointing to it.
 
+### Messages in file storage
+
+If a workspace [moves old messages to file storage](../architecture/data-model.md#messages-in-file-storage), those messages are in R2 too, and not in a backup. Nothing is lost by a restore:
+
+- messages moved after the restore point are back in the database, and their file stays in R2 unused. The next sweep moves them again, and the unused file is deleted with its conversation;
+- messages moved before the restore point are read from their files, as they were.
+
+Losing the R2 bucket loses the stored messages, as it loses attachments. A conversation whose file is missing shows an error when opened, and not a shorter conversation.
+
 To keep copies of attachments too, use R2's S3-compatible API with a tool such as `rclone`, with a token that can read only this bucket. OpenChat does not do this for you.
 
 ### Restoring to another account
