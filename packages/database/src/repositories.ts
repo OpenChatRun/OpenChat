@@ -12,6 +12,7 @@ import { TRANSLATIONS_JSON } from './translation-repository';
 import { WHATSAPP_LAST_CUSTOMER_MESSAGE } from './whatsapp-outbound';
 import { MESSENGER_LAST_CUSTOMER_MESSAGE } from './messenger-outbound';
 import { TELEGRAM_BLOCKED } from './telegram-outbound';
+import { decodeStoredFile, mergePage, partsOf, senderKey, storedMessageRow, storedPage, storedSenders, StoredMessagesUnavailable, type StoredMessageFiles } from './message-storage';
 
 
 /** Where the customer writes from: the widget (`web`), WhatsApp (ADR-0026), Messenger (ADR-0027) or Instagram (ADR-0028). */
@@ -228,7 +229,7 @@ export interface ContactExportRows {
   messenger: { pageId: string; psid: string; channel: 'messenger' | 'instagram'; createdAt: number }[];
   telegram: { botId: string; userId: string; username: string | null; createdAt: number }[];
   conversations: { id: string; websiteId: string; channel: ConversationChannel; status: string; subject: string | null; createdAt: number; visitorPageUrl: string | null; visitorPageAt: number | null; visitorRating: 'good' | 'bad' | null; visitorRatingComment: string | null; visitorRatedAt: number | null }[];
-  messages: { id: string; conversationId: string; senderType: 'visitor' | 'member' | 'system'; type: string; visibility: 'public' | 'internal'; content: string; createdAt: number; translationsJson: string; originalLanguage: string | null; originalContent: string | null }[];
+  messages: { id: string; conversationId: string; seq: number; senderType: 'visitor' | 'member' | 'system'; type: string; visibility: 'public' | 'internal'; content: string; createdAt: number; translationsJson: string; originalLanguage: string | null; originalContent: string | null }[];
   files: { messageId: string; filename: string; contentType: string; size: number }[];
   suppressions: { email: string; reason: string; createdAt: number }[];
   /** Contacts merged into this one (ADR-0037), with their own fields as they were when merged. */
@@ -590,9 +591,9 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
       },
 
       /** Read in one batch, so that it is one consistent view. Internal notes only when asked for. */
-      async exportData(contactId: string, includeNotes: boolean): Promise<ContactExportRows | null> {
+      async exportData(contactId: string, includeNotes: boolean, storedFiles: StoredMessageFiles): Promise<ContactExportRows | null> {
         const notes = includeNotes ? '' : `AND m.visibility = 'public'`;
-        const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions, telegram, mergedFrom] = await d1.batch([
+        const [contact, tags, browsers, whatsapp, messenger, conversations, messages, files, suppressions, telegram, mergedFrom, storage] = await d1.batch([
           d1
             .prepare(
               `SELECT id, name, email, phone, ${includeNotes ? 'notes, blocked_at' : 'NULL AS notes, NULL'} AS blockedAt, attributes_json AS attributesJson, follow_up_consent_at AS followUpConsentAt,
@@ -608,7 +609,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           d1.prepare(`SELECT id, website_id AS websiteId, COALESCE(channel_kind, channel) AS channel, status, subject, created_at AS createdAt, visitor_page_url AS visitorPageUrl, visitor_page_at AS visitorPageAt, visitor_rating AS visitorRating, visitor_rating_comment AS visitorRatingComment, visitor_rated_at AS visitorRatedAt FROM conversations WHERE workspace_id = ?1 AND contact_id = ?2 ORDER BY created_at`).bind(w, contactId),
           d1
             .prepare(
-              `SELECT m.id, m.conversation_id AS conversationId, m.sender_type AS senderType, m.message_type AS type, m.visibility, m.content, m.created_at AS createdAt,
+              `SELECT m.id, m.conversation_id AS conversationId, m.seq, m.sender_type AS senderType, m.message_type AS type, m.visibility, m.content, m.created_at AS createdAt,
                       ${TRANSLATIONS_JSON} AS translationsJson, m.original_language AS originalLanguage,
                       (SELECT o.content FROM message_translations o WHERE o.workspace_id = m.workspace_id AND o.message_id = m.id AND o.language = m.original_language) AS originalContent
                  FROM messages m JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
@@ -636,9 +637,31 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
                  FROM contacts WHERE workspace_id = ?1 AND merged_into_contact_id = ?2 ORDER BY updated_at`,
             )
             .bind(w, contactId),
+          // Their conversations with messages in file storage (ADR-0049).
+          d1
+            .prepare(
+              `SELECT s.conversation_id AS conversationId, s.parts_json AS partsJson FROM conversation_storage s
+                 JOIN conversations c ON c.workspace_id = s.workspace_id AND c.id = s.conversation_id
+                WHERE s.workspace_id = ?1 AND c.contact_id = ?2`,
+            )
+            .bind(w, contactId),
         ]);
         const row = contact?.results[0] as ContactExportRows['contact'] | undefined;
         if (!row) return null;
+        const all = messages?.results as ContactExportRows['messages'];
+        const inStorage = storage?.results as { conversationId: string; partsJson: string }[];
+        for (const { conversationId, partsJson } of inStorage) {
+          for (const part of partsOf(partsJson)) {
+            const bytes = await storedFiles.read(part.key);
+            if (!bytes) throw new StoredMessagesUnavailable(part.key, 'missing');
+            for (const m of await decodeStoredFile(bytes, { key: part.key, workspaceId: w, conversationId })) {
+              if (!includeNotes && m.visibility !== 'public') continue;
+              const shown = storedMessageRow(m, { workspaceId: w, conversationId }, undefined);
+              all.push({ id: m.id, conversationId, seq: m.seq, senderType: m.senderType, type: m.type, visibility: m.visibility, content: m.content, createdAt: m.createdAt, translationsJson: shown.translationsJson, originalLanguage: m.originalLanguage, originalContent: shown.originalContent });
+            }
+          }
+        }
+        if (inStorage.length > 0) all.sort((a, b) => (a.conversationId < b.conversationId ? -1 : a.conversationId > b.conversationId ? 1 : a.seq - b.seq));
         return {
           contact: row,
           tags: (tags?.results as { name: string }[]).map((t) => t.name),
@@ -647,7 +670,7 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
           messenger: messenger?.results as ContactExportRows['messenger'],
           telegram: telegram?.results as ContactExportRows['telegram'],
           conversations: conversations?.results as ContactExportRows['conversations'],
-          messages: messages?.results as ContactExportRows['messages'],
+          messages: all,
           files: files?.results as ContactExportRows['files'],
           suppressions: suppressions?.results as ContactExportRows['suppressions'],
           mergedFrom: mergedFrom?.results as ContactExportRows['mergedFrom'],
@@ -1087,21 +1110,44 @@ export function repositories(database: Database, ctx: WorkspaceContext) {
         return { outcome: 'not_found' };
       },
 
-      /** Everything, including internal notes. For agents only. Oldest first, whichever direction was asked for. */
-      async list(conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }): Promise<StoredMessage[]> {
+      /**
+       * Everything, including internal notes. For agents only. Oldest first, whichever direction was asked for. With
+       * `files`, messages that moved to file storage (ADR-0049) are part of the page; without, only those in D1.
+       */
+      async list(conversationId: string, input: { afterSeq?: number | undefined; beforeSeq?: number | undefined; limit: number }, files?: StoredMessageFiles): Promise<StoredMessage[]> {
         const backward = input.beforeSeq !== undefined;
-        const { results } = await d1
-          .prepare(
-            `${MESSAGE_SELECT.replace(' FROM messages m', `, ${TRANSLATIONS_JSON} AS translationsJson FROM messages m`)}
-              WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND ${backward ? 'm.seq < ?3 ORDER BY m.seq DESC' : 'm.seq > ?3 ORDER BY m.seq'} LIMIT ?4`,
-          )
-          .bind(w, conversationId, backward ? input.beforeSeq : (input.afterSeq ?? 0), Math.min(input.limit, 100))
-          .all<StoredMessage>();
-        return backward ? results.reverse() : results;
+        const bound = backward ? (input.beforeSeq as number) : (input.afterSeq ?? 0);
+        const limit = Math.min(input.limit, 100);
+        // One batch, so the rows and what is in storage are of the same moment.
+        const [page, storage] = await d1.batch([
+          d1
+            .prepare(
+              `${MESSAGE_SELECT.replace(' FROM messages m', `, ${TRANSLATIONS_JSON} AS translationsJson FROM messages m`)}
+                WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 AND ${backward ? 'm.seq < ?3 ORDER BY m.seq DESC' : 'm.seq > ?3 ORDER BY m.seq'} LIMIT ?4`,
+            )
+            .bind(w, conversationId, bound, limit),
+          d1.prepare(`SELECT through_seq AS throughSeq, parts_json AS partsJson FROM conversation_storage WHERE workspace_id = ?1 AND conversation_id = ?2`).bind(w, conversationId),
+        ]);
+        const results = page?.results as StoredMessage[];
+        const rows = backward ? results.reverse() : results;
+        const stored = storage?.results[0] as { throughSeq: number; partsJson: string } | undefined;
+        if (!stored || !files) return rows;
+        // Nothing stored is in reach: the page starts after it, or D1 alone filled the page with newer messages.
+        const first = rows[0];
+        if (backward ? rows.length >= limit && first !== undefined && first.seq > stored.throughSeq : bound >= stored.throughSeq) return rows;
+        const fromFiles = await storedPage({ files, workspaceId: w, conversationId, parts: partsOf(stored.partsJson), by: 'seq', backward, bound, limit });
+        if (fromFiles.length === 0) return rows;
+        const senders = await storedSenders(d1, w, fromFiles);
+        return mergePage(
+          rows,
+          fromFiles.map((m) => storedMessageRow(m, { workspaceId: w, conversationId }, senders.get(senderKey(m)))),
+          backward,
+          limit,
+        );
       },
 
-      listAfter(conversationId: string, afterSeq: number, limit = 50): Promise<StoredMessage[]> {
-        return this.list(conversationId, { afterSeq, limit });
+      listAfter(conversationId: string, afterSeq: number, limit = 50, files?: StoredMessageFiles): Promise<StoredMessage[]> {
+        return this.list(conversationId, { afterSeq, limit }, files);
       },
     },
   };

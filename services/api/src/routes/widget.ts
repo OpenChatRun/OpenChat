@@ -59,6 +59,7 @@ import { authDeps, limiterFor, publicDatabase, type App, type AppEnv } from '../
 import { HELP_PAGE_LIMIT } from './help-public';
 import { limitOpenRequests } from '../request-limits';
 import { receiveUpload, sendFile } from '../attachments';
+import { storedFiles } from '../stored-files';
 import { dispatchSoon, publishRead, socketUrl } from '../dispatch';
 
 type WidgetEnv = { Bindings: AppEnv['Bindings']; Variables: AppEnv['Variables'] & { visitor: VisitorContext } };
@@ -323,7 +324,7 @@ export function registerWidgetRoutes(app: App) {
     return created ? c.json(conversation, 201) : c.json(conversation, 200);
   });
 
-  app.openapi(listVisitorMessagesRoute, async (c) => c.json(await listVisitorMessages(await authDeps(c.env), visitorOf(c), c.req.valid('param').conversationId, c.req.valid('query')), 200));
+  app.openapi(listVisitorMessagesRoute, async (c) => c.json(await listVisitorMessages(await authDeps(c.env), visitorOf(c), c.req.valid('param').conversationId, c.req.valid('query'), storedFiles(c.env)), 200));
 
   app.openapi(sendVisitorMessageRoute, async (c) => {
     const { created, message } = await sendVisitorMessage(await authDeps(c.env), visitorOf(c), c.req.valid('param').conversationId, c.req.valid('json'), clientIp(c));

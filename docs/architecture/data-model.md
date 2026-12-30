@@ -330,6 +330,23 @@ Whatever the setting, every installation also deletes, hourly:
 
 **Rate.** Each run takes at most 500 conversations from each of 200 workspaces, in chunks of 50, and 500 rows of each other kind, so turning retention on for a large backlog takes hours, not one long write that holds up live traffic. D1 Time Travel keeps copies for 30 days.
 
+## Messages in file storage
+
+[ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. **Step 1 is built: reading.** Nothing moves a message yet, so no installation has such a file.
+
+`conversation_storage` has one row per conversation with stored messages, going with its conversation by cascade. `through_seq` is the highest sequence number moved, and `parts_json` lists the files in order, each with its key, its first and last `seq` and `public_seq`, and how many messages it holds. The other columns keep what queries read from messages (the inbox's preview, the contact page's first words, what Analytics counts), and are filled by step 2. Migration 0071 adds the table.
+
+A file is `w/<workspace>/c/<conversation>/messages.<first seq>-<last seq>.json.gz`, under the prefix that erasure and retention already delete. It is gzipped JSON, written and read in `packages/database/src/message-storage.ts`: a format version, the workspace and conversation, and the message rows as they were, each with its `message_translations` rows. Names are not in it.
+
+**Reading.** `repositories().messages.list` and `visitorRepositories().messages.list` read the page from `messages` and the storage row in one batch. If the page reaches into what is stored, they fetch the files that cover it, look the authors' names up in one query, turn each stored message into the row the SQL would have given, and merge by sequence number. A page that D1 fills with newer messages, or that starts after `through_seq`, reads no file. A test compares every kind of message before and after it is moved.
+
+- **A file is checked against the conversation asked for.** The key names the workspace and conversation, and so does the file. One that names another is refused.
+- **A missing or unreadable file fails the request.** It is not shown as a conversation with fewer messages.
+- **Visitors get public messages only.** The file holds internal notes. The visitor's reader takes public messages by `public_seq`, and its storage row is read only for a conversation that is the visitor's own, on their website.
+- **Contact export** reads every file of the contact's conversations.
+
+**The rule for new queries:** one that asks something of all of a conversation's messages must also read `conversation_storage`. The two never hold the same message, so counts add, and an earliest time is the smaller of the two.
+
 ## Concurrency and capacity rules
 
 | Rule | Reason |
