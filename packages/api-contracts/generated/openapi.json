@@ -6816,6 +6816,21 @@
                   "google": {
                     "type": "boolean",
                     "description": "Continue with Google, from GET /auth/google/start. Only where the operator set up a Google client."
+                  },
+                  "sso": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "description": "Single sign-on with the operator's identity provider (ADR-0050), from GET /auth/sso/start. `name` is what its button says after \"Continue with\". Null where there is none. When it is the only way in, the others are false. From API minor 48."
                   }
                 },
                 "required": [
@@ -7020,6 +7035,10 @@
           "deactivated": {
             "type": "boolean"
           },
+          "ssoLinked": {
+            "type": "boolean",
+            "description": "Linked to an account at the identity provider (ADR-0050). From API minor 48."
+          },
           "memberships": {
             "type": "array",
             "items": {
@@ -7062,6 +7081,7 @@
           "email",
           "isInstallationAdmin",
           "deactivated",
+          "ssoLinked",
           "memberships"
         ]
       },
@@ -18390,6 +18410,75 @@
         }
       }
     },
+    "/api/v1/auth/sso/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "startSso",
+        "summary": "Open in a browser to sign in to the dashboard with the operator's identity provider",
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "To the identity provider, or back to / with ?signin= if it cannot be reached"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sso/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "ssoCallback",
+        "summary": "Where the identity provider returns. The dashboard is signed in and sent to /",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "required": false,
+            "name": "code",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "error",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the dashboard"
+          }
+        }
+      }
+    },
     "/api/v1/auth/password-reset/request": {
       "post": {
         "tags": [
@@ -19394,6 +19483,52 @@
         "responses": {
           "200": {
             "description": "Reactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/people/{userId}/sso": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "unlinkPersonSso",
+        "summary": "Remove the link to the identity provider, and end the sessions it made. Their next single sign-on finds the account by email again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed, or there was none",
             "content": {
               "application/json": {
                 "schema": {

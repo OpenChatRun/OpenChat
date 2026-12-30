@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDeployer, type State } from '../src/deploy';
 import { compareVersions } from '../src/releases';
 
@@ -242,5 +242,64 @@ describe('oc deploy --assistant', () => {
     expect(state().assistant).toBeUndefined();
     expect(lines.join('\n')).toContain('is kept');
     expect(JSON.parse(readFileSync(join(root, '.openchat/acme/api.wrangler.jsonc'), 'utf8'))).not.toHaveProperty('vectorize');
+  });
+});
+
+describe('oc deploy --sso-issuer --sso-client-id', () => {
+  const ready = { version: '0.2.0', r2Created: true, queuesCreated: ['notifications', 'email', 'jobs'].flatMap((q) => [`oc-acme-${q}-dlq`, `oc-acme-${q}`]) };
+  const issuer = 'https://acme.okta.com';
+  const sso = { issuer, clientId: 'client-1' };
+  const refused = () => new Response(JSON.stringify({ code: 'sso_only' }), { status: 403, headers: { 'content-type': 'application/problem+json' } });
+  const rendered = (root: string) => readFileSync(join(root, '.openchat/acme/api.wrangler.jsonc'), 'utf8');
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('remembers them, and sends the secret to the Worker and nowhere else', async () => {
+    vi.stubEnv('SSO_CLIENT_SECRET', 'very-secret');
+    const { deployer, state, root, calls } = setup({ state: ready });
+    await deployer.deploy({ name: 'acme', sso: { ...sso, name: ' Acme ', off: false } });
+    expect(state().sso).toEqual({ ...sso, name: 'Acme' });
+    expect(rendered(root)).toContain(`"SSO_ISSUER": "${issuer}"`);
+    expect(rendered(root)).not.toContain('SSO_ONLY');
+    expect(rendered(root) + JSON.stringify(state())).not.toContain('very-secret');
+    expect(calls.some((call) => call.startsWith('secret bulk'))).toBe(true);
+    vi.unstubAllEnvs();
+    await deployer.deploy({ name: 'acme' });
+    expect(state().sso).toEqual({ ...sso, name: 'Acme' });
+  });
+
+  it('makes it the only way in, and takes the refused password as healthy', async () => {
+    const { deployer, state, root, lines } = setup({ state: { ...ready, sso }, login: refused });
+    await deployer.deploy({ name: 'acme', sso: { only: 'on', off: false } });
+    expect(state().sso).toEqual({ ...sso, only: true });
+    expect(rendered(root)).toContain('"SSO_ONLY": "on"');
+    expect(lines.join('\n')).toContain('only way in');
+  });
+
+  it('fails when a password is still answered although it should not be', async () => {
+    const { deployer } = setup({ state: { ...ready, sso: { ...sso, only: true } } });
+    await expect(deployer.deploy({ name: 'acme' })).rejects.toThrow(/should have been refused/);
+  });
+
+  it('goes back with --sso-only off, and out with --no-sso', async () => {
+    const { deployer, state, root } = setup({ state: { ...ready, sso: { ...sso, only: true } } });
+    await deployer.deploy({ name: 'acme', sso: { only: 'off', off: false } });
+    expect(state().sso).toEqual(sso);
+    await deployer.deploy({ name: 'acme', sso: { off: true } });
+    expect(state().sso).toBeUndefined();
+    expect(rendered(root)).not.toContain('SSO_');
+  });
+
+  it('refuses half a setting before doing anything', async () => {
+    const { deployer, calls } = setup({ state: ready });
+    const deploy = (flags: object) => deployer.deploy({ name: 'acme', sso: { off: false, ...flags } });
+    await expect(deploy({ issuer })).rejects.toThrow(/together/);
+    await expect(deploy({ only: 'on' })).rejects.toThrow(/together/);
+    await expect(deploy(sso)).rejects.toThrow(/SSO_CLIENT_SECRET in the environment/);
+    vi.stubEnv('SSO_CLIENT_SECRET', 's');
+    await expect(deploy({ ...sso, issuer: 'http://acme.okta.com' })).rejects.toThrow(/https address/);
+    await expect(deploy({ ...sso, issuer: 'https://accounts.google.com' })).rejects.toThrow(/--google-client-id/);
+    await expect(deploy({ ...sso, only: 'yes' })).rejects.toThrow(/on or off/);
+    await expect(deploy({ ...sso, off: true })).rejects.toThrow(/--no-sso cannot go with/);
+    expect(calls).toEqual([]);
   });
 });

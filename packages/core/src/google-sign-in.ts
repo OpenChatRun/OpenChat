@@ -5,6 +5,7 @@
 import { generateOpaqueToken, hashOpaqueToken } from '@openchat/auth';
 import { findActiveUserId, storeGoogleAppCode, takeGoogleAppCode } from '@openchat/database';
 import { AppError } from '@openchat/shared';
+import { authorizeUrl, idTokenClaims, newPendingSignIn, s256, type PendingSignIn } from './oidc';
 import { enforce, LIMITS, limitKeyForIp, startSession, type AuthDeps, type IssuedTokens } from './auth-flows';
 
 export const GOOGLE_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -18,20 +19,11 @@ export interface GoogleClient {
 }
 
 /** What the browser carries, in an HttpOnly cookie, from the start of a sign-in to Google's return. */
-export interface GooglePending {
-  state: string;
-  verifier: string;
-  nonce: string;
+export interface GooglePending extends PendingSignIn {
   client: 'dashboard' | 'mobile';
   /** The phone app's own return address and PKCE challenge. */
   appRedirect?: string;
   appChallenge?: string;
-}
-
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-export async function s256(verifier: string): Promise<string> {
-  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
 }
 
 /**
@@ -51,38 +43,14 @@ export async function startGoogleSignIn(
   input: { redirectUri: string; client: 'dashboard' | 'mobile'; appRedirect?: string; appChallenge?: string },
 ): Promise<{ url: string; pending: GooglePending }> {
   const pending: GooglePending = {
-    state: generateOpaqueToken(),
-    verifier: generateOpaqueToken(),
-    nonce: generateOpaqueToken(),
+    ...newPendingSignIn(),
     client: input.client,
     ...(input.appRedirect ? { appRedirect: input.appRedirect } : {}),
     ...(input.appChallenge ? { appChallenge: input.appChallenge } : {}),
   };
-  const params = new URLSearchParams({
-    client_id: client.clientId,
-    redirect_uri: input.redirectUri,
-    response_type: 'code',
-    scope: 'openid email',
-    state: pending.state,
-    nonce: pending.nonce,
-    code_challenge: await s256(pending.verifier),
-    code_challenge_method: 'S256',
-    // Always ask which account, so that a shared browser does not sign in as whoever used it last.
-    prompt: 'select_account',
-  });
-  return { url: `${GOOGLE_AUTHORIZE_URL}?${params}`, pending };
-}
-
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  const part = token.split('.')[1];
-  if (!part) return null;
-  try {
-    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
-    const value: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (c) => c.charCodeAt(0))));
-    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+  // Always ask which account, so that a shared browser does not sign in as whoever used it last.
+  const url = await authorizeUrl(GOOGLE_AUTHORIZE_URL, { clientId: client.clientId, redirectUri: input.redirectUri, scope: 'openid email', pending, prompt: 'select_account' });
+  return { url, pending };
 }
 
 /** Addresses Google itself gives out, which it never lets anyone else have. */
@@ -100,9 +68,7 @@ export function googleOwnsAddress(email: string, hostedDomain: unknown): boolean
 }
 
 /**
- * Trades Google's code for an ID token and returns its verified email. The token comes straight from Google's token
- * endpoint over TLS, so its claims are trusted without checking its signature (OpenID Connect Core 3.1.3.7), but
- * which client it is for, who issued it, its nonce, its expiry and whether the email is verified are all checked.
+ * Trades Google's code for an ID token and returns its verified email.
  */
 export async function verifiedGoogleEmail(
   client: GoogleClient,
@@ -124,20 +90,8 @@ export async function verifiedGoogleEmail(
   });
   if (!response.ok) throw failed();
   const body = (await response.json().catch(() => null)) as { id_token?: unknown } | null;
-  const claims = typeof body?.id_token === 'string' ? decodeJwtPayload(body.id_token) : null;
-  if (!claims) throw failed();
-  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (
-    !GOOGLE_ISSUERS.includes(claims.iss as string) ||
-    !audience.includes(client.clientId) ||
-    claims.nonce !== input.pending.nonce ||
-    typeof claims.exp !== 'number' ||
-    claims.exp * 1000 < Date.now() ||
-    claims.email_verified !== true ||
-    typeof claims.email !== 'string'
-  ) {
-    throw failed();
-  }
+  const claims = idTokenClaims(body?.id_token, { issuers: GOOGLE_ISSUERS, clientId: client.clientId, nonce: input.pending.nonce });
+  if (!claims || claims.email_verified !== true || typeof claims.email !== 'string') throw failed();
   if (!googleOwnsAddress(claims.email, claims.hd)) throw new AppError(403, 'google_unproven_address', 'Google can vouch only for a Gmail or Google Workspace address. Sign in another way');
   return claims.email.toLowerCase();
 }

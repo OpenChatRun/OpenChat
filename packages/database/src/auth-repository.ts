@@ -25,6 +25,31 @@ export const SESSION_MAX_AGE_MS: Record<ClientType, number> = {
   mobile: 365 * 24 * 60 * 60 * 1000,
 };
 
+/**
+ * How an installation with single sign-on (ADR-0050) limits what still works. `issuer` is the provider in use, or ''
+ * where its settings are broken, which matches nobody. Absent: no single sign-on.
+ */
+export interface SignInPolicy {
+  issuer: string;
+  /** Nothing but single sign-on: other sessions, and the keys of people the provider no longer vouches for, are refused. */
+  only: boolean;
+}
+
+/** Linked to the provider in use, which has not refused them. `user` is a column holding the user's ID, `n` the issuer's parameter. */
+const vouchedFor = (user: string, n: number) => `EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id = ${user} AND i.issuer = ?${n} AND i.lapsed_at IS NULL)`;
+
+/** Whether a session may still be used, as SQL on `table`, with its parameters from ?n on. */
+function sessionAllowed(policy: SignInPolicy | undefined, table: string, n: number): { sql: string; params: string[] } {
+  if (!policy) return { sql: `${table}.method IS NULL`, params: [] };
+  const sso = `(${table}.method = 'sso' AND ${vouchedFor(`${table}.user_id`, n)})`;
+  return { sql: policy.only ? sso : `(${table}.method IS NULL OR ${sso})`, params: [policy.issuer] };
+}
+
+/** The same for an API key or an AI tool, which has no session: only limited where single sign-on is the only way in. */
+export function keyHolderAllowed(policy: SignInPolicy | undefined, user: string, n: number): { sql: string; params: string[] } {
+  return policy?.only ? { sql: vouchedFor(user, n), params: [policy.issuer] } : { sql: '1', params: [] };
+}
+
 export interface LoginRow {
   id: string;
   passwordHash: string;
@@ -68,16 +93,16 @@ export async function upgradePasswordHash(database: Database, userId: string, ch
  */
 export async function createSession(
   database: Database,
-  input: { userId: string; refreshTokenHash: string; clientType: ClientType; clientLabel: string | null; passwordHash?: string | undefined },
+  input: { userId: string; refreshTokenHash: string; clientType: ClientType; clientLabel: string | null; passwordHash?: string | undefined; sso?: boolean | undefined },
 ): Promise<string | null> {
   const id = newId('session');
   const inserted = await rawHandle(database)
     .prepare(
-      `INSERT INTO auth_sessions (id, user_id, refresh_token_hash, client_type, client_label, created_at, last_used_at, expires_at)
-       SELECT ?1, u.id, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS} + ?6
+      `INSERT INTO auth_sessions (id, user_id, refresh_token_hash, client_type, client_label, created_at, last_used_at, expires_at, method)
+       SELECT ?1, u.id, ?3, ?4, ?5, ${DB_NOW_MS}, ${DB_NOW_MS}, ${DB_NOW_MS} + ?6, ?8
          FROM users u WHERE u.id = ?2 AND u.disabled_at IS NULL AND (?7 IS NULL OR u.password_hash = ?7)`,
     )
-    .bind(id, input.userId, input.refreshTokenHash, input.clientType, input.clientLabel, SESSION_TTL_MS[input.clientType], input.passwordHash ?? null)
+    .bind(id, input.userId, input.refreshTokenHash, input.clientType, input.clientLabel, SESSION_TTL_MS[input.clientType], input.passwordHash ?? null, input.sso ? 'sso' : null)
     .run();
   return inserted.meta.changes === 1 ? id : null;
 }
@@ -86,7 +111,7 @@ export async function createSession(
  * Phones stop getting notifications with the access that registered them. `where` picks the rows of
  * `push_subscriptions`, with `params` from ?1 on. The outbox rows come first, because the relay still has to hear.
  */
-function dropSubscriptions(d1: D1Database, where: string, params: string[]): D1PreparedStatement[] {
+export function dropSubscriptions(d1: D1Database, where: string, params: string[]): D1PreparedStatement[] {
   return [
     d1
       .prepare(
@@ -109,8 +134,9 @@ export type RotateResult =
  * just rotate it, was presented twice. One of those parties may be a thief and we cannot tell which, so
  * the session is revoked. Only one generation back is kept, and an older token simply fails.
  */
-export async function rotateRefreshToken(database: Database, presentedHash: string, newHash: string): Promise<RotateResult> {
+export async function rotateRefreshToken(database: Database, presentedHash: string, newHash: string, policy?: SignInPolicy): Promise<RotateResult> {
   const d1 = rawHandle(database);
+  const allowed = sessionAllowed(policy, 'auth_sessions', 7);
   const reused = `previous_token_hash = ?1 AND refresh_token_hash <> ?2 AND revoked_at IS NULL`;
   const results = await d1.batch([
     d1
@@ -126,9 +152,10 @@ export async function rotateRefreshToken(database: Database, presentedHash: stri
             AND expires_at > ${DB_NOW_MS}
             AND created_at + CASE client_type WHEN 'mobile' THEN ?5 ELSE ?6 END > ${DB_NOW_MS}
             AND EXISTS (SELECT 1 FROM users u WHERE u.id = auth_sessions.user_id AND u.disabled_at IS NULL)
+            AND ${allowed.sql}
         RETURNING id AS sessionId, user_id AS userId, client_type AS clientType`,
       )
-      .bind(newHash, presentedHash, SESSION_TTL_MS.mobile, SESSION_TTL_MS.dashboard, SESSION_MAX_AGE_MS.mobile, SESSION_MAX_AGE_MS.dashboard),
+      .bind(newHash, presentedHash, SESSION_TTL_MS.mobile, SESSION_TTL_MS.dashboard, SESSION_MAX_AGE_MS.mobile, SESSION_MAX_AGE_MS.dashboard, ...allowed.params),
     // Reuse means a token is stolen, so sockets close too. Before the revoke below, while the same condition finds it.
     d1
       .prepare(
@@ -184,13 +211,14 @@ export async function revokeSession(database: Database, sessionId: string): Prom
 }
 
 /** Whether a sign-in session can still be used. A realtime ticket names its session, which may end in the ticket's 30 seconds. */
-export async function sessionIsLive(database: Database, sessionId: string): Promise<boolean> {
+export async function sessionIsLive(database: Database, sessionId: string, policy?: SignInPolicy): Promise<boolean> {
+  const allowed = sessionAllowed(policy, 's', 2);
   const row = await rawHandle(database)
     .prepare(
       `SELECT 1 AS ok FROM auth_sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.id = ?1 AND s.revoked_at IS NULL AND s.expires_at > ${DB_NOW_MS} AND u.disabled_at IS NULL`,
+        WHERE s.id = ?1 AND s.revoked_at IS NULL AND s.expires_at > ${DB_NOW_MS} AND u.disabled_at IS NULL AND ${allowed.sql}`,
     )
-    .bind(sessionId)
+    .bind(sessionId, ...allowed.params)
     .first<{ ok: number }>();
   return row !== null;
 }
@@ -203,14 +231,15 @@ export interface Principal {
 }
 
 /** Read on every authenticated request, so revoking a session or disabling a user applies at once. */
-export function loadPrincipal(database: Database, userId: string, sessionId: string): Promise<Principal | null> {
+export function loadPrincipal(database: Database, userId: string, sessionId: string, policy?: SignInPolicy): Promise<Principal | null> {
+  const allowed = sessionAllowed(policy, 's', 3);
   return rawHandle(database)
     .prepare(
       `SELECT u.id AS userId, s.id AS sessionId, u.email, u.name
          FROM auth_sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.id = ?1 AND s.user_id = ?2 AND s.revoked_at IS NULL AND s.expires_at > ${DB_NOW_MS} AND u.disabled_at IS NULL`,
+        WHERE s.id = ?1 AND s.user_id = ?2 AND s.revoked_at IS NULL AND s.expires_at > ${DB_NOW_MS} AND u.disabled_at IS NULL AND ${allowed.sql}`,
     )
-    .bind(sessionId, userId)
+    .bind(sessionId, userId, ...allowed.params)
     .first<Principal>();
 }
 

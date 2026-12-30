@@ -5,6 +5,7 @@
  */
 import { newId } from '@openchat/shared';
 import type { ApiKeyPrincipal } from './api-key-repository';
+import { keyHolderAllowed, type SignInPolicy } from './auth-repository';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 
 export const MAX_CONNECTIONS_PER_MEMBER = 10;
@@ -25,7 +26,8 @@ export interface TokenHashes {
 }
 
 /** The member behind an access token, read on every request, as findApiKey does. */
-export async function findMcpConnection(database: Database, accessHash: string): Promise<ApiKeyPrincipal | null> {
+export async function findMcpConnection(database: Database, accessHash: string, policy?: SignInPolicy): Promise<ApiKeyPrincipal | null> {
+  const allowed = keyHolderAllowed(policy, 'u.id', 3);
   return rawHandle(database)
     .prepare(
       `SELECT k.id AS keyId, k.workspace_id AS workspaceId, k.member_id AS memberId, u.id AS userId, u.email, u.name, k.scope, k.last_used_at AS lastUsedAt
@@ -33,9 +35,9 @@ export async function findMcpConnection(database: Database, accessHash: string):
          JOIN workspace_members m ON m.workspace_id = k.workspace_id AND m.id = k.member_id AND m.status = 'active'
          JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
         WHERE k.client_hash IS NOT NULL AND k.revoked_at IS NULL AND k.expires_at > ${DB_NOW_MS}
-          AND ((k.key_hash = ?1 AND k.access_expires_at > ${DB_NOW_MS}) OR (k.previous_key_hash = ?1 AND k.refreshed_at > ${DB_NOW_MS} - ?2))`,
+          AND ((k.key_hash = ?1 AND k.access_expires_at > ${DB_NOW_MS}) OR (k.previous_key_hash = ?1 AND k.refreshed_at > ${DB_NOW_MS} - ?2)) AND ${allowed.sql}`,
     )
-    .bind(accessHash, MCP_REFRESH_GRACE_MS)
+    .bind(accessHash, MCP_REFRESH_GRACE_MS, ...allowed.params)
     .first<ApiKeyPrincipal>();
 }
 

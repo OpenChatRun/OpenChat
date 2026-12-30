@@ -64,6 +64,7 @@ const CASES: Record<string, Case> = {
   createPerson: { kind: 'installation', body: { name: 'New', email: 'created@example.com' } },
   updatePerson: { kind: 'installation', body: { isInstallationAdmin: true } },
   deactivatePerson: { kind: 'installation' },
+  unlinkPersonSso: { kind: 'installation' },
   reactivatePerson: { kind: 'installation' },
   assignPerson: { kind: 'installation', body: { role: 'agent' } },
   unassignPerson: { kind: 'installation' },

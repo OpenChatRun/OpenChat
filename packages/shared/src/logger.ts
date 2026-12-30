@@ -17,6 +17,8 @@ export interface LogFields {
   attempts?: number;
   count?: number;
   errorName?: string;
+  /** One of our own fixed texts for what went wrong, never what someone else's server said. */
+  reason?: string;
   errorCode?: string;
 }
 
@@ -35,6 +37,7 @@ const ALLOWED = new Set<string>([
   'attempts',
   'count',
   'errorName',
+  'reason',
   'errorCode',
 ] satisfies (keyof LogFields)[]);
 

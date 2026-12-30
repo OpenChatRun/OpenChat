@@ -33,6 +33,8 @@ export interface DeploymentState {
   updateCheck?: boolean | undefined;
   /** The staff side behind Cloudflare Access (ADR-0048): the Zero Trust team name and the Access application's audience tag. */
   access?: AccessSettings | undefined;
+  /** Single sign-on (ADR-0050). Its client secret is a Worker secret, set separately. */
+  sso?: SsoSettings | undefined;
   /** The AI assistant (ADR-0022): Workers AI and a Vectorize index, oc-<name>-assistant. Opt-in, because both are billed. */
   assistant?: boolean;
   /** Push is opt-in until a managed relay exists. Its signing key is a secret, set separately. */
@@ -142,6 +144,46 @@ export function mergeAccessFlags(current: AccessSettings | undefined, team: stri
   return next;
 }
 
+export interface SsoSettings {
+  issuer: string;
+  clientId: string;
+  name?: string;
+  only?: true;
+}
+
+export interface SsoFlags {
+  issuer?: string | undefined;
+  clientId?: string | undefined;
+  name?: string | undefined;
+  only?: string | undefined;
+  off: boolean;
+}
+
+/**
+ * Applies --sso-issuer, --sso-client-id, --sso-name and --sso-only, which are remembered, and --no-sso. `hasSecret`
+ * says whether SSO_CLIENT_SECRET is set for this run, which the first one needs, and so does another issuer or client.
+ */
+export function mergeSsoFlags(current: SsoSettings | undefined, flags: SsoFlags, hasSecret: boolean): SsoSettings | undefined {
+  const { issuer, clientId, name, only, off } = flags;
+  const given = [issuer, clientId, name, only].some((value) => value !== undefined);
+  if (off) {
+    if (given || hasSecret) throw new Error('--no-sso cannot go with SSO_CLIENT_SECRET or another --sso option');
+    return undefined;
+  }
+  if (!given && !hasSecret) return current;
+  const next: SsoSettings = { issuer: (issuer ?? current?.issuer ?? '').trim(), clientId: (clientId ?? current?.clientId ?? '').trim() };
+  if (!next.issuer || !next.clientId) throw new Error('Single sign-on needs --sso-issuer, --sso-client-id and SSO_CLIENT_SECRET together');
+  if ((next.issuer !== current?.issuer || next.clientId !== current?.clientId) && !hasSecret) throw new Error('Set SSO_CLIENT_SECRET in the environment too, for this --sso-issuer and --sso-client-id');
+  if (/^(https:\/\/)?accounts\.google\.com\/?$/i.test(next.issuer)) throw new Error('Google signs in every Google account. Use --google-client-id and GOOGLE_CLIENT_SECRET instead');
+  if (!URL.canParse(next.issuer) || new URL(next.issuer).protocol !== 'https:' || /[?#]/.test(next.issuer)) throw new Error("--sso-issuer is an https address, exactly as your provider's discovery document names it");
+  const label = name?.trim() ?? current?.name;
+  if (label && label.length > 60) throw new Error('--sso-name takes up to 60 characters');
+  if (label) next.name = label;
+  if (only !== undefined && only !== 'on' && only !== 'off') throw new Error('--sso-only takes on or off');
+  if (only === undefined ? current?.only : only === 'on') next.only = true;
+  return next;
+}
+
 export function parseTemplate(source: string): Template {
   const errors: ParseError[] = [];
   const template = parse(source, errors, { allowTrailingComma: true }) as Template;
@@ -193,6 +235,7 @@ export function renderConfig(templateSource: string, state: DeploymentState, rel
   if (state.replyEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), REPLY_EMAIL_ADDRESS: state.replyEmailAddress };
   if (state.inboxEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), INBOX_EMAIL_ADDRESS: state.inboxEmailAddress };
   if (state.access) t.vars = { ...(t.vars as object | undefined), ACCESS_TEAM: state.access.team, ACCESS_AUD: state.access.audience };
+  if (state.sso) t.vars = { ...(t.vars as object | undefined), SSO_ISSUER: state.sso.issuer, SSO_CLIENT_ID: state.sso.clientId, ...(state.sso.name ? { SSO_NAME: state.sso.name } : {}), ...(state.sso.only ? { SSO_ONLY: 'on' } : {}) };
   if (state.updateCheck === false) t.vars = { ...(t.vars as object | undefined), UPDATE_CHECK: 'off' };
   if (state.assistant) {
     t.ai = { binding: 'AI' };

@@ -462,14 +462,14 @@ export async function issueTicket(deps: Pick<AuthDeps, 'signingKey'>, claims: Om
 export const visitorSocketUntil = () => Date.now() + VISITOR_SOCKET_MS;
 
 /** The second half. A wrong page is refused here, because browsers send Origin on a WebSocket and any site can try. */
-export async function verifyConnection(deps: Pick<AuthDeps, 'db' | 'verificationKeys' | 'installationId'>, ticket: string, origin: string | undefined): Promise<TicketClaims> {
+export async function verifyConnection(deps: Pick<AuthDeps, 'db' | 'verificationKeys' | 'installationId' | 'signIn'>, ticket: string, origin: string | undefined): Promise<TicketClaims> {
   const verified = await verifyTicket(ticket, deps.verificationKeys, deps.installationId);
   if (!verified.ok) throw new AppError(401, 'invalid_ticket', 'Ask for a new ticket');
   if (origin !== verified.claims.org) throw new AppError(403, 'bad_origin', 'This ticket was issued to another page');
   // A ticket can outlive the member's access, or their session, by its 30 seconds, so both are read again here.
   if (verified.claims.kind === 'agent') {
     const { wid, sub, sid } = verified.claims;
-    const [member, session] = await Promise.all([memberIsActive(deps.db, wid, sub), sid === undefined ? true : sessionIsLive(deps.db, sid)]);
+    const [member, session] = await Promise.all([memberIsActive(deps.db, wid, sub), sid === undefined ? true : sessionIsLive(deps.db, sid, deps.signIn)]);
     if (!member || !session) throw new AppError(403, 'forbidden', 'Access revoked');
   }
   return verified.claims;

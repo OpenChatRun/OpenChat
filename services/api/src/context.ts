@@ -1,3 +1,4 @@
+import { signInPolicy } from './sso-settings';
 import { turnstileFor } from './turnstile';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import { importSigningKey, importVerificationKeys, type SerializedKey, type SigningKey, type VerificationKeys } from '@openchat/auth';
@@ -53,8 +54,10 @@ export async function authDeps(env: Env): Promise<AuthDeps> {
   }
   const { signingKey, verificationKeys } = await loadKeys(env.AUTH_SIGNING_KEY);
   const turnstile = turnstileFor(env);
+  const signIn = signInPolicy(env);
   return {
     ...(turnstile ? { turnstile } : {}),
+    ...(signIn ? { signIn } : {}),
     db,
     installationId,
     signingKey,

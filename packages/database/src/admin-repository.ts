@@ -8,6 +8,7 @@
 import { newId } from '@openchat/shared';
 import type { Role } from './context';
 import { actorIsAdmin } from './internal/admin-sql';
+import { unlinkSsoStatements } from './sso-repository';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import { removeMembershipStatements, revokeApiKeysStatements } from './internal/member-statements';
 import { effectiveRole } from './internal/roles';
@@ -43,6 +44,8 @@ export interface PersonRow {
   email: string;
   isInstallationAdmin: boolean;
   deactivated: boolean;
+  /** Linked to an account at the identity provider (ADR-0050). */
+  ssoLinked: boolean;
   memberships: PersonMembership[];
 }
 
@@ -56,6 +59,7 @@ export type PersonChange =
   | { outcome: 'forbidden' };
 
 const PERSON_SELECT = `SELECT u.id, u.name, u.email, u.is_installation_admin AS isAdmin, u.disabled_at IS NOT NULL AS deactivated,
+    EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id = u.id) AS ssoLinked,
     (SELECT json_group_array(json_object('memberId', m.id, 'workspaceId', w.id, 'workspaceName', w.name, 'role', ${effectiveRole('m')},
                                          'status', CASE WHEN m.removed_at IS NOT NULL THEN 'removed' ELSE m.status END))
        FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = u.id) AS membershipsJson
@@ -67,6 +71,7 @@ interface RawPerson {
   email: string;
   isAdmin: number;
   deactivated: number;
+  ssoLinked: number;
   membershipsJson: string;
 }
 
@@ -76,6 +81,7 @@ const toPerson = (row: RawPerson): PersonRow => ({
   email: row.email,
   isInstallationAdmin: row.isAdmin === 1,
   deactivated: row.deactivated === 1,
+  ssoLinked: row.ssoLinked === 1,
   memberships: JSON.parse(row.membershipsJson) as PersonMembership[],
 });
 
@@ -340,6 +346,23 @@ export function adminRepository(database: Database, ctx: AdminContext) {
       if (!person) return { outcome: 'not_found' };
       if (person.deactivated) return { outcome: 'done', person };
       return { outcome: 'forbidden' };
+    },
+
+    /** Takes away the link to the identity provider (ADR-0050). Their next single sign-on finds the account by email again. */
+    async unlinkSso(userId: string): Promise<PersonChange> {
+      const audit = newId('audit');
+      await d1.batch([
+        d1
+          .prepare(
+            `INSERT INTO audit_log (id, workspace_id, actor_type, actor_id, action, target_type, target_id, created_at)
+             SELECT ?1, NULL, 'user', ?2, 'person.sso_unlinked', 'user', i.user_id, ${DB_NOW_MS}
+               FROM sso_identities i WHERE i.user_id = ?3 AND ${actorIsAdmin('?2')}`,
+          )
+          .bind(audit, actor, userId),
+        ...unlinkSsoStatements(d1, audit, userId),
+      ]);
+      if (!(await authorizeInstallationAdmin(database, actor))) return { outcome: 'forbidden' };
+      return done(userId);
     },
 
     async reactivate(userId: string): Promise<PersonChange> {

@@ -53,6 +53,7 @@ export const listAdminWorkspaces = (db: Database, ctx: AdminContext, input: { cu
 export const setInstallationAdmin = async (db: Database, ctx: AdminContext, userId: string, isAdmin: boolean) => changed(await adminRepository(db, ctx).setAdmin(userId, isAdmin));
 export const deactivatePerson = async (db: Database, ctx: AdminContext, userId: string) => changed(await adminRepository(db, ctx).deactivate(userId));
 export const reactivatePerson = async (db: Database, ctx: AdminContext, userId: string) => changed(await adminRepository(db, ctx).reactivate(userId));
+export const unlinkPersonSso = async (db: Database, ctx: AdminContext, userId: string) => changed(await adminRepository(db, ctx).unlinkSso(userId));
 export const assignPerson = async (db: Database, ctx: AdminContext, userId: string, workspaceId: string, role: Role) => changed(await adminRepository(db, ctx).assign(userId, workspaceId, role));
 export const unassignPerson = async (db: Database, ctx: AdminContext, userId: string, workspaceId: string) => changed(await adminRepository(db, ctx).unassign(userId, workspaceId));
 
@@ -142,11 +143,23 @@ export async function createPerson(deps: Pick<AuthDeps, 'db' | 'limiter' | 'emai
 
 /** The token is created as the email is sent, so it never sits in a queue. Otherwise the same as a password reset. */
 export async function sendNewAccountEmail(
-  deps: { db: Database; email: EmailProvider; publicBaseUrl: string; installationName: string; fromEmail: string },
+  deps: { db: Database; email: EmailProvider; publicBaseUrl: string; installationName: string; fromEmail: string; /** The provider's name, where it is the only way in (ADR-0050). */ ssoOnly?: string | undefined },
   userId: string,
 ): Promise<void> {
   const contact = await getUserContact(deps.db, userId);
   if (!contact) return;
+  if (deps.ssoOnly !== undefined) {
+    const open = `${deps.publicBaseUrl.replace(/\/+$/, '')}/`;
+    await deps.email.send({
+      to: contact.email,
+      from: { name: deps.installationName, email: deps.fromEmail },
+      subject: `Your ${deps.installationName} account`,
+      text: `An account was created for you. To sign in, open ${open} and choose Continue with ${deps.ssoOnly}.`,
+      html: `<p>Hello ${escapeHtml(contact.name)},</p><p>An account was created for you. To sign in, open <a href="${escapeHtml(open)}">${escapeHtml(open)}</a> and choose <strong>Continue with ${escapeHtml(deps.ssoOnly)}</strong>.</p>`,
+      idempotencyKey: `new-account:${userId}`,
+    });
+    return;
+  }
   const token = generateOpaqueToken();
   const tokenHash = await hashOpaqueToken(token);
   await issueAuthToken(deps.db, { tokenHash, userId, purpose: 'password_reset', ttlMs: NEW_ACCOUNT_TTL_MS });

@@ -20,6 +20,8 @@ import { HELP_INDEX_ARTICLE_JOB, runIndexHelpArticleJob } from './assistant/help
 import { HELP_DRAFT_ARTICLE_JOB, HELP_DRAFT_JOB, runHelpDraftArticleJob, runHelpDraftJob } from './help/drafting';
 import { ASSISTANT_INDEX_LEARNED_JOB, ASSISTANT_LEARN_JOB, runIndexLearnedJob, runLearnJob } from './assistant/learning';
 import { ASSISTANT_REPLY_JOB, runReplyJob } from './assistant/reply';
+import { runSsoCheckJob, SSO_CHECK_JOB, sweepSso } from './sso';
+import { ssoOnlyName } from './sso-settings';
 import { runTranslationJob, TRANSLATE_MESSAGE_JOB } from './translation';
 import { giveUpMessengerJob, MESSENGER_MEDIA_JOB, MESSENGER_PROFILE_JOB, MESSENGER_SEND_JOB, runMessengerMediaJob, runMessengerProfileJob, runMessengerSendJob } from './messenger';
 import { giveUpTelegramJob, runTelegramMediaJob, runTelegramSendJob, TELEGRAM_MEDIA_JOB, TELEGRAM_SEND_JOB } from './telegram';
@@ -84,6 +86,7 @@ export async function handleScheduled(controller: ScheduledController, env: Env)
   // Each sweep is bounded, and overlapping runs are harmless. Automation arrives with follow-ups.
   await env.JOBS_QUEUE.send(heartbeatJob(controller.scheduledTime));
   await sweepOutbox(env, controller.scheduledTime);
+  await sweepSso(env);
 }
 
 export interface BackgroundDeps {
@@ -123,8 +126,9 @@ const HANDLERS: Record<string, Handler> = {
     if (sendsEmail(env)) await sendWebsiteLimitNotice(await systemEmailDeps(env, deps), job);
   },
   [NEW_ACCOUNT_EMAIL_JOB]: async (job, env, deps) => {
-    await sendNewAccountEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
+    await sendNewAccountEmail({ ...(await systemEmailDeps(env, deps)), ssoOnly: ssoOnlyName(env) }, (job.payload as { userId: string }).userId);
   },
+  [SSO_CHECK_JOB]: (job, env) => runSsoCheckJob(job, env, (workspaceId, ids) => dispatchNow(env, workspaceId, ids)),
   ...NOTIFICATION_HANDLERS,
   ...RETIRED_HANDLERS,
   ...FOLLOW_UP_HANDLERS,

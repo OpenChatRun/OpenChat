@@ -321,6 +321,7 @@ export function createClient(options: ClientOptions) {
     updatePerson: (userId: string, input: { isInstallationAdmin: boolean }) => request<Person>('PATCH', person(userId), input),
     deactivatePerson: (userId: string) => request<Person>('POST', `${person(userId)}/deactivate`),
     reactivatePerson: (userId: string) => request<Person>('POST', `${person(userId)}/reactivate`),
+    unlinkPersonSso: (userId: string) => request<Person>('DELETE', `${person(userId)}/sso`),
     listInvitations: () => get<Invitations>('/api/v1/admin/invitations'),
     createInvitation: (input: PersonInput) => request<Invitation>('POST', '/api/v1/admin/invitations', input),
     withdrawInvitation: (invitationId: string) => request<void>('DELETE', invitation(invitationId)),

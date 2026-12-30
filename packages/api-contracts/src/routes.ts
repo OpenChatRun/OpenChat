@@ -40,6 +40,11 @@ export const DiscoverySchema = z
           password: z.boolean(),
           emailCode: z.boolean().openapi({ description: 'A code sent by email, with POST /auth/code/request and /auth/code/verify. Only where the installation sends email.' }),
           google: z.boolean().openapi({ description: 'Continue with Google, from GET /auth/google/start. Only where the operator set up a Google client.' }),
+          sso: z
+            .object({ name: z.string() })
+            .nullable()
+            .optional()
+            .openapi({ description: "Single sign-on with the operator's identity provider (ADR-0050), from GET /auth/sso/start. `name` is what its button says after \"Continue with\". Null where there is none. When it is the only way in, the others are false. From API minor 48." }),
         })
         .optional()
         .openapi({ description: 'Ways to sign in (ADR-0025). Absent before API minor 4, where only passwords exist.' }),
@@ -169,8 +174,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 45: `storageDays` in getRetention and setRetention (ADR-0049): old conversations' messages move to file storage.
  * - 46: `inStorage` on a message in listMessages (ADR-0049).
  * - 47: `storageDays` may be absent from getRetention and setRetention, when the installation does not offer it.
+ * - 48: single sign-on (ADR-0050): `sso` in discovery's sign-in methods, `ssoLinked` on a person, and unlinkPersonSso.
  */
-export const API_MINOR_VERSION = 47;
+export const API_MINOR_VERSION = 48;
 
 // ---------- Authentication ----------
 
@@ -328,6 +334,27 @@ export const googleCallbackRoute = createRoute({
   security: [],
   request: { query: z.object({ code: z.string().max(2048).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
   responses: { 302: { description: 'To the dashboard or the app' } },
+});
+
+export const ssoStartRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/auth/sso/start',
+  tags: ['auth'],
+  operationId: 'startSso',
+  summary: "Open in a browser to sign in to the dashboard with the operator's identity provider",
+  security: [],
+  responses: { 302: { description: 'To the identity provider, or back to / with ?signin= if it cannot be reached' }, default: problemResponse },
+});
+
+export const ssoCallbackRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/auth/sso/callback',
+  tags: ['auth'],
+  operationId: 'ssoCallback',
+  summary: 'Where the identity provider returns. The dashboard is signed in and sent to /',
+  security: [],
+  request: { query: z.object({ code: z.string().max(8192).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
+  responses: { 302: { description: 'To the dashboard' } },
 });
 
 export const googleExchangeRoute = createRoute({
@@ -3203,6 +3230,7 @@ export const PersonSchema = z
     email: z.string(),
     isInstallationAdmin: z.boolean(),
     deactivated: z.boolean(),
+    ssoLinked: z.boolean().openapi({ description: 'Linked to an account at the identity provider (ADR-0050). From API minor 48.' }),
     memberships: z.array(z.object({ memberId: z.string(), workspaceId: z.string(), workspaceName: z.string(), role: RoleSchema, status: MemberStatusSchema })),
   })
   .openapi('Person');
@@ -3343,6 +3371,16 @@ export const deactivatePersonRoute = createRoute({
   summary: 'End all access, keeping the account and its memberships. Refused for yourself.',
   request: { params: personParams },
   responses: { 200: { description: 'Deactivated', ...json(PersonSchema) }, default: problemResponse },
+});
+
+export const unlinkPersonSsoRoute = createRoute({
+  ...adminRoute,
+  method: 'delete',
+  path: '/api/v1/admin/people/{userId}/sso',
+  operationId: 'unlinkPersonSso',
+  summary: 'Remove the link to the identity provider, and end the sessions it made. Their next single sign-on finds the account by email again.',
+  request: { params: personParams },
+  responses: { 200: { description: 'Removed, or there was none', ...json(PersonSchema) }, default: problemResponse },
 });
 
 export const reactivatePersonRoute = createRoute({

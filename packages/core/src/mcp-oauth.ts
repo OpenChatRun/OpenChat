@@ -218,8 +218,8 @@ export async function issueMcpTokens(deps: AuthDeps, form: URLSearchParams, orig
 }
 
 /** The member behind a connection's access token. The limit is a key's, counted after the lookup, as for a key. */
-export async function authenticateMcp(deps: Pick<AuthDeps, 'db' | 'limiter'>, token: string, waitUntil: (work: Promise<unknown>) => void): Promise<{ principal: Principal; key: ApiKeyPrincipal }> {
-  const key = token.length <= 200 ? await findMcpConnection(deps.db, await hashOpaqueToken(token)) : null;
+export async function authenticateMcp(deps: Pick<AuthDeps, 'db' | 'limiter' | 'signIn'>, token: string, waitUntil: (work: Promise<unknown>) => void): Promise<{ principal: Principal; key: ApiKeyPrincipal }> {
+  const key = token.length <= 200 ? await findMcpConnection(deps.db, await hashOpaqueToken(token), deps.signIn) : null;
   if (!key) throw new AppError(401, 'unauthorized', 'This connection has ended. Connect again');
   await enforce(deps.limiter, await limitKey('api-key', key.keyId), API_KEY_REQUESTS);
   waitUntil(touchApiKey(deps.db, key.keyId).catch(() => undefined));

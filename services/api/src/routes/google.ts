@@ -1,6 +1,6 @@
 /** Continue with Google (ADR-0025). The flow itself is in @openchat/core's google-sign-in. */
 import { googleCallbackRoute, googleExchangeRoute, googleStartRoute } from '@openchat/api-contracts';
-import { appRedirectAllowed, exchangeGoogleAppCode, googleAccount, issueGoogleAppCode, startGoogleSignIn, startSession, verifiedGoogleEmail, type GoogleClient, type GooglePending } from '@openchat/core';
+import { appRedirectAllowed, exchangeGoogleAppCode, googleAccount, issueGoogleAppCode, parsePendingSignIn, refuseIfSsoOnly, startGoogleSignIn, startSession, verifiedGoogleEmail, type GoogleClient, type GooglePending } from '@openchat/core';
 import { AppError } from '@openchat/shared';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -24,16 +24,8 @@ export function googleClient(env: Env): GoogleClient | null {
 const redirectUri = (c: Context<AppEnv>) => `${new URL(c.req.url).origin}/api/v1/auth/google/callback`;
 
 function readPending(c: Context<AppEnv>): GooglePending | null {
-  const raw = getCookie(c, PENDING_COOKIE);
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as GooglePending;
-    return typeof value.state === 'string' && typeof value.verifier === 'string' && typeof value.nonce === 'string' && (value.client === 'dashboard' || value.client === 'mobile')
-      ? value
-      : null;
-  } catch {
-    return null;
-  }
+  const pending = parsePendingSignIn<GooglePending>(getCookie(c, PENDING_COOKIE));
+  return pending?.client === 'dashboard' || pending?.client === 'mobile' ? pending : null;
 }
 
 /** Back to where the sign-in started, saying what went wrong where it did. */
@@ -56,6 +48,7 @@ export function registerGoogleRoutes(app: App) {
   app.openapi(googleStartRoute, async (c) => {
     const client = googleClient(c.env);
     if (!client) throw new AppError(404, 'google_unavailable', 'This server does not offer Google sign-in');
+    refuseIfSsoOnly(await authDeps(c.env));
     const query = c.req.valid('query');
     if (query.client === 'mobile' && !(query.app_redirect && query.app_challenge && appRedirectAllowed(query.app_redirect))) {
       // Seen in the browser by someone whose app is older than 1.10.0, which returned to `openchat://`.

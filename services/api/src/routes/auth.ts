@@ -10,7 +10,7 @@ import {
   refreshRoute,
   requestPasswordResetRoute,
 } from '@openchat/api-contracts';
-import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
+import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, refuseIfSsoOnly, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
 import { sendsEmail } from '../background';
 import { dispatchSoon } from '../dispatch';
 import { AppError } from '@openchat/shared';
@@ -126,6 +126,7 @@ export function registerAuthRoutes(app: App) {
     if (!sendsEmail(c.env)) throw new AppError(409, 'email_codes_unavailable', 'This server cannot send email, so sign in with your password');
     const { email } = c.req.valid('json');
     const deps = await authDeps(c.env);
+    refuseIfSsoOnly(deps);
     // As for a reset: answered before any account lookup, so that timing does not reveal whether the account exists.
     c.executionCtx.waitUntil(
       requestLoginCode(deps, { email, ip: clientIp(c) }).catch((error: unknown) => {
@@ -149,11 +150,13 @@ export function registerAuthRoutes(app: App) {
     if (!bodyToken) assertSameOrigin(c);
     // Outside the try: being asked to wait must not clear the cookie.
     await limitOpenRequests(c);
+    const deps = await authDeps(c.env);
     try {
-      return c.json(tokenResponse(c, await refresh(await authDeps(c.env), presented)), 200);
+      return c.json(tokenResponse(c, await refresh(deps, presented)), 200);
     } catch (error) {
-      // Only when the cookie was what failed. A bad body token says nothing about the cookie.
-      if (!bodyToken) clearRefreshCookies(c);
+      // Only when the cookie was what failed. A bad body token says nothing about the cookie. Kept with SSO_ONLY
+      // (ADR-0050), which may only be refusing it for now.
+      if (!bodyToken && !deps.signIn?.only) clearRefreshCookies(c);
       throw error;
     }
   });
@@ -172,6 +175,7 @@ export function registerAuthRoutes(app: App) {
   app.openapi(requestPasswordResetRoute, async (c) => {
     const { email } = c.req.valid('json');
     const deps = await authDeps(c.env);
+    refuseIfSsoOnly(deps);
     // Answered before any account lookup, so that timing does not reveal whether the account exists.
     c.executionCtx.waitUntil(
       requestPasswordReset(deps, { email, ip: clientIp(c) }).catch((error: unknown) => {

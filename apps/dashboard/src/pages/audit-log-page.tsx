@@ -45,6 +45,10 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditDeactivated', { target }];
     case 'person.reactivated':
       return ['auditReactivated', { target }];
+    case 'person.sso_linked':
+      return ['auditSsoLinked', {}];
+    case 'person.sso_unlinked':
+      return ['auditSsoUnlinked', { target }];
     case 'person.assigned':
       return typeof m.role === 'string' ? ['auditGaveRole', { target, role: roleName(m.role) }] : ['auditAssigned', { target }];
     case 'person.unassigned':
