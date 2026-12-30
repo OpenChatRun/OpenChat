@@ -1,0 +1,45 @@
+# Publishes a release when main's version, in the root package.json, is a new one. See docs/operations/deployment.md#cicd.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [package.json, 'docs/releases/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'OpenChatRun/OpenChat' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Tag and publish the version, if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$version is not a release version, such as 1.23.0."
+            exit 1
+          fi
+          # Apart from a pipe, so that a failed lookup stops the job instead of reading as no tag.
+          tags=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$tags" ]; then
+            echo "v$version is out already."
+            exit 0
+          fi
+          notes="docs/releases/$version.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Nothing was released: $notes is missing. Add it, and this runs again."
+            exit 1
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "OpenChat $version" --notes-file "$notes" --latest
