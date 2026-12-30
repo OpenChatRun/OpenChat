@@ -382,6 +382,7 @@ export const de: Messages = {
   jobFollowUp: 'Follow-up-E-Mail',
   jobAutomation: 'Follow-up-Regeln prüfen',
   jobPasswordReset: 'E-Mail zum Zurücksetzen des Passworts',
+  jobPasswordChanged: 'E-Mail über geändertes Passwort',
   jobNewAccount: 'E-Mail für neues Konto',
   failedJobsHelp: 'Hintergrundarbeit, die nach allen Wiederholungen fehlgeschlagen ist, etwa eine E-Mail oder eine Push-Mitteilung. Beheben Sie zuerst die Ursache, dann wiederholen Sie. Bereits erledigte Arbeit wird nicht wiederholt. Inhalte von Aufträgen werden nicht angezeigt.',
   noFailedJobs: 'Keine fehlgeschlagenen Aufträge.',

@@ -382,6 +382,7 @@ export const zhHant: Messages = {
   jobFollowUp: '後續郵件',
   jobAutomation: '檢查後續規則',
   jobPasswordReset: '重設密碼郵件',
+  jobPasswordChanged: '密碼已變更郵件',
   jobNewAccount: '新帳號郵件',
   failedJobsHelp: '在所有重試後仍失敗的背景工作，例如郵件或推播通知。請先修正原因，再重新執行。工作已完成的部分不會重複。不顯示工作內容。',
   noFailedJobs: '沒有失敗的工作。',

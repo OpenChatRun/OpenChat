@@ -27,7 +27,7 @@ import {
   findActiveUserId,
   findUserForLogin,
   getUserContact,
-  isAuthTokenUsable,
+  findAuthTokenUser,
   issueAuthToken,
   listMemberships,
   setUserLanguage,
@@ -109,6 +109,7 @@ export const LIMITS = {
 } as const;
 
 export const PASSWORD_RESET_JOB = 'auth.password_reset_email';
+export const PASSWORD_CHANGED_JOB = 'auth.password_changed_email';
 export const LOGIN_CODE_JOB = 'auth.login_code_email';
 const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
@@ -411,13 +412,39 @@ export async function sendPasswordResetEmail(
   });
 }
 
-export async function completePasswordReset(deps: AuthDeps, input: { token: string; password: string; ip: string }): Promise<void> {
+/** Returns whose password it was. */
+export async function completePasswordReset(deps: AuthDeps, input: { token: string; password: string; ip: string }): Promise<string> {
   await enforce(deps.limiter, await limitKeyForIp(deps, 'confirm-ip', input.ip), LIMITS.confirmIp);
   if (input.password.length < MIN_PASSWORD_LENGTH) throw new AppError(400, 'password_too_short', 'Choose a longer password');
   const tokenHash = await hashOpaqueToken(input.token);
   // Hashing is costly, so an invalid token is turned away first. The batch still makes the real decision.
-  if (!(await isAuthTokenUsable(deps.db, tokenHash, 'password_reset'))) throw invalidToken();
+  const userId = await findAuthTokenUser(deps.db, tokenHash, 'password_reset');
+  if (!userId) throw invalidToken();
   if (!(await confirmPasswordReset(deps.db, tokenHash, await hashPassword(input.password)))) throw invalidToken();
+  return userId;
+}
+
+export function passwordChangedJob(userId: string): JobEnvelope<{ userId: string }> {
+  const id = newId('job');
+  return { v: 1, type: PASSWORD_CHANGED_JOB, id, idempotencyKey: id, workspaceId: null, occurredAt: new Date().toISOString(), payload: { userId } };
+}
+
+/** So that someone whose password was changed by another person finds out. A first password sends it too. */
+export async function sendPasswordChangedEmail(
+  deps: { db: Database; email: EmailProvider; publicBaseUrl: string; installationName: string; fromEmail: string },
+  job: { userId: string; idempotencyKey: string },
+): Promise<void> {
+  const contact = await getUserContact(deps.db, job.userId);
+  if (!contact) return;
+  const link = `${deps.publicBaseUrl.replace(/\/+$/, '')}/forgot-password`;
+  await deps.email.send({
+    to: contact.email,
+    from: { name: deps.installationName, email: deps.fromEmail },
+    subject: `Your ${deps.installationName} password was changed`,
+    text: `A new password was set for your account. If that was you, there is nothing to do.\n\nIf it was not, someone else may be able to read your email. Secure your email account first, then choose a new password at ${link}, and tell your administrator.`,
+    html: `<p>Hello ${escapeHtml(contact.name)},</p><p>A new password was set for your account. If that was you, there is nothing to do.</p><p>If it was not, someone else may be able to read your email. Secure your email account first, then <a href="${escapeHtml(link)}">choose a new password</a>, and tell your administrator.</p>`,
+    idempotencyKey: `password-changed:${job.idempotencyKey}`,
+  });
 }
 
 export async function completeEmailVerification(deps: AuthDeps, input: { token: string; ip: string }): Promise<void> {
