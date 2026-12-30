@@ -1,6 +1,7 @@
 # ADR-0050: Single sign-on with the company's own identity provider
 
-**Status:** Proposed, 2026-12-30. The owner chose one provider for the installation, not one for each workspace.
+**Status:** Accepted, 2026-12-30, by the owner: one provider for the installation, not one for each workspace, set by
+whoever deploys it and not in the dashboard.
 
 ## Context
 
