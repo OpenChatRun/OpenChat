@@ -155,6 +155,25 @@ Telegram posts each update for a bot to `/api/v1/telegram/webhook/{connectionId}
 - `/.well-known/security.txt` names the operator, once one is set. See [Disclosure](#disclosure).
 - The discovery document publishes the deployed release, because the AGPL source offer needs it. That tells an attacker which release to probe. The trade-off is in [licensing](../operations/licensing.md#the-source-offer).
 
+## The staff side behind Cloudflare Access
+
+Optional, and off unless the operator sets it ([ADR-0048](decisions/0048-staff-side-behind-cloudflare-access.md),
+[guide](../operations/cloudflare-access.md)). With `ACCESS_TEAM` and `ACCESS_AUD`, every request under `/api/` and
+`/mcp` must carry a token Cloudflare Access signed for the operator's application, except the widget's routes, the
+channels' webhooks, the unsubscribe link and the socket's address. `services/api/src/access.ts` checks it before
+anything else reads the request.
+
+- **The Worker checks, not only Access.** Access covers the hostnames it is told to. The `workers.dev` address or a
+  path left public by mistake would otherwise open the staff side. A mistake in Access can lock more, never less.
+- **Locked unless listed.** A new route under `/api/` is on the staff side until it is added to the public list.
+- **RS256 only**, the team as issuer, the application's tag as audience, in date. Keys come from the team's certs
+  address, are kept per isolate, and are asked for again for an unknown key ID at most once a minute.
+- **Closed when unsure.** Keys that cannot be read, or half a setting, answer 503 on staff routes.
+- **The socket's address is public.** A staff ticket lasts seconds and is given only behind the lock.
+- **It is a second lock.** The token proves the device was let through. The person and their role are still the
+  OpenChat session's, and the two identities are not compared.
+- Requests the Worker makes to itself for AI tools never left it, and are not checked again.
+
 ## Disclosure
 
 Two parties receive reports, so there are two policies:

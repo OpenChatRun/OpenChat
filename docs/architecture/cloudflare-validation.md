@@ -1131,6 +1131,38 @@ Two throwaway installations on this release's code. All of it was deleted afterw
 | A note that mentions a colleague | Reached the colleague's socket. The visitor's own list of messages did not have it |
 | A blocked visitor writes, and starts a conversation | 201 both times. Neither reached the inbox, and messages arrived again once unblocked |
 
+## The staff side behind Cloudflare Access on real Cloudflare (2026-12-29)
+
+[ADR-0048](decisions/0048-staff-side-behind-cloudflare-access.md) step 1, on a throwaway installation, `oc-preview-warp`, deployed with `--access-team` and `--access-aud` and reached at its `workers.dev` address, which no Access application covers. It was deleted afterwards. **No Zero Trust organisation was used**, so nothing here shows Access itself letting a device through.
+
+| What | Result |
+|---|---|
+| `oc deploy`'s check at the end | Sign-in answered 403 `access_required`, which the deploy took as healthy |
+| `/health`, discovery, and the widget's bootstrap with no website key | 200, 200, and the widget's own 400 |
+| `/api/v1/me`, `/api/v1/openapi.json`, `/mcp`, and sign-in, with no token | 403 `access_required` |
+| A staff route with a made-up token for the right team and tag, unsigned | 403. This did not show that the Worker could read the certs address: the next day's test found it could not |
+| A team's certs address, read from outside | `keys` with `kid`, `kty: RSA`, `alg: RS256`, `n` and `e`, as the check expects. A team name that does not exist is answered with keys as well, not a 404 |
+
+Still to be shown on a real organisation: a browser on an enrolled device passing Access to the dashboard, the public path overrides for the widget and the webhooks, a service token with an API key, and what a phone app can send.
+
+## The staff side behind a real Zero Trust organisation (2026-12-30)
+
+The same throwaway installation on a hostname of its own, behind a self-hosted Access application of a real Zero Trust organisation on the Free plan: policy Allow, Include two email addresses, Require Gateway, and the fourteen public path overrides of the [guide](../operations/cloudflare-access.md). "Authenticate with Cloudflare One Client" was off.
+
+| What | Result |
+|---|---|
+| The first staff request from an enrolled, connected device | Access let it through, and the Worker answered 503 `access_unavailable`. `fetch` with `redirect: 'error'` throws in Workers unless the `fetch_redirect_error` compatibility flag is on, so the keys were never read. The tests had replaced `fetch` and did not meet it. Fixed with `redirect: 'manual'`, and the tests' stand-in now throws the same way |
+| After the fix, from the same device | The owner set a password from a recovery link, signed in, and the inbox loaded |
+| The same device and browser, signed in, with the client then disconnected | Refused on reload, by the owner's report |
+| After the fix, a made-up token for the right team and tag, at `workers.dev` | 403 `access_required`, where it was 503 before: the keys are read |
+| The dashboard, sign-in, `/api/v1/me` and `/mcp` from a connection with no client | Access's own 403 page. No redirect to a sign-in |
+| `/health`, discovery, `/widget/widget.js`, `/brand/*`, `/help/*`, the widget API, unsubscribe, a Slack and a Telegram webhook address, and the socket's connect address, with no client | All reached the Worker, which gave each its usual answer |
+| A public path override just added | Refused for about thirty seconds, then open |
+| Turning on "Authenticate with Cloudflare One Client" for the application | Refused by Cloudflare until a session duration for the client is set for the organisation |
+| A new organisation's device enrolment | No rule, so nobody could enrol until one was added |
+
+Not shown: a service token with an API key, a channel's real message arriving through a webhook, and what a phone app can send.
+
 ## Sources
 
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/), [migrations](https://developers.cloudflare.com/d1/reference/migrations/), [foreign keys](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), [read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/), [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)

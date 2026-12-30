@@ -11,7 +11,7 @@ import { ASSISTANT_EMBEDDING_DIMENSIONS } from '@openchat/shared';
 import { createBackups, databaseName, type RestoreRecord } from './backup';
 import { assertEmail, assertPublicUrl, bootstrapSql, recoverySql, resetLink } from './bootstrap';
 import { formatChecks, hasFailure, isMissingWorkersDev, runPreflight, WORKERS_DEV_HELP } from './preflight';
-import { assistantIndexName, assistantQueueNames, renderConfig, type DeploymentState, mergeLimitFlags, mergeSecurityFlags, mergeSourceFlag } from './render-config';
+import { assistantIndexName, assistantQueueNames, renderConfig, type DeploymentState, mergeLimitFlags, mergeAccessFlags, mergeSecurityFlags, mergeSourceFlag } from './render-config';
 import { compareVersions, releaseCheckout, releaseVersion, UNRECORDED_VERSION, UPGRADE_FROM_AT_LEAST } from './releases';
 import { createResource, describeFailure, type RunWrangler, sleep, UUID, wranglerIn } from './wrangler';
 
@@ -84,6 +84,10 @@ export interface DeployOptions {
   sourceUrl?: string | undefined;
   /** `off` or `on`. Remembered. */
   updateCheck?: string | undefined;
+  /** The staff side behind Cloudflare Access (ADR-0048). Both together, remembered; `noAccess` takes the lock off. */
+  accessTeam?: string | undefined;
+  accessAud?: string | undefined;
+  noAccess?: boolean;
   /** Adds the AI assistant: Workers AI and a Vectorize index. Remembered for later deploys. */
   assistant?: boolean;
   /** Takes the assistant's bindings out. Its index is kept, so that turning it back on finds its sources. */
@@ -331,7 +335,12 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
     return resetLink(state.publicBaseUrl!, token);
   }
 
-  /** A 401 for made-up credentials proves the Worker, D1, the Durable Object, and the signing key all work. */
+  /**
+   * A 401 for made-up credentials proves the Worker, D1, the Durable Object, and the signing key all work. Behind
+   * Cloudflare Access (ADR-0048) this computer is a stranger, so being turned away is the proof instead: by Access
+   * itself, with a redirect to the team's sign-in or a 401 or 403, or by the Worker's own 403 at an address Access
+   * does not cover.
+   */
   async function verify(state: State) {
     const base = state.publicBaseUrl!;
     log('Verifying');
@@ -346,11 +355,23 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ email: 'deploy-check@example.invalid', password: 'not a real password', clientType: 'mobile' }),
+          ...(state.access ? { redirect: 'manual' as const } : {}),
         });
         last = `health ${health.status}, discovery ${discovery.status}, login ${login.status}`;
         loginFailing = login.status >= 500;
-        // 429 counts too: the signing key loads before the limiter, and this address may just be busy.
-        if (health.status === 200 && discovery.status === 200 && (login.status === 401 || login.status === 429)) return;
+        if (health.status === 200 && discovery.status === 200) {
+          // 429 counts too: the signing key loads before the limiter, and this address may just be busy.
+          if (!state.access && (login.status === 401 || login.status === 429)) return;
+          if (state.access && [301, 302, 303, 307, 401, 403].includes(login.status)) {
+            // The Worker's own answers are problem documents. Any but its refusal means sign-in itself answered a stranger.
+            const problem = login.headers.get('content-type')?.includes('application/problem+json') ? ((await login.json().catch(() => null)) as { code?: string } | null) : null;
+            if (!problem || problem.code === 'access_required') {
+              log('Sign-in is behind Cloudflare Access, as set. This computer was turned away, which is right. Open the dashboard from an enrolled device to check it.');
+              return;
+            }
+            last += '. Sign-in answered a computer that Cloudflare Access should have turned away';
+          }
+        }
       } catch (error) {
         last = (error as Error).message;
       }
@@ -473,6 +494,10 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       if (!state.security) delete state.security;
       state.sourceUrl = mergeSourceFlag(state.sourceUrl, options.sourceUrl);
       if (!state.sourceUrl) delete state.sourceUrl;
+      const hadAccess = Boolean(state.access);
+      state.access = mergeAccessFlags(state.access, options.accessTeam, options.accessAud, options.noAccess === true);
+      if (!state.access) delete state.access;
+      if (hadAccess && !state.access) log('Taking the Cloudflare Access check out of this deployment. The dashboard and the API answer the whole internet again, unless your Access application still stands in front.');
       if (options.updateCheck !== undefined) {
         if (options.updateCheck !== 'off' && options.updateCheck !== 'on') throw new Error('--update-check takes off or on');
         if (options.updateCheck === 'off') state.updateCheck = false;

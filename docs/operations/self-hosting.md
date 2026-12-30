@@ -106,6 +106,10 @@ pnpm oc deploy --env production --security-contact mailto:security@company.com
 
 Problems in OpenChat's own code go to the project, as [SECURITY.md](../../SECURITY.md) describes, and the file says so.
 
+### Optional: only from your team's devices
+
+If your team's devices run Cloudflare's client (WARP) in your Zero Trust organisation, the dashboard can answer only them. See [Cloudflare Access](cloudflare-access.md). The phone app does not work with it yet.
+
 ### If you changed the code
 
 OpenChat's server is under the AGPL, which asks that the people using a changed version be offered its source. Your dashboard's footer links to the source of the release you deployed. If you deploy changes, publish them, then point the link there:

@@ -31,6 +31,8 @@ export interface DeploymentState {
   sourceUrl?: string | undefined;
   /** False when the operator turned off the dashboard's notice of a newer release, with --update-check off. */
   updateCheck?: boolean | undefined;
+  /** The staff side behind Cloudflare Access (ADR-0048): the Zero Trust team name and the Access application's audience tag. */
+  access?: AccessSettings | undefined;
   /** The AI assistant (ADR-0022): Workers AI and a Vectorize index, oc-<name>-assistant. Opt-in, because both are billed. */
   assistant?: boolean;
   /** Push is opt-in until a managed relay exists. Its signing key is a secret, set separately. */
@@ -118,6 +120,28 @@ export function mergeSourceFlag(current: string | undefined, value: string | und
   return value;
 }
 
+export interface AccessSettings {
+  team: string;
+  audience: string;
+}
+
+/**
+ * Applies --access-team and --access-aud, which go together and are remembered, and --no-access, which opens the
+ * staff side to the internet again. The team is given as its name or as <name>.cloudflareaccess.com.
+ */
+export function mergeAccessFlags(current: AccessSettings | undefined, team: string | undefined, audience: string | undefined, off: boolean): AccessSettings | undefined {
+  if (off) {
+    if (team !== undefined || audience !== undefined) throw new Error('--no-access cannot go with --access-team or --access-aud');
+    return undefined;
+  }
+  if (team === undefined && audience === undefined) return current;
+  const next = { team: (team ?? current?.team ?? '').toLowerCase().replace(/^https:\/\//, '').replace(/\.cloudflareaccess\.com\/?$/, ''), audience: (audience ?? current?.audience ?? '').toLowerCase() };
+  if (!next.team || !next.audience) throw new Error('Cloudflare Access needs --access-team and --access-aud together');
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(next.team)) throw new Error('--access-team is your Zero Trust team name, such as acme for acme.cloudflareaccess.com');
+  if (!/^[a-f0-9]{64}$/.test(next.audience)) throw new Error("--access-aud is the Access application's audience tag: 64 letters and digits, shown on the application's page in Zero Trust");
+  return next;
+}
+
 export function parseTemplate(source: string): Template {
   const errors: ParseError[] = [];
   const template = parse(source, errors, { allowTrailingComma: true }) as Template;
@@ -168,6 +192,7 @@ export function renderConfig(templateSource: string, state: DeploymentState, rel
   if (state.sourceUrl) t.vars = { ...(t.vars as object | undefined), SOURCE_URL: state.sourceUrl };
   if (state.replyEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), REPLY_EMAIL_ADDRESS: state.replyEmailAddress };
   if (state.inboxEmailAddress && state.cloudflareEmailFrom) t.vars = { ...(t.vars as object | undefined), INBOX_EMAIL_ADDRESS: state.inboxEmailAddress };
+  if (state.access) t.vars = { ...(t.vars as object | undefined), ACCESS_TEAM: state.access.team, ACCESS_AUD: state.access.audience };
   if (state.updateCheck === false) t.vars = { ...(t.vars as object | undefined), UPDATE_CHECK: 'off' };
   if (state.assistant) {
     t.ai = { binding: 'AI' };
