@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.21-0a57f5" alt="Version 1.21">
+  <img src="https://img.shields.io/badge/version-1.22-0a57f5" alt="Version 1.22">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-18a0fb" alt="Runs on Cloudflare Workers">
@@ -52,7 +52,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **AI tools.** Ask Claude, ChatGPT, Cursor and others about your conversations, or have them draft and send replies, through a built-in MCP server you sign in to ([guide](docs/guide/ai-tools.md)).
 - **Webhooks and API keys.** Send new conversations and messages to your CRM, Slack or a spreadsheet as they happen, signed so the receiver can check them, and let scripts and services such as Zapier use the API with a key ([guide](docs/guide/webhooks.md)).
 - **Sign in** with a code sent by email, with Google, or with a password.
-- **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, data export and erasure, and an audit log.
+- **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, old messages moved to file storage, data export and erasure, and an audit log.
 
 **Status: 1.0.** Tested on real Cloudflare, and reviewed for security before release ([review](docs/architecture/security-review-2026-12.md)), though not by an outside firm. Read the [known issues](docs/known-issues.md) before relying on it.
 
