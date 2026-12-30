@@ -4,7 +4,7 @@ The quickest way to get your own OpenChat. Cloudflare copies this repository int
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OpenChatRun/OpenChat)
 
-> **Tried through Cloudflare's own button on 2026-11-17**, from a fresh account to signing in as the admin. If a step here does not match what you see, please [open an issue](https://github.com/OpenChatRun/OpenChat/issues), and use the [self-hosting guide](self-hosting.md) meanwhile.
+> **Tried through Cloudflare's own button on 2026-12-30**, with version 1.22.1, from the button to creating the admin. If a step here does not match what you see, please [open an issue](https://github.com/OpenChatRun/OpenChat/issues), and use the [self-hosting guide](self-hosting.md) meanwhile.
 
 If you want to upgrade, roll back, back up and restore from the command line, use the [self-hosting guide](self-hosting.md) instead. The two ways make the same installation, but the `oc` commands only know one they made themselves ([what you do not get](#what-you-do-not-get)).
 
@@ -22,7 +22,7 @@ If you want to upgrade, roll back, back up and restore from the command line, us
 1. Press the button, choose your Cloudflare account if you have more than one, and connect your Git account when Cloudflare asks. Connecting can drop you on a different page; if it does, press the button again, and the account is remembered.
 2. Choose the Git account for your copy, and tick **Create private Git repository** unless you want the copy public. Cloudflare lists what it will create: a database, a file bucket, and six queues. The names can stay as they are. The project name names the Worker, and does not rename the others, which all start with `oc-chat`.
 3. **Choose a setup code** in the field named `SETUP_CODE`. Make something up, such as three random words. You will type it once more, in step 5. Leave the other values alone.
-4. Press **Deploy**, and wait for the build. It took under three minutes in the trial: it builds the dashboard and widget, applies the database migrations, creates the signing keys, and deploys. Until it finishes, the address answers `error code: 1042`.
+4. Press **Deploy**, and wait for the build. It took about two minutes in the trial: it builds the dashboard and widget, applies the database migrations, creates the signing keys, and deploys. Until it finishes, the address answers `error code: 1042`.
 5. Open your Worker's address. The page asks for the setup code, your company's name, and your own name, email and password. This page works once. After it, you are signed in as the installation's admin.
 
 Then follow the [user guide](../guide/README.md) to add your website and the widget.
@@ -63,16 +63,24 @@ Your installation is already pointed at the OpenChat project's notification rela
 
 ## Upgrading
 
-Your copy of the repository does not follow this one by itself. To upgrade, bring a newer release into it and push. Cloudflare then builds and deploys it, applying new migrations first.
+New releases can come to your copy as pull requests. Merging one deploys it: Cloudflare builds your copy on every push to its main branch, applying new migrations first.
+
+Cloudflare leaves workflows out when it copies a repository, so add this one yourself, once. The end of the build log has a link that opens GitHub with the file filled in. Or create `.github/workflows/update-openchat.yml` in your copy with what [update-openchat.yml](../../tooling/scripts/update-openchat.yml) has.
+
+It looks for a release every Monday, or when you run **Update OpenChat** from your copy's **Actions** tab. A new repository does not let workflows open pull requests, so you get an issue with a link instead, until you tick **Allow GitHub Actions to create and approve pull requests** under **Settings**, **Actions**, **General**. To skip a release, close its pull request.
+
+The update keeps your Worker's names and IDs, and anything you changed. If you and the release changed the same lines, the pull request is a draft that names the files to settle. In `wrangler.jsonc`, keep your own names and IDs, and take everything else from the release.
+
+**By hand, or on GitLab,** in a clone of your copy, with Git 2.40 and Node 24 or newer:
 
 ```sh
-git remote add upstream https://github.com/OpenChatRun/OpenChat.git
-git fetch upstream --tags
-git merge v1.22.1        # the release you want
-git push
+curl -fsSL https://raw.githubusercontent.com/OpenChatRun/OpenChat/main/tooling/scripts/update-openchat.mjs -o /tmp/update-openchat.mjs
+node /tmp/update-openchat.mjs     # makes a branch, and says what to do next
 ```
 
-Keep your own `wrangler.jsonc` when Git reports a conflict in it: it holds your database's ID.
+A plain `git merge` of a release does not work, because the copy shares no history with this repository.
+
+**Dependabot.** The copy also gets this project's `.github/dependabot.yml`, and Dependabot starts opening pull requests at once. You do not need them, since each release brings its own updates. Delete that file, and close the ones already open.
 
 The dashboard tells installation admins when a newer release exists. To turn that off, set `UPDATE_CHECK` to `off` in the `vars` of your `wrangler.jsonc` ([the notice](deployment.md#the-notice-of-a-newer-release)).
 
@@ -84,7 +92,7 @@ If you change the code, the AGPL asks that you offer your users the source you r
 
 | Missing | Instead |
 |---|---|
-| `oc upgrade`, `oc rollback` | A Git push, and Cloudflare's **Deployments** page, as above |
+| `oc upgrade`, `oc rollback` | A [pull request for each release](#upgrading), and Cloudflare's **Deployments** page, as above |
 | `oc backup`, `oc restore` | D1 Time Travel in Cloudflare's dashboard, or Wrangler directly ([backup and restore](backup-and-restore.md)) |
 | `oc recover`, the reset link without email | Nothing yet. Set up [email](#email), and keep a second admin |
 | `oc health` and `/health/*` | Add a long random `OPERATOR_TOKEN` secret yourself, then follow [monitoring](monitoring.md) |

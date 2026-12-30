@@ -1,0 +1,30 @@
+# For a copy of OpenChat made by the Deploy to Cloudflare button. Commit it there as
+# .github/workflows/update-openchat.yml, and each new release comes as a pull request. Merging one deploys it.
+# See docs/operations/one-click-deploy.md#upgrading. The work is in tooling/scripts/update-openchat.mjs.
+name: Update OpenChat
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency: update-openchat
+
+jobs:
+  update:
+    if: github.repository != 'OpenChatRun/OpenChat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tooling/scripts/update-openchat.mjs --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com

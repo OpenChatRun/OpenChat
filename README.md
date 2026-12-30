@@ -19,6 +19,11 @@
 </p>
 
 <p align="center">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/OpenChatRun/OpenChat"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a><br>
+  <sub>No terminal needed. You need Workers Paid (from US$5 a month) and R2 turned on first: <a href="docs/operations/one-click-deploy.md">the steps</a>.</sub>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/version-1.22-0a57f5" alt="Version 1.22">
   <img src="https://img.shields.io/badge/server-AGPL--3.0-15296e" alt="Server licence: AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/widget%20%26%20app-Apache--2.0-15296e" alt="Widget and app licence: Apache-2.0">

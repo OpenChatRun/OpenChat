@@ -30,7 +30,31 @@ const HEADER = `// The Deploy to Cloudflare button reads this file. See docs/ope
 export function buttonConfig(templateSource: string, release: string): string {
   const rendered = renderConfig(templateSource, { name: BUTTON_NAME, d1DatabaseId: PLACEHOLDER_DATABASE_ID, relay: MANAGED_RELAY }, 'services/api', release);
   for (const db of rendered.d1_databases ?? []) if (db.migrations_dir) db.migrations_dir = posix.normalize(db.migrations_dir);
-  return `${HEADER}${JSON.stringify(rendered, null, 2)}\n`;
+  // Cloudflare builds every branch of a copy as a Preview, and fails without this block. Empty, it gives a Preview
+  // none of the installation's database, files or queues, so the build only shows that the branch builds.
+  return `${HEADER}${JSON.stringify({ ...rendered, previews: {} }, null, 2)}\n`;
+}
+
+const UPDATE_WORKFLOW = '.github/workflows/update-openchat.yml';
+const DEPENDABOT = '.github/dependabot.yml';
+
+/**
+ * What the owner of a copy on GitHub should do there once, for the end of the build log. Cloudflare may not write
+ * workflows, so its copy has none, and nothing would offer it new releases. It does bring this project's Dependabot
+ * settings, which open pull requests that the next release makes pointless.
+ */
+export function copyAdvice(root: string, origin: string, branch: string): string[] {
+  const repository = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(origin.trim())?.[1];
+  if (!repository || repository.toLowerCase() === 'openchatrun/openchat') return [];
+  const at = `https://github.com/${repository}`;
+  const on = branch.split('/').map(encodeURIComponent).join('/');
+  const advice: string[] = [];
+  if (!existsSync(join(root, UPDATE_WORKFLOW))) {
+    const value = readFileSync(join(root, 'tooling/scripts/update-openchat.yml'), 'utf8');
+    advice.push(`To get each new release as a pull request, open this link and commit the file it fills in:\n${at}/new/${on}?${new URLSearchParams({ filename: UPDATE_WORKFLOW, value })}`);
+  }
+  if (existsSync(join(root, DEPENDABOT))) advice.push(`To stop Dependabot's pull requests, which your copy does not need, delete its settings:\n${at}/delete/${on}/${DEPENDABOT}`);
+  return advice;
 }
 
 export interface ButtonDeps {
@@ -39,6 +63,8 @@ export interface ButtonDeps {
   build?: () => void;
   /** Where the secrets file is written for the moment Wrangler reads it. */
   tempDir?: string;
+  /** The address of the repository being deployed, or '' if there is none. */
+  origin?: () => string;
 }
 
 /** Each made only when the Worker lacks it: a new one would sign everyone out, break push, or lose sealed credentials. */
@@ -55,6 +81,16 @@ export function createButtonDeployer(root: string, deps: ButtonDeps = {}) {
     deps.build ??
     (() => {
       execFileSync('pnpm', ['build'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+    });
+
+  const origin =
+    deps.origin ??
+    (() => {
+      try {
+        return execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      } catch {
+        return '';
+      }
     });
 
   /**
@@ -139,6 +175,7 @@ export function createButtonDeployer(root: string, deps: ButtonDeps = {}) {
         log('\nNo SETUP_CODE secret is set, so the first admin cannot be created in the browser. Add one to the Worker under Settings, Variables and Secrets, then open the Worker’s address.');
       }
       log('\nDeployed. Open the Worker’s address to finish setting up.');
+      for (const line of copyAdvice(root, origin(), process.env.WORKERS_CI_BRANCH || 'main')) log(`\n${line}`);
     },
   };
 }

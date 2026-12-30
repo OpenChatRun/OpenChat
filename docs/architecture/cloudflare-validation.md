@@ -719,6 +719,18 @@ Observed, running `pnpm run deploy` from a computer against a throwaway `oc-prev
 | With `SETUP_CODE` set | `needed`. A wrong code 403, the right one 204, the same again 404, then `ready` |
 | Afterwards | Sign-in 200. Discovery named the company, the project relay, and one relay public key |
 
+Through the button itself, on 2026-12-30, with version 1.22.1, from main at `7c1f23d`:
+
+| Check | Result |
+|---|---|
+| The form | Listed the database, the bucket, all six queues with the dead-letter ones, `SETUP_CODE`, and every value in `vars` |
+| The build | 1 minute 55 seconds. The button's token could apply migrations and deploy with the queues |
+| Setup | `needed`, a wrong code 403, the right one 204, then `ready` |
+| The copy | Not a fork. One commit, "source repo import", with no parent, so it shares no history with this repository |
+| Left out of the copy | `.github/workflows`. The rest of `.github` is there, and Dependabot opened eight pull requests within two minutes |
+| Changed in the copy | `name` in `package.json`, `database_id`, and a `preview_bucket_name` added beside `bucket_name` |
+| Builds of other branches | Run `npx wrangler preview`, on by default in the form. They failed on Dependabot's branches. With `"previews": {}` in `wrangler.jsonc`, one passed |
+
 ## AI assistant sources on real Cloudflare (2026-11-19)
 
 Tested, on a throwaway `oc-ai-test` deployed with `pnpm oc deploy --assistant`, then deleted ([ADR-0022](decisions/0022-ai-assistant.md), step 1).
