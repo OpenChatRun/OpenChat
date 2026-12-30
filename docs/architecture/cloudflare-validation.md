@@ -47,6 +47,7 @@ Spike results are in [Phase 0 spike results](#phase-0-spike-results).
 | Time Travel | 30 days Paid, 7 days Free. Restore is destructive but reversible | Documented |
 | `wrangler d1 export` | Writes each table's rows after its `CREATE TABLE`, alphabetically, so the file does not load when a table refers to one later in the alphabet. A remote import also refused a larger file whose child rows came before their parents, despite `defer_foreign_keys`. `oc backup` exports schema and data apart, and orders rows parent first. Line breaks in values are written as `char(10)`, one statement to a line | Measured 2026-11-13, Wrangler 4.157.0. See [backup and restore](../operations/backup-and-restore.md#why-not-wranglers-export-as-it-is) |
 | Compound `SELECT` | A `UNION ALL` of 31 `SELECT`s failed with `too many terms in compound SELECT`, in local D1. `oc backup` counts tables with scalar subqueries instead, 50 to a query | Measured 2026-11-13 |
+| Space after `DELETE` | Given back at once: the size D1 reports fell from 144.8 MB to 36.5 MB straight after three quarters of the rows were deleted. `VACUUM` and `PRAGMA freelist_count` are refused | [Measured 2026-12-30](#deleted-rows-give-their-space-back-2026-12-30) |
 | D1 Time Travel restore | 8 seconds for a small database, through `oc restore`. Undoing with the bookmark from before it worked | Measured 2026-11-13 |
 | `INSERT ... SELECT ... ON CONFLICT DO NOTHING` idempotent write | Works | **Tested** on real D1 in S4 |
 | Composite foreign keys blocking cross-tenant references | Works | Tested on SQLite, including cascades |
@@ -1162,6 +1163,26 @@ The same throwaway installation on a hostname of its own, behind a self-hosted A
 | A new organisation's device enrolment | No rule, so nobody could enrol until one was added |
 
 Not shown: a service token with an API key, a channel's real message arriving through a webhook, and what a phone app can send.
+
+## Deleted rows give their space back (2026-12-30)
+
+Asked for [ADR-0049](decisions/0049-old-messages-in-file-storage.md): if messages are deleted from D1, does the size
+that counts towards the 10 GB limit fall? On a throwaway database, since deleted, holding a copy of the `messages`
+table with its four unique indexes and no foreign keys, through `wrangler d1 execute --remote`, reading `size_after`
+from each result:
+
+| Step | Size D1 reported |
+|---|---|
+| Empty tables | 0.04 MB |
+| 200,000 messages of 100 characters, in conversations of 20 | 144.8 MB, about 724 bytes a message |
+| Straight after deleting the oldest 150,000, in one statement of 0.65 s | 36.5 MB |
+| After `PRAGMA optimize` | 36.3 MB |
+
+So a delete lowers the reported size by itself, in proportion. `VACUUM` answers `cannot VACUUM from within a
+transaction`, and `PRAGMA freelist_count` and `PRAGMA page_count` answer `not authorized`.
+
+Not shown: the real table with its foreign keys and partial indexes, a database of several gigabytes, and how the
+size moves when deletes and inserts are mixed.
 
 ## Sources
 
