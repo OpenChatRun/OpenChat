@@ -65,14 +65,19 @@ Your installation is already pointed at the OpenChat project's notification rela
 
 Your copy of the repository does not follow this one by itself. To upgrade, bring a newer release into it and push. Cloudflare then builds and deploys it, applying new migrations first.
 
+In a clone of your copy, the first time:
+
 ```sh
 git remote add upstream https://github.com/OpenChatRun/OpenChat.git
 git fetch upstream --tags
-git merge v1.22.1        # the release you want
+git replace --graft $(git rev-list --max-parents=0 HEAD) v1.21.0   # the release you have now
+git merge v1.22.1                                                  # the release you want
 git push
 ```
 
-Keep your own `wrangler.jsonc` when Git reports a conflict in it: it holds your database's ID.
+The release you have now is the `version` in your copy's `package.json`. The `git replace` line is there because Cloudflare's copy starts with a history of its own, and Git refuses to merge two histories that share nothing. It tells your clone which release your copy began as. Once that first merge is pushed, the histories are joined, so later upgrades need only the `fetch`, the `merge` and the `push`.
+
+If Git reports a conflict in `wrangler.jsonc`, keep your own names and database ID, and take everything else from the new release, which may add something the new version needs.
 
 The dashboard tells installation admins when a newer release exists. To turn that off, set `UPDATE_CHECK` to `off` in the `vars` of your `wrangler.jsonc` ([the notice](deployment.md#the-notice-of-a-newer-release)).
 
