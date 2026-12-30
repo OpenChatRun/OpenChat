@@ -393,6 +393,7 @@ export const nl: Messages = {
   jobAutomation: 'Opvolgregels controleren',
   jobPasswordReset: 'Mail om het wachtwoord opnieuw in te stellen',
   jobSsoCheck: 'Controle van single sign-on',
+  jobPasswordChanged: 'Mail over gewijzigd wachtwoord',
   jobNewAccount: 'Mail voor nieuw account',
   failedJobsHelp: 'Achtergrondwerk dat na alle pogingen mislukte, zoals een e-mail of een pushmelding. Los eerst de oorzaak op, voer daarna opnieuw uit. Werk dat een taak al deed, wordt niet herhaald. De inhoud van taken wordt niet getoond.',
   noFailedJobs: 'Geen mislukte taken.',

@@ -10,7 +10,7 @@ import {
   refreshRoute,
   requestPasswordResetRoute,
 } from '@openchat/api-contracts';
-import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, refresh, refuseIfSsoOnly, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
+import { authenticate, authenticateApiKey, isApiKey, completeEmailVerification, completePasswordReset, getMe, login, loginWithCode, logout, passwordChangedJob, refresh, refuseIfSsoOnly, requestLoginCode, requestPasswordReset, updateMe, type IssuedTokens } from '@openchat/core';
 import { sendsEmail } from '../background';
 import { dispatchSoon } from '../dispatch';
 import { AppError } from '@openchat/shared';
@@ -187,7 +187,16 @@ export function registerAuthRoutes(app: App) {
 
   app.openapi(confirmPasswordResetRoute, async (c) => {
     const { token, password } = c.req.valid('json');
-    await completePasswordReset(await authDeps(c.env), { token, password, ip: clientIp(c) });
+    const deps = await authDeps(c.env);
+    const userId = await completePasswordReset(deps, { token, password, ip: clientIp(c) });
+    // The password has changed by now, so a queue that fails must not say otherwise.
+    if (sendsEmail(c.env)) {
+      c.executionCtx.waitUntil(
+        deps.emailJobs.send(passwordChangedJob(userId)).catch((error: unknown) => {
+          c.get('log').error('password_changed_email_failed', { errorName: (error as Error).name });
+        }),
+      );
+    }
     return c.body(null, 204);
   });
 

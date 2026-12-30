@@ -393,6 +393,7 @@ export const it: Messages = {
   jobAutomation: 'Controllare le regole di follow-up',
   jobPasswordReset: 'Email di reimpostazione password',
   jobSsoCheck: 'Controllo del Single Sign-On',
+  jobPasswordChanged: 'Email di password modificata',
   jobNewAccount: 'Email di nuovo account',
   failedJobsHelp: 'Attività in background non riuscite dopo tutti i tentativi, come un’email o una notifica push. Prima risolvi la causa, poi riesegui. Il lavoro già completato non viene ripetuto. Il contenuto delle attività non è mostrato.',
   noFailedJobs: 'Nessuna attività non riuscita.',

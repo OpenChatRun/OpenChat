@@ -402,6 +402,7 @@ export const he: Messages = {
   jobAutomation: 'בדיקת כללי מעקב',
   jobPasswordReset: 'אימייל לאיפוס סיסמה',
   jobSsoCheck: 'בדיקת כניסה יחידה',
+  jobPasswordChanged: 'אימייל על שינוי סיסמה',
   jobNewAccount: 'אימייל על חשבון חדש',
   failedJobsHelp: 'עבודת רקע שנכשלה אחרי כל הניסיונות החוזרים, כמו אימייל או התראת Push. תקנו קודם את הסיבה, ואז הריצו מחדש. עבודה שמשימה כבר השלימה לא חוזרת על עצמה. תוכן המשימות לא מוצג.',
   noFailedJobs: 'אין משימות שנכשלו.',

@@ -282,13 +282,13 @@ export async function issueAuthToken(database: Database, input: { tokenHash: str
     .run();
 }
 
-/** Only avoids costly hashing for an invalid token. The batch below is what decides. */
-export async function isAuthTokenUsable(database: Database, tokenHash: string, purpose: AuthTokenPurpose): Promise<boolean> {
+/** Whose token it is, while it can be used. Avoids costly hashing for an invalid one; the batch below is what decides. */
+export async function findAuthTokenUser(database: Database, tokenHash: string, purpose: AuthTokenPurpose): Promise<string | null> {
   const row = await rawHandle(database)
-    .prepare(`SELECT 1 AS ok FROM auth_tokens WHERE token_hash = ?1 AND purpose = ?2 AND consumed_at IS NULL AND expires_at > ${DB_NOW_MS}`)
+    .prepare(`SELECT user_id AS userId FROM auth_tokens WHERE token_hash = ?1 AND purpose = ?2 AND consumed_at IS NULL AND expires_at > ${DB_NOW_MS}`)
     .bind(tokenHash, purpose)
-    .first();
-  return row !== null;
+    .first<{ userId: string }>();
+  return row?.userId ?? null;
 }
 
 const consumeToken = (d1: D1Database, tokenHash: string, purpose: AuthTokenPurpose, attempt: string) =>

@@ -1,7 +1,7 @@
 import { createExecutionContext, createMessageBatch, waitOnExecutionContext } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { hashOpaqueToken, hashPassword, type ScryptParams } from '@openchat/auth';
-import { ipLimitValue, limitKey, LIMITS, PASSWORD_RESET_JOB } from '@openchat/core';
+import { ipLimitValue, limitKey, LIMITS, PASSWORD_CHANGED_JOB, PASSWORD_RESET_JOB } from '@openchat/core';
 import type { EmailMessage } from '@openchat/email';
 import type { JobEnvelope } from '@openchat/shared';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -522,6 +522,39 @@ describe('password reset', () => {
     expect((await login(email, 'a brand new password')).status).toBe(200);
     expect((await me(session.accessToken)).status).toBe(401);
     expect((await refresh(session.refreshToken)).status).toBe(401);
+  });
+
+  it('tells the account by email that its password was changed, and nobody when nothing was', async () => {
+    const id = await createUser();
+    const sent: JobEnvelope[] = [];
+    const confirmWith = async (token: string, overrides: Record<string, unknown>) => {
+      const ctx = createExecutionContext();
+      const request = new Request(`${ORIGIN}/api/v1/auth/password-reset/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+        body: JSON.stringify({ token, password: 'a brand new password' }),
+      });
+      const queue = { send: async (job: JobEnvelope) => void sent.push(job) };
+      const response = await worker.fetch(request, { ...env, ENVIRONMENT: 'development', EMAIL_PROVIDER: 'console', EMAIL_QUEUE: queue, ...overrides } as unknown as Env, ctx);
+      await waitOnExecutionContext(ctx);
+      return response.status;
+    };
+    const token = await issueResetToken();
+    expect(await confirmWith(token, {})).toBe(204);
+    expect(await confirmWith(token, {})).toBe(400);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: PASSWORD_CHANGED_JOB, payload: { userId: id } });
+
+    const batch = createMessageBatch('oc-email', [{ id: 'm', timestamp: new Date(), attempts: 1, body: sent[0]! }]);
+    const emails: EmailMessage[] = [];
+    await handleQueue(batch as never, env as unknown as Env, { email: { send: async (message) => (emails.push(message), { messageId: 'test' }) } });
+    expect(emails[0]).toMatchObject({ to: email, subject: 'Your Test installation password was changed', idempotencyKey: `password-changed:${sent[0]!.idempotencyKey}` });
+    expect(emails[0]!.html).toContain('Test &lt;b&gt;User&lt;/b&gt;');
+
+    // Without email there is nothing to queue, and a queue that is down does not undo the change.
+    expect(await confirmWith(await issueResetToken(), { EMAIL_PROVIDER: undefined })).toBe(204);
+    expect(sent).toHaveLength(1);
+    expect(await confirmWith(await issueResetToken(), { EMAIL_QUEUE: { send: () => Promise.reject(new Error('down')) } })).toBe(204);
   });
 
   it('works once, and other outstanding links die with it', async () => {

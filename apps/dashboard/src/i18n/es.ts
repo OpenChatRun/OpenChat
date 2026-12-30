@@ -393,6 +393,7 @@ export const es: Messages = {
   jobAutomation: 'Revisar las reglas de seguimiento',
   jobPasswordReset: 'Correo para restablecer la contraseña',
   jobSsoCheck: 'Comprobación del inicio de sesión único',
+  jobPasswordChanged: 'Correo de contraseña cambiada',
   jobNewAccount: 'Correo de cuenta nueva',
   failedJobsHelp: 'Trabajo en segundo plano que falló tras todos los reintentos, como un correo o una notificación push. Corrige primero la causa y luego reintenta. Lo que una tarea ya terminó no se repite. No se muestra el contenido de las tareas.',
   noFailedJobs: 'No hay tareas fallidas.',

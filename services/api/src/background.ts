@@ -2,7 +2,7 @@
  * Queue consumers and cron. Phase 0 proves the pipeline end to end with one job. Rules are in
  * docs/architecture/background-jobs.md: acknowledge per message, classify errors, check notAfter.
  */
-import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordResetEmail, TelegramBusy, WEBSITE_LIMIT_JOB } from '@openchat/core';
+import { LOGIN_CODE_JOB, NEW_ACCOUNT_EMAIL_JOB, PASSWORD_CHANGED_JOB, PASSWORD_RESET_JOB, sendLoginCodeEmail, sendNewAccountEmail, sendPasswordChangedEmail, sendPasswordResetEmail, TelegramBusy, WEBSITE_LIMIT_JOB } from '@openchat/core';
 import { claimJob, getInstallation, openDatabase, recordFailedJob } from '@openchat/database';
 import { CloudflareEmailProvider, ConsoleEmailProvider, EmailSendError, ResendEmailProvider, type EmailProvider } from '@openchat/email';
 import { AppError, createLogger, newId, retryDelaySeconds, type JobEnvelope } from '@openchat/shared';
@@ -114,6 +114,9 @@ const HANDLERS: Record<string, Handler> = {
   },
   [PASSWORD_RESET_JOB]: async (job, env, deps) => {
     await sendPasswordResetEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);
+  },
+  [PASSWORD_CHANGED_JOB]: async (job, env, deps) => {
+    await sendPasswordChangedEmail(await systemEmailDeps(env, deps), { userId: (job.payload as { userId: string }).userId, idempotencyKey: job.idempotencyKey });
   },
   [LOGIN_CODE_JOB]: async (job, env, deps) => {
     await sendLoginCodeEmail(await systemEmailDeps(env, deps), (job.payload as { userId: string }).userId);

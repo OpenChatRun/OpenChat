@@ -404,6 +404,7 @@ export const en = {
   jobAutomation: 'Check follow-up rules',
   jobPasswordReset: 'Password reset email',
   jobSsoCheck: 'Single sign-on check',
+  jobPasswordChanged: 'Password changed email',
   jobNewAccount: 'New account email',
   failedJobsHelp: 'Background work that failed after every retry, such as an email or a push notification. Fix the cause first, then replay. Work a job already finished is not repeated. Job contents are not shown.',
   noFailedJobs: 'No failed jobs.',
