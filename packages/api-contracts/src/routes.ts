@@ -167,8 +167,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 43: `phone` in updateVisitorProfile.
  * - 44: AI assistants (ADR-0047): the MCP server at /mcp, with its OAuth routes; and `connection` on an API key.
  * - 45: `storageDays` in getRetention and setRetention (ADR-0049): old conversations' messages move to file storage.
+ * - 46: `inStorage` on a message in listMessages (ADR-0049).
  */
-export const API_MINOR_VERSION = 45;
+export const API_MINOR_VERSION = 46;
 
 // ---------- Authentication ----------
 
@@ -1714,6 +1715,7 @@ export const MessageSchema = z
       .object({ flowId: z.string(), flowName: z.string(), stepId: z.string(), choices: z.array(z.object({ id: z.string(), label: z.string() })).optional() })
       .optional()
       .openapi({ description: "From API minor 37: a chatbot flow's message to the customer (ADR-0042), as a system message: the flow, its name at the time, its step, and a question's buttons." }),
+    inStorage: z.literal(true).optional().openapi({ description: 'From API minor 46: the message is in file storage (ADR-0049). It reads as any other, but translating it or sending it again answers 409 `message_in_storage`. Absent otherwise. Only in a list of messages.' }),
     translations: z.array(MessageTranslationSchema).optional().openapi({ description: "Machine translations of a visitor's message for the team (ADR-0024), one per language. Absent when there are none." }),
     original: OriginalSchema.optional().openapi({ description: 'A reply sent translated (ADR-0024): `content` is what the visitor received, and this is what the member wrote, in their language.' }),
     email: z

@@ -355,6 +355,8 @@ function TranslatedContent({ workspaceId, message, reader, from }: { workspaceId
       </>
     );
   }
+  // A message in storage cannot be translated (ADR-0049): its words, and nothing to ask for.
+  if (message.inStorage) return <div dir="auto" className="break-words whitespace-pre-wrap" lang={from}>{message.content}</div>;
   return (
     <>
       <div dir="auto" className="break-words whitespace-pre-wrap" lang={from}>{message.content}</div>
@@ -594,7 +596,8 @@ function ReplyDelivery({ workspaceId, message, channel, instagram = false }: { w
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('whatsappNotDelivered', { reason })}</p>
-      <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>
+      {/* A message in storage cannot be sent again (ADR-0049). */}
+      {!message.inStorage && <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>}
       {retry.error ? <p role="alert">{errorMessage(retry.error)}</p> : null}
     </div>
   );
@@ -615,7 +618,8 @@ function EmailDelivery({ workspaceId, message }: { workspaceId: string; message:
   return (
     <div className="mt-1.5 text-xs" role="status">
       <p className="font-semibold">{t('emailNotSent', { reason: t(EMAIL_FAILURE[message.email?.error?.reason ?? 'unavailable']) })}</p>
-      <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>
+      {/* A message in storage cannot be sent again (ADR-0049). */}
+      {!message.inStorage && <button type="button" className="mt-1 underline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('tryAgain')}</button>}
       {retry.error ? <p role="alert">{errorMessage(retry.error)}</p> : null}
     </div>
   );
@@ -1171,6 +1175,8 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
     },
   });
   const rows = messages.data ?? [];
+  // The newest message that is in file storage (ADR-0049): the note goes under it.
+  const lastStoredId = [...rows].reverse().find((m) => m.inStorage)?.id;
   const [noMoreHistory, setNoMoreHistory] = useState(false);
   const older = useMutation({
     mutationFn: () => api.listMessages(workspaceId, conversationId, { beforeSeq: rows[0]!.seq }),
@@ -1342,6 +1348,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
               <Fragment key={message.id}>
                 {(index === 0 || day !== dayOf(rows[index - 1]!.createdAt, now)) && <li className="py-1 text-center text-xs font-medium text-slate-600 dark:text-slate-400">{day}</li>}
                 <MessageBubble workspaceId={workspaceId} message={message} people={people} translation={translation} instagram={conversation.data?.channel === 'instagram'} />
+                {message.id === lastStoredId && <li className="py-1 text-center text-xs text-slate-600 dark:text-slate-400">{t('inStorageNote')}</li>}
               </Fragment>
             );
           })}

@@ -6176,6 +6176,13 @@
             ],
             "description": "From API minor 37: a chatbot flow's message to the customer (ADR-0042), as a system message: the flow, its name at the time, its step, and a question's buttons."
           },
+          "inStorage": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "From API minor 46: the message is in file storage (ADR-0049). It reads as any other, but translating it or sending it again answers 409 `message_in_storage`. Absent otherwise. Only in a list of messages."
+          },
           "translations": {
             "type": "array",
             "items": {

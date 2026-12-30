@@ -205,9 +205,15 @@ describe('the storage sweep', () => {
     const owner = await signIn('owner@example.com');
     const from = new Date(Date.now() - 130 * DAY).toISOString();
     const to = new Date().toISOString();
+    // A stored message says that it is one, and nothing else about it differs.
+    const marked: number[] = [];
+    const list = async (query: string) => {
+      const page = await read<{ data: { seq: number; inStorage?: true }[] }>(`${WORK}/conversations/conv_old/messages?${query}`, owner);
+      return { ...page, data: page.data.map(({ inStorage, ...message }) => (inStorage && marked.push(message.seq), message)) };
+    };
     const views = async () => ({
-      messages: await read(`${WORK}/conversations/conv_old/messages?limit=100`, owner),
-      newest: await read(`${WORK}/conversations/conv_old/messages?beforeSeq=6&limit=3`, owner),
+      messages: await list('limit=100'),
+      newest: await list('beforeSeq=6&limit=3'),
       conversation: await read<{ lastMessage: unknown; version: number }>(`${WORK}/conversations/conv_old`, owner),
       archived: await read(`${WORK}/conversations/conv_archived`, owner),
       contact: await read(`${WORK}/contacts/cont_1/conversations`, owner),
@@ -219,7 +225,10 @@ describe('the storage sweep', () => {
     expect(before.conversation.lastMessage).toMatchObject({ text: 'Thanks, all good.' });
     await run();
     expect(await count(`messages WHERE conversation_id = 'conv_old'`)).toBe(1);
+    expect(marked).toEqual([]);
     expect(await views()).toEqual(before);
+    // The message with a file stayed in D1.
+    expect(marked).toEqual([1, 2, 3, 4, 5, 7, 3, 4, 5]);
   });
 
   it('includes stored messages in a contact export, and refuses to translate one', async () => {

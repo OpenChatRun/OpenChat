@@ -63,7 +63,7 @@ Poll from an uptime service that can send a header, from outside Cloudflare. Fiv
 |---|---|---|
 | `GET /health`, no token | Not 200 twice in a row | The Worker, its route, or the domain is down. Nobody can chat |
 | `/health/queues` | 503 twice in a row | Background work has stopped: no push, no follow-up email, no retention, no sweep of the outbox. Chat itself still works |
-| `/health/database` | 503 once; `database_filling` once | Writes fail when D1 is full. At 70%, set [retention](../architecture/data-model.md#retention) or plan the [next step](../architecture/data-model.md#reaching-the-10-gb-limit) |
+| `/health/database` | 503 once; `database_filling` once | Writes fail when D1 is full. At 70%, set [retention](../architecture/data-model.md#retention), [move old messages to file storage](../architecture/data-model.md#messages-in-file-storage), or plan the [next step](../architecture/data-model.md#reaching-the-10-gb-limit) |
 | `/health/realtime` | 503 twice in a row | Live updates stop. Clients fall back to reloading through REST, so nothing is lost |
 | `/health/notifications` | `warn` for an hour | Push has stopped. Lower priority: the inbox still works |
 | `/health/queues` problem `failed_jobs` | Daily, not paged | Someone should look at the **Failed jobs** page |
@@ -83,7 +83,7 @@ Both are for Pay-as-you-go accounts. See Cloudflare's [usage-based billing](http
 | `no_heartbeat`, `heartbeat_stale` | Cloudflare dashboard, the Worker's **Triggers**, then **Queues**, `oc-<name>-jobs` | The cron trigger was removed, or the consumer is failing. `wrangler tail` shows the consumer's errors |
 | `outbox_stuck` | `wrangler tail`, for `outbox_dispatch_failed` | A queue refusing sends, or a malformed row. The sweep retries each minute |
 | `failed_jobs` | The dashboard's **Failed jobs** page | Fix the cause, then **Replay**, or **Dismiss** |
-| `database_filling` | `/health/database`, then the largest workspaces | Retention, or archiving |
+| `database_filling` | `/health/database`, then the largest workspaces | Retention, or moving old messages to file storage |
 | `database_slow`, `realtime_slow` | Cloudflare's status page, then the D1 metrics | Usually Cloudflare's side. Persisting, check for an expensive query |
 | `relay_rejected` | Dashboard, **Workspaces**, **Push notifications** | The relay does not know this installation's key, or the managed relay has not allowed it yet |
 | `relay_unreachable` | The relay's own `/health` | The relay is down. Push resumes on its own, since jobs retry |

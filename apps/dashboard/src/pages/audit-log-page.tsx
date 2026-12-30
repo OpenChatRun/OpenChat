@@ -24,6 +24,9 @@ const period = (value: unknown) => {
   return t('days', { count: value });
 };
 
+/** When messages move to storage: a period, or never. */
+const after = (value: unknown) => (typeof value === 'number' ? period(value) : t('neverLower'));
+
 const roleName = (role: string) => (role === 'supervisor' ? t('roleSupervisor') : role === 'agent' ? t('roleAgent') : role).toLowerCase();
 
 /** What happened, in words, as the key of its sentence and the words that go in it, apart from who did it. */
@@ -52,6 +55,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditWorkspaceUpdated', { target }];
     case 'workspace.retention_changed':
       return ['auditRetention', { target, from: period(m.from), to: period(m.to) }];
+    case 'workspace.storage_changed':
+      return ['auditStorage', { target, from: after(m.from), to: after(m.to) }];
     case 'website.created':
       return ['auditWebsiteCreated', { target }];
     case 'website.updated':
@@ -174,6 +179,8 @@ export function describeAudit(entry: AuditEntry): [MessageKey, Record<string, st
       return ['auditContactNotDuplicate', { target }];
     case 'conversations.expired':
       return ['auditConversationsExpired', { count: String(m.conversations ?? t('some')), period: period(m.retentionDays) }];
+    case 'conversations.stored':
+      return ['auditConversationsStored', { count: String(m.conversations ?? t('some')), messages: String(m.messages ?? t('some')), period: period(m.storageDays) }];
     case 'contacts.expired':
       return ['auditContactsExpired', { count: String(m.contacts ?? t('some')) }];
     default:
