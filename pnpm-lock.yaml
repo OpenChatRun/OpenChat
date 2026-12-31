@@ -545,8 +545,8 @@ importers:
         specifier: ^5.0.5
         version: 5.0.6
       postal-mime:
-        specifier: ^4.2.1
-        version: 4.2.1
+        specifier: ^4.3.1
+        version: 4.3.1
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.13.2
@@ -2253,8 +2253,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  postal-mime@4.2.1:
-    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+  postal-mime@4.3.1:
+    resolution: {integrity: sha512-O254tjdWcKUUEtZ6M0/PlXnxIoPMjDMfOnxiKS6Ag8/BPqPQUFuZ7O6HJRG8/0fItz6pZH5pwL/2w28osfe2fQ==}
     engines: {node: '>=20'}
 
   postcss@8.5.35:
@@ -3776,7 +3776,7 @@ snapshots:
     dependencies:
       playwright-core: 1.65.1
 
-  postal-mime@4.2.1: {}
+  postal-mime@4.3.1: {}
 
   postcss@8.5.35:
     dependencies:
