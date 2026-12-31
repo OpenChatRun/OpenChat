@@ -233,10 +233,11 @@ function PersonDetails({ id, person, isMe, workspaces }: { id: string; person: P
   };
   const deactivate = useMutation({ mutationFn: () => api.deactivatePerson(person.id), ...refreshed });
   const reactivate = useMutation({ mutationFn: () => api.reactivatePerson(person.id), ...refreshed });
+  const unlinkSso = useMutation({ mutationFn: () => api.unlinkPersonSso(person.id), ...refreshed });
   const setAdmin = useMutation({ mutationFn: (isInstallationAdmin: boolean) => api.updatePerson(person.id, { isInstallationAdmin }), ...refreshed });
   const assign = useMutation({ mutationFn: ({ workspaceId, role }: { workspaceId: string; role: Role }) => api.assignPerson(person.id, workspaceId, { role }), ...refreshed });
   const unassign = useMutation({ mutationFn: (workspaceId: string) => api.unassignPerson(person.id, workspaceId), ...refreshed });
-  const busy = deactivate.isPending || reactivate.isPending || setAdmin.isPending || assign.isPending || unassign.isPending;
+  const busy = deactivate.isPending || reactivate.isPending || unlinkSso.isPending || setAdmin.isPending || assign.isPending || unassign.isPending;
 
   const current = person.memberships.filter((m) => m.status !== 'removed');
 
@@ -248,7 +249,7 @@ function PersonDetails({ id, person, isMe, workspaces }: { id: string; person: P
 
   return (
     <div id={id} className="space-y-4 border-t border-slate-100 px-4 pt-3 pb-4 dark:border-slate-800">
-      <Failure error={deactivate.error ?? reactivate.error ?? setAdmin.error ?? assign.error ?? unassign.error} />
+      <Failure error={deactivate.error ?? reactivate.error ?? unlinkSso.error ?? setAdmin.error ?? assign.error ?? unassign.error} />
       <WorkspacesEditor
         name={person.name}
         assigned={current.map((m) => ({ key: m.memberId, workspaceId: m.workspaceId, workspaceName: m.workspaceName, role: m.role as Role, suspended: m.status === 'suspended' }))}
@@ -277,6 +278,9 @@ function PersonDetails({ id, person, isMe, workspaces }: { id: string; person: P
                 </button>
               )}
             </>
+          )}
+          {person.ssoLinked && (
+            <button type="button" className="button-quiet" disabled={busy} onClick={() => window.confirm(t('removeSsoLinkConfirm', { name: person.name })) && unlinkSso.mutate()}>{t('removeSsoLink')}</button>
           )}
         </div>
       </div>

@@ -33,10 +33,12 @@ Three queues plus DLQs, not one per job type. Few queues keep self-hosted setup 
 |---|---|---|---|---|---|
 | `oc-notifications` | `notification.fanout`, `notification.dispatch`, `notification.unregister` | 25 | 1 s | 8 | 20 |
 | `oc-email` | `email.follow_up`, `email.reply_check`, `email.website_limit`, `auth.password_reset_email`, `auth.password_changed_email`, `auth.new_account_email` | 10 | 5 s | 8 | 5 |
-| `oc-jobs` | `flow.run`, `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
+| `oc-jobs` | `flow.run`, `email.inbound`, `email.channel`, `email.channel_limit`, `whatsapp.media`, `whatsapp.send`, `messenger.media`, `messenger.profile`, `messenger.send`, `telegram.media`, `telegram.send`, `attachment.process`, `assistant.index_source`, `help.draft`, `help.draft_article`, `help.index_article`, `automation.evaluate`, `webhook.deliver`, `slack.sync`, `slack.event`, `auth.sso_check`, `workspace.purge`, `analytics.rollup` | 10 | 5 s | 5 | 10 |
 | `*-dlq` | All of the above | 25 | 30 s | 3 | 1 |
 
 Email jobs hold IDs only and read the address when sending. System email (`auth.password_reset_email`, `auth.new_account_email`) has no delivery row, because the token is created at send time. Each attempt has a new token and so a new provider idempotency key. `auth.password_changed_email` carries no token, so its key is the job's. A crash after sending can deliver two emails, and failures of any kind retry and then dead-letter.
+
+**Single sign-on** ([ADR-0050](decisions/0050-single-sign-on.md)). Each minute the cron queues `auth.sso_check` for up to 100 people whose hour is up. The job takes the check in D1 before it asks the provider, so a repeated job, or two at once, uses a refresh token once. What the provider answers is written only while the check is still that job's, so a sign-in meanwhile wins. A provider that does not answer is not a failed job: the row says since when, and the next try is five minutes later.
 
 These values are starting points to be tuned from Milestone 3 and 4 measurements. `max_retries` is set explicitly everywhere, because the default is 3 and messages are **deleted** if retries run out without a DLQ. CI validates that every consumer has a DLQ configured.
 

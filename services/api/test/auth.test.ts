@@ -722,8 +722,8 @@ describe('sign-in codes (ADR-0025)', () => {
   it('says which ways to sign in this installation offers', async () => {
     await createUser();
     const discovery = async (testEnv: Env) => ((await (await worker.fetch(new Request(`${ORIGIN}/.well-known/openchat.json`), testEnv, createExecutionContext())).json()) as { auth: unknown }).auth;
-    expect(await discovery(withEmail())).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: true, google: false } });
-    expect(await discovery({ ...env, EMAIL_PROVIDER: undefined } as unknown as Env)).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: false, google: false } });
+    expect(await discovery(withEmail())).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: true, google: false, sso: null } });
+    expect(await discovery({ ...env, EMAIL_PROVIDER: undefined } as unknown as Env)).toEqual({ signup: 'invite_only', methods: { password: true, emailCode: false, google: false, sso: null } });
   });
 
   it('emails a code that signs in once, and proves the address', async () => {

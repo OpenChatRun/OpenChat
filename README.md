@@ -56,7 +56,7 @@ A chat button for your website, a team inbox on the web, iPhone and Android that
 - **One customer, one contact.** Merge the contacts a customer made on your website, WhatsApp, Messenger, Instagram, Telegram and email, by hand or from a list of possible duplicates that share an email or phone number. Nothing is merged automatically.
 - **AI tools.** Ask Claude, ChatGPT, Cursor and others about your conversations, or have them draft and send replies, through a built-in MCP server you sign in to ([guide](docs/guide/ai-tools.md)).
 - **Webhooks and API keys.** Send new conversations and messages to your CRM, Slack or a spreadsheet as they happen, signed so the receiver can check them, and let scripts and services such as Zapier use the API with a key ([guide](docs/guide/webhooks.md)).
-- **Sign in** with a code sent by email, with Google, or with a password.
+- **Sign in** with a code sent by email, with Google, with your company's own provider (OpenID Connect, such as Okta, Microsoft Entra or Keycloak), or with a password.
 - **For operators:** one-command deploy and upgrade with rollback, backups, health checks, retention, old messages moved to file storage, data export and erasure, and an audit log.
 
 **Status: 1.0.** Tested on real Cloudflare, and reviewed for security before release ([review](docs/architecture/security-review-2026-12.md)), though not by an outside firm. Read the [known issues](docs/known-issues.md) before relying on it.

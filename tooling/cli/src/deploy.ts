@@ -11,7 +11,7 @@ import { ASSISTANT_EMBEDDING_DIMENSIONS } from '@openchat/shared';
 import { createBackups, databaseName, type RestoreRecord } from './backup';
 import { assertEmail, assertPublicUrl, bootstrapSql, recoverySql, resetLink } from './bootstrap';
 import { formatChecks, hasFailure, isMissingWorkersDev, runPreflight, WORKERS_DEV_HELP } from './preflight';
-import { assistantIndexName, assistantQueueNames, renderConfig, type DeploymentState, mergeLimitFlags, mergeAccessFlags, mergeSecurityFlags, mergeSourceFlag } from './render-config';
+import { assistantIndexName, assistantQueueNames, renderConfig, type DeploymentState, mergeLimitFlags, mergeAccessFlags, mergeSsoFlags, type SsoFlags, mergeSecurityFlags, mergeSourceFlag } from './render-config';
 import { compareVersions, releaseCheckout, releaseVersion, UNRECORDED_VERSION, UPGRADE_FROM_AT_LEAST } from './releases';
 import { createResource, describeFailure, type RunWrangler, sleep, UUID, wranglerIn } from './wrangler';
 
@@ -88,6 +88,8 @@ export interface DeployOptions {
   accessTeam?: string | undefined;
   accessAud?: string | undefined;
   noAccess?: boolean;
+  /** Single sign-on (ADR-0050), with SSO_CLIENT_SECRET from the environment. Remembered; `off` takes it out. */
+  sso?: SsoFlags | undefined;
   /** Adds the AI assistant: Workers AI and a Vectorize index. Remembered for later deploys. */
   assistant?: boolean;
   /** Takes the assistant's bindings out. Its index is kept, so that turning it back on finds its sources. */
@@ -361,7 +363,11 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
         loginFailing = login.status >= 500;
         if (health.status === 200 && discovery.status === 200) {
           // 429 counts too: the signing key loads before the limiter, and this address may just be busy.
-          if (!state.access && (login.status === 401 || login.status === 429)) return;
+          if (!state.access && state.sso?.only) {
+            // Being refused for the right reason also proves D1 and the signing key, which are read before it.
+            if (login.status === 403 && ((await login.json().catch(() => null)) as { code?: string } | null)?.code === 'sso_only') return;
+            last += '. A password should have been refused, because single sign-on is the only way in';
+          } else if (!state.access && (login.status === 401 || login.status === 429)) return;
           if (state.access && [301, 302, 303, 307, 401, 403].includes(login.status)) {
             // The Worker's own answers are problem documents. Any but its refusal means sign-in itself answered a stranger.
             const problem = login.headers.get('content-type')?.includes('application/problem+json') ? ((await login.json().catch(() => null)) as { code?: string } | null) : null;
@@ -498,6 +504,11 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       state.access = mergeAccessFlags(state.access, options.accessTeam, options.accessAud, options.noAccess === true);
       if (!state.access) delete state.access;
       if (hadAccess && !state.access) log('Taking the Cloudflare Access check out of this deployment. The dashboard and the API answer the whole internet again, unless your Access application still stands in front.');
+      const hadSso = state.sso;
+      state.sso = mergeSsoFlags(state.sso, options.sso ?? { off: false }, Boolean(process.env.SSO_CLIENT_SECRET));
+      if (!state.sso) delete state.sso;
+      if (hadSso && !state.sso) log('Taking single sign-on out of this deployment. Sessions made with it end, and people sign in with a code or their password again.');
+      if (state.sso?.only && !hadSso?.only) log('From this deploy, single sign-on is the only way in. Everyone signed in another way has to sign in again. To undo it: --sso-only off');
       if (options.updateCheck !== undefined) {
         if (options.updateCheck !== 'off' && options.updateCheck !== 'on') throw new Error('--update-check takes off or on');
         if (options.updateCheck === 'off') state.updateCheck = false;
@@ -564,6 +575,7 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
       // Continue with Google (ADR-0025). Secrets, like Turnstile's, so that later deploys keep them.
       if (Boolean(process.env.GOOGLE_CLIENT_SECRET) !== Boolean(options.googleClientId)) throw new Error('GOOGLE_CLIENT_SECRET and --google-client-id go together');
       if (options.googleClientId) putSecrets(state, { GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!, GOOGLE_CLIENT_ID: options.googleClientId });
+      if (process.env.SSO_CLIENT_SECRET && state.sso) putSecrets(state, { SSO_CLIENT_SECRET: process.env.SSO_CLIENT_SECRET });
       // Slack (ADR-0039), the operator's own app. Secrets too, so that later deploys keep them.
       const slackGiven = [options.slackClientId, process.env.SLACK_CLIENT_SECRET, process.env.SLACK_SIGNING_SECRET].filter(Boolean).length;
       if (slackGiven !== 0 && slackGiven !== 3) throw new Error('--slack-client-id, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET go together');
@@ -575,7 +587,8 @@ export function createDeployer(root: string, deps: DeployerDeps = {}) {
 
       log(`\nDeployed ${release}: ${state.publicBaseUrl}`);
       if (ownerLink) {
-        log(`\nSet the owner's password within one hour. This link is shown only once:\n${ownerLink}`);
+        if (state.sso?.only) log(`\nThe owner signs in through ${state.sso.name ?? 'single sign-on'}, with the address given as --owner-email.`);
+        else log(`\nSet the owner's password within one hour. This link is shown only once:\n${ownerLink}`);
       }
       sourceHint(state);
       if (!state.security) log(`\nNo security contact is set, so /.well-known/security.txt answers 404. To publish one: --security-contact mailto:security@example.com`);

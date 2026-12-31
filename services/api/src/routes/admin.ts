@@ -23,6 +23,7 @@ import {
   listAdminWorkspacesRoute,
   listPeopleRoute,
   reactivatePersonRoute,
+  unlinkPersonSsoRoute,
   reconnectRelayRoute,
   setRetentionRoute,
   unassignPersonRoute,
@@ -46,6 +47,7 @@ import {
   listAdminWorkspaces,
   listPeople,
   reactivatePerson,
+  unlinkPersonSso,
   reconnectRelay,
   relayState,
   replayFailedJob,
@@ -150,6 +152,13 @@ export function registerAdminRoutes(app: App) {
   app.openapi(reactivatePersonRoute, async (c) => {
     const { deps, ctx } = await admin(c);
     return c.json(await reactivatePerson(deps.db, ctx, c.req.valid('param').userId), 200);
+  });
+
+  app.openapi(unlinkPersonSsoRoute, async (c) => {
+    const { deps, ctx } = await admin(c);
+    const person = await unlinkPersonSso(deps.db, ctx, c.req.valid('param').userId);
+    for (const membership of person.memberships) dispatchSoon(c, membership.workspaceId, [membership.memberId]);
+    return c.json(person, 200);
   });
 
   app.openapi(assignPersonRoute, async (c) => {

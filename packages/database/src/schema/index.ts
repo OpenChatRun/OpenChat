@@ -86,6 +86,8 @@ export const authSessions = sqliteTable(
     lastUsedAt: ts('last_used_at'),
     expiresAt: ts('expires_at'),
     revokedAt: integer('revoked_at'),
+    /** 'sso' for single sign-on (ADR-0050). NULL for every other way. */
+    method: text('method'),
   },
   (t) => [
     index('auth_sessions_user_idx').on(t.userId, t.revokedAt),
@@ -113,6 +115,34 @@ export const authTokens = sqliteTable(
     index('auth_tokens_user_idx').on(t.userId),
     check('auth_tokens_purpose_ck', sql`${t.purpose} IN ('password_reset','email_verification')`),
   ],
+);
+
+/**
+ * A person's account at the installation's identity provider (ADR-0050), known by the provider's issuer and its `sub`.
+ * The refresh token is sealed with DATA_ENCRYPTION_KEY, and used about once an hour to ask if the person is still there.
+ */
+export const ssoIdentities = sqliteTable(
+  'sso_identities',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    issuer: text('issuer').notNull(),
+    subject: text('subject').notNull(),
+    refreshTokenEnc: text('refresh_token_enc'),
+    keyVersion: integer('key_version'),
+    /** NULL once the provider has refused them. */
+    checkDueAt: integer('check_due_at'),
+    /** The check under way. Its answer counts only while this is still its own, so a sign-in meanwhile wins. */
+    checkId: text('check_id'),
+    /** Since when the provider has not answered. */
+    failingSince: integer('failing_since'),
+    /** When the provider refused the person. Cleared when they sign in again. */
+    lapsedAt: integer('lapsed_at'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [uniqueIndex('sso_identities_subject_idx').on(t.issuer, t.subject), index('sso_identities_due_idx').on(t.checkDueAt)],
 );
 
 /**
@@ -2304,6 +2334,7 @@ export const TABLES_WITHOUT_WORKSPACE = [
   'auth_tokens',
   'login_codes',
   'google_app_codes',
+  'sso_identities',
   'workspaces',
   'job_receipts',
   'failed_jobs',

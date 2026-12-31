@@ -40,6 +40,7 @@ import {
   type ClientType,
   type Database,
   type Principal,
+  type SignInPolicy,
 } from '@openchat/database';
 import type { EmailProvider } from '@openchat/email';
 import { AppError, DEFAULT_ABUSE_LIMITS, newId, toIso, type AbuseLimits, type HelpLanguage, type JobEnvelope } from '@openchat/shared';
@@ -59,6 +60,8 @@ export interface AuthDeps {
   limiter: RateLimiter;
   limits: AbuseLimits;
   emailJobs: JobQueue;
+  /** Absent unless this installation has single sign-on (ADR-0050). */
+  signIn?: SignInPolicy;
   /** Absent unless this installation was deployed with Turnstile keys. */
   turnstile?: TurnstileVerifier;
 }
@@ -187,10 +190,16 @@ async function issueAccess(deps: AuthDeps, userId: string, sessionId: string) {
   return { accessToken, accessTokenExpiresAt: toIso((now + ACCESS_TOKEN_TTL_SECONDS) * 1000) };
 }
 
+/** For every way in but single sign-on, where that is the only one (ADR-0050). */
+export function refuseIfSsoOnly(deps: Pick<AuthDeps, 'signIn'>): void {
+  if (deps.signIn?.only) throw new AppError(403, 'sso_only', 'This server signs people in only through their company. Use its button on the sign-in page');
+}
+
 export async function login(
   deps: AuthDeps,
   input: { email: string; password: string; clientType: ClientType; clientLabel: string | null; ip: string },
 ): Promise<IssuedTokens> {
+  refuseIfSsoOnly(deps);
   // The account key is hashed from the submitted email, so limits behave the same for unknown accounts.
   const accountKey = await limitKey('login-account', input.email);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
@@ -211,9 +220,10 @@ export async function login(
 }
 
 /** The session every way of signing in ends with. `passwordHash` is the one checked, if it was a password: refused if it has changed since. */
-export async function startSession(deps: AuthDeps, userId: string, clientType: ClientType, clientLabel: string | null, passwordHash?: string): Promise<IssuedTokens> {
+export async function startSession(deps: AuthDeps, userId: string, clientType: ClientType, clientLabel: string | null, passwordHash?: string, method?: 'sso'): Promise<IssuedTokens> {
+  if (method !== 'sso') refuseIfSsoOnly(deps);
   const refreshToken = generateOpaqueToken();
-  const sessionId = await createSession(deps.db, { userId, refreshTokenHash: await hashOpaqueToken(refreshToken), clientType, clientLabel, passwordHash });
+  const sessionId = await createSession(deps.db, { userId, refreshTokenHash: await hashOpaqueToken(refreshToken), clientType, clientLabel, passwordHash, sso: method === 'sso' });
   if (!sessionId) throw invalidCredentials();
   return { ...(await issueAccess(deps, userId, sessionId)), refreshToken, clientType };
 }
@@ -237,6 +247,7 @@ export function loginCodeJob(userId: string): JobEnvelope<{ userId: string }> {
 
 /** As for a password reset: the caller answers 202 first, and nothing says whether the account exists. */
 export async function requestLoginCode(deps: AuthDeps, input: { email: string; ip: string }): Promise<void> {
+  refuseIfSsoOnly(deps);
   const [byIp, byEmail] = await Promise.all([
     deps.limiter.consume(await limitKeyForIp(deps, 'code-ip', input.ip), LIMITS.codeIp.limit, LIMITS.codeIp.windowSeconds),
     deps.limiter.consume(await limitKey('code-email', input.email), LIMITS.codeEmail.limit, LIMITS.codeEmail.windowSeconds),
@@ -287,6 +298,7 @@ export async function loginWithCode(
   deps: AuthDeps,
   input: { email: string; code: string; clientType: ClientType; clientLabel: string | null; ip: string },
 ): Promise<IssuedTokens> {
+  refuseIfSsoOnly(deps);
   const accountKey = await limitKey('login-account', input.email);
   const dayKey = await limitKey('code-account-day', input.email);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
@@ -307,7 +319,7 @@ export async function loginWithCode(
 
 export async function refresh(deps: AuthDeps, presentedToken: string): Promise<IssuedTokens> {
   const refreshToken = generateOpaqueToken();
-  const result = await rotateRefreshToken(deps.db, await hashOpaqueToken(presentedToken), await hashOpaqueToken(refreshToken));
+  const result = await rotateRefreshToken(deps.db, await hashOpaqueToken(presentedToken), await hashOpaqueToken(refreshToken), deps.signIn);
   // Reuse and an unknown token look the same to the caller. The session is already revoked.
   if (result.outcome !== 'rotated') throw unauthorized();
   return { ...(await issueAccess(deps, result.userId, result.sessionId)), refreshToken, clientType: result.clientType };
@@ -320,11 +332,11 @@ export const logout = (deps: Pick<AuthDeps, 'db'>, sessionId: string) => revokeS
  * Signature first, then a read, so that a revoked session or disabled user stops working at once. `admit` runs between
  * the two and may refuse, so that a flood of requests with one good token does not reach the database.
  */
-export async function authenticate(deps: Pick<AuthDeps, 'db' | 'installationId' | 'verificationKeys'>, bearerToken: string, admit?: (userId: string) => Promise<void>): Promise<Principal> {
+export async function authenticate(deps: Pick<AuthDeps, 'db' | 'installationId' | 'verificationKeys' | 'signIn'>, bearerToken: string, admit?: (userId: string) => Promise<void>): Promise<Principal> {
   const verified = await verifyAccessToken(bearerToken, deps.verificationKeys, deps.installationId);
   if (!verified.ok) throw unauthorized();
   await admit?.(verified.claims.sub);
-  const principal = await loadPrincipal(deps.db, verified.claims.sub, verified.claims.sid);
+  const principal = await loadPrincipal(deps.db, verified.claims.sub, verified.claims.sid, deps.signIn);
   if (!principal) throw unauthorized();
   return principal;
 }
@@ -371,6 +383,7 @@ export function passwordResetJob(userId: string): JobEnvelope<{ userId: string }
  * so it never sits in a queue or a dead-letter record.
  */
 export async function requestPasswordReset(deps: AuthDeps, input: { email: string; ip: string }): Promise<void> {
+  refuseIfSsoOnly(deps);
   const [byIp, byEmail] = await Promise.all([
     deps.limiter.consume(await limitKeyForIp(deps, 'reset-ip', input.ip), LIMITS.resetIp.limit, LIMITS.resetIp.windowSeconds),
     deps.limiter.consume(await limitKey('reset-email', input.email), LIMITS.resetEmail.limit, LIMITS.resetEmail.windowSeconds),
@@ -414,6 +427,7 @@ export async function sendPasswordResetEmail(
 
 /** Returns whose password it was. */
 export async function completePasswordReset(deps: AuthDeps, input: { token: string; password: string; ip: string }): Promise<string> {
+  refuseIfSsoOnly(deps);
   await enforce(deps.limiter, await limitKeyForIp(deps, 'confirm-ip', input.ip), LIMITS.confirmIp);
   if (input.password.length < MIN_PASSWORD_LENGTH) throw new AppError(400, 'password_too_short', 'Choose a longer password');
   const tokenHash = await hashOpaqueToken(input.token);

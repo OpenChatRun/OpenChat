@@ -68,11 +68,24 @@ function useSubmit() {
   return { busy, error, run };
 }
 
-type Methods = { password: boolean; emailCode: boolean; google: boolean };
+type Methods = { password: boolean; emailCode: boolean; google: boolean; sso?: { name: string } | null | undefined };
+
+/** What the server says, as ?signin=, when a sign-in elsewhere comes back without signing in. */
+const SIGN_IN_ERRORS: Record<string, Parameters<typeof t>[0]> = {
+  google_no_account: 'googleNoAccount',
+  google_unproven_address: 'googleUnprovenAddress',
+  sso_no_account: 'ssoNoAccount',
+  sso_unverified: 'ssoUnverified',
+  sso_other_link: 'ssoOtherLink',
+  sso_denied: 'ssoDenied',
+  sso_failed: 'ssoFailed',
+  rate_limited: 'signInRateLimited',
+};
 
 /**
  * Email, then a code by email, which is the default where the installation sends email (ADR-0025). A password is
- * behind "Use a password instead", and Google is a button, where the installation offers it.
+ * behind "Use a password instead", and Google and the company's own sign-in (ADR-0050) are buttons, where the
+ * installation offers them. The company's can be the only one.
  */
 export function SignInPage() {
   const [methods, setMethods] = useState<Methods | null>(null);
@@ -83,11 +96,11 @@ export function SignInPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { busy, error, run } = useSubmit();
-  // Set by the server when Google sign-in comes back without signing in. Read once, then taken out of the address.
-  const [googleError] = useState(() => {
+  // Read once, then taken out of the address.
+  const [returnError] = useState(() => {
     const outcome = new URLSearchParams(window.location.search).get('signin');
     if (outcome) window.history.replaceState(null, '', window.location.pathname);
-    return outcome === 'google_no_account' ? t('googleNoAccount') : outcome === 'google_unproven_address' ? t('googleUnprovenAddress') : outcome ? t('googleFailed') : null;
+    return outcome ? t((Object.hasOwn(SIGN_IN_ERRORS, outcome) && SIGN_IN_ERRORS[outcome]) || 'googleFailed') : null;
   });
 
   useEffect(() => {
@@ -97,6 +110,8 @@ export function SignInPage() {
     );
   }, []);
   const byCode = mode === 'code' && methods?.emailCode === true;
+  /** Whether there is a form at all, and not only buttons. */
+  const typed = methods !== null && (methods.password || methods.emailCode);
   const signedIn = (tokens: { accessToken: string; accessTokenExpiresAt: string }) => session.signedIn(tokens.accessToken, tokens.accessTokenExpiresAt);
   const sendCode = async () => {
     await api.requestLoginCode(email);
@@ -107,16 +122,20 @@ export function SignInPage() {
   if (!methods) return <Frame title={t('signInTitle')}><p className="text-sm text-slate-600 dark:text-slate-400">{t('loading')}</p></Frame>;
   return (
     <Frame title={t('signInTitle')}>
-      {googleError && <p className="error" role="alert">{googleError}</p>}
-      {methods.google && (
-        <>
-          <a className="button-quiet flex w-full items-center justify-center gap-2" href="/api/v1/auth/google/start?client=dashboard">
-            <GoogleMark />
-            {t('continueWithGoogle')}
-          </a>
-          <p className="text-center text-xs text-slate-500">{t('orDivider')}</p>
-        </>
+      {returnError && <p className="error" role="alert">{returnError}</p>}
+      {!typed && !methods.google && !methods.sso && <p className="error" role="alert">{t('noWayToSignIn')}</p>}
+      {methods.sso && (
+        <a className={`${typed || methods.google ? 'button-quiet' : 'button'} flex w-full items-center justify-center`} href="/api/v1/auth/sso/start">
+          {t('continueWithSso', { name: methods.sso.name })}
+        </a>
       )}
+      {methods.google && (
+        <a className="button-quiet flex w-full items-center justify-center gap-2" href="/api/v1/auth/google/start?client=dashboard">
+          <GoogleMark />
+          {t('continueWithGoogle')}
+        </a>
+      )}
+      {typed && (methods.google || methods.sso) && <p className="text-center text-xs text-slate-500">{t('orDivider')}</p>}
       {byCode && sentTo === null && (
         <form className="space-y-4" onSubmit={run(sendCode)}>
           <Field label={t('email')} type="email" value={email} onChange={setEmail} autoComplete="username" />
@@ -150,7 +169,7 @@ export function SignInPage() {
           </div>
         </form>
       )}
-      {!byCode && (
+      {!byCode && typed && (
         <form className="space-y-4" onSubmit={run(async () => signedIn(await api.login({ email, password, clientType: 'dashboard', clientLabel: 'Dashboard' })))}>
           <Field label={t('email')} type="email" value={email} onChange={setEmail} autoComplete="username" />
           <Field label={t('password')} type="password" value={password} onChange={setPassword} autoComplete="current-password" maxLength={1024} />
@@ -158,11 +177,11 @@ export function SignInPage() {
           <button className="button w-full" disabled={busy}>{t('signIn')}</button>
         </form>
       )}
-      <div className="space-y-1 text-sm">
+      {typed && <div className="space-y-1 text-sm">
         {methods.emailCode && mode === 'code' && <button type="button" className="block link" onClick={() => { setMode('password'); setSentTo(null); }}>{t('usePasswordInstead')}</button>}
         {methods.emailCode && mode === 'password' && <button type="button" className="block link" onClick={() => setMode('code')}>{t('useCodeInstead')}</button>}
         {!byCode && <a className="block link" href="/forgot-password">{t('forgotPassword')}</a>}
-      </div>
+      </div>}
     </Frame>
   );
 }

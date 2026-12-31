@@ -77,6 +77,17 @@ export interface Env {
   /** Worker secret. */
   GOOGLE_CLIENT_SECRET?: string;
   /**
+   * Single sign-on with the operator's own OpenID Connect provider (ADR-0050). All three, and DATA_ENCRYPTION_KEY, or
+   * it is not offered. The issuer is exactly as the provider's discovery document names it. The secret is a Worker secret.
+   */
+  SSO_ISSUER?: string;
+  SSO_CLIENT_ID?: string;
+  SSO_CLIENT_SECRET?: string;
+  /** What the button says after "Continue with". */
+  SSO_NAME?: string;
+  /** 'on' makes it the only way in. If the settings above are then broken, nobody can sign in. */
+  SSO_ONLY?: string;
+  /**
    * Slack (ADR-0039): the operator's own Slack app, made from `pnpm oc slack-manifest`. With both, and
    * DATA_ENCRYPTION_KEY, supervisors can connect Slack. The client secret is a Worker secret.
    */

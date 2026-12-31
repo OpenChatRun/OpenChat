@@ -55,6 +55,7 @@ export {
 } from './repositories';
 export type { AttachmentJson, OverShare } from './internal/message-statements';
 export { overShareOf } from './internal/message-statements';
+export * from './sso-repository';
 export * from './help-repository';
 export * from './help-assistant';
 export * from './translation-repository';

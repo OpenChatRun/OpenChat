@@ -3,6 +3,7 @@
  * stored. Supervisors see and revoke every key of the workspace; others only their own.
  */
 import { newId } from '@openchat/shared';
+import { keyHolderAllowed, type SignInPolicy } from './auth-repository';
 import { DB_NOW_MS, rawHandle, type Database } from './internal/handle';
 import type { WorkspaceContext } from './context';
 
@@ -44,16 +45,17 @@ const LIVE = `k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > $
  * Read on every request with a key, so revoking it, an expiry, or the member leaving, being suspended or disabled
  * applies at once. Null for anything else.
  */
-export async function findApiKey(database: Database, keyHash: string): Promise<ApiKeyPrincipal | null> {
+export async function findApiKey(database: Database, keyHash: string, policy?: SignInPolicy): Promise<ApiKeyPrincipal | null> {
+  const allowed = keyHolderAllowed(policy, 'u.id', 2);
   return rawHandle(database)
     .prepare(
       `SELECT k.id AS keyId, k.workspace_id AS workspaceId, k.member_id AS memberId, u.id AS userId, u.email, u.name, k.scope, k.last_used_at AS lastUsedAt
          FROM api_keys k
          JOIN workspace_members m ON m.workspace_id = k.workspace_id AND m.id = k.member_id AND m.status = 'active'
          JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
-        WHERE k.key_hash = ?1 AND k.client_hash IS NULL AND ${LIVE}`,
+        WHERE k.key_hash = ?1 AND k.client_hash IS NULL AND ${LIVE} AND ${allowed.sql}`,
     )
-    .bind(keyHash)
+    .bind(keyHash, ...allowed.params)
     .first<ApiKeyPrincipal>();
 }
 

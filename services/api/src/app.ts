@@ -1,5 +1,7 @@
 import { sendsEmail } from './background';
 import { googleClient, registerGoogleRoutes } from './routes/google';
+import { registerSsoRoutes } from './routes/sso';
+import { signInMethods } from './sso-settings';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import { matchedRoutes } from 'hono/route';
@@ -135,7 +137,7 @@ export function createApp({ onFault }: { onFault?: FaultReporter } = {}) {
         realtime: { protocolVersions: [REALTIME_PROTOCOL_VERSION] },
         relay: discoveryRelay(c.env, installation.relayDisconnectedId),
         // Accounts come only from an installation admin. See ADR-0016. Ways to sign in: ADR-0025.
-        auth: { signup: 'invite_only' as const, methods: { password: true, emailCode: sendsEmail(c.env), google: googleClient(c.env) !== null } },
+        auth: { signup: 'invite_only' as const, methods: signInMethods(c.env, { emailCode: sendsEmail(c.env), google: googleClient(c.env) !== null }) },
         software: software({ version: c.env.OPENCHAT_VERSION, sourceUrl: c.env.SOURCE_URL }),
       },
       200,
@@ -155,6 +157,7 @@ export function createApp({ onFault }: { onFault?: FaultReporter } = {}) {
   registerSetupRoutes(app);
   registerAuthRoutes(app);
   registerGoogleRoutes(app);
+  registerSsoRoutes(app);
   registerWorkspaceRoutes(app);
   registerWebhookRoutes(app);
   registerSlackRoutes(app);

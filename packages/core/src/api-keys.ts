@@ -35,8 +35,8 @@ const toKey = (row: ApiKeyRow) => ({
  * is no longer active is refused as a signed-out token is. The limit comes after the lookup, so that a made-up key
  * cannot use up a real one's.
  */
-export async function authenticateApiKey(deps: Pick<AuthDeps, 'db' | 'limiter'>, token: string, waitUntil: (work: Promise<unknown>) => void): Promise<{ principal: Principal; key: ApiKeyPrincipal }> {
-  const key = token.length <= 200 ? await findApiKey(deps.db, await hashOpaqueToken(token)) : null;
+export async function authenticateApiKey(deps: Pick<AuthDeps, 'db' | 'limiter' | 'signIn'>, token: string, waitUntil: (work: Promise<unknown>) => void): Promise<{ principal: Principal; key: ApiKeyPrincipal }> {
+  const key = token.length <= 200 ? await findApiKey(deps.db, await hashOpaqueToken(token), deps.signIn) : null;
   if (!key) throw new AppError(401, 'unauthorized', 'This API key is not valid');
   await enforce(deps.limiter, await limitKey('api-key', key.keyId), API_KEY_REQUESTS);
   waitUntil(touchApiKey(deps.db, key.keyId).catch(() => undefined));

@@ -24,6 +24,10 @@ function usage(): never {
                  [--access-team <team> --access-aud <tag> | --no-access]
                                                        the dashboard and staff API only through Cloudflare Access,
                                                        for teams on Cloudflare's client, WARP (ADR-0048)
+                 [--sso-issuer <https://...> --sso-client-id <id> | --no-sso]
+                 [--sso-name <name>] [--sso-only on | off]
+                                                       sign-in with your own identity provider, such as Okta or
+                                                       Microsoft Entra, and whether it is the only way in (ADR-0050)
                  [--assistant | --no-assistant]   the AI assistant, on Workers AI and Vectorize (ADR-0022)
   pnpm oc upgrade --env <name>      after checking out a newer release
   pnpm oc rollback --env <name>     puts back the Worker from before the last upgrade
@@ -48,6 +52,7 @@ RESEND_API_KEY, TURNSTILE_SECRET_KEY and GOOGLE_CLIENT_SECRET are read from the 
 TURNSTILE_SECRET_KEY needs --turnstile-site-key. Websites can then require Turnstile for new visitors.
 GOOGLE_CLIENT_SECRET needs --google-client-id, from your own Google OAuth client. Then the sign-in page offers
 Continue with Google, for people whose account email is their Google address.
+SSO_CLIENT_SECRET, also from the environment, goes with --sso-issuer and --sso-client-id. Alone, it replaces the last one.
 SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET, also from the environment, need --slack-client-id, from the Slack app
 made with pnpm oc slack-manifest. Then supervisors can connect Slack under Integrations.
 
@@ -130,6 +135,7 @@ async function main(name: string) {
       accessTeam: flag('access-team'),
       accessAud: flag('access-aud'),
       noAccess: rest.includes('--no-access'),
+      sso: { issuer: flag('sso-issuer'), clientId: flag('sso-client-id'), name: flag('sso-name'), only: flag('sso-only'), off: rest.includes('--no-sso') },
       cloudflareEmail: rest.includes('--cloudflare-email'),
       replyEmail: flag('reply-email'),
       inboxEmail: flag('inbox-email'),
