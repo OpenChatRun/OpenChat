@@ -2,7 +2,7 @@
 
 People can sign in to your installation's dashboard with your company's own identity provider: Okta, Microsoft Entra ID, Keycloak, or another that speaks OpenID Connect. When someone is removed there, OpenChat signs them out within about an hour. The decision and its reasons are in [ADR-0050](../architecture/decisions/0050-single-sign-on.md).
 
-**What has been tried:** Keycloak 26. The steps for Okta and Microsoft Entra follow their documentation and have not been tried with OpenChat yet. Test with one account before you tell your team, including [what happens when you disable it](#try-it).
+**What has been tried:** Okta and Keycloak 26, on 31 December 2026. The steps for Microsoft Entra follow its documentation and have not been tried with OpenChat yet. Test with one account before you tell your team, including [what happens when you disable it](#try-it).
 
 It is for the dashboard. The phone apps do not offer it yet, so if you make it the only way in, nobody can sign in to the app.
 
@@ -23,10 +23,13 @@ You need three things back: the **issuer**, a **client ID** and a **client secre
 
 ### Okta
 
-1. In the Admin Console, under **Applications**, choose **Create App Integration**, **OIDC - OpenID Connect**, **Web Application**.
+1. In the Admin Console, under **Applications**, choose **Create App Integration**, **OIDC - OpenID Connect**, **Web Application**. If Okta's new wizard says it cannot make OIDC apps, they are under its **Classic experience** tab. Choose **Use Okta-generated client ID**.
 2. Under **Grant type**, tick **Refresh Token** as well as Authorization Code. Without it, OpenChat asks people to sign in again every 12 hours.
 3. Give the redirect address, and assign the people or groups who use OpenChat.
-4. The issuer is `https://<your organisation>.okta.com`.
+4. Copy the client secret when Okta shows it: it does so only once.
+5. The issuer is `https://<your organisation>.okta.com`.
+
+Both **Suspend** and **Deactivate** in Okta sign the person out of OpenChat at the next hourly check.
 
 ### Microsoft Entra ID
 

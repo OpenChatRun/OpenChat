@@ -107,7 +107,10 @@ const isTrue = (value: unknown) => value === true || value === 'true' || value =
 const verifiedEmail = (claims: Claims): string | null =>
   typeof claims.email === 'string' && claims.email.length > 0 && (isTrue(claims.email_verified) || isTrue(claims.xms_edov)) ? claims.email.toLowerCase() : null;
 
-/** Some providers put the email only here. The answer counts only for the same person as the ID token. */
+/** Whether the ID token settles it. Okta's has the email, and says only at userinfo whether it is verified. */
+const saysVerified = (claims: Claims) => typeof claims.email === 'string' && (claims.email_verified ?? claims.xms_edov) !== undefined;
+
+/** Some providers put the email, or whether it is verified, only here. The answer counts only for the same person as the ID token. */
 async function userinfo(provider: Provider, accessToken: unknown, subject: string, fetcher: typeof fetch): Promise<Claims | null> {
   if (!provider.userinfo || typeof accessToken !== 'string') return null;
   const response = await fetcher(provider.userinfo, { redirect: 'manual', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` } });
@@ -137,7 +140,7 @@ export async function completeSso(
   if (status !== 200 || !body) throw new Error(`sso_token_${status}`);
   const claims = idTokenClaims(body.id_token, { issuers: [client.issuer], clientId: client.clientId, nonce: input.pending.nonce });
   if (!claims || typeof claims.sub !== 'string' || claims.sub === '') throw new Error('sso_id_token_refused');
-  const about = typeof claims.email === 'string' ? claims : ((await userinfo(provider, body.access_token, claims.sub, fetcher)) ?? claims);
+  const about = saysVerified(claims) ? claims : ((await userinfo(provider, body.access_token, claims.sub, fetcher)) ?? claims);
   const account = await findOrLinkSsoAccount(deps.db, { issuer: client.issuer, subject: claims.sub, email: verifiedEmail(about) });
   if (account.outcome !== 'found') {
     const [code, title] = REFUSALS[account.outcome];

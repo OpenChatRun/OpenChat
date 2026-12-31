@@ -238,6 +238,20 @@ describe('Single sign-on (ADR-0050)', () => {
     expect(outcome((await signIn(idp)).back)).toBe('/');
   });
 
+  it('asks elsewhere if the ID token has the email and not whether it is verified, as from Okta', async () => {
+    await createUser();
+    const idp = provider({ claims: { email_verified: undefined }, userinfo: { email, email_verified: false } });
+    expect(outcome((await signIn(idp)).back)).toBe('/?signin=sso_unverified');
+    idp.userinfo = { email, email_verified: true };
+    expect(outcome((await signIn(idp)).back)).toBe('/');
+  });
+
+  it('believes an ID token that says the email is not verified', async () => {
+    await createUser();
+    const idp = provider({ claims: { email_verified: false }, userinfo: { email, email_verified: true } });
+    expect(outcome((await signIn(idp)).back)).toBe('/?signin=sso_unverified');
+  });
+
   it.each([
     ["another issuer's document", { issuer: 'https://login.acme.example/common' }],
     ['an address that is not https', { token_endpoint: 'http://login.acme.example/token' }],

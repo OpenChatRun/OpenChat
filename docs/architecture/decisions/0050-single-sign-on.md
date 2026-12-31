@@ -111,12 +111,16 @@ and a way to prove that an organisation owns its email domain. That is a decisio
 - **One mechanism ends access.** A person whose provider gave no refresh token also gets a check, 12 hours after sign-in.
   It finds nothing to ask with and ends their sessions, sockets and phones, and with `SSO_ONLY` their API keys, as a
   refusal does. So no session needs an end date of its own.
-- **The email can come from the provider's userinfo address,** when the ID token has none, and only for the same `sub`.
+- **The email can come from the provider's userinfo address,** when the ID token has none or does not say
+  whether it is verified, and only for the same `sub`. Okta's has the email and leaves out `email_verified`. An ID token
+  that says the email is not verified is believed.
 - **Any `SSO_ONLY` value but `off` counts as on,** so that a slip such as `true` does not quietly leave passwords working.
 - **Moving to another provider replaces the links.** Links to the old one no longer sign anyone in, and each person is
   found by email once more.
 - **Tried on Keycloak 26,** as it comes and with refresh token rotation: disabling a person made the next check end their
-  sessions, and enabling them let them sign in again. Entra and Okta are still to be tried.
+  sessions, and enabling them let them sign in again.
+- **Tried on Okta,** on a trial organisation: suspending a person and deactivating one each made the next check end their
+  sessions, and a person no longer suspended could sign in again. Entra is still to be tried.
 
 ## Alternatives
 
