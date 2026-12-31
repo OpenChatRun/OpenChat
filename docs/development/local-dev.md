@@ -30,7 +30,7 @@ pnpm dev           # runs everything below
 
 ## Browser tests
 
-`pnpm test:e2e` builds the dashboard and drives it in Chromium against a local Worker on port 8799, with its own state in `services/api/.wrangler/e2e` and a throwaway key, so it does not touch `pnpm dev`. Install the browser once with `pnpm --filter @openchat/e2e exec playwright install chromium`. Until the widget exists, tests play the visitor through its API.
+`pnpm test:e2e` builds the dashboard and drives it in Chromium against a local Worker on port 8799, with its own state in `services/api/.wrangler/e2e` and a throwaway key, so it does not touch `pnpm dev`. Install the browser once with `pnpm --filter @openchat/e2e exec playwright install chromium`. Until the widget exists, tests play the visitor through its API. Its Worker has the request limits off (`REQUEST_LIMITS=off`, which counts only with `ENVIRONMENT=development`): every test signs in as the same person, and together they load pages faster than the limit of 300 requests in 10 seconds allows one person.
 
 ## What runs locally
 

@@ -14,6 +14,8 @@ export interface Env {
   AUTH_SIGNING_KEY?: string;
   /** `development` on a developer's machine and in the tests. Anything else, or unset, is a real installation. */
   ENVIRONMENT?: string;
+  /** For the browser tests, whose one person loads pages faster than people do. `off` counts only where ENVIRONMENT is development. */
+  REQUEST_LIMITS?: string;
   /** `resend`, `cloudflare`, or `console` for local development only. With none, email jobs retry and dead-letter. */
   EMAIL_PROVIDER?: string;
   /** Worker secret. */
