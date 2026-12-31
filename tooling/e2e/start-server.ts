@@ -16,7 +16,7 @@ mkdirSync(join(api, state), { recursive: true });
 
 const key = await generateSerializedKey(`e2e-${Date.now().toString(36)}`);
 const envFile = `${state}/vars`;
-writeFileSync(join(api, envFile), `ENVIRONMENT=development\nEMAIL_PROVIDER=console\nTURNSTILE_SITE_KEY=${TURNSTILE_TEST_SITE_KEY}\nTURNSTILE_SECRET_KEY=${TURNSTILE_TEST_SECRET}\nAUTH_SIGNING_KEY=${JSON.stringify({ active: key })}\nDATA_ENCRYPTION_KEY=${JSON.stringify({ active: generateDataKey(1) })}\n`);
+writeFileSync(join(api, envFile), `ENVIRONMENT=development\nREQUEST_LIMITS=off\nEMAIL_PROVIDER=console\nTURNSTILE_SITE_KEY=${TURNSTILE_TEST_SITE_KEY}\nTURNSTILE_SECRET_KEY=${TURNSTILE_TEST_SECRET}\nAUTH_SIGNING_KEY=${JSON.stringify({ active: key })}\nDATA_ENCRYPTION_KEY=${JSON.stringify({ active: generateDataKey(1) })}\n`);
 
 const hash = await hashPassword(PASSWORD);
 // An archived conversation of 100 days ago, for the test that moves its messages to file storage (ADR-0049).

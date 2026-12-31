@@ -137,6 +137,16 @@ describe('limits before the database', () => {
     await env.AUTH_GUARD.getByName(await limitKey('requests-person', 'user_s')).reset();
   });
 
+  it('can be off for the browser tests, and never on a real installation', async () => {
+    const answered = async (settings: Partial<Env>) => {
+      forgetRequestCounts();
+      return (await call('GET', `${W}/tags`, { token: agent, env: { ...refusing, REQUEST_LIMITS: 'off', ...settings } })).status;
+    };
+    expect(await answered({ ENVIRONMENT: 'development' })).toBe(200);
+    expect(await answered({ ENVIRONMENT: 'production' })).toBe(429);
+    expect(await answered({ ENVIRONMENT: '' })).toBe(429);
+  });
+
   it('limits each kind of heavy read by itself, and plain lists not at all', async () => {
     const get = async (path: string, token = agent) => (await call('GET', `${W}${path}`, { token })).status;
     const use = (path: string, times: number) => Promise.all(Array.from({ length: times }, () => get(path)));

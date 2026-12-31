@@ -382,6 +382,7 @@ export const ko: Messages = {
   jobFollowUp: '후속 이메일',
   jobAutomation: '후속 규칙 확인',
   jobPasswordReset: '비밀번호 재설정 이메일',
+  jobPasswordChanged: '비밀번호 변경 이메일',
   jobNewAccount: '새 계정 이메일',
   failedJobsHelp: '이메일이나 푸시 알림처럼 모든 재시도 후에도 실패한 백그라운드 작업입니다. 먼저 원인을 해결한 후 다시 실행하세요. 이미 완료된 작업은 반복되지 않습니다. 작업 내용은 표시되지 않습니다.',
   noFailedJobs: '실패한 작업이 없습니다.',
