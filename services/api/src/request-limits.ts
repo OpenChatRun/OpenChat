@@ -39,6 +39,7 @@ const held = new Map<string, Held>();
 export const forgetRequestCounts = () => held.clear();
 
 async function enforceRequestLimit(env: Env, name: keyof typeof REQUEST_LIMITS, value: string): Promise<void> {
+  if (env.ENVIRONMENT === 'development' && env.REQUEST_LIMITS === 'off') return;
   const { limit, lease } = REQUEST_LIMITS[name];
   const id = `${name}:${value}`;
   const now = Date.now();
