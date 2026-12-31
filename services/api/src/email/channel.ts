@@ -89,6 +89,23 @@ export function isInboxAddress(env: Env, to: string): boolean {
   return base !== null && to.trim().toLowerCase().startsWith(`${base.name}+`) && to.trim().toLowerCase().endsWith(`@${base.domain}`);
 }
 
+/** The sender, as the parser reads it: '' when the header does not name one address without doubt. */
+const senderOf = (email: Email) => email.from?.address?.trim().toLowerCase() ?? '';
+
+/**
+ * False when the job would find no sender, and so drop an email its sender believes was delivered. Only the header
+ * section is parsed. One over 64 KiB, or that the parser refuses, is left to the job.
+ */
+async function hasReadableSender(raw: ArrayBuffer): Promise<boolean> {
+  const end = new TextDecoder('latin1').decode(raw.slice(0, 64 * 1024)).search(/\r?\n\r?\n/);
+  if (end < 0) return true;
+  try {
+    return senderOf(await PostalMime.parse(raw.slice(0, end))) !== '';
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Refuses, drops, or stores and queues. It returns only after both of those, so an accepted email is not lost: if
  * either throws, the sending server is told to try again.
@@ -116,6 +133,10 @@ export async function handleChannelEmail(message: IncomingEmail, env: Env): Prom
   }
   if (message.rawSize > MAX_INBOUND_BYTES) return message.setReject('Message too large');
   const raw = await new Response(message.raw).arrayBuffer();
+  if (!(await hasReadableSender(raw))) {
+    log.info('email_channel_no_sender_refused', { workspaceId: channel.workspaceId });
+    return message.setReject('The From address could not be read');
+  }
   const proven = isProvenSender(firstAuthenticationResults(new Uint8Array(raw)), from);
   const limiter = limiterFor(env);
   const sender = await messageIdHash(from);
@@ -209,7 +230,7 @@ export async function runChannelEmailJob(job: JobEnvelope, env: Env, dispatch: (
   const w = channel.workspaceId;
 
   const email = await PostalMime.parse(await stored.arrayBuffer());
-  const sender = email.from?.address?.trim().toLowerCase() ?? '';
+  const sender = senderOf(email);
   if (!sender) return done('email_channel_no_sender_dropped');
   const proven = isProvenSender(authResults(email), sender);
 

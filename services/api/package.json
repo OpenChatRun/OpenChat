@@ -25,7 +25,7 @@
     "@openchat/realtime": "workspace:*",
     "@openchat/shared": "workspace:*",
     "hono": "^5.0.5",
-    "postal-mime": "^4.2.1"
+    "postal-mime": "^4.3.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

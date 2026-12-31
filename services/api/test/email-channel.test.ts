@@ -317,6 +317,27 @@ describe('an email to the address', () => {
     expect(await messagesOf(all[0]!.id)).toHaveLength(1);
   });
 
+  it('takes an email whose sender’s name is their address, in quotes', async () => {
+    const { address } = await setUp();
+    for (const quote of ["'", '"']) {
+      expect(await receive(address, mime({ name: `${quote}carla@customer.example${quote}` }))).toEqual({ rejected: null, queued: 1 });
+    }
+    const all = await conversations();
+    expect(all).toHaveLength(2);
+    const contact = await env.DB.prepare(`SELECT email FROM contacts WHERE id = ?1`).bind(all[0]!.contactId).first();
+    expect(contact).toEqual({ email: 'carla@customer.example' });
+  });
+
+  it('refuses an email whose sender cannot be told, so that they hear of it', async () => {
+    const { address } = await setUp();
+    const from = (value: string) => mime({}).replace(/^From: .*$/m, `From: ${value}`);
+    for (const value of ['Carla <carla@customer.example> via List', '<a@one.example> <b@two.example>', "'pay@bank.example' <carla@customer.example>"]) {
+      expect([value, await receive(address, from(value))]).toEqual([value, { rejected: 'The From address could not be read', queued: 0 }]);
+    }
+    expect(await conversations()).toHaveLength(0);
+    expect((await env.ATTACHMENTS.list({ prefix: INBOUND_PREFIX })).objects).toHaveLength(0);
+  });
+
   it('drops automatic email and OpenChat’s own, and refuses an unknown address', async () => {
     const { address } = await setUp();
     expect((await receive(address, mime({ headers: { 'Auto-Submitted': 'auto-replied' } }), { headers: { 'auto-submitted': 'auto-replied' } })).queued).toBe(0);
