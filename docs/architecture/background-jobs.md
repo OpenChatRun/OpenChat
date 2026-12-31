@@ -154,6 +154,8 @@ One schedule, `* * * * *`, with a dispatcher inside. Each sweep is bounded and m
 
 Sweeps from overlapping cron runs are harmless, because each action is idempotent. Sweep writes use small chunks, because D1 is shared with live traffic.
 
+The heartbeat is sent first. If the queue refuses it, the log says `cron_heartbeat_failed` and the sweeps still run. An error in a sweep fails the cron run.
+
 ## The AI assistant's jobs
 
 `assistant.index_source` ([ADR-0022](decisions/0022-ai-assistant.md)) reads one source at one generation: it fetches the pages, splits the text, embeds it with Workers AI, writes vectors to Vectorize, and then ends in one guarded batch (see [data model](data-model.md#the-ai-assistant)). Its idempotency key is `assistant.index_source:<sourceId>:<generation>`, and vector IDs carry the generation, so a retry overwrites what it wrote before. A page that cannot be read marks the source `failed` with a reason, and is not retried; a platform error is.

@@ -82,9 +82,15 @@ export function heartbeatJob(scheduledTime: number): JobEnvelope<Record<string, 
   };
 }
 
-export async function handleScheduled(controller: ScheduledController, env: Env): Promise<void> {
+/** `onFault` hears of a heartbeat that could not be sent, which does not stop the sweeps. Their own errors are thrown. */
+export async function handleScheduled(controller: ScheduledController, env: Env, onFault?: FaultReporter): Promise<void> {
+  try {
+    await env.JOBS_QUEUE.send(heartbeatJob(controller.scheduledTime));
+  } catch (error) {
+    createLogger({}).error('cron_heartbeat_failed', { errorName: (error as Error).name });
+    onFault?.(error as Error, { area: 'job', name: 'cron.heartbeat' });
+  }
   // Each sweep is bounded, and overlapping runs are harmless. Automation arrives with follow-ups.
-  await env.JOBS_QUEUE.send(heartbeatJob(controller.scheduledTime));
   await sweepOutbox(env, controller.scheduledTime);
   await sweepSso(env);
 }
