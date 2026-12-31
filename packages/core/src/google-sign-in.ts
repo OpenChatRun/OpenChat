@@ -2,47 +2,26 @@
  * "Continue with Google" (ADR-0025): the OpenID Connect authorisation code flow with PKCE, run by the server. It signs
  * in to an existing account whose email is the Google account's verified email, and never creates one.
  */
-import { generateOpaqueToken, hashOpaqueToken } from '@openchat/auth';
-import { findActiveUserId, storeGoogleAppCode, takeGoogleAppCode } from '@openchat/database';
+import { findActiveUserId } from '@openchat/database';
 import { AppError } from '@openchat/shared';
-import { authorizeUrl, idTokenClaims, newPendingSignIn, s256, type PendingSignIn } from './oidc';
-import { enforce, LIMITS, limitKeyForIp, startSession, type AuthDeps, type IssuedTokens } from './auth-flows';
+import type { AppPendingSignIn } from './app-sign-in';
+import { authorizeUrl, idTokenClaims, newPendingSignIn } from './oidc';
+import { enforce, LIMITS, limitKeyForIp, type AuthDeps } from './auth-flows';
 
 export const GOOGLE_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
-const APP_CODE_TTL_MS = 60 * 1000;
 
 export interface GoogleClient {
   clientId: string;
   clientSecret: string;
 }
 
-/** What the browser carries, in an HttpOnly cookie, from the start of a sign-in to Google's return. */
-export interface GooglePending extends PendingSignIn {
-  client: 'dashboard' | 'mobile';
-  /** The phone app's own return address and PKCE challenge. */
-  appRedirect?: string;
-  appChallenge?: string;
-}
-
-/**
- * The phone app's verified return address (ADR-0038). Only the official app can open it, as openchat.run publishes, so
- * unlike a scheme no other app on the phone can take the code. One address for every installation.
- */
-export const APP_RETURN_URL = 'https://www.openchat.run/app/google-return';
-
-/**
- * Only the app's verified address. The apps once returned to `openchat://`, which any app on the phone can claim, so a
- * start link someone else wrote could hand their app a member's code (ADR-0038, step 3).
- */
-export const appRedirectAllowed = (redirect: string): boolean => redirect === APP_RETURN_URL;
-
 export async function startGoogleSignIn(
   client: GoogleClient,
   input: { redirectUri: string; client: 'dashboard' | 'mobile'; appRedirect?: string; appChallenge?: string },
-): Promise<{ url: string; pending: GooglePending }> {
-  const pending: GooglePending = {
+): Promise<{ url: string; pending: AppPendingSignIn }> {
+  const pending: AppPendingSignIn = {
     ...newPendingSignIn(),
     client: input.client,
     ...(input.appRedirect ? { appRedirect: input.appRedirect } : {}),
@@ -72,7 +51,7 @@ export function googleOwnsAddress(email: string, hostedDomain: unknown): boolean
  */
 export async function verifiedGoogleEmail(
   client: GoogleClient,
-  input: { code: string; redirectUri: string; pending: GooglePending },
+  input: { code: string; redirectUri: string; pending: AppPendingSignIn },
   fetcher: typeof fetch = fetch,
 ): Promise<string> {
   const failed = () => new AppError(401, 'google_failed', 'Google sign-in did not work. Try again');
@@ -102,17 +81,4 @@ export async function googleAccount(deps: AuthDeps, email: string, ip: string): 
   const userId = await findActiveUserId(deps.db, email);
   if (!userId) throw new AppError(404, 'google_no_account', 'No account here uses that Google address. Ask an admin to add you');
   return userId;
-}
-
-/** For the phone app: a one-time code for its return address, worth nothing without the app's verifier. */
-export async function issueGoogleAppCode(deps: AuthDeps, userId: string, challenge: string): Promise<string> {
-  const code = generateOpaqueToken();
-  await storeGoogleAppCode(deps.db, { codeHash: await hashOpaqueToken(code), userId, challenge, ttlMs: APP_CODE_TTL_MS });
-  return code;
-}
-
-export async function exchangeGoogleAppCode(deps: AuthDeps, input: { code: string; verifier: string; clientLabel: string | null }): Promise<IssuedTokens> {
-  const taken = await takeGoogleAppCode(deps.db, await hashOpaqueToken(input.code));
-  if (!taken || taken.challenge !== (await s256(input.verifier))) throw new AppError(401, 'invalid_code', 'That sign-in has expired. Try again');
-  return startSession(deps, taken.userId, 'mobile', input.clientLabel);
 }

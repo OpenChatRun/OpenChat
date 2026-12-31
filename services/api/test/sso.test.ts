@@ -1,7 +1,7 @@
 import { createExecutionContext, createMessageBatch, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { generateDataKey, hashOpaqueToken } from '@openchat/auth';
-import { API_KEY_PREFIX, forgetSsoProvider, s256 } from '@openchat/core';
+import { API_KEY_PREFIX, APP_RETURN_URL, forgetSsoProvider, s256 } from '@openchat/core';
 import type { JobEnvelope } from '@openchat/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleQueue } from '../src/background';
@@ -94,8 +94,8 @@ function provider(fake: Partial<Fake> = {}): Fake {
 }
 
 /** Starts at OpenChat, and comes back from the provider as the browser would, with its cookie. */
-async function signIn(idp: Fake, testEnv: Env = base, state?: string) {
-  const started = await call('/api/v1/auth/sso/start', {}, testEnv);
+async function signIn(idp: Fake, testEnv: Env = base, state?: string, query = '') {
+  const started = await call(`/api/v1/auth/sso/start${query}`, {}, testEnv);
   expect(started.status).toBe(302);
   const to = new URL(started.headers.get('location')!, ORIGIN);
   if (!to.href.startsWith(ISSUER)) return { to, back: started, startCookie: '' };
@@ -345,6 +345,94 @@ describe('SSO_ONLY', () => {
     idp.answer = undefined as never;
     await signIn(idp, only);
     expect(await use(only)).toBe(200);
+  });
+});
+
+describe('Single sign-on in the phone app (ADR-0050, step 2)', () => {
+  const VERIFIER = 'v'.repeat(50);
+  const startQuery = async (redirect = APP_RETURN_URL) => `?client=mobile&app_redirect=${encodeURIComponent(redirect)}&app_challenge=${await s256(VERIFIER)}`;
+  const inApp = async (idp: Fake, testEnv?: Env, state?: string) => new URL(outcome((await signIn(idp, testEnv, state, await startQuery())).back)!);
+  const exchange = (code: string, verifier = VERIFIER, testEnv?: Env, way = 'sso') => post(`/api/v1/auth/${way}/exchange`, { code, verifier, clientLabel: 'iPhone' }, testEnv);
+
+  it('returns to the app with a code that only its verifier can use, once', async () => {
+    const userId = await createUser();
+    const idp = provider();
+    const { back } = await signIn(idp, only, undefined, await startQuery());
+    const to = new URL(outcome(back)!);
+    expect(to.origin + to.pathname).toBe(APP_RETURN_URL);
+    expect(to.searchParams.get('iss')).toBe(ORIGIN);
+    // The browser itself is not signed in.
+    expect(refreshCookie(back)).toBeUndefined();
+    const code = to.searchParams.get('code')!;
+    const answer = await exchange(code, VERIFIER, only);
+    expect(answer.status).toBe(200);
+    const { accessToken, refreshToken } = (await answer.json()) as { accessToken: string; refreshToken: string };
+    expect(refreshToken).toBeTruthy();
+    expect(await me(accessToken, only)).toBe(200);
+    expect(await env.DB.prepare(`SELECT user_id, client_type, client_label, method FROM auth_sessions`).first()).toEqual({ user_id: userId, client_type: 'mobile', client_label: 'iPhone', method: 'sso' });
+    expect((await exchange(code, VERIFIER, only)).status).toBe(401);
+    // A wrong verifier uses the code up.
+    const second = (await inApp(idp)).searchParams.get('code')!;
+    expect((await exchange(second, 'w'.repeat(50))).status).toBe(401);
+    expect((await exchange(second)).status).toBe(401);
+  });
+
+  it('keeps its codes and those of Google apart, so that the hourly check covers every session it makes', async () => {
+    const userId = await createUser();
+    const idp = provider();
+    expect((await exchange((await inApp(idp)).searchParams.get('code')!, VERIFIER, base, 'google')).status).toBe(401);
+    await env.DB.prepare(`INSERT INTO google_app_codes (code_hash, user_id, challenge, expires_at) VALUES (?1, ?2, ?3, ?4)`).bind(await hashOpaqueToken('from-google'), userId, await s256(VERIFIER), Date.now() + 60_000).run();
+    expect((await exchange('from-google')).status).toBe(401);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM auth_sessions`).first('n')).toBe(0);
+  });
+
+  it('sends nobody to another address than the app\'s own', async () => {
+    provider();
+    for (const redirect of ['openchat://auth/google', 'https://evil.example/app/google-return', `${APP_RETURN_URL}?x=1`]) expect((await call(`/api/v1/auth/sso/start${await startQuery(redirect)}`)).status, redirect).toBe(400);
+    expect((await call('/api/v1/auth/sso/start?client=mobile')).status).toBe(400);
+    // Nor with a cookie planted in the browser.
+    await createUser();
+    const idp = provider({ nonce: 'n'.repeat(43) });
+    const planted = { state: 's'.repeat(43), verifier: 'v'.repeat(43), nonce: idp.nonce, client: 'mobile', appRedirect: 'https://evil.example/', appChallenge: await s256(VERIFIER) };
+    const back = await call(`/api/v1/auth/sso/callback?code=the-code&state=${planted.state}`, { headers: { cookie: `__Host-oc_sso=${encodeURIComponent(JSON.stringify(planted))}` } });
+    expect(outcome(back)).toBe('/?signin=sso_failed');
+    expect(refreshCookie(back)).toBeUndefined();
+  });
+
+  it('tells the app why it did not work', async () => {
+    const why = (url: URL) => ({ to: url.origin + url.pathname, error: url.searchParams.get('error'), code: url.searchParams.get('code'), iss: url.searchParams.get('iss') });
+    const said = (error: string) => ({ to: APP_RETURN_URL, error, code: null, iss: ORIGIN });
+    const idp = provider();
+    expect(why(await inApp(idp))).toEqual(said('sso_no_account'));
+    idp.claims = { email_verified: false };
+    await createUser();
+    expect(why(await inApp(idp))).toEqual(said('sso_unverified'));
+    expect(why(await inApp(idp, base, 'x'.repeat(43)))).toEqual(said('sso_failed'));
+    const started = await call(`/api/v1/auth/sso/start${await startQuery()}`);
+    const state = new URL(outcome(started)!).searchParams.get('state');
+    const denied = await call(`/api/v1/auth/sso/callback?error=access_denied&state=${state}`, { headers: { cookie: started.headers.get('set-cookie')!.split(';')[0]! } });
+    expect(why(new URL(outcome(denied)!))).toEqual(said('sso_denied'));
+    // Even when the provider cannot be reached to start with.
+    forgetSsoProvider();
+    idp.discovery = { issuer: 'https://other.example' };
+    expect(why(new URL(outcome(await call(`/api/v1/auth/sso/start${await startQuery()}`))!))).toEqual(said('sso_failed'));
+  });
+
+  it('exchanges nothing once single sign-on is taken off', async () => {
+    await createUser();
+    const code = (await inApp(provider())).searchParams.get('code')!;
+    expect((await exchange(code, VERIFIER, { ...base, SSO_ISSUER: undefined, SSO_CLIENT_ID: undefined, SSO_CLIENT_SECRET: undefined } as unknown as Env)).status).toBe(404);
+  });
+
+  it('is signed out by the hourly check, like the dashboard', async () => {
+    await createUser();
+    const idp = provider();
+    const { accessToken } = (await (await exchange((await inApp(idp)).searchParams.get('code')!)).json()) as { accessToken: string };
+    expect(await me(accessToken)).toBe(200);
+    idp.answer = () => Response.json({ error: 'invalid_grant' }, { status: 400 });
+    await due();
+    await check();
+    expect(await me(accessToken)).toBe(401);
   });
 });
 

@@ -3,6 +3,9 @@
 **Status:** Accepted, 2026-12-30, by the owner: one provider for the installation, not one for each workspace, set by
 whoever deploys it and not in the dashboard.
 
+**Step 2 note, 31 December 2026.** Built: the phone app signs in the same way, from API minor 49 and app 1.15.0. See
+[what was settled](#settled-while-building-step-2).
+
 ## Context
 
 People sign in with a code by email, Google, or a password ([ADR-0025](0025-email-codes-and-google-sign-in.md)). A
@@ -121,6 +124,18 @@ and a way to prove that an organisation owns its email domain. That is a decisio
   sessions, and enabling them let them sign in again.
 - **Tried on Okta,** on a trial organisation: suspending a person and deactivating one each made the next check end their
   sessions, and a person no longer suspended could sign in again. Entra is still to be tried.
+
+## Settled while building step 2
+
+- **The app comes back as from Google:** to the same verified address ([ADR-0038](0038-google-sign-in-returns-to-a-verified-address.md)),
+  with a one-time code that only its own PKCE verifier can exchange, and with the server's address. The provider needs no
+  second redirect address, because it only ever returns to the installation.
+- **A code remembers how it was earned.** One from single sign-on works only at its own exchange address, and Google's
+  only at Google's. Otherwise a code could become a session that the hourly check does not know about.
+- **The app's session is one of single sign-on's,** so the hourly check ends it, with its notifications, as it does the
+  dashboard's.
+- **An app that meets an older server** (API minor 48) with `SSO_ONLY=on` says that the installation needs an update,
+  instead of showing a password form that would be refused.
 
 ## Alternatives
 

@@ -1,10 +1,10 @@
 # Single sign-on
 
-People can sign in to your installation's dashboard with your company's own identity provider: Okta, Microsoft Entra ID, Keycloak, or another that speaks OpenID Connect. When someone is removed there, OpenChat signs them out within about an hour. The decision and its reasons are in [ADR-0050](../architecture/decisions/0050-single-sign-on.md).
+People can sign in to your installation's dashboard, and to the phone apps, with your company's own identity provider: Okta, Microsoft Entra ID, Keycloak, or another that speaks OpenID Connect. When someone is removed there, OpenChat signs them out within about an hour. The decision and its reasons are in [ADR-0050](../architecture/decisions/0050-single-sign-on.md).
 
 **What has been tried:** Okta and Keycloak 26, on 31 December 2026. The steps for Microsoft Entra follow its documentation and have not been tried with OpenChat yet. Test with one account before you tell your team, including [what happens when you disable it](#try-it).
 
-It is for the dashboard. The phone apps do not offer it yet, so if you make it the only way in, nobody can sign in to the app.
+The phone apps need version 1.15.0 or later, and OpenChat 1.24.0 or later. Nothing more is set up for them: they use the same redirect address. If you make it the only way in, older apps cannot sign in at all, so ask your team to update first.
 
 ## Before you start
 

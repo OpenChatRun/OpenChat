@@ -5,7 +5,8 @@
 import { open, seal, type DataKeys } from '@openchat/auth';
 import { claimSsoCheck, failSsoCheck, findOrLinkSsoAccount, passSsoCheck, recordSsoSignIn, type Database } from '@openchat/database';
 import { AppError } from '@openchat/shared';
-import { enforce, LIMITS, limitKeyForIp, startSession, type AuthDeps, type IssuedTokens } from './auth-flows';
+import type { AppPendingSignIn } from './app-sign-in';
+import { enforce, LIMITS, limitKeyForIp, type AuthDeps } from './auth-flows';
 import { authorizeUrl, idTokenClaims, newPendingSignIn, type Claims, type PendingSignIn } from './oidc';
 
 export interface SsoClient {
@@ -93,9 +94,10 @@ async function askForTokens(client: SsoClient, provider: Provider, grant: Record
   return { status: response.status, body };
 }
 
-export async function startSso(client: SsoClient, redirectUri: string, fetcher: typeof fetch = fetch): Promise<{ url: string; pending: PendingSignIn }> {
+/** `from` is who asked: the dashboard, or the phone app with its return address and challenge. */
+export async function startSso(client: SsoClient, redirectUri: string, from: Omit<AppPendingSignIn, keyof PendingSignIn>, fetcher: typeof fetch = fetch): Promise<{ url: string; pending: AppPendingSignIn }> {
   const provider = await providerOf(client, fetcher);
-  const pending = newPendingSignIn();
+  const pending = { ...newPendingSignIn(), ...from };
   // For the refresh token. A provider that lists its scopes without it can refuse the whole sign-in for asking.
   const offline = provider.scopes === null || provider.scopes.includes('offline_access');
   return { url: await authorizeUrl(provider.authorize, { clientId: client.clientId, redirectUri, scope: `openid email profile${offline ? ' offline_access' : ''}`, pending }), pending };
@@ -126,13 +128,13 @@ const REFUSALS = {
   other_link: ['sso_other_link', 'The account with your address is linked to someone else at your sign-in provider. Ask an admin to remove the link'],
 } as const;
 
-/** Trades the provider's code for a session here, linking the account the first time. */
-export async function completeSso(
+/** Trades the provider's code for the account it belongs to, linking it the first time. The caller starts the session, as `sso`. */
+export async function ssoAccount(
   deps: AuthDeps,
   sso: { client: SsoClient; keys: DataKeys },
-  input: { code: string; redirectUri: string; pending: PendingSignIn; ip: string; clientLabel: string | null },
+  input: { code: string; redirectUri: string; pending: PendingSignIn; ip: string },
   fetcher: typeof fetch = fetch,
-): Promise<IssuedTokens> {
+): Promise<string> {
   await enforce(deps.limiter, await limitKeyForIp(deps, 'login-ip', input.ip), LIMITS.loginIp);
   const { client, keys } = sso;
   const provider = await providerOf(client, fetcher);
@@ -149,7 +151,7 @@ export async function completeSso(
   const token = typeof body.refresh_token === 'string' ? await seal(keys, body.refresh_token, tokenContext(account.userId)) : null;
   // Before the session, which is refused while the provider does not vouch for them.
   await recordSsoSignIn(deps.db, account.userId, token);
-  return startSession(deps, account.userId, 'dashboard', input.clientLabel, undefined, 'sso');
+  return account.userId;
 }
 
 export type SsoCheckResult = { result: 'not_due' | 'passed' | 'waiting' } | { result: 'ended'; why: 'refused' | 'unreachable'; told: { workspaceId: string; memberId: string }[] };
