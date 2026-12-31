@@ -12,7 +12,7 @@
     "@axe-core/playwright": "4.14.1",
     "@openchat/auth": "workspace:*",
     "@openchat/tsconfig": "workspace:*",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.19.5",
     "tsx": "^4.0.0",
     "typescript": "~6.0.3"
