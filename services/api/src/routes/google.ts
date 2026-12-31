@@ -1,12 +1,13 @@
 /** Continue with Google (ADR-0025). The flow itself is in @openchat/core's google-sign-in. */
 import { googleCallbackRoute, googleExchangeRoute, googleStartRoute } from '@openchat/api-contracts';
-import { appRedirectAllowed, exchangeGoogleAppCode, googleAccount, issueGoogleAppCode, parsePendingSignIn, refuseIfSsoOnly, startGoogleSignIn, startSession, verifiedGoogleEmail, type GoogleClient, type GooglePending } from '@openchat/core';
+import { appRedirectAllowed, exchangeAppCode, googleAccount, issueAppCode, parsePendingSignIn, refuseIfSsoOnly, startGoogleSignIn, startSession, verifiedGoogleEmail, type AppPendingSignIn, type GoogleClient } from '@openchat/core';
 import { AppError } from '@openchat/shared';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authDeps, type App, type AppEnv } from '../context';
 import type { Env } from '../env';
 import { limitOpenRequests } from '../request-limits';
+import { backToApp } from './app-return';
 import { clientIp, tokenResponse } from './auth';
 
 /**
@@ -23,24 +24,16 @@ export function googleClient(env: Env): GoogleClient | null {
 
 const redirectUri = (c: Context<AppEnv>) => `${new URL(c.req.url).origin}/api/v1/auth/google/callback`;
 
-function readPending(c: Context<AppEnv>): GooglePending | null {
-  const pending = parsePendingSignIn<GooglePending>(getCookie(c, PENDING_COOKIE));
+function readPending(c: Context<AppEnv>): AppPendingSignIn | null {
+  const pending = parsePendingSignIn<AppPendingSignIn>(getCookie(c, PENDING_COOKIE));
   return pending?.client === 'dashboard' || pending?.client === 'mobile' ? pending : null;
 }
 
 /** Back to where the sign-in started, saying what went wrong where it did. */
-function finish(c: Context<AppEnv>, pending: GooglePending | null, outcome: { error: string } | { code: string }) {
+function finish(c: Context<AppEnv>, pending: AppPendingSignIn | null, outcome: { error: string } | { code: string }) {
   deleteCookie(c, PENDING_COOKIE, { path: PENDING_PATH, secure: true });
-  // Checked again here, not only at the start: a code must never be sent to an address that is not the app's.
-  if (pending?.client === 'mobile' && pending.appRedirect && appRedirectAllowed(pending.appRedirect)) {
-    const url = new URL(pending.appRedirect);
-    if ('code' in outcome) url.searchParams.set('code', outcome.code);
-    else url.searchParams.set('error', outcome.error);
-    // Which server this is, as RFC 9207 does: an app that started at another refuses the code, so that a hostile
-    // server cannot send someone here to sign in and be handed a code for this one.
-    url.searchParams.set('iss', new URL(c.req.url).origin);
-    return c.redirect(url.toString(), 302);
-  }
+  const toApp = backToApp(c, pending, outcome);
+  if (toApp) return toApp;
   return c.redirect('error' in outcome && outcome.error !== 'cancelled' ? `/?signin=${outcome.error}` : '/', 302);
 }
 
@@ -76,7 +69,7 @@ export function registerGoogleRoutes(app: App) {
       const email = await verifiedGoogleEmail(client, { code: query.code, redirectUri: redirectUri(c), pending });
       const deps = await authDeps(c.env);
       const userId = await googleAccount(deps, email, clientIp(c));
-      if (pending.client === 'mobile') return finish(c, pending, { code: await issueGoogleAppCode(deps, userId, pending.appChallenge!) }) as never;
+      if (pending.client === 'mobile') return finish(c, pending, { code: await issueAppCode(deps, 'google', userId, pending.appChallenge!) }) as never;
       tokenResponse(c, await startSession(deps, userId, 'dashboard', 'Dashboard'));
       return finish(c, pending, { code: '' }) as never;
     } catch (error) {
@@ -89,7 +82,7 @@ export function registerGoogleRoutes(app: App) {
   app.openapi(googleExchangeRoute, async (c) => {
     await limitOpenRequests(c);
     const body = c.req.valid('json');
-    const tokens = await exchangeGoogleAppCode(await authDeps(c.env), { code: body.code, verifier: body.verifier, clientLabel: body.clientLabel ?? null });
+    const tokens = await exchangeAppCode(await authDeps(c.env), 'google', { code: body.code, verifier: body.verifier, clientLabel: body.clientLabel ?? null });
     return c.json(tokenResponse(c, tokens), 200);
   });
 }

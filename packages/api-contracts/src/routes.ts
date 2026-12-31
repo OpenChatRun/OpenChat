@@ -175,8 +175,9 @@ export const getSecurityTxtRoute = createRoute({
  * - 46: `inStorage` on a message in listMessages (ADR-0049).
  * - 47: `storageDays` may be absent from getRetention and setRetention, when the installation does not offer it.
  * - 48: single sign-on (ADR-0050): `sso` in discovery's sign-in methods, `ssoLinked` on a person, and unlinkPersonSso.
+ * - 49: single sign-on in the phone app: `client`, `app_redirect` and `app_challenge` in startSso, and exchangeSsoCode.
  */
-export const API_MINOR_VERSION = 48;
+export const API_MINOR_VERSION = 49;
 
 // ---------- Authentication ----------
 
@@ -308,6 +309,14 @@ export const loginWithCodeRoute = createRoute({
   responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },
 });
 
+/** What the phone app adds to a sign-in through the browser. */
+const AppReturnQuery = {
+  app_redirect: z.string().max(200).optional().openapi({ description: 'For client=mobile: the app\'s verified return address, https://www.openchat.run/app/google-return (ADR-0038). Nothing else is accepted' }),
+  app_challenge: z.string().regex(/^[\w-]{43}$/).optional().openapi({ description: 'For client=mobile: base64url SHA-256 of the app\'s verifier' }),
+};
+
+const AppCodeBody = z.strictObject({ code: z.string().min(1).max(200), verifier: z.string().min(43).max(128), clientLabel: z.string().max(100).optional() });
+
 export const googleStartRoute = createRoute({
   method: 'get',
   path: '/api/v1/auth/google/start',
@@ -318,8 +327,7 @@ export const googleStartRoute = createRoute({
   request: {
     query: z.object({
       client: z.enum(['dashboard', 'mobile']),
-      app_redirect: z.string().max(200).optional().openapi({ description: 'For client=mobile: the app\'s verified return address, https://www.openchat.run/app/google-return (ADR-0038). Nothing else is accepted' }),
-      app_challenge: z.string().regex(/^[\w-]{43}$/).optional().openapi({ description: 'For client=mobile: base64url SHA-256 of the app\'s verifier' }),
+      ...AppReturnQuery,
     }),
   },
   responses: { 302: { description: 'To Google' }, default: problemResponse },
@@ -341,9 +349,10 @@ export const ssoStartRoute = createRoute({
   path: '/api/v1/auth/sso/start',
   tags: ['auth'],
   operationId: 'startSso',
-  summary: "Open in a browser to sign in to the dashboard with the operator's identity provider",
+  summary: "Open in a browser to sign in with the operator's identity provider. From API minor 49 the phone app passes its return address and its own PKCE challenge",
   security: [],
-  responses: { 302: { description: 'To the identity provider, or back to / with ?signin= if it cannot be reached' }, default: problemResponse },
+  request: { query: z.object({ client: z.enum(['dashboard', 'mobile']).optional().openapi({ description: 'The dashboard when absent' }), ...AppReturnQuery }) },
+  responses: { 302: { description: 'To the identity provider, or back where it started, with ?signin= or to the app with ?error=, if it cannot be reached' }, default: problemResponse },
 });
 
 export const ssoCallbackRoute = createRoute({
@@ -351,10 +360,21 @@ export const ssoCallbackRoute = createRoute({
   path: '/api/v1/auth/sso/callback',
   tags: ['auth'],
   operationId: 'ssoCallback',
-  summary: 'Where the identity provider returns. The dashboard is signed in and sent to /',
+  summary: 'Where the identity provider returns. The dashboard is signed in and sent to /; the phone app gets ?code=, or ?error= on failure',
   security: [],
   request: { query: z.object({ code: z.string().max(8192).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }) },
-  responses: { 302: { description: 'To the dashboard' } },
+  responses: { 302: { description: 'To the dashboard or the app' } },
+});
+
+export const ssoExchangeRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/auth/sso/exchange',
+  tags: ['auth'],
+  operationId: 'exchangeSsoCode',
+  summary: 'For the phone app: trade the code from its return address, with its PKCE verifier, for tokens. A code works once, for 60 seconds',
+  security: [],
+  request: { body: { required: true, ...json(AppCodeBody) } },
+  responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },
 });
 
 export const googleExchangeRoute = createRoute({
@@ -367,7 +387,7 @@ export const googleExchangeRoute = createRoute({
   request: {
     body: {
       required: true,
-      ...json(z.strictObject({ code: z.string().min(1).max(200), verifier: z.string().min(43).max(128), clientLabel: z.string().max(100).optional() })),
+      ...json(AppCodeBody),
     },
   },
   responses: { 200: { description: 'Session created', ...json(TokenPairSchema) }, default: problemResponse },

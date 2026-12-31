@@ -26,6 +26,7 @@ export interface BlobStore {
 }
 
 export * from './auth-flows';
+export * from './app-sign-in';
 export * from './google-sign-in';
 export * from './setup';
 export * from './workspaces';

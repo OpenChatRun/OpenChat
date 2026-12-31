@@ -18416,11 +18416,49 @@
           "auth"
         ],
         "operationId": "startSso",
-        "summary": "Open in a browser to sign in to the dashboard with the operator's identity provider",
+        "summary": "Open in a browser to sign in with the operator's identity provider. From API minor 49 the phone app passes its return address and its own PKCE challenge",
         "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dashboard",
+                "mobile"
+              ],
+              "description": "The dashboard when absent"
+            },
+            "required": false,
+            "description": "The dashboard when absent",
+            "name": "client",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "For client=mobile: the app's verified return address, https://www.openchat.run/app/google-return (ADR-0038). Nothing else is accepted"
+            },
+            "required": false,
+            "description": "For client=mobile: the app's verified return address, https://www.openchat.run/app/google-return (ADR-0038). Nothing else is accepted",
+            "name": "app_redirect",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{43}$",
+              "description": "For client=mobile: base64url SHA-256 of the app's verifier"
+            },
+            "required": false,
+            "description": "For client=mobile: base64url SHA-256 of the app's verifier",
+            "name": "app_challenge",
+            "in": "query"
+          }
+        ],
         "responses": {
           "302": {
-            "description": "To the identity provider, or back to / with ?signin= if it cannot be reached"
+            "description": "To the identity provider, or back where it started, with ?signin= or to the app with ?error=, if it cannot be reached"
           },
           "default": {
             "description": "RFC 9457 problem details",
@@ -18441,7 +18479,7 @@
           "auth"
         ],
         "operationId": "ssoCallback",
-        "summary": "Where the identity provider returns. The dashboard is signed in and sent to /",
+        "summary": "Where the identity provider returns. The dashboard is signed in and sent to /; the phone app gets ?code=, or ?error= on failure",
         "security": [],
         "parameters": [
           {
@@ -18474,7 +18512,70 @@
         ],
         "responses": {
           "302": {
-            "description": "To the dashboard"
+            "description": "To the dashboard or the app"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sso/exchange": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "exchangeSsoCode",
+        "summary": "For the phone app: trade the code from its return address, with its PKCE verifier, for tokens. A code works once, for 60 seconds",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "verifier": {
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 128
+                  },
+                  "clientLabel": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "code",
+                  "verifier"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
