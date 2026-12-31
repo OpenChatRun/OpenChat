@@ -88,6 +88,24 @@ If an upgrade goes wrong, roll the Worker back under **Deployments** in Cloudfla
 
 If you change the code, the AGPL asks that you offer your users the source you run. Set `SOURCE_URL` in the `vars` of your `wrangler.jsonc` to where your copy is published ([licensing](licensing.md#the-source-offer)).
 
+## Limit the build token
+
+Cloudflare builds your copy with an API token that it made, named `<your Worker> build token`. It can do far more than these builds need: change every Worker, database, R2 bucket and queue in the account, and the email routing, routes and certificates of your domains. Every build runs with it, pull requests included, so it is worth a minute once your first deploy has worked:
+
+1. In the Cloudflare dashboard, open your profile, then **API tokens**.
+2. On `<your Worker> build token`, choose **Edit**. Do not choose **Roll**: that makes a new value, and your builds would stop until they are given it.
+3. Leave only these permissions, for the account OpenChat is in, and save:
+
+| Permission | Why |
+|---|---|
+| Workers Scripts: Edit | Deploys the Worker. It covers queues too |
+| D1: Edit | Applies migrations |
+| Account Settings: Read | Finds the account |
+
+We tried this set by running the build's own command with it. We have not tried it with the [email binding](#email) in `wrangler.jsonc`, or on Cloudflare's builds of other branches. If a build fails on permissions, add back the one it names.
+
+Even limited, the token can change every Worker and database in the account. Keep what it must not reach in an account of its own.
+
 ## What you do not get
 
 | Missing | Instead |
@@ -110,7 +128,7 @@ npx wrangler r2 bucket delete oc-chat-attachments                # once it is em
 npx wrangler d1 delete oc-chat
 ```
 
-Then delete your copy of the repository in GitHub or GitLab.
+Then delete your copy of the repository in GitHub or GitLab, and the `<your Worker> build token` under your Cloudflare profile's **API tokens**, which deleting the Worker leaves behind.
 
 ## How it works
 

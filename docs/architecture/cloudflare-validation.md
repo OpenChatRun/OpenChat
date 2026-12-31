@@ -731,6 +731,19 @@ Through the button itself, on 2026-12-30, with version 1.22.1, from main at `7c1
 | Changed in the copy | `name` in `package.json`, `database_id`, and a `preview_bucket_name` added beside `bucket_name` |
 | Builds of other branches | Run `npx wrangler preview`, on by default in the form. They failed on Dependabot's branches. With `"previews": {}` in `wrangler.jsonc`, one passed |
 
+**What its builds need**, on 2026-12-30, from `oc button-deploy` run by hand on a throwaway installation, with a token limited to one account:
+
+| Check | Result |
+|---|---|
+| The token the button makes | 27 permissions, among them R2, KV, Workers AI, Secrets Store, Email Routing Rules, Workers Routes, and SSL and Certificates |
+| A rebuild with Workers Scripts: Edit, D1: Edit and Account Settings: Read | Passed, with no account ID in the environment: secrets listed, migrations checked, Worker deployed, `/health` 200 |
+| The same token on schema changes, and on a changed queue consumer | Passed |
+| Creating a queue with it | Passed, though it has no Queues permission. So Workers Scripts covers queues |
+| R2, KV and Workers AI with it | Refused |
+| Editing a token | Keeps its value |
+
+Not tried: the limited token inside Workers Builds itself, on a build of another branch, or with an email binding.
+
 ## AI assistant sources on real Cloudflare (2026-11-19)
 
 Tested, on a throwaway `oc-ai-test` deployed with `pnpm oc deploy --assistant`, then deleted ([ADR-0022](decisions/0022-ai-assistant.md), step 1).
