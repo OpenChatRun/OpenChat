@@ -11,7 +11,7 @@ This is not legal advice. The decisions at the end are Orango Labs Ltd's.
 | AGPL-3.0-or-later | The API Worker, the notification relay, the dashboard, the server packages (`core`, `realtime`, `email`, `database`, `auth`, `ui`) and the tooling, including the CLI |
 | Apache-2.0 | The widget, the mobile app, `api-client`, `api-contracts`, `notification-protocol` and `shared` |
 
-Each package says which in its `package.json`. The full texts are in [`LICENSES/`](../../LICENSES), and [`LICENSE`](../../LICENSE) explains the split.
+Each package says which in its `package.json`. The full texts are in [`LICENSES/`](../../LICENSES), and [`LICENSING.md`](../../LICENSING.md) explains the split. [`LICENSE`](../../LICENSE) is the AGPL's text alone, so that GitHub and other tools recognise it.
 
 ## Contributions: the DCO
 
@@ -23,7 +23,7 @@ Each commit carries a `Signed-off-by` line whose address matches the commit's au
 
 `pnpm check:licenses`, part of `pnpm verify`, runs after the build. It checks three things:
 
-1. **Each workspace package has its licence.** The licence named in the table above, and the licence texts are present.
+1. **Each workspace package has its licence.** The licence named in the table above, and the licence texts are present, with `LICENSE` the same as the AGPL's.
 2. **No permissive package depends on an AGPL one.** This covers dependencies reached through another workspace package, and `devDependencies`, because a bundle can include them. Shared build configuration (`tsconfig`, `eslint-config`) is exempt, since it ships in nothing.
 3. **What each component ships from third parties is allowed by its licence**:
 
