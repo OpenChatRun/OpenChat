@@ -10,9 +10,11 @@ import { AGPL, APACHE, CONFIG_PACKAGES, EXCEPTIONS, licenseOf, packageOfPath, PE
 const problems = [];
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
-for (const text of ['LICENSES/AGPL-3.0-or-later.txt', 'LICENSES/Apache-2.0.txt', 'LICENSE']) {
+for (const text of ['LICENSES/AGPL-3.0-or-later.txt', 'LICENSES/Apache-2.0.txt', 'LICENSE', 'LICENSING.md']) {
   if (!existsSync(text)) problems.push(`${text} is missing`);
 }
+// A LICENSE with anything else in it reads as an unknown licence to GitHub and to directories. LICENSING.md has the split.
+if (problems.length === 0 && readFileSync('LICENSE', 'utf8') !== readFileSync('LICENSES/AGPL-3.0-or-later.txt', 'utf8')) problems.push('LICENSE is not the text in LICENSES/AGPL-3.0-or-later.txt');
 
 const packages = new Map();
 for (const group of ['apps', 'services', 'packages', 'tooling']) {
