@@ -1,0 +1,39 @@
+# Publishes server.json, OpenChat's entry in the official MCP Registry, when it changes on main. The registry takes each
+# version once, so a change to the file needs a new "version" in it. See docs/operations/deployment.md#cicd.
+name: Publish to the MCP Registry
+on:
+  push:
+    branches: [main]
+    paths: [server.json]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-mcp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'OpenChatRun/OpenChat' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Proves to the registry that this is the OpenChatRun organisation, so there is no key to keep.
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.69
+      MCP_PUBLISHER_SHA256: f750aaa8036cc1073286149f22e1d45a11bbc06b6854b64486d812d24e4217be
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download mcp-publisher, and check it is the one we chose
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$MCP_PUBLISHER_SHA256  mcp-publisher.tar.gz" | sha256sum --check --strict
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher validate server.json
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish server.json

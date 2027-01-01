@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.OpenChatRun/openchat",
+  "title": "OpenChat",
+  "description": "Read and answer customer chats: inbox, contacts, help centre and analytics. Cloud or self-hosted.",
+  "version": "1.25.0",
+  "websiteUrl": "https://github.com/OpenChatRun/OpenChat/blob/main/docs/guide/ai-tools.md",
+  "repository": {
+    "url": "https://github.com/OpenChatRun/OpenChat",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.openchat.run/mcp"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://{host}/mcp",
+      "variables": {
+        "host": {
+          "description": "For an OpenChat you host yourself: its address, without https://, such as chat.company.com",
+          "isRequired": true
+        }
+      }
+    }
+  ]
+}

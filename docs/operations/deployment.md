@@ -173,8 +173,9 @@ To turn it off, deploy with `--update-check off`, which is remembered; `--update
 | `ci.yml` | PR | Lint, typecheck, test, build, contract and migration drift, secret scan, bundle budget, [licence checks](licensing.md#what-ci-checks), and the DCO sign-off |
 | `preview.yml` | On demand | Deploy a preview installation with a test account |
 | `release.yml` | A new version in the root `package.json` on main | Tags it and publishes the release, with the notes in [`docs/releases/<version>.md`](../releases/README.md) |
+| `publish-mcp.yml` | A change to the root `server.json` on main | Publishes it as OpenChat's entry in the official [MCP Registry](https://registry.modelcontextprotocol.io), where AI tools look for servers. Raise its `version` with any change, since the registry takes each one once. It need not follow OpenChat's own |
 
-Community forks can run all of them but `release.yml`, which runs only in the project's own repository. None depends on project-held credentials.
+Community forks can run all of them but `release.yml` and `publish-mcp.yml`, which run only in the project's own repository. None depends on project-held credentials.
 
 ## Push notifications
 
