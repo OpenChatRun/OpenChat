@@ -49,6 +49,10 @@ export const CHAT_CSS = ON_THE_PAGE + `
 .oc-state{font-size:11px;color:var(--oc-muted);margin:3px 4px 0}
 .oc-state.bad{color:var(--oc-error)}
 .oc-link{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.oc-credit{flex:none;margin:0;padding:0 12px 8px;text-align:center;font-size:11px;line-height:16px;color:var(--oc-muted)}
+.oc-credit a{color:inherit;font-weight:600;text-decoration:none}
+.oc-credit a:hover{text-decoration:underline}
+.oc-credit a:focus-visible{outline:2px solid var(--oc-primary);outline-offset:1px;border-radius:2px}
 .oc-older{align-self:center;color:var(--oc-muted);font-size:12px;min-height:32px}
 .oc-file{margin-top:4px;font-size:12px;overflow-wrap:anywhere}
 .oc-image{display:block;max-width:100%;max-height:220px;margin-bottom:4px;border-radius:12px}

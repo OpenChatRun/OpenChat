@@ -7,7 +7,7 @@ export const OLD_CONVERSATION_ID = 'conv_E2E0LD00000000000000000000';
 export const WEBSITE_KEY = 'key_e2e';
 export const SITE_ORIGIN = 'https://shop.example';
 export const STYLED_WEBSITE_KEY = 'key_e2e_styled';
-export const STYLED_WEBSITE_SETTINGS = { welcomeMessage: 'Welcome to the shop', primaryColor: '#fde047', collectEmail: 'required', showAgentNames: true };
+export const STYLED_WEBSITE_SETTINGS = { welcomeMessage: 'Welcome to the shop', primaryColor: '#fde047', collectEmail: 'required', showAgentNames: true, hideCredit: true };
 export const TURNSTILE_WEBSITE_KEY = 'key_e2e_turnstile';
 /** A website with greetings (ADR-0032): one for its home page, after a second. */
 export const GREETER_WEBSITE_KEY = 'key_e2e_greeter';

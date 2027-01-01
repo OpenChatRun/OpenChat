@@ -331,6 +331,10 @@ Whatever the setting, every installation also deletes, hourly:
 
 **Rate.** Each run takes at most 500 conversations from each of 200 workspaces, in chunks of 50, and 500 rows of each other kind, so turning retention on for a large backlog takes hours, not one long write that holds up live traffic. D1 Time Travel keeps copies for 30 days.
 
+## The widget's credit line
+
+`workspaces.credit_required` ([ADR-0051](decisions/0051-powered-by-link-in-the-widget.md), migration 0074): 1 when the installation requires "Powered by OpenChat" on the workspace's websites, NULL or 0 when each website decides with `hideCredit` in its settings. No code in this repository writes it. The widget's bootstrap reads it with the website, in the query whose answer is cached for 30 seconds, so a change shows within that time.
+
 ## Messages in file storage
 
 [ADR-0049](decisions/0049-old-messages-in-file-storage.md): the messages of old, closed conversations move to files in R2, and the conversation stays. All three steps are built: reading, the sweep that moves them, and the setting and note in the dashboard.

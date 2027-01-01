@@ -203,6 +203,11 @@ export const workspaces = sqliteTable(
     replyEmailEnabled: integer('reply_email_enabled', { mode: 'boolean' }).notNull().default(true),
     /** The longest a reply waits unread before it is emailed, when the visitor still seems to be on the website. */
     replyEmailWaitMinutes: integer('reply_email_wait_minutes').notNull().default(5),
+    /**
+     * 1: the widget's "Powered by OpenChat" line shows on this workspace's websites whatever they chose (ADR-0051).
+     * Nothing here writes it: it is the installation's to set, as OpenChat Cloud does by plan. NULL or 0: each website decides.
+     */
+    creditRequired: integer('credit_required'),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at'),
   },

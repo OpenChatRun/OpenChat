@@ -1,0 +1,2 @@
+-- ADR-0051: the installation may require the widget's credit line for a workspace. A nullable column the previous Worker never reads, and nothing in this repository writes.
+ALTER TABLE `workspaces` ADD `credit_required` integer;

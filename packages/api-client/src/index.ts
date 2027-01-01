@@ -117,6 +117,8 @@ export type Workspace = Json200<typeof updateWorkspaceRoute>;
 export type MemberPage = Json200<typeof listMembersRoute>;
 export type Member = MemberPage['data'][number];
 export type Website = Json200<typeof listWebsitesRoute>['data'][number];
+/** Who decides whether the widget shows "Powered by OpenChat" (ADR-0051). Absent from a server before API minor 50. */
+export type WidgetCredit = NonNullable<Json200<typeof listWebsitesRoute>['widgetCredit']>;
 export type PushGrant = Json201<typeof createPushGrantRoute>;
 export type PushSubscription = Json200<typeof listPushSubscriptionsRoute>['data'][number];
 export type PushSubscriptionInput = BodyOf<typeof recordPushSubscriptionRoute>;
@@ -334,7 +336,7 @@ export function createClient(options: ClientOptions) {
     listAdminWorkspaces: (input: { cursor?: string; limit?: number } = {}) => get<AdminWorkspaces>(`/api/v1/admin/workspaces${query(input)}`),
     createWorkspace: (name: string) => request<CreatedWorkspace>('POST', '/api/v1/admin/workspaces', { name }),
     updateWorkspace: (workspaceId: string, input: { name: string }) => request<Workspace>('PATCH', adminWorkspace(workspaceId), input),
-    listAdminWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${adminWorkspace(workspaceId)}/websites`),
+    listAdminWebsites: (workspaceId: string) => get<{ data: Website[]; widgetCredit?: WidgetCredit }>(`${adminWorkspace(workspaceId)}/websites`),
     createWebsite: (workspaceId: string, input: WebsiteInput) => request<Website>('POST', `${adminWorkspace(workspaceId)}/websites`, input),
     updateWebsite: (workspaceId: string, websiteId: string, input: WebsiteUpdate) => request<Website>('PATCH', `${adminWorkspace(workspaceId)}/websites/${encodeURIComponent(websiteId)}`, input),
     /** Null when the website has no WhatsApp number (ADR-0026). */
@@ -393,7 +395,7 @@ export function createClient(options: ClientOptions) {
     setRetention: (workspaceId: string, retentionDays: number | null, storageDays?: number | null) =>
       request<Retention>('PUT', `/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/retention`, { retentionDays, ...(storageDays === undefined ? {} : { storageDays }) }),
     dismissFailedJob: (id: string) => request<void>('DELETE', `/api/v1/admin/failed-jobs/${encodeURIComponent(id)}`),
-    listWebsites: (workspaceId: string) => get<{ data: Website[] }>(`${workspace(workspaceId)}/websites`),
+    listWebsites: (workspaceId: string) => get<{ data: Website[]; widgetCredit?: WidgetCredit }>(`${workspace(workspaceId)}/websites`),
 
     /** `spam` lists only email conversations in Spam (ADR-0030), whatever the status and assignee. */
     /** `sort: 'due'` and `overdue` order by response-time clocks (ADR-0041). */

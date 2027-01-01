@@ -129,6 +129,8 @@ pnpm oc deploy --env production --source-url https://git.company.com/openchat
 
 Open your site. You should see a chat button in the bottom corner. Send a message from it. You should see it arrive in the dashboard inbox within a second, and a reply from the dashboard appear in the widget.
 
+The chat window ends with a small line, "Powered by OpenChat", that links to openchat.run. It is on by default, and it is how other people find the project. Nothing is loaded from openchat.run to show it; if a visitor clicks it, openchat.run sees your site's host, as with any link. To take it out of every website's widget, set the Worker variable `WIDGET_CREDIT` to `off` and deploy again. Each website also has its own switch, on its **Appearance** tab ([ADR-0051](../architecture/decisions/0051-powered-by-link-in-the-widget.md)).
+
 You now have working customer chat. Go on to step 6 for the phone apps.
 
 ## 6. Push through the official app

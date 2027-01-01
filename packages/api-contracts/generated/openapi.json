@@ -5199,6 +5199,10 @@
             },
             "description": "The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2): the flow's first messages, and its first question with its buttons, if it starts with one. Only flows that are on. The widget shows them; nothing is stored until the visitor answers. From API minor 38."
           },
+          "credit": {
+            "type": "boolean",
+            "description": "Whether the widget shows its \"Powered by OpenChat\" line (ADR-0051). Absent or false: it must not. From API minor 50."
+          },
           "siteVisitors": {
             "type": "boolean",
             "description": "Whether the widget should connect to connectSiteVisitors, so that the team sees this visitor on the Visitors page (ADR-0032 part 2). Absent or false: it must not. From API minor 20."
@@ -5290,6 +5294,10 @@
           "showVisitors": {
             "type": "boolean",
             "description": "Whether the team sees who has the website open now, on the Visitors page (ADR-0032 part 2). Off unless true. Nothing about a visitor who has not written is stored. From API minor 20."
+          },
+          "hideCredit": {
+            "type": "boolean",
+            "description": "Whether the widget leaves out its \"Powered by OpenChat\" line (ADR-0051). Shown unless true. Kept but without effect while the list's `widgetCredit` is `required` or `off`. From API minor 50."
           }
         },
         "additionalProperties": false
@@ -19942,6 +19950,15 @@
                       "items": {
                         "$ref": "#/components/schemas/Website"
                       }
+                    },
+                    "widgetCredit": {
+                      "type": "string",
+                      "enum": [
+                        "optional",
+                        "required",
+                        "off"
+                      ],
+                      "description": "Who decides whether the widget shows \"Powered by OpenChat\" (ADR-0051): `optional`, each website with `hideCredit`; `required`, the installation requires it for this workspace; `off`, the installation turned it off. Absent from a server before API minor 50, which shows none."
                     }
                   },
                   "required": [
@@ -20428,6 +20445,15 @@
                       "items": {
                         "$ref": "#/components/schemas/Website"
                       }
+                    },
+                    "widgetCredit": {
+                      "type": "string",
+                      "enum": [
+                        "optional",
+                        "required",
+                        "off"
+                      ],
+                      "description": "Who decides whether the widget shows \"Powered by OpenChat\" (ADR-0051): `optional`, each website with `hideCredit`; `required`, the installation requires it for this workspace; `off`, the installation turned it off. Absent from a server before API minor 50, which shows none."
                     }
                   },
                   "required": [
