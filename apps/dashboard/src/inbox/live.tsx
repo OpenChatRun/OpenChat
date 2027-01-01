@@ -10,6 +10,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../app-context';
 import { announce } from './alerts';
+import { refresh, rereadLoading } from './refresh';
 import { applyTargets } from './response-targets';
 
 const POLL_MS = 30_000;
@@ -32,6 +33,7 @@ export function eachList(client: QueryClient, workspaceId: string, change: (data
 
 export function applyConversationPatch(client: QueryClient, workspaceId: string, patch: ConversationPatch) {
   client.setQueryData<Conversation>(detailKey(workspaceId, patch.id), (current) => (current ? applyPatch(current, patch) : current));
+  rereadLoading(client, listKey(workspaceId));
   let missing = false;
   eachList(client, workspaceId, (data, filter) => {
     const result = patchPages(data, patch, filter);
@@ -39,7 +41,7 @@ export function applyConversationPatch(client: QueryClient, workspaceId: string,
     if (!result.found && patch.status !== undefined && matchesFilter({ status: patch.status, assignedMemberId: patch.assignedMemberId ?? null, websiteId: filter.website }, filter)) missing = true;
     return result.data;
   });
-  if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+  if (missing) refresh(client, listKey(workspaceId));
 }
 
 async function catchUp(client: QueryClient, workspaceId: string, conversationId: string) {
@@ -79,7 +81,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
     let counting: ReturnType<typeof setTimeout> | undefined;
     const recount = () => {
       clearTimeout(counting);
-      counting = setTimeout(() => void client.invalidateQueries({ queryKey: summaryKey(workspaceId) }), SUMMARY_DELAY_MS);
+      counting = setTimeout(() => refresh(client, summaryKey(workspaceId)), SUMMARY_DELAY_MS);
     };
     const setOnline = (set: typeof setMembersOnline, id: string, online: boolean) =>
       set((current) => {
@@ -95,6 +97,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
           const message = data.message as Message;
           recount();
           void announce({ workspaceId, memberId, message, openConversationId: selectedRef.current });
+          rereadLoading(client, listKey(workspaceId));
           let missing = false;
           eachList(client, workspaceId, (pages, filter) => {
             const result = recordNewMessage(pages, message);
@@ -102,7 +105,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
             if (!result.found && filter.status === 'open' && filter.assignee === undefined && filter.team === undefined && filter.teams === undefined && filter.website === undefined) missing = true;
             return result.data;
           });
-          if (missing) void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+          if (missing) refresh(client, listKey(workspaceId));
           const detail = detailKey(workspaceId, message.conversationId);
           // Every message moves the version. Without the new one, the next change here would be refused.
           if (typeof data.conversationVersion === 'number') {
@@ -125,7 +128,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
         }
         case 'conversation.created':
           recount();
-          void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+          refresh(client, listKey(workspaceId));
           break;
         case 'conversation.updated':
           recount();
@@ -134,6 +137,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
         case 'conversation.targets':
           // Its response-time clocks moved (ADR-0041), and with them what is overdue.
           recount();
+          rereadLoading(client, listKey(workspaceId));
           applyTargets(client, workspaceId, String(data.conversationId), (data.responseTargets ?? null) as Conversation['responseTargets'] & object);
           break;
         case 'conversation.read':
@@ -182,7 +186,7 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
           setVisitorsOnline(new Set());
           setMembersOnline(new Set());
           recount();
-          void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+          refresh(client, listKey(workspaceId));
           if (selectedRef.current) void catchUp(client, workspaceId, selectedRef.current).catch(() => undefined);
         },
         onRevoked: () => void client.invalidateQueries({ queryKey: ['me'] }),
@@ -205,8 +209,8 @@ function useLive(workspaceId: string | undefined, memberId: string | undefined, 
   useEffect(() => {
     if (!polling || !workspaceId) return;
     const timer = setInterval(() => {
-      void client.invalidateQueries({ queryKey: summaryKey(workspaceId) });
-      void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+      refresh(client, summaryKey(workspaceId));
+      refresh(client, listKey(workspaceId));
       if (selectedRef.current) void catchUp(client, workspaceId, selectedRef.current).catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(timer);

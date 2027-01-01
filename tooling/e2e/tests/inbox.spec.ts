@@ -480,6 +480,39 @@ test('with WebSockets blocked, the inbox still works over REST', async ({ page }
   await expect(messages(page)).toContainText('Picked up by polling', { timeout: 35_000 });
 });
 
+/** Holds the answer to the first read of the open conversations, as a slow network would, until `release`. */
+async function holdFirstList(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let answered = () => {};
+  const held = new Promise<void>((resolve) => (answered = resolve));
+  await page.route(
+    /\/conversations\?status=open/,
+    async (route) => {
+      const response = await route.fetch();
+      answered();
+      await released;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  return { held, release };
+}
+
+test('what arrives while the list is first loading is in the list', async ({ page }) => {
+  const earlier = await startVisitor('Written before');
+  const { held, release } = await holdFirstList(page);
+  const connected = page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
+  await signIn(page, OWNER);
+  await Promise.all([held, connected]);
+  const heard = (id: string) => page.waitForResponse((response) => response.url().includes(`/conversations/${id}`));
+  const visitor = await startVisitor('While it loads');
+  await Promise.all([heard(earlier.conversationId), earlier.send('Written while it loads')]);
+  release();
+  await expect(row(page, visitor)).toContainText('While it loads');
+  await expect(row(page, earlier)).toContainText('Written while it loads');
+});
+
 test('signing out leaves nothing on the screen, and the socket goes', async ({ page }) => {
   await signIn(page, OWNER);
   const visitor = await startVisitor('Private words');
