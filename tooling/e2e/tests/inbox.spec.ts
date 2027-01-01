@@ -555,6 +555,9 @@ test('an installation admin changes the widget from the Workspaces page', async 
   // What is typed in one tab is kept while another shows, and one button saves it all.
   await card.getByRole('tab', { name: 'Appearance' }).click();
   await card.getByLabel('Welcome message').fill('Hello from settings');
+  // The credit line is on until someone turns it off (ADR-0051).
+  await expect(card.getByLabel('Show “Powered by OpenChat”')).toBeChecked();
+  await card.getByLabel('Show “Powered by OpenChat”').uncheck();
   await card.getByRole('tab', { name: 'Chat' }).click();
   await card.getByLabel('Ask for an email').selectOption('optional');
   await card.getByRole('button', { name: 'Save changes' }).click();
@@ -565,6 +568,8 @@ test('an installation admin changes the widget from the Workspaces page', async 
   const after = card;
   await after.getByRole('tab', { name: 'Appearance' }).click();
   await expect(after.getByLabel('Welcome message')).toHaveValue('Hello from settings');
+  await expect(after.getByLabel('Show “Powered by OpenChat”')).not.toBeChecked();
+  await after.getByLabel('Show “Powered by OpenChat”').check();
   // Back as it was, because other tests here share this website.
   await after.getByLabel('Welcome message').fill('');
   await after.getByRole('tab', { name: 'Chat' }).click();

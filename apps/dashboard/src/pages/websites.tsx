@@ -3,7 +3,7 @@
  * install; an installation admin also adds websites and changes them, here for their own workspace and on the
  * Workspaces page for any workspace.
  */
-import { ApiError, type EmailChannel, type MessengerConnection, type TelegramConnection, type Website, type WhatsAppConnection } from '@openchat/api-client';
+import { ApiError, type EmailChannel, type MessengerConnection, type TelegramConnection, type Website, type WhatsAppConnection, type WidgetCredit } from '@openchat/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../app-context';
@@ -195,7 +195,7 @@ function GreetingsFields({ greetings, setGreetings, flows }: { greetings: Greeti
 }
 
 /** Roughly what a visitor sees, from what is in the form now. Decoration: the fields beside it say the same. */
-function WidgetPreview({ name, color, welcome }: { name: string; color: string; welcome: string }) {
+function WidgetPreview({ name, color, welcome, credit }: { name: string; color: string; welcome: string; credit: boolean }) {
   return (
     <div aria-hidden="true" className="flex flex-col items-end gap-3">
       <div className="w-full max-w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
@@ -203,7 +203,8 @@ function WidgetPreview({ name, color, welcome }: { name: string; color: string; 
         <div className="min-h-32 space-y-2 p-3">
           {welcome.trim() && <p dir="auto" className="w-fit max-w-[90%] rounded-2xl rounded-ss-sm bg-slate-100 px-3 py-2 text-sm whitespace-pre-wrap break-words dark:bg-slate-800">{welcome.trim()}</p>}
         </div>
-        <div className="mx-3 mb-3 h-9 rounded-full border border-slate-200 dark:border-slate-800" />
+        <div className={`mx-3 h-9 rounded-full border border-slate-200 dark:border-slate-800 ${credit ? 'mb-1.5' : 'mb-3'}`} />
+        {credit && <p className="mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Powered by <span className="font-semibold">OpenChat</span></p>}
       </div>
       <div className="size-12 rounded-full shadow-lg" style={{ background: color }} />
     </div>
@@ -695,7 +696,7 @@ function FlowSelect({ label, value, flows, onChange, help }: { label: string; va
 }
 
 /** One website. Everything is one form, saved together, whichever tab is showing. */
-function WebsiteEditor({ website, workspaceId, start = 'install', onClose }: { website: Website; workspaceId: string; start?: WebsiteTab; onClose: () => void }) {
+function WebsiteEditor({ website, workspaceId, credit, start = 'install', onClose }: { website: Website; workspaceId: string; credit?: WidgetCredit | undefined; start?: WebsiteTab; onClose: () => void }) {
   const client = useQueryClient();
   const initial = website.settings;
   const [tab, setTab] = useState<WebsiteTab>(start);
@@ -708,6 +709,9 @@ function WebsiteEditor({ website, workspaceId, start = 'install', onClose }: { w
   const [requireTurnstile, setTurnstile] = useState(initial.requireTurnstile ?? false);
   const [askForRating, setAskForRating] = useState(initial.askForRating ?? true);
   const [showVisitors, setShowVisitors] = useState(initial.showVisitors === true);
+  // The website's own choice. It is kept, and sent back as it was, while the installation requires the line (ADR-0051).
+  const [showCredit, setShowCredit] = useState(initial.hideCredit !== true);
+  const creditShown = credit === 'required' || (credit === 'optional' && showCredit);
   const [language, setLanguage] = useState(initial.language ?? 'auto');
   const [hasHours, setHasHours] = useState(initial.openingHours !== undefined);
   const [zone, setZone] = useState(initial.openingHours?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -722,7 +726,7 @@ function WebsiteEditor({ website, workspaceId, start = 'install', onClose }: { w
       api.updateWebsite(workspaceId, website.id, {
         name,
         allowedOrigins: parseOrigins(origins),
-        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, showVisitors: showVisitors || undefined, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, welcomeFlowId, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
+        settings: { ...initial, ...(primaryColor === DEFAULT_WIDGET_COLOR && !initial.primaryColor ? {} : { primaryColor }), collectEmail, showAgentNames, requireTurnstile, askForRating, showVisitors: showVisitors || undefined, hideCredit: showCredit ? undefined : true, language, openingHours, greetings: greetings.length > 0 ? greetings.map((greeting) => ({ ...greeting, message: greeting.message.trim() })) : undefined, welcomeFlowId, ...(welcomeMessage.trim() ? { welcomeMessage: welcomeMessage.trim() } : { welcomeMessage: undefined }) },
       }),
     onSuccess: () => refreshWebsites(client, workspaceId),
   });
@@ -781,8 +785,17 @@ function WebsiteEditor({ website, workspaceId, start = 'install', onClose }: { w
                 </select>
               </label>
               <p id={`${website.id}-language-help`} className={`-mt-3 ${quiet}`}>{tNode('widgetLanguageHint', { attribute: <code>data-locale</code> })}</p>
+              {(credit === 'optional' || credit === 'required') && (
+                <>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={creditShown} disabled={credit === 'required'} onChange={(e) => setShowCredit(e.target.checked)} aria-describedby={`${website.id}-credit-help`} />
+                    {t('showCredit')}
+                  </label>
+                  <p id={`${website.id}-credit-help`} className={`-mt-3 ${quiet}`}>{t('showCreditHint')}{credit === 'required' ? ` ${t('creditRequired')}` : ''}</p>
+                </>
+              )}
             </div>
-            <WidgetPreview name={name} color={primaryColor} welcome={welcomeMessage} />
+            <WidgetPreview name={name} color={primaryColor} welcome={welcomeMessage} credit={creditShown} />
           </div>
         )}
         {tab === 'chat' && (
@@ -913,7 +926,7 @@ export function WebsitesManager({ workspaceId, canEdit, start }: { workspaceId: 
   const [adding, setAdding] = useState(false);
   const list = websites.data?.data ?? [];
   const current = canEdit ? (list.find((website) => website.id === open) ?? (started ? list[0] : undefined)) : undefined;
-  if (current) return <WebsiteEditor key={current.id} website={current} workspaceId={workspaceId} {...(started ? { start: started } : {})} onClose={() => { setOpen(null); setStarted(undefined); }} />;
+  if (current) return <WebsiteEditor key={current.id} website={current} workspaceId={workspaceId} credit={websites.data?.widgetCredit} {...(started ? { start: started } : {})} onClose={() => { setOpen(null); setStarted(undefined); }} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">

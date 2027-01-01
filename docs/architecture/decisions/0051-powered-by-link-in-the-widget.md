@@ -1,7 +1,6 @@
 # ADR-0051: A "Powered by OpenChat" link in the widget
 
-**Status:** Accepted, 2027-01-01, by the owner. Step 1 is built: migration 0074, API minor 50. The two points at the
-end are still open, and only step 3 waits for them.
+**Status:** Accepted, 2027-01-01, by the owner. Steps 1 and 2 are built: migration 0074, API minor 50.
 
 ## Context
 
@@ -115,7 +114,7 @@ at the top, since an upgrade makes the line appear on sites that did not have it
 2. Dashboard: the switch and the preview, in every language, and the disabled state of section 4.
 3. Cloud, in its own repository: the column set from the plan, the plan page's wording, the privacy notice.
 
-## Open for the owner
+## Decided by the owner, 2027-01-01
 
-- Whether existing free Cloud workspaces get the line at once or from a date announced to them first.
-- Whether Pro as well as Business may hide it, or Business only.
+- On OpenChat Cloud, Pro and Business may both hide the line. Free may not.
+- Existing free Cloud workspaces get the line when Cloud's step ships, with no announcement first.
