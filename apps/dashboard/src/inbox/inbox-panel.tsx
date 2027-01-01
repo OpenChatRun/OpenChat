@@ -16,6 +16,7 @@ import { EmojiPicker } from './emoji';
 import { DEFAULT_FOLDER, FolderColumn, folderFilter, folderGroups, FolderMenu, type Folder } from './folders';
 import { applyConversationPatch, detailKey, eachList, listKey, summaryKey, threadKey, useLiveInbox, type TypingEntry } from './live';
 import { DueMark, TargetsCard, useNow } from './response-targets';
+import { refresh } from './refresh';
 import { ImproveReply } from './improve';
 import { MentionList, NoteContent } from './mentions';
 import { useConversationActions } from '../quick-search';
@@ -969,7 +970,7 @@ function ContactCard({ workspaceId, contactId, byEmail = false, shownAs, onErase
     onSuccess: (saved) => {
       client.setQueryData(['contact', workspaceId, contactId], saved);
       setEdits({});
-      void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+      refresh(client, listKey(workspaceId));
       void client.invalidateQueries({ queryKey: ['conversation', workspaceId] });
     },
   });
@@ -1039,7 +1040,7 @@ function ContactRights({ workspaceId, contactId, label, onErased }: { workspaceI
     mutationFn: () => api.eraseContact(workspaceId, contactId),
     onSuccess: () => {
       client.removeQueries({ queryKey: ['contact', workspaceId, contactId] });
-      void client.invalidateQueries({ queryKey: listKey(workspaceId) });
+      refresh(client, listKey(workspaceId));
       onErased();
     },
   });
@@ -1209,7 +1210,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       .markConversationRead(workspaceId, conversationId, newest)
       .then(() => {
         eachList(client, workspaceId, (data) => markReadInPages(data, conversationId, newest));
-        void client.invalidateQueries({ queryKey: summaryKey(workspaceId) });
+        refresh(client, summaryKey(workspaceId));
         client.setQueryData<Conversation>(detailKey(workspaceId, conversationId), (current) => (current ? { ...current, lastReadSeq: Math.max(current.lastReadSeq, newest) } : current));
       })
       .catch(() => {
@@ -1304,7 +1305,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
           <VisitorLanguage workspaceId={workspaceId} language={data.visitorLanguage} disabled={update.isPending} onChange={(visitorLanguage) => update.mutate({ visitorLanguage })} />
           <div className="flex flex-wrap gap-2">
             {data.channel === 'email' && (
-              <button type="button" className="button-quiet" disabled={update.isPending} onClick={() => update.mutate({ spam: !data.spamAt }, { onSuccess: () => { void client.invalidateQueries({ queryKey: ['conversation-spam', workspaceId] }); void client.invalidateQueries({ queryKey: listKey(workspaceId) }); } })}>
+              <button type="button" className="button-quiet" disabled={update.isPending} onClick={() => update.mutate({ spam: !data.spamAt }, { onSuccess: () => { void client.invalidateQueries({ queryKey: ['conversation-spam', workspaceId] }); refresh(client, listKey(workspaceId)); } })}>
                 {t(data.spamAt ? 'notSpam' : 'markSpam')}
               </button>
             )}
