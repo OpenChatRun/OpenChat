@@ -11,6 +11,7 @@ import {
   countAvailableMembers,
   resumeVisitor,
   visitorRepositories,
+  workspaceCreditRequired,
   type Database,
   type PublicWebsite,
   type VisitorContext,
@@ -371,3 +372,24 @@ export async function createVisitorTicket(deps: Pick<AuthDeps, 'db' | 'signingKe
   if (!(await visitorRepositories(deps.db, ctx).conversations.get(conversationId))) throw notFound();
   return issueTicket(deps, { kind: 'visitor', sub: ctx.visitorId, wid: ctx.workspaceId, conv: conversationId, until: visitorSocketUntil(), ...(origin ? { org: origin } : {}), iss: deps.installationId });
 }
+
+/**
+ * Who decides whether the widget shows "Powered by OpenChat" (ADR-0051): `off`, the installation turned it off for
+ * everyone; `required`, the installation requires it for this workspace; `optional`, each website decides.
+ */
+export type WidgetCreditMode = 'off' | 'required' | 'optional';
+
+export function widgetCreditMode(installation: string | undefined, required: boolean): WidgetCreditMode {
+  if (installation === 'off') return 'off';
+  return required ? 'required' : 'optional';
+}
+
+/** Whether a website's widget shows the line. */
+export function widgetCreditShown(settings: Record<string, unknown> | undefined, mode: WidgetCreditMode): boolean {
+  if (mode === 'off') return false;
+  return mode === 'required' || settings?.hideCredit !== true;
+}
+
+/** For the dashboard, which offers the switch only when the website decides. */
+export const widgetCreditFor = async (db: Database, workspaceId: string, installation: string | undefined): Promise<WidgetCreditMode> =>
+  installation === 'off' ? 'off' : widgetCreditMode(installation, await workspaceCreditRequired(db, workspaceId));

@@ -469,6 +469,22 @@ function HelpView({ controller, language }: { controller: Controller; language: 
  * `pageLocale` is what the host page asked for, and wins. Then the website's setting, then the page's and the
  * browser's languages. See docs/architecture/widget.md#languages.
  */
+/** Where the credit line leads. No ID is in it, and nothing is loaded from there to draw the line (ADR-0051). */
+export const CREDIT_URL = 'https://www.openchat.run/?utm_source=widget';
+
+/** "Powered by OpenChat", shown only when the server's bootstrap asks for it. */
+function Credit() {
+  const { S } = useContext(Language);
+  const [before, after] = S.poweredBy.split('%s');
+  return (
+    <p class="oc-credit">
+      {before}
+      <a href={CREDIT_URL} target="_blank" rel="noopener" referrerpolicy="origin">OpenChat</a>
+      {after}
+    </p>
+  );
+}
+
 export function App({
   controller,
   button,
@@ -630,6 +646,7 @@ export function App({
       {state.profile === 'required' ? <ProfileForm controller={controller} required replyEmails={state.replyEmails} /> : <Composer controller={controller} maxChars={state.messageMaxChars} canAttach={state.conversation !== null} />}
       </>
       )}
+      {state.credit && <Credit />}
     </div>
     </Language.Provider>
   );

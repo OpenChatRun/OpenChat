@@ -519,6 +519,13 @@
       "when": 1798672771314,
       "tag": "0073_single_sign_on",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1798839618601,
+      "tag": "0074_widget_credit",
+      "breakpoints": true
     }
   ]
 }

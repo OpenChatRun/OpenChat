@@ -1,5 +1,5 @@
 import { createApiKeyRoute, listApiKeysRoute, revokeApiKeyRoute, getInboxSummaryRoute, getSetupProgressRoute, getWorkspaceRoute, listMembersRoute, listWebsitesRoute, updateMyMembershipRoute } from '@openchat/api-contracts';
-import { createApiKey, listApiKeys, revokeApiKey, getWorkspace, inboxSummary, listMembers, listWebsites, setMyAway, setupProgress, workspaceContext } from '@openchat/core';
+import { createApiKey, listApiKeys, revokeApiKey, getWorkspace, inboxSummary, listMembers, listWebsites, setMyAway, setupProgress, widgetCreditFor, workspaceContext } from '@openchat/core';
 import type { Context } from 'hono';
 import { authDeps, type App, type AppEnv } from '../context';
 import { shareOutWaiting } from '../auto-assign';
@@ -71,6 +71,6 @@ export function registerWorkspaceRoutes(app: App) {
 
   app.openapi(listWebsitesRoute, async (c) => {
     const { deps, ctx } = await scoped(c, c.req.valid('param').workspaceId);
-    return c.json(await listWebsites(deps.db, ctx), 200);
+    return c.json({ ...(await listWebsites(deps.db, ctx)), widgetCredit: await widgetCreditFor(deps.db, ctx.workspaceId, c.env.WIDGET_CREDIT) }, 200);
   });
 }

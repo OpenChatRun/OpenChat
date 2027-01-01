@@ -1,6 +1,7 @@
 # ADR-0051: A "Powered by OpenChat" link in the widget
 
-**Status:** Proposed, 2027-01-01. Waiting for the owner.
+**Status:** Accepted, 2027-01-01, by the owner. Step 1 is built: migration 0074, API minor 50. The two points at the
+end are still open, and only step 3 waits for them.
 
 ## Context
 
@@ -62,6 +63,9 @@ customers under its own name sets it to `off` once.
 OpenChat Cloud offers the switch on its paid plans only. The open-source server knows nothing of plans, so it takes
 one fact from the installation: a nullable column `workspaces.credit_required`, 0 or NULL for no and 1 for yes, which
 nothing in the open-source code writes. The bootstrap reads it with the website, in the same cached query.
+
+The dashboard learns who decides from `widgetCredit` in listWebsites and listAdminWebsites: `optional`, `required` or
+`off`.
 
 When it is 1, the dashboard shows the switch on and disabled, with one line that the installation requires the credit.
 Saving `hideCredit` is still accepted and kept, so a workspace that later stops being required gets its earlier

@@ -176,8 +176,10 @@ export const getSecurityTxtRoute = createRoute({
  * - 47: `storageDays` may be absent from getRetention and setRetention, when the installation does not offer it.
  * - 48: single sign-on (ADR-0050): `sso` in discovery's sign-in methods, `ssoLinked` on a person, and unlinkPersonSso.
  * - 49: single sign-on in the phone app: `client`, `app_redirect` and `app_challenge` in startSso, and exchangeSsoCode.
+ * - 50: the widget's "Powered by OpenChat" line (ADR-0051): `hideCredit` in a website's settings, `credit` in the
+ *   bootstrap, and `widgetCredit` in listWebsites and listAdminWebsites.
  */
-export const API_MINOR_VERSION = 49;
+export const API_MINOR_VERSION = 50;
 
 // ---------- Authentication ----------
 
@@ -668,8 +670,15 @@ export const WidgetSettingsSchema = z
       .openapi({ description: 'Messages the widget shows above its button, the first that matches the page (ADR-0032). From API minor 19.' }),
     welcomeFlowId: z.string().regex(/^flow_[A-Za-z0-9_-]{1,60}$/, 'A flow ID').optional().openapi({ description: "A chatbot flow of this workspace that greets a visitor with no conversation in progress when they open the chat (ADR-0042 step 2), in place of the welcome message's buttons. Nothing is stored until they answer. Ignored while the flow is off or deleted. From API minor 38." }),
     showVisitors: z.boolean().optional().openapi({ description: "Whether the team sees who has the website open now, on the Visitors page (ADR-0032 part 2). Off unless true. Nothing about a visitor who has not written is stored. From API minor 20." }),
+    hideCredit: z.boolean().optional().openapi({ description: 'Whether the widget leaves out its "Powered by OpenChat" line (ADR-0051). Shown unless true. Kept but without effect while the list\'s `widgetCredit` is `required` or `off`. From API minor 50.' }),
   })
   .openapi('WidgetSettings');
+
+/** Who decides whether a website's widget shows "Powered by OpenChat" (ADR-0051). */
+const WidgetCreditSchema = z
+  .enum(['optional', 'required', 'off'])
+  .optional()
+  .openapi({ description: 'Who decides whether the widget shows "Powered by OpenChat" (ADR-0051): `optional`, each website with `hideCredit`; `required`, the installation requires it for this workspace; `off`, the installation turned it off. Absent from a server before API minor 50, which shows none.' });
 
 const websiteFields = { allowedOrigins: z.array(Origin).max(50), settings: WidgetSettingsSchema.optional() };
 
@@ -691,7 +700,7 @@ export const listWebsitesRoute = createRoute({
   summary: 'List websites. They are changed by an installation admin, under /api/v1/admin.',
   security: bearer,
   request: { params: workspaceParams },
-  responses: { 200: { description: 'Websites', ...json(z.object({ data: z.array(WebsiteSchema) })) }, default: problemResponse },
+  responses: { 200: { description: 'Websites', ...json(z.object({ data: z.array(WebsiteSchema), widgetCredit: WidgetCreditSchema })) }, default: problemResponse },
 });
 
 // ---------- Push ----------
@@ -2232,6 +2241,7 @@ export const WidgetBootstrapSchema = z
       )
       .optional()
       .openapi({ description: "The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2): the flow's first messages, and its first question with its buttons, if it starts with one. Only flows that are on. The widget shows them; nothing is stored until the visitor answers. From API minor 38." }),
+    credit: z.boolean().optional().openapi({ description: 'Whether the widget shows its "Powered by OpenChat" line (ADR-0051). Absent or false: it must not. From API minor 50.' }),
     siteVisitors: z.boolean().optional().openapi({ description: 'Whether the widget should connect to connectSiteVisitors, so that the team sees this visitor on the Visitors page (ADR-0032 part 2). Absent or false: it must not. From API minor 20.' }),
   })
   .openapi('WidgetBootstrap');
@@ -3470,7 +3480,7 @@ export const listAdminWebsitesRoute = createRoute({
   operationId: 'listAdminWebsites',
   summary: 'List the websites of any workspace, without being a member of it',
   request: { params: workspaceParams },
-  responses: { 200: { description: 'Websites', ...json(z.object({ data: z.array(WebsiteSchema) })) }, default: problemResponse },
+  responses: { 200: { description: 'Websites', ...json(z.object({ data: z.array(WebsiteSchema), widgetCredit: WidgetCreditSchema })) }, default: problemResponse },
 });
 
 export const createWebsiteRoute = createRoute({

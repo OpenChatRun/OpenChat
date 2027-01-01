@@ -105,6 +105,42 @@ test.afterEach(() => {
   expect(scriptProblems).toEqual([]);
 });
 
+test('says Powered by OpenChat under the chat and the Help tab, unless the website turned it off', async ({ browser }) => {
+  const context = await visitorContext(browser);
+  const requests: string[] = [];
+  context.on('request', (request) => requests.push(request.url()));
+  const page = await shop(context, HELP_WEBSITE_KEY);
+  await launcher(page).click();
+  const credit = panel(page).locator('.oc-credit');
+  await expect(credit).toHaveText('Powered by OpenChat');
+  const link = credit.getByRole('link', { name: 'OpenChat' });
+  await expect(link).toHaveAttribute('href', 'https://www.openchat.run/?utm_source=widget');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener');
+  await expect(link).toHaveAttribute('referrerpolicy', 'origin');
+  // The last thing in the window on the Help tab, where a website with articles opens, and under the chat too.
+  const last = () => panel(page).evaluate((element) => element.lastElementChild?.className);
+  await expect(panel(page).getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+  expect(await last()).toBe('oc-credit');
+  await panel(page).getByRole('tab', { name: 'Chat' }).click();
+  await expect(log(page)).toBeVisible();
+  await expect(credit).toBeVisible();
+  expect(await last()).toBe('oc-credit');
+  const messages = (await log(page).boundingBox())!;
+  expect((await credit.boundingBox())!.y).toBeGreaterThanOrEqual(messages.y + messages.height);
+  // Drawing the line asks nothing of openchat.run.
+  expect(requests.filter((url) => url.includes('openchat.run'))).toEqual([]);
+
+  const hidden = await shop(await visitorContext(browser), STYLED_WEBSITE_KEY);
+  await launcher(hidden).click();
+  await expect(panel(hidden)).toBeVisible();
+  await expect(panel(hidden).locator('.oc-credit')).toHaveCount(0);
+
+  const arabic = await shop(await visitorContext(browser), WEBSITE_KEY, { locale: 'ar' });
+  await launcher(arabic).click();
+  await expect(arabic.locator('#openchat-widget .oc-credit')).toHaveText('مدعوم من OpenChat');
+});
+
 test('loads the chat bundle only when idle or clicked, and a page view makes no session', async ({ browser }) => {
   const context = await visitorContext(browser);
   // Never idle, so that only the click can load it.

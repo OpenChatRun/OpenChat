@@ -105,6 +105,8 @@ export interface Env {
   VISITOR_PAGE?: string;
   /** 'off' turns off the Visitors page for every website (ADR-0032 part 2), as VISITOR_PAGE=off also does. Anything else, or nothing: each website decides. */
   VISITOR_LIST?: string;
+  /** 'off' takes "Powered by OpenChat" out of every website's widget, and the switch out of the dashboard (ADR-0051). Anything else, or nothing: on, and each website decides. */
+  WIDGET_CREDIT?: string;
   /** 'off' refuses every API key and stops new ones being made (ADR-0033). Anything else, or nothing: on. */
   API_KEYS?: string;
   /** 'off' stops AI assistants connecting at /mcp, and refuses those already connected (ADR-0047). Anything else, or nothing: on. */

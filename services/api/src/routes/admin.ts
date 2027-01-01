@@ -57,6 +57,7 @@ import {
   unassignPerson,
   updateWebsite,
   updateWorkspace,
+  widgetCreditFor,
 } from '@openchat/core';
 import { AppError, createLogger, isNewerRelease, LATEST_RELEASE_URL, PROJECT_REPOSITORY_URL, releaseVersionFromUrl, software } from '@openchat/shared';
 import type { Context } from 'hono';
@@ -224,7 +225,8 @@ export function registerAdminRoutes(app: App) {
 
   app.openapi(listAdminWebsitesRoute, async (c) => {
     const { deps, ctx } = await admin(c);
-    return c.json(await listAdminWebsites(deps.db, ctx, c.req.valid('param').workspaceId), 200);
+    const { workspaceId } = c.req.valid('param');
+    return c.json({ ...(await listAdminWebsites(deps.db, ctx, workspaceId)), widgetCredit: await widgetCreditFor(deps.db, workspaceId, c.env.WIDGET_CREDIT) }, 200);
   });
 
   app.openapi(createWebsiteRoute, async (c) => {

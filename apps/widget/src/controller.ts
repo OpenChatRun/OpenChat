@@ -60,6 +60,8 @@ export interface ChatState {
   greeting: { id: string; message: string; floating: boolean; invite?: { token: string; name: string | null } } | null;
   /** Whether the website lists who has it open (ADR-0032 part 2), so this tab may connect to say it is here. */
   siteVisitors: boolean;
+  /** Whether the server asked for the "Powered by OpenChat" line (ADR-0051). Only ever shown when it did. */
+  credit: boolean;
   /** The openings of the flows the greetings and the welcome flow start (ADR-0042 step 2), from the bootstrap. */
   flowOpenings: FlowOpening[];
 }
@@ -122,6 +124,7 @@ export function createController(deps: ControllerDeps) {
     helpLanguages: [],
     replyEmails: false,
     siteVisitors: false,
+    credit: false,
     flowOpenings: [],
     view: null,
     fromArticle: null,
@@ -504,7 +507,7 @@ export function createController(deps: ControllerDeps) {
       try {
         const bootstrap = await deps.api.bootstrap();
         reportPage = bootstrap.reportPage === true;
-        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, flowOpenings: bootstrap.flowOpenings ?? [] });
+        update({ phase: 'ready', settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, credit: bootstrap.credit === true, flowOpenings: bootstrap.flowOpenings ?? [] });
       } catch (error) {
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           update({ phase: 'hidden' });
@@ -530,7 +533,7 @@ export function createController(deps: ControllerDeps) {
           .bootstrap()
           .then((bootstrap) => {
             bootstrappedAt = now();
-            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, flowOpenings: bootstrap.flowOpenings ?? [] });
+            update({ settings: bootstrap.settings, availability: bootstrap.availability, opensAt: bootstrap.opensAt ?? null, profile: profileNeed(bootstrap.settings), notice: null, turnstileSiteKey: bootstrap.turnstileSiteKey ?? null, messageMaxChars: bootstrap.messageMaxChars, helpLanguages: bootstrap.helpLanguages ?? [], replyEmails: bootstrap.replyEmails === true, siteVisitors: bootstrap.siteVisitors === true, credit: bootstrap.credit === true, flowOpenings: bootstrap.flowOpenings ?? [] });
             // Loading failed earlier, so nothing was restored either.
             return state.conversation ? undefined : resume();
           })

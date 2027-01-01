@@ -109,6 +109,18 @@ An opening with no question leaves the run at its next step, which carries on on
 - **A member's message** (part 3). The widget connects with `invites=1`, and may receive `{"v":1,"type":"invite","data":{"token","content","name"}}`. It shows the words as a greeting from the member, by `name`, or from the team when the website hides names, in place of any greeting on show. When the visitor answers, `invite: token` goes with their message instead of `greetingId`. The token, signed by the installation for an hour, carries the member, the website and the words, so the installation stores exactly what the member wrote, before the visitor's message; one that does not verify is ignored. A member's message goes in whatever the conversation's state, unlike a greeting.
 - **Failures.** It tries again after 5, 10, 20, 40 and 60 seconds, and stops after six attempts in a row that did not stay open for 30 seconds. The chat works the same without it.
 
+## Powered by OpenChat
+
+[ADR-0051](decisions/0051-powered-by-link-in-the-widget.md). The window ends with one line of small text, "Powered by OpenChat", under the composer and under the Help tab. The widget shows it only when the bootstrap says `credit: true`, so a bundle from before the change, or a server from before it, shows none.
+
+The server decides, the first that applies:
+
+1. The installation set the Worker variable `WIDGET_CREDIT` to `off`: never.
+2. `workspaces.credit_required` is 1 for the website's workspace: always. Nothing in this repository writes that column; it is for whoever runs the installation, as OpenChat Cloud does by plan.
+3. Otherwise: unless the website's settings have `hideCredit: true`.
+
+The link is `https://www.openchat.run/?utm_source=widget`, in a new tab, with `rel="noopener"` and `referrerpolicy="origin"`: openchat.run learns the site's host, and only from a visitor who clicks. The line is text in the widget's own bundle. Nothing is loaded from openchat.run to draw it, and no ID is in the address. "Powered by" is a string like any other (`poweredBy`, with `%s` where the link goes); the name is not translated.
+
 ## Translated replies
 
 A team reply translated automatically (ADR-0024) carries `original`, what the team member wrote. The widget labels it **Translated automatically**, with **Show original** to see the member's words, marked with their language.

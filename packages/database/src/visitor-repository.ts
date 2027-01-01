@@ -38,6 +38,8 @@ export interface PublicWebsite {
   settings: Record<string, unknown>;
   /** Whether a page on one of its origins has loaded the widget yet. */
   widgetSeen: boolean;
+  /** The installation requires the widget's credit line for this website's workspace (ADR-0051). */
+  creditRequired: boolean;
 }
 
 export interface VisitorConversationRow {
@@ -190,11 +192,19 @@ const MESSAGE_SELECT = `SELECT m.id, ${ATTACHMENTS_JSON} AS attachmentsJson, m.c
 
 export async function findWebsiteByKey(database: Database, websiteKey: string): Promise<PublicWebsite | null> {
   const row = await rawHandle(database)
-    .prepare(`SELECT id, workspace_id AS workspaceId, allowed_origins_json AS origins, settings_json AS settings, widget_seen_at IS NOT NULL AS widgetSeen FROM websites WHERE website_key = ?1`)
+    .prepare(`SELECT id, workspace_id AS workspaceId, allowed_origins_json AS origins, settings_json AS settings, widget_seen_at IS NOT NULL AS widgetSeen,
+              (SELECT w.credit_required FROM workspaces w WHERE w.id = websites.workspace_id) AS creditRequired
+         FROM websites WHERE website_key = ?1`)
     .bind(websiteKey)
-    .first<{ id: string; workspaceId: string; origins: string; settings: string | null; widgetSeen: number }>();
+    .first<{ id: string; workspaceId: string; origins: string; settings: string | null; widgetSeen: number; creditRequired: number | null }>();
   if (!row) return null;
-  return { widgetSeen: row.widgetSeen === 1, id: row.id, workspaceId: row.workspaceId, allowedOrigins: JSON.parse(row.origins) as string[], settings: row.settings ? (JSON.parse(row.settings) as Record<string, unknown>) : {} };
+  return { widgetSeen: row.widgetSeen === 1, creditRequired: row.creditRequired === 1, id: row.id, workspaceId: row.workspaceId, allowedOrigins: JSON.parse(row.origins) as string[], settings: row.settings ? (JSON.parse(row.settings) as Record<string, unknown>) : {} };
+}
+
+/** Whether the installation requires the widget's credit line for this workspace (ADR-0051). */
+export async function workspaceCreditRequired(database: Database, workspaceId: string): Promise<boolean> {
+  const row = await rawHandle(database).prepare(`SELECT credit_required AS required FROM workspaces WHERE id = ?1`).bind(workspaceId).first<{ required: number | null }>();
+  return row?.required === 1;
 }
 
 /** The first time a website's own page loads its widget, for the setup checklist. Later calls change nothing. */
