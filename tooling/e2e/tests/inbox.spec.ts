@@ -524,6 +524,25 @@ test('signing out leaves nothing on the screen, and the socket goes', async ({ p
   await expect(page.getByText('Private words')).toHaveCount(0);
 });
 
+test('on a wide screen each column scrolls, and the page does not', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const first = await startVisitor('The long one');
+  for (let index = 1; index <= 12; index += 1) {
+    await first.send(`Line ${index}`);
+    await startVisitor(`Another visitor ${index}`);
+  }
+  await signIn(page, OWNER);
+  await row(page, first).click();
+  await expect(messages(page)).toContainText('Line 12');
+  // Both columns are longer than the window, or this would prove nothing.
+  const longer = (element: Element) => element.scrollHeight > element.clientHeight;
+  expect(await page.getByRole('region', { name: 'Conversations' }).getByRole('list').last().evaluate(longer)).toBe(true);
+  // Only the footer is below the inbox, which fills the window.
+  const below = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  const footer = await page.getByRole('link', { name: 'Source code' }).evaluate((link) => link.closest('footer')!.parentElement!.offsetHeight);
+  expect(below).toBeLessThanOrEqual(footer);
+});
+
 test('fits a phone, moving between the list and the conversation', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await signIn(page, OWNER);
