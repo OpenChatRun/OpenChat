@@ -1,6 +1,6 @@
 # ADR-0052: A public demo that runs in the visitor's browser
 
-**Status:** Accepted, 2027-01-02, by the owner. Step 1 is built, in `apps/demo`; it is not online yet.
+**Status:** Accepted, 2027-01-02, by the owner. Steps 1 and 2 are built, in `apps/demo`; it is not online yet.
 
 ## Context
 
@@ -34,7 +34,8 @@ The stand-in is a separate entry point, so none of it is in the dashboard that i
 | Contacts, saved replies, teams, help centre, automations, flows, analytics | Opens with sample data |
 | Saving outside the inbox | Refused, with "This is a demo, so this is not saved" |
 | AI assistant and translation | Prepared examples, labelled as such. No model is called |
-| Connecting a channel, people, API keys, webhooks, Slack, sign-in settings | Hidden |
+| API keys, webhooks, Slack, email settings, response times | Opens with sample data |
+| Connecting a channel, people, installation settings | Hidden, as they are for anyone who is not an admin |
 
 A bar at the top says "Demo with made-up data. Nothing you type is sent anywhere", with links to deploy OpenChat and to
 start on Cloud.
@@ -75,7 +76,7 @@ can be counted there, from a `utm_source=demo` on the bar's links.
 
 - The demo does not show server speed, real delivery or the deploy. Its bar says it is a demo, and links to the deploy
   guide.
-- Each new dashboard page needs sample data before it can appear there. Until then the demo hides it.
+- Each new dashboard page needs sample data. A browser test opens every page and fails on one that shows an error.
 - The stand-in is new code to maintain, in exchange for no server, no personal data and nothing to abuse.
 
 ## Steps

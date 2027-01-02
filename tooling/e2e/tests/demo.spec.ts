@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 const dist = fileURLToPath(new URL('../../../apps/demo/dist/', import.meta.url));
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.txt': 'text/plain' };
 let server: Server;
 let origin: string;
 /** Every address the page asked for over the network. */
@@ -15,11 +15,20 @@ let asked: string[];
 let errors: string[];
 
 test.beforeAll(async () => {
-  // As the demo's host will: a file where there is one, and the page for every other address.
+  // As the demo's host does: a file where there is one, the page for every other address, and the headers in _headers.
   const files = new Map(readdirSync(dist, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).map((file) => [`/${file.slice(dist.length)}`, file]));
+  const headers = Object.fromEntries(
+    readFileSync(files.get('/_headers')!, 'utf8')
+      .split(/^\/\*$/m)[1]!
+      .split(/^\S/m)[0]!
+      .split('\n')
+      .filter((line) => line.includes(': '))
+      .map((line) => [line.slice(0, line.indexOf(': ')).trim(), line.slice(line.indexOf(': ') + 2)]),
+  ) as Record<string, string>;
+  if (!headers['Content-Security-Policy']?.includes("connect-src 'self'")) throw new Error('The demo has lost the rule that lets it reach nothing else');
   server = createServer((request, response) => {
     const file = files.get(request.url!.split('?')[0]!) ?? files.get('/index.html')!;
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+    response.writeHead(200, { ...headers, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -31,6 +40,7 @@ test.beforeEach(({ page }) => {
   errors = [];
   page.on('request', (request) => asked.push(request.url()));
   page.on('websocket', (socket) => asked.push(socket.url()));
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   page.on('pageerror', (error) => errors.push(String(error)));
 });
 test.afterEach(() => {
@@ -78,6 +88,27 @@ test('shows the contacts and the dashboard', async ({ page }) => {
   await expect(page.getByText('Ruth Adler')).toBeVisible();
   await open(page, '/dashboard');
   await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
+});
+
+test('every page a supervisor can open has something on it', async ({ page }) => {
+  const pages = {
+    '/assistant': 'Assistant', '/automations': 'Automations', '/analytics': 'Analytics', '/visitors': 'Contacts', '/help-centre': 'Help centre', '/websites': 'Websites', '/members': 'Team',
+    '/integrations': 'Integrations', '/email': 'Reply emails', '/settings': 'Profile', '/settings/notifications': 'Notifications', '/settings/response-times': 'Response times',
+  };
+  for (const [path, title] of Object.entries(pages)) {
+    await open(page, path);
+    await expect(page.getByRole('heading', { level: 1, name: title, exact: true }), path).toBeVisible();
+    await expect(page.getByText(/^(Loading|Not found|Something went wrong)/), path).toHaveCount(0);
+    await expect(page.getByRole('alert'), path).toHaveCount(0);
+  }
+  await page.goto(`${origin}/third-party-licenses.txt`);
+  await expect(page.getByText(/react-dom/).first()).toBeVisible();
+});
+
+test('saving a setting says that it is not saved', async ({ page }) => {
+  await open(page, '/settings/response-times');
+  await page.getByRole('switch').first().click();
+  await expect(page.getByText('This is a demo, so this is not saved.')).toBeVisible();
 });
 
 test('leaves room for its bar', async ({ page }) => {

@@ -1,0 +1,13 @@
+{
+  // demo.openchat.run (ADR-0052): only the files that `pnpm build` writes to dist/, and no Worker code. It is deployed by
+  // hand, and is no part of an installation. dist/_headers is the dashboard's own, which lets the page reach nothing else.
+  "name": "openchat-demo",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "demo.openchat.run", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
