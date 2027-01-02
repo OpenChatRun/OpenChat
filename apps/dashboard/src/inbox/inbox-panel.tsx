@@ -213,7 +213,7 @@ function ConversationList(props: { initialFolder: Folder; workspaceId: string; m
           {t('noConversations')}
         </div>
       )}
-      <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
+      <ul className="relative min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {rows.map((row) => {
           const unread = unreadCount(row);
           const website = nameOf(row.websiteId);
@@ -1259,7 +1259,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
   const conflict = update.error instanceof ApiError && update.error.status === 409;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-    <section aria-label={t('conversation')} className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
+    <section aria-label={t('conversation')} className="relative flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
       <button className="button-quiet m-3 mb-0 self-start md:hidden" onClick={props.onBack}>
         <Icon name="back" className="size-4" />
         {t('backToList')}
@@ -1334,7 +1334,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
       {messages.error ? <p className="error m-3" role="alert">{errorMessage(messages.error)}</p> : null}
       <div
         ref={scroller}
-        className="max-h-[60vh] min-h-64 flex-1 overflow-y-auto bg-slate-50 p-4 lg:max-h-none lg:min-h-40 dark:bg-slate-950"
+        className="relative max-h-[60vh] min-h-64 flex-1 overflow-y-auto bg-slate-50 p-4 lg:max-h-none lg:min-h-40 dark:bg-slate-950"
         onScroll={(event) => {
           const element = event.currentTarget;
           atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
@@ -1369,7 +1369,7 @@ function Thread(props: { workspaceId: string; conversationId: string; members: M
         } />
     </section>
     {data && (
-      <aside className="space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
+      <aside className="relative space-y-4 border-t border-slate-200 bg-slate-50/60 p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-s dark:border-slate-800 dark:bg-slate-900/40">
         <ContactCard key={data.contactId} workspaceId={workspaceId} contactId={data.contactId} byEmail={data.channel === 'email'} shownAs={label(data)} onErased={props.onBack} />
         <ContactNotes key={`notes-${data.contactId}`} workspaceId={workspaceId} contactId={data.contactId} />
         <PastConversations workspaceId={workspaceId} conversation={data} statusLabel={STATUS_LABEL} />
@@ -1391,7 +1391,8 @@ export function InboxPanel({ membership, members, selected, initialFolder, onSel
   const online = members.filter((m) => m.id !== membership.memberId && membersOnline.has(m.id));
   return (
     // The inbox takes all the room beside the rail and under the header, which is 4rem. Wide enough for three columns,
-    // it fills the window and each column scrolls on its own.
+    // it fills the window and each column scrolls on its own. A column that scrolls is `relative`, or the labels only screen
+    // readers see, which are placed absolutely, would make the whole page longer.
     <div className="flex min-h-[calc(100dvh-11rem)] flex-col bg-white md:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] lg:min-h-[30rem] dark:bg-slate-900">
       <ConnectionNotice status={status} />
       <AlertsPrompt />
