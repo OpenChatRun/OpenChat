@@ -15,6 +15,14 @@
         "dist/**"
       ]
     },
+    "@openchat/demo#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
     "@openchat/widget#build": {
       "dependsOn": [
         "^build"
