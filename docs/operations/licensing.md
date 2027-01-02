@@ -8,7 +8,7 @@ This is not legal advice. The decisions at the end are Orango Labs Ltd's.
 
 | Licence | Components |
 |---|---|
-| AGPL-3.0-or-later | The API Worker, the notification relay, the dashboard, the server packages (`core`, `realtime`, `email`, `database`, `auth`, `ui`) and the tooling, including the CLI |
+| AGPL-3.0-or-later | The API Worker, the notification relay, the dashboard and its demo, the server packages (`core`, `realtime`, `email`, `database`, `auth`, `ui`) and the tooling, including the CLI |
 | Apache-2.0 | The widget, the mobile app, `api-client`, `api-contracts`, `notification-protocol` and `shared` |
 
 Each package says which in its `package.json`. The full texts are in [`LICENSES/`](../../LICENSES), and [`LICENSING.md`](../../LICENSING.md) explains the split. [`LICENSE`](../../LICENSE) is the AGPL's text alone, so that GitHub and other tools recognise it.

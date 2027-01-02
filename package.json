@@ -12,7 +12,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:upgrade": "pnpm --filter @openchat/e2e exec tsx upgrade-test.ts",
-    "test:e2e": "pnpm --filter @openchat/dashboard --filter @openchat/widget build && pnpm --filter @openchat/e2e test:e2e",
+    "test:e2e": "pnpm --filter @openchat/dashboard --filter @openchat/widget --filter @openchat/demo build && pnpm --filter @openchat/e2e test:e2e",
     "test:isolation": "pnpm --filter @openchat/api exec vitest run test/isolation.test.ts",
     "lint": "eslint .",
     "format": "prettier --write .",

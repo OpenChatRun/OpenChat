@@ -6,7 +6,7 @@ OpenChat is distributed under more than one licence. Each package states its lic
 
 | Licence | Components | Full text |
 |---|---|---|
-| AGPL-3.0-or-later | Server components: `services/api`, `apps/dashboard`, `packages/core`, `realtime`, `email`, `database`, `auth`, `ui`, and `tooling/*` | [LICENSE](LICENSE), and the same text in [LICENSES/AGPL-3.0-or-later.txt](LICENSES/AGPL-3.0-or-later.txt) |
+| AGPL-3.0-or-later | Server components: `services/api`, `apps/dashboard`, `apps/demo`, `packages/core`, `realtime`, `email`, `database`, `auth`, `ui`, and `tooling/*` | [LICENSE](LICENSE), and the same text in [LICENSES/AGPL-3.0-or-later.txt](LICENSES/AGPL-3.0-or-later.txt) |
 | Apache-2.0 | Client components: `apps/widget`, `packages/api-client`, `api-contracts`, `notification-protocol` and `shared` | [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt) |
 
 [LICENSE](LICENSE) holds the AGPL's text alone, unchanged, so that GitHub and other tools recognise it. It does not put the client components under the AGPL: the table above decides.

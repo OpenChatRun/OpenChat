@@ -8,6 +8,7 @@ The iOS app and the notification relay were in this repository until [ADR-0019](
 openchat/
 ├── apps/
 │   ├── dashboard/                React + Vite SPA. Built output served by the Installation Worker.
+│   ├── demo/                     The public demo: the dashboard with a stand-in for its server. In no installation (ADR-0052).
 │   └── widget/                   Loader (vanilla) + chat UI (Preact). Same.
 │
 ├── services/
@@ -78,6 +79,7 @@ services/api ──> packages/core ──> database, auth, realtime(types), emai
                                  shared
 
 apps/dashboard ──> api-client, ui, api-contracts, shared
+apps/demo      ──> apps/dashboard (its sources), api-client; api-contracts in tests only
 apps/widget    ──> api-contracts (types only), shared (selected functions)
 ```
 

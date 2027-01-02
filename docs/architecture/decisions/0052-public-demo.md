@@ -1,6 +1,6 @@
 # ADR-0052: A public demo that runs in the visitor's browser
 
-**Status:** Accepted, 2027-01-02, by the owner. Nothing is built yet.
+**Status:** Accepted, 2027-01-02, by the owner. Step 1 is built, in `apps/demo`; it is not online yet.
 
 ## Context
 
