@@ -1,6 +1,6 @@
 # ADR-0052: A public demo that runs in the visitor's browser
 
-**Status:** Proposed, 2027-01-01. Nothing is built.
+**Status:** Accepted, 2027-01-02, by the owner. Nothing is built yet.
 
 ## Context
 
