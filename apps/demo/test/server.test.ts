@@ -1,4 +1,4 @@
-import type { Conversation, ConversationPage, ContactPage, InboxSummary, Message } from '@openchat/api-client';
+import type { Analytics, AssistantAnswer, Conversation, ConversationPage, ContactPage, InboxSummary, Message } from '@openchat/api-client';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoFetch, demoSocket } from '../src/install';
 import { createDemoServer, SOCKET_URL, type DemoServer, type Frame } from '../src/server';
@@ -180,6 +180,68 @@ describe('contacts', () => {
 
   it('has one contact for a customer who wrote twice', () => {
     expect(ask<ContactPage>('GET', '~/contacts?q=nadia').data).toMatchObject([{ conversationCount: 2 }]);
+  });
+});
+
+describe('the other pages', () => {
+  it('open with sample data, as the API describes it', () => {
+    for (const path of ['automation-rules', 'flows', 'routing-rules', 'response-targets', 'follow-up-rules', 'reply-emails', 'email-suppressions', 'site-visitors', 'api-keys', 'webhooks', 'slack', 'push/subscriptions']) ask('GET', `~/${path}`);
+    for (const { id } of ask<{ data: { id: string }[] }>('GET', '~/automation-rules').data) ask('GET', `~/automation-rules/${id}/runs`);
+    for (const { id } of ask<{ data: { id: string }[] }>('GET', '~/flows').data) for (const part of ['stats', 'runs']) ask('GET', `~/flows/${id}/${part}`);
+    for (const { id } of ask<{ data: { id: string }[] }>('GET', '~/webhooks').data) ask('GET', `~/webhooks/${id}/attempts`);
+    for (const { id } of ask<{ data: { id: string }[] }>('GET', '~/websites').data) {
+      for (const part of ['learned', 'unanswered']) ask('GET', `~/websites/${id}/assistant/${part}`);
+      for (const article of ask<{ articles: { id: string }[] }>('GET', `~/websites/${id}/help`).articles) ask('GET', `~/help/articles/${article.id}`);
+    }
+  });
+
+  it('name only members, teams, tags and conversations that exist', () => {
+    const known = JSON.stringify([...['open', 'pending', 'resolved', 'archived'].map((status) => list(`?status=${status}`)), ...['members', 'teams', 'tags', 'websites', 'flows'].map((path) => ask('GET', `~/${path}`))]);
+    const named = JSON.stringify(['automation-rules', 'routing-rules', 'site-visitors', 'api-keys'].map((path) => ask('GET', `~/${path}`)));
+    const ids = [...named.matchAll(/"((?:mem|team|tag|conv|site|flow)_[0-9A-Z]{26})"/g)].map((match) => match[1]!);
+    expect(ids.length).toBeGreaterThan(5);
+    for (const one of ids) expect(known).toContain(one);
+  });
+
+  it('has analytics that add up', () => {
+    for (const days of [7, 30, 90]) {
+      const week = ask<Analytics>('GET', `~/analytics?days=${days}`);
+      expect(week.days).toHaveLength(days);
+      expect(week.hours!.reduce((sum, slot) => sum + slot.started, 0)).toBe(week.started);
+    }
+  });
+});
+
+describe('the AI pages', () => {
+  const askAssistant = (question: string) => {
+    const site = ask<{ data: { id: string }[] }>('GET', '~/websites').data[0]!;
+    return ask<AssistantAnswer>('POST', `~/websites/${site.id}/assistant/test`, { question });
+  };
+  it('say that an answer was prepared, and hand over what was not', () => {
+    expect(askAssistant('How long does delivery take?')).toMatchObject({ outcome: 'answered', answer: expect.stringContaining('no AI model') });
+    expect(askAssistant('Who won the cup?')).toMatchObject({ outcome: 'no_sources', answer: null });
+  });
+
+  it('show prepared translations, and refuse to translate or rewrite anything else', () => {
+    const { id } = byName('Camille Laurent');
+    expect(messages(id)[0]!.translations).toMatchObject([{ language: 'en' }]);
+    const path = `${base()}/conversations/${id}/messages`;
+    expect(server.handle('POST', path, { clientMessageId: 'x', type: 'text', content: 'Soon', translate: true }).body).toMatchObject({ code: 'translation_unavailable' });
+    expect(messages(id)).toHaveLength(1);
+    expect(server.handle('POST', `${base()}/rewrite`, { content: 'hi', style: 'formal' }).status).toBe(503);
+  });
+});
+
+describe('response times', () => {
+  it('run while a customer waits, and stop with the reply', () => {
+    const late = list('?overdue=true');
+    expect(late.length).toBeGreaterThan(0);
+    expect(ask<InboxSummary>('GET', '~/inbox-summary').overdue).toBe(late.length);
+    expect(list('?sort=due').length).toBeGreaterThan(late.length);
+    const { id } = late[0]!;
+    reply(id);
+    expect(ask<Conversation>('GET', `~/conversations/${id}`).responseTargets).toBeNull();
+    expect(list('?overdue=true')).toHaveLength(late.length - 1);
   });
 });
 

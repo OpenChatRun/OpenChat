@@ -3,8 +3,9 @@
  * a server would. It holds only the invented shop of `shop.ts`, and everything is gone when the page is closed.
  * The tests check every answer and frame against the API's own contracts.
  */
-import type { Analytics, Assistant, Contact, ContactListItem, Conversation, ConversationEvent, ConversationUpdate, DiscoveryResponse, InboxSummary, Me, Member, Message, MessageInput, SavedReply, Tag, Team, Website } from '@openchat/api-client';
+import type { Analytics, Contact, ContactListItem, Conversation, ConversationEvent, ConversationUpdate, DiscoveryResponse, InboxSummary, Me, Member, Message, MessageInput, SavedReply, Tag, Team, Website } from '@openchat/api-client';
 import { matchesFilter, previewOf } from '@openchat/api-client/inbox-state';
+import { createSettings } from './settings';
 import { CASES, COLLEAGUES, NEWCOMER, SAVED_REPLIES, SITES, TAGS, TEAMS, WORKSPACE, YOU, type Case, type Line } from './shop';
 
 export interface Answer {
@@ -39,6 +40,7 @@ function id(prefix: string, number: number): string {
 
 const problem = (status: number, code: string, title: string): Answer => ({ status, body: { type: 'about:blank', title, status, code, requestId: 'demo' } });
 const notFound = () => problem(404, 'not_found', 'Not found');
+const noModel = (code: string) => problem(503, code, 'This demo runs no AI model, so it cannot translate or rewrite your own words.');
 const notSaved = () => problem(403, 'demo_not_saved', NOT_SAVED);
 const ok = (body: unknown): Answer => ({ status: 200, body });
 const done: Answer = { status: 204 };
@@ -47,7 +49,7 @@ interface Thread {
   conversation: Conversation;
   messages: Message[];
   events: ConversationEvent[];
-  answers: string[];
+  answers: NonNullable<Case['answers']>;
   /** An answer is on its way, so a second reply does not bring another at the same moment. */
   answering: boolean;
 }
@@ -74,7 +76,7 @@ export function createDemoServer(deps: DemoDeps) {
     name: site.name,
     websiteKey: `wk_demo_${index + 1}`,
     allowedOrigins: [`https://${site.host}`],
-    settings: { welcomeMessage: 'Hello! How can we help?', primaryColor: '#8a4b2a', availabilityMode: 'auto', collectEmail: 'optional', askForRating: true, showAgentNames: true },
+    settings: { welcomeMessage: 'Hello! How can we help?', primaryColor: '#8a4b2a', availabilityMode: 'auto', collectEmail: 'optional', askForRating: true, showAgentNames: true, showVisitors: index === 0 },
   }));
   const savedReplies: SavedReply[] = SAVED_REPLIES.map((reply, index) => ({ id: id('reply', index + 1), ...reply, createdAt: at(60 * 24 * 60), updatedAt: at(60 * 24 * 60) }));
   const contacts = new Map<string, Contact>();
@@ -82,6 +84,7 @@ export function createDemoServer(deps: DemoDeps) {
   const files = new Map<string, Blob>();
   const uploaded = new Map<string, Message['attachments'][number]>();
   const online = new Set<string>();
+  const all = () => [...threads.values()].map((thread) => thread.conversation);
   const listeners = new Set<(frame: Frame) => void>();
   const emit = (type: string, data: Record<string, unknown>) => {
     const frame: Frame = { v: 1, type, data };
@@ -172,22 +175,58 @@ export function createDemoServer(deps: DemoDeps) {
     const thread: Thread = { conversation, messages: [], events: [], answers: [...(item.answers ?? [])], answering: false };
     threads.set(conversation.id, thread);
     for (const line of item.lines) {
-      append(thread, { ...said(line), content: line.text, createdAt: ago(line), ...(line.file ? { attachments: [keepFile(new Blob([line.file.text], { type: 'text/plain' }), line.file.name)], type: 'file' as const } : {}) });
+      append(thread, { ...said(line), content: line.text, createdAt: ago(line), ...(line.english ? { translations: [{ language: 'en', content: line.english }] } : {}), ...(line.file ? { attachments: [keepFile(new Blob([line.file.text], { type: 'text/plain' }), line.file.name)], type: 'file' as const } : {}) });
     }
     conversation.visitorReadSeq = conversation.lastMessageSeq;
     conversation.lastReadSeq = conversation.lastMessageSeq - (item.unread ?? 0);
     if (item.online) online.add(conversation.id);
+    if (item.rule) {
+      const automation = { ruleId: id('rule', 1), ruleName: item.rule };
+      const actor: ConversationEvent['actor'] = { type: 'system', id: null, name: null };
+      for (const [type, details] of [['team_changed', { teamId: conversation.teamId }], ['tags_changed', { addedTagId: conversation.tags[0]!.id }]] as const) thread.events.push({ id: nextId('evt'), type, actor, automation, details, createdAt: ago(first) });
+    }
     return thread;
   }
   for (const item of CASES) addCase(item);
+
+  const settings = createSettings({
+    id,
+    at,
+    member,
+    memberName: (key) => COLLEAGUES[key]!.name,
+    team: (key) => teamId.get(key)!,
+    tag: (name) => tags.find((tag) => tag.name === name)!.id,
+    websites: websites.map((site) => site.id),
+    conversationOf: (name) => all().find((one) => one.contactName === name)!,
+  });
+
+  /** The one response-time target's clock: it runs from the first message of the customer's that waits for the team. */
+  function clockOf({ conversation, messages }: Thread): Conversation['responseTargets'] {
+    if (conversation.status !== 'open' || conversation.assistantState === 'answering') return null;
+    const visible = messages.filter((message) => message.visibility === 'public' && !message.assistant);
+    const answered = visible.findLastIndex((message) => message.sender.type === 'member');
+    const waiting = visible.slice(answered + 1).find((message) => message.sender.type === 'visitor');
+    if (!waiting) return null;
+    const { id: targetId, name: targetName, firstReplyMinutes } = settings.responseTarget;
+    return { targetId, targetName, clocks: [{ kind: answered < 0 ? 'first_reply' : 'next_reply', startedAt: waiting.createdAt, dueAt: new Date(Date.parse(waiting.createdAt) + firstReplyMinutes! * MINUTE).toISOString() }] };
+  }
+  const shown = (conversation: Conversation): Conversation => ({ ...conversation, responseTargets: clockOf(threads.get(conversation.id)!) });
+  const dueAt = (conversation: Conversation) => clockOf(threads.get(conversation.id)!)?.clocks[0]?.dueAt ?? null;
+  const overdue = () => all().filter((one) => !one.spamAt && (dueAt(one) ?? '~') <= present());
+  const byDue = (a: Conversation, b: Conversation) => dueAt(a)!.localeCompare(dueAt(b)!);
+  const clocksMoved = (thread: Thread) => emit('conversation.targets', { conversationId: thread.conversation.id, responseTargets: clockOf(thread) });
 
   const patchOf = (conversation: Conversation) => {
     const { id: conversationId, version, status, priority, assignedMemberId, teamId: team, tags: its, updatedAt } = conversation;
     return { id: conversationId, version, status, priority, assignedMemberId, teamId: team, tags: its, updatedAt };
   };
-  /** A frame's attachments have no status, because only a file that is ready is sent. */
-  const created = (thread: Thread, message: Message) =>
-    emit('message.created', { workspaceId: workspace.id, message: { ...message, attachments: message.attachments.map(({ status: _status, ...file }) => file) }, conversationVersion: thread.conversation.version });
+  const withoutTranslations = (message: Message) => Object.fromEntries(Object.entries(message).filter(([key]) => key !== 'translations')) as Message;
+  /** A frame has no translations, and its attachments no status, because only a file that is ready is sent. */
+  const created = (thread: Thread, message: Message) => {
+    emit('message.created', { workspaceId: workspace.id, message: { ...withoutTranslations(message), attachments: message.attachments.map(({ status: _status, ...file }) => file) }, conversationVersion: thread.conversation.version });
+    clocksMoved(thread);
+    if (message.translations) emit('message.translated', { conversationId: message.conversationId, messageId: message.id, languages: message.translations.map((one) => one.language) });
+  };
 
   function record(thread: Thread, type: string, details: Record<string, unknown>, actor: ConversationEvent['actor'] = { type: 'member', id: you.id, name: you.name }) {
     thread.events.push({ id: nextId('evt'), type, actor, automation: null, details, createdAt: present() });
@@ -205,7 +244,9 @@ export function createDemoServer(deps: DemoDeps) {
     deps.later(() => emit('typing', { conversationId: conversation.id, actor: { type: 'visitor', id: conversation.contactId, displayName: conversation.contactName } }), 2500);
     deps.later(() => {
       thread.answering = false;
-      const message = append(thread, { sender: { type: 'visitor', id: null, displayName: null }, content: thread.answers.shift()!, createdAt: present() });
+      const next = thread.answers.shift()!;
+      const said = typeof next === 'string' ? { content: next } : { content: next.text, translations: [{ language: 'en', content: next.english }] };
+      const message = append(thread, { sender: { type: 'visitor', id: null, displayName: null }, ...said, createdAt: present() });
       created(thread, message);
       if (conversation.status === 'resolved' || conversation.status === 'archived' || conversation.status === 'pending') {
         conversation.status = 'open';
@@ -231,6 +272,7 @@ export function createDemoServer(deps: DemoDeps) {
   function send(thread: Thread, input: MessageInput): Answer {
     const sent = thread.messages.find((message) => message.clientMessageId === input.clientMessageId);
     if (sent) return ok(sent);
+    if (input.translate) return noModel('translation_unavailable');
     const internal = input.type === 'internal_note';
     const attachments = (input.attachmentIds ?? []).flatMap((fileId) => uploaded.get(fileId) ?? []);
     const { memberIds: named = [], teamIds: namedTeams = [] } = input.mentions ?? {};
@@ -263,15 +305,15 @@ export function createDemoServer(deps: DemoDeps) {
     if (change.priority !== undefined) record(thread, 'priority_changed', { priority: change.priority });
     Object.assign(conversation, change, spam === undefined ? {} : { spamAt: spam ? present() : null }, { version: conversation.version + 1, updatedAt: present() });
     emit('conversation.updated', { workspaceId: workspace.id, conversation: patchOf(conversation) });
-    return ok(conversation);
+    clocksMoved(thread);
+    return ok(shown(conversation));
   }
 
   const newestFirst = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '') || b.id.localeCompare(a.id);
-  const all = () => [...threads.values()].map((thread) => thread.conversation);
 
   function listConversations(query: URLSearchParams): Answer {
     const words = query.get('q')?.toLowerCase();
-    const page = (data: Conversation[]) => ok({ data, nextCursor: null, syncCursor: 'demo' });
+    const page = (data: Conversation[]) => ok({ data: data.map(shown), nextCursor: null, syncCursor: 'demo' });
     if (words) {
       return page(
         [...threads.values()]
@@ -284,8 +326,8 @@ export function createDemoServer(deps: DemoDeps) {
       );
     }
     if (query.get('spam') === 'true') return page(all().filter((one) => one.spamAt));
-    // No response-time target is set up in the demo, so nothing has a clock.
-    if (query.get('overdue') === 'true' || query.get('sort') === 'due') return page([]);
+    if (query.get('overdue') === 'true') return page(overdue().sort(byDue));
+    const dueFirst = query.get('sort') === 'due';
     const assignee = query.get('assignee') ?? undefined;
     const team = query.get('team') ?? undefined;
     return page(
@@ -299,7 +341,8 @@ export function createDemoServer(deps: DemoDeps) {
             website: query.get('website') ?? undefined,
           }),
         )
-        .sort(newestFirst),
+        .filter((one) => !dueFirst || dueAt(one) !== null)
+        .sort(dueFirst ? byDue : newestFirst),
     );
   }
 
@@ -311,7 +354,7 @@ export function createDemoServer(deps: DemoDeps) {
       mine: open.filter((one) => one.assignedMemberId === you.id).length,
       pending: all().filter((one) => one.status === 'pending').length,
       unread: open.filter((one) => one.lastMessageSeq > one.lastReadSeq).length,
-      overdue: null,
+      overdue: overdue().length,
       spam: all().filter((one) => one.spamAt).length,
       teams: teams.map((team) => ({ teamId: team.id, open: open.filter((one) => one.teamId === team.id).length })),
       websites: websites.map((site) => ({ websiteId: site.id, open: open.filter((one) => one.websiteId === site.id).length })),
@@ -357,24 +400,9 @@ export function createDemoServer(deps: DemoDeps) {
       days,
       members: [['mara', 0.34], ['theo', 0.27], ['alex', 0.21], ['sana', 0.12]].map(([key, part]) => ({ memberId: member(key as string), replies: share((part as number) * 2.2), conversations: share(part as number) })),
       greetings: [],
+      ...settings.analyticsDetail(started, days),
     };
   }
-
-  const assistant = (websiteId: string): Assistant => ({
-    available: true,
-    canReply: true,
-    models: [{ id: 'demo', label: 'Prepared examples' }],
-    defaultModel: 'demo',
-    settings: { name: 'Wick', model: null, enabled: true, learn: true, instructions: 'Be warm and brief.', handoverMessage: null },
-    sources: [
-      { id: id('src', 1), kind: 'page', title: 'Delivery and returns', url: `${websites.find((site) => site.id === websiteId)!.allowedOrigins[0]}/delivery`, status: 'ready', errorCode: null, chunkCount: 14, pageCount: 3, indexedAt: at(2 * 24 * 60), createdAt: at(60 * 24 * 60), updatedAt: at(2 * 24 * 60) },
-      { id: id('src', 2), kind: 'text', title: 'Burning a candle safely', url: null, status: 'ready', errorCode: null, chunkCount: 5, pageCount: 1, indexedAt: at(9 * 24 * 60), createdAt: at(40 * 24 * 60), updatedAt: at(9 * 24 * 60) },
-    ],
-    helpArticles: { published: 0, inUse: 0 },
-    learning: { autoApprove: false, pending: 0, approved: 0, rejected: 0 },
-    unanswered: 0,
-    limits: { sourcesPerWebsite: 20, pagesPerSource: 50, textSourceChars: 20_000, turnsPerConversation: 20, instructionsChars: 1000, handoverMessageChars: 500 },
-  });
 
   const discovery: DiscoveryResponse = {
     installationId: 'demo',
@@ -403,7 +431,51 @@ export function createDemoServer(deps: DemoDeps) {
       case 'GET websites':
         return ok({ data: websites, widgetCredit: 'optional' });
       case 'GET websites/*/assistant':
-        return websites.some((site) => site.id === itemId) ? ok(assistant(itemId!)) : notFound();
+        return websites.some((site) => site.id === itemId) ? ok(parts[3] === 'learned' ? { data: itemId === websites[0]!.id ? settings.learned : [] } : parts[3] === 'unanswered' ? { data: itemId === websites[0]!.id ? settings.unanswered : [] } : settings.assistant(itemId!)) : notFound();
+      case 'POST websites/*/assistant':
+        return parts[3] === 'test' ? ok(settings.testAnswer((body as { question: string }).question)) : notSaved();
+      case 'GET websites/*/help': {
+        const site = websites.find((one) => one.id === itemId);
+        return site ? ok(settings.helpCentre(site.id, site.name)) : notFound();
+      }
+      case 'GET help/*/*': {
+        const article = settings.articles.find((one) => one.id === action);
+        return article ? ok(article) : notFound();
+      }
+      case 'GET automation-rules':
+        return ok({ data: settings.automationRules, limit: 50 });
+      case 'GET automation-rules/*/runs':
+        return ok({ data: itemId === settings.automationRules[0]!.id ? settings.automationRuns : [] });
+      case 'GET flows':
+        return ok({ data: settings.flows, limit: 20 });
+      case 'GET flows/*/stats':
+        return ok(settings.flowStats);
+      case 'GET flows/*/runs':
+        return ok({ data: settings.flowRuns });
+      case 'GET routing-rules':
+        return ok({ data: settings.routingRules });
+      case 'GET response-targets':
+        return ok({ data: [settings.responseTarget], limit: 20 });
+      case 'GET follow-up-rules':
+        return ok({ data: [] });
+      case 'GET reply-emails':
+        return ok(settings.replyEmails);
+      case 'GET email-suppressions':
+        return ok(settings.suppressions);
+      case 'GET site-visitors':
+        return ok(settings.siteVisitors);
+      case 'GET api-keys':
+        return ok(settings.apiKeys);
+      case 'GET webhooks':
+        return ok(settings.webhooks);
+      case 'GET webhooks/*/attempts':
+        return ok({ data: settings.webhookAttempts });
+      case 'GET slack':
+        return ok(settings.slack);
+      case 'GET push/*':
+        return ok({ data: [] });
+      case 'POST rewrite':
+        return noModel('rewrite_unavailable');
       case 'GET teams':
         return ok({ data: teams });
       case 'GET tags':
@@ -423,7 +495,7 @@ export function createDemoServer(deps: DemoDeps) {
       case 'GET analytics':
         return ok(analytics(query));
       case 'GET translation':
-        return ok({ available: false, enabled: false, model: 'demo', models: [], usage: { day: present().slice(0, 10), characters: 0, limit: 0 } });
+        return ok({ available: true, enabled: true, model: 'demo', models: [{ id: 'demo', label: 'Prepared examples' }], usage: { day: present().slice(0, 10), characters: 0, limit: 0 } });
       case 'GET contact-duplicates':
         return ok({ data: [] });
       case 'GET notification-preferences':
@@ -438,7 +510,7 @@ export function createDemoServer(deps: DemoDeps) {
       case 'GET conversations':
         return listConversations(query);
       case 'GET conversations/*':
-        return ok(thread!.conversation);
+        return ok(shown(thread!.conversation));
       case 'PATCH conversations/*':
         return update(thread!, body as ConversationUpdate);
       case 'GET conversations/*/messages': {
@@ -448,7 +520,7 @@ export function createDemoServer(deps: DemoDeps) {
         return ok({ data: after === null && query.has('beforeSeq') ? thread!.messages.filter((message) => message.seq < before).slice(-limit) : thread!.messages.filter((message) => message.seq > Number(after ?? 0)).slice(0, limit) });
       }
       case 'POST conversations/*/messages':
-        return parts.length > 3 ? notSaved() : send(thread!, body as MessageInput);
+        return parts.at(-1) === 'translation' ? noModel('translation_unavailable') : parts.length > 3 ? notSaved() : send(thread!, body as MessageInput);
       case 'GET conversations/*/events':
         return ok({ data: thread!.events });
       case 'POST conversations/*/read':

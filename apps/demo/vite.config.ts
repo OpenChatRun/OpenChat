@@ -36,7 +36,8 @@ export default defineConfig({
   plugins: [demoPage, react(), tailwindcss(), roomForTheBar],
   resolve: { alias: { '/demo-entry': here('src/entry.ts') } },
   define: { __OPENCHAT_VERSION__: JSON.stringify(version) },
-  build: { outDir: here('dist'), emptyOutDir: true },
+  // The notices the dashboard's footer links to, which its bundled packages ask for.
+  build: { outDir: here('dist'), emptyOutDir: true, license: { fileName: 'third-party-licenses.txt' } },
   server: { port: 5174 },
   test: { root: here('.') },
 } as Parameters<typeof defineConfig>[0]);

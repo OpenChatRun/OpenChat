@@ -11,6 +11,8 @@ export interface Line {
   from: string;
   ago: number;
   text: string;
+  /** What a visitor wrote, in English: prepared, because the demo runs no translation model. */
+  english?: string;
   file?: { name: string; text: string };
 }
 
@@ -28,13 +30,15 @@ export interface Case {
   team?: string;
   tags?: string[];
   rating?: 'good' | 'bad';
+  /** The automation rule that gave it its team and its first tag. */
+  rule?: string;
   notes?: string;
   /** How many of the last messages nobody on the team has read. */
   unread?: number;
   online?: boolean;
   lines: Line[];
   /** What the customer answers, in turn, each time the team replies. */
-  answers?: string[];
+  answers?: (string | { text: string; english: string })[];
 }
 
 export const WORKSPACE = { name: 'Willow & Wick', slug: 'willow-and-wick' };
@@ -76,7 +80,7 @@ export const CASES: Case[] = [
     answers: ['Oh, that would be wonderful. Will it still be here by Saturday?', 'Perfect, thank you so much for sorting this out. You have saved the birthday!'],
   },
   {
-    name: 'Jonas Weber', phone: '+44 7700 900142', channel: 'whatsapp', site: 'shop', tags: ['Damaged'], team: 'orders', unread: 2, online: true,
+    name: 'Jonas Weber', phone: '+44 7700 900142', channel: 'whatsapp', site: 'shop', tags: ['Damaged'], team: 'orders', rule: 'Broken parcels go to Orders', unread: 2, online: true,
     lines: [
       { from: 'customer', ago: 9, text: 'Hello, the large amber jar arrived with a crack down the side' },
       { from: 'customer', ago: 8, text: 'Order WW-20397. Can I get a new one?' },
@@ -94,8 +98,8 @@ export const CASES: Case[] = [
   },
   {
     name: 'Camille Laurent', channel: 'instagram', site: 'shop', language: 'fr', unread: 1, team: 'products',
-    lines: [{ from: 'customer', ago: 23, text: 'Bonjour ! Est-ce que la bougie « Figuier » revient bientôt en stock ?' }],
-    answers: ['Super, merci beaucoup ! 🕯️'],
+    lines: [{ from: 'customer', ago: 23, text: 'Bonjour ! Est-ce que la bougie « Figuier » revient bientôt en stock ?', english: 'Hello! Will the “Fig Tree” candle be back in stock soon?' }],
+    answers: [{ text: 'Super, merci beaucoup ! 🕯️', english: 'Great, thank you very much!' }],
   },
   {
     name: 'Diego Morales', email: 'diego@morales.example', channel: 'web', site: 'shop', page: '/products/cedar-and-smoke', online: true, unread: 0,
@@ -157,19 +161,19 @@ export const CASES: Case[] = [
   {
     name: 'Lucas Pereira', phone: '+1 202-555-0178', channel: 'whatsapp', site: 'shop', language: 'pt', status: 'pending', assignee: 'alex', team: 'orders', tags: ['Delivery'],
     lines: [
-      { from: 'customer', ago: 610, text: 'Oi! Posso mudar o endereço de entrega do pedido WW-20411?' },
+      { from: 'customer', ago: 610, text: 'Oi! Posso mudar o endereço de entrega do pedido WW-20411?', english: 'Hi! Can I change the delivery address of order WW-20411?' },
       { from: 'alex', ago: 600, text: 'Oi Lucas! Claro. Qual é o novo endereço?' },
     ],
-    answers: ['Obrigado! Já mandei por e-mail.'],
+    answers: [{ text: 'Obrigado! Já mandei por e-mail.', english: 'Thank you! I have already sent it by email.' }],
   },
   {
     name: 'Hannah Fischer', email: 'hannah@fischer.example', channel: 'web', site: 'shop', language: 'de', page: '/', status: 'resolved', assignee: 'sana', team: 'products', rating: 'good',
     lines: [
-      { from: 'customer', ago: 1710, text: 'Hallo, sind die Gläser wiederverwendbar?' },
+      { from: 'customer', ago: 1710, text: 'Hallo, sind die Gläser wiederverwendbar?', english: 'Hello, can the jars be used again?' },
       { from: 'sana', ago: 1700, text: 'Hallo Hannah, ja! Wachsreste mit heißem Wasser lösen, den Docht entfernen und das Glas spülen.' },
-      { from: 'customer', ago: 1694, text: 'Prima, danke!' },
+      { from: 'customer', ago: 1694, text: 'Prima, danke!', english: 'Great, thanks!' },
     ],
-    answers: ['Noch eine Frage: gibt es auch Nachfüllpackungen?'],
+    answers: [{ text: 'Noch eine Frage: gibt es auch Nachfüllpackungen?', english: 'One more question: are there refills as well?' }],
   },
   {
     name: 'Oliver Grant', email: 'oliver@grant.example', channel: 'web', site: 'shop', page: '/gift-sets', status: 'resolved', assignee: 'mara', team: 'orders', tags: ['Gift'], rating: 'good',
@@ -246,8 +250,8 @@ export const CASES: Case[] = [
   },
   {
     name: 'Sofia Rossi', phone: '+1 202-555-0119', channel: 'telegram', site: 'shop', language: 'it', unread: 1,
-    lines: [{ from: 'customer', ago: 36, text: 'Ciao! Spedite anche in Italia?' }],
-    answers: ['Perfetto, grazie mille!'],
+    lines: [{ from: 'customer', ago: 36, text: 'Ciao! Spedite anche in Italia?', english: 'Hi! Do you ship to Italy too?' }],
+    answers: [{ text: 'Perfetto, grazie mille!', english: 'Perfect, many thanks!' }],
   },
   {
     name: 'Ben Carter', email: 'ben@carter.example', channel: 'web', site: 'shop', page: '/help/burn-times', assignee: 'sana', team: 'products', tags: ['Safety'],
