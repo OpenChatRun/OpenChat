@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://openchat.run">Website</a> ·
+  <a href="https://demo.openchat.run">Live demo</a> ·
   <a href="docs/operations/self-hosting.md">Self-host</a> ·
   <a href="#why-cloudflare">Why Cloudflare</a> ·
   <a href="#how-it-compares">Compare</a> ·
